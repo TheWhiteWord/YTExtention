@@ -1,0 +1,220 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ytextension.local/contracts/messages.schema.json",
+  "title": "ExtensionMessage",
+  "oneOf": [
+    { "$ref": "#/$defs/popupCaptureRequest" },
+    { "$ref": "#/$defs/backgroundCaptureSuccess" },
+    { "$ref": "#/$defs/backgroundCaptureError" },
+    { "$ref": "#/$defs/insightProgress" },
+    { "$ref": "#/$defs/insightRefreshRequest" },
+    { "$ref": "#/$defs/insightRefreshStatus" },
+    { "$ref": "#/$defs/syncRequest" },
+    { "$ref": "#/$defs/syncStatus" },
+    { "$ref": "#/$defs/watchStatusReport" }
+  ],
+  "$defs": {
+    "popupCaptureRequest": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "popup.capture.request" },
+        "payload": {
+          "type": "object",
+          "required": ["youtubeId", "canonicalUrl", "collectedAt", "collections"],
+          "properties": {
+            "youtubeId": { "type": "string", "minLength": 1 },
+            "canonicalUrl": { "type": "string", "format": "uri" },
+            "collectedAt": { "type": "string", "format": "date-time" },
+            "collections": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "notes": { "type": "string" },
+            "tags": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "backgroundCaptureSuccess": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "background.capture.success" },
+        "payload": {
+          "type": "object",
+          "required": ["videoEntryId", "youtubeId", "createdAt", "alreadyExisted"],
+          "properties": {
+            "videoEntryId": { "type": "string", "minLength": 1 },
+            "youtubeId": { "type": "string", "minLength": 1 },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "alreadyExisted": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "backgroundCaptureError": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "background.capture.error" },
+        "payload": {
+          "type": "object",
+          "required": ["youtubeId", "reason", "message"],
+          "properties": {
+            "youtubeId": { "type": "string", "minLength": 1 },
+            "reason": {
+              "type": "string",
+              "enum": ["invalid-url", "storage-failure", "already-saving", "unknown"]
+            },
+            "message": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "insightProgress": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "background.insight.progress" },
+        "payload": {
+          "type": "object",
+          "required": ["videoEntryId", "stage", "updatedAt"],
+          "properties": {
+            "videoEntryId": { "type": "string", "minLength": 1 },
+            "stage": {
+              "type": "string",
+              "enum": ["queued", "generating", "streaming", "completed", "failed"]
+            },
+            "detail": { "type": "string" },
+            "updatedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "insightRefreshRequest": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "popup.insight.refresh" },
+        "payload": {
+          "type": "object",
+          "required": ["videoEntryId", "youtubeId", "trigger", "requestedAt"],
+          "properties": {
+            "videoEntryId": { "type": "string", "minLength": 1 },
+            "youtubeId": { "type": "string", "minLength": 1 },
+            "trigger": { "const": "manual" },
+            "requestedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "insightRefreshStatus": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "background.insight.refresh-status" },
+        "payload": {
+          "type": "object",
+          "required": ["videoEntryId", "allowed"],
+          "properties": {
+            "videoEntryId": { "type": "string", "minLength": 1 },
+            "allowed": { "type": "boolean" },
+            "reason": {
+              "type": "string",
+              "enum": ["quota-reached", "ollama-unavailable", "in-progress", "unknown"]
+            },
+            "nextEligibleAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "syncRequest": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "popup.sync.request" },
+        "payload": {
+          "type": "object",
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["manual-now", "schedule-update"]
+            },
+            "schedule": {
+              "type": "object",
+              "required": ["cadence", "nextRunAt"],
+              "properties": {
+                "cadence": { "type": "string", "enum": ["daily", "weekly"] },
+                "nextRunAt": { "type": "string", "format": "date-time" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "syncStatus": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "background.sync.status" },
+        "payload": {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": ["started", "success", "warning", "error"]
+            },
+            "message": { "type": "string" },
+            "completedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "watchStatusReport": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "content.watch-status" },
+        "payload": {
+          "type": "object",
+          "required": ["youtubeId", "watchPercent", "status", "videoDurationSeconds", "lastUpdatedAt"],
+          "properties": {
+            "youtubeId": { "type": "string", "minLength": 1 },
+            "watchPercent": { "type": "number", "minimum": 0, "maximum": 100 },
+            "status": {
+              "type": "string",
+              "enum": ["unwatched", "in-progress", "watched"]
+            },
+            "videoDurationSeconds": { "type": "number", "minimum": 0 },
+            "lastUpdatedAt": { "type": "string", "format": "date-time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
