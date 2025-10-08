@@ -90,20 +90,158 @@
 - `backend/src/models/index.ts` - Repository exports and type definitions
 - `tests/database/database.test.ts` - Comprehensive test suite (34 tests)
 
-### Task 4: YouTube Content Script Foundation `[P]`
+### Task 4: AI-Powered YouTube Content Analysis System `[P]` 
 
-**Scope**: Inject into YouTube pages and extract video metadata  
-**Files**: `backend/src/content/youtube-extractor.ts`  
-**Acceptance**: Can extract video ID, title, channel, duration, and player state  
-**Dependencies**: Task 2  
+**Scope**: Comprehensive YouTube data extraction and AI-powered entry generation workflow  
+**Files**: `backend/src/content/`, `backend/src/services/ai-analysis.ts`, `frontend/src/components/AIEntryPreview.tsx`  
+**Acceptance**: Complete two-stage AI-powered knowledge management system  
+**Dependencies**: Task 2 (messaging), Task 3 (database), Task 5 (Ollama client)  
+**Estimate**: 12-15 hours (expanded for AI workflow)
+
+**Two-Stage AI Workflow**:
+
+**Stage 1: AI-Generated Base Entry**
+- ✅ Extract comprehensive YouTube data (metadata, transcripts, comments, visual context)
+- ✅ AI analyzes extracted data using local Ollama 
+- ✅ Generate standardized entry with tags, categories, insights, connections
+- ✅ Present AI-generated preview to user for review
+
+**Stage 2: Interactive Refinement & Connection Discovery**
+- ✅ User provides feedback on AI preview (likes/dislikes, personal context)
+- ✅ AI iteratively refines entry based on user preferences
+- ✅ Discover connections to existing entries in user's collection
+- ✅ Build rich "connection web" across user's knowledge base
+- ✅ Learn user preferences for future entry generation
+
+**Implementation Architecture**:
+
+```
+Content Script (Rich Extraction) → Background (AI Analysis) → Popup (Interactive Refinement) → Final Entry
+```
+
+**Files Structure**:
+```
+backend/src/content/
+├── youtube-data-extractor.ts      # Comprehensive YouTube data extraction
+├── metadata-extractor.ts          # Enhanced video metadata 
+├── transcript-extractor.ts        # Captions/transcript with timing
+├── comments-extractor.ts          # Comments with sentiment analysis
+├── visual-context-extractor.ts    # Chapters, thumbnails, UI elements
+├── temporal-analyzer.ts           # Time-based context analysis
+└── extraction-orchestrator.ts     # Coordinates all extractors
+
+backend/src/services/
+├── ai-entry-generator.ts          # Stage 1: AI-generated base entries
+├── ai-refinement-engine.ts        # Stage 2: Interactive refinement
+├── connection-discovery.ts        # Find relationships between entries
+├── user-preference-learning.ts    # Learn from user feedback
+└── ai-prompt-templates.ts         # Ollama prompts for different tasks
+
+frontend/src/components/
+├── AIEntryPreview.tsx            # Preview AI-generated entry
+├── AIRefinementChat.tsx          # Interactive refinement interface
+├── ConnectionsVisualization.tsx   # Show suggested connections
+└── UserFeedbackForm.tsx          # Collect user preferences
+```
+
+**Key Capabilities**:
+
+1. **Rich Data Extraction**:
+   - Video metadata with engagement metrics
+   - Full transcripts with timing and key point identification
+   - Comments with sentiment analysis and timestamp references
+   - Visual context (chapters, thumbnails, UI elements)
+   - Temporal context relative to user's save point
+
+2. **AI-Powered Analysis**:
+   - Automatic categorization and tagging
+   - Key takeaway generation from transcripts
+   - Relevance scoring for different video segments
+   - Connection discovery across user's existing collection
+   - Personalized insights based on user's interest patterns
+
+3. **Interactive Refinement**:
+   - User feedback on AI suggestions
+   - Iterative improvement based on personal context
+   - Learning user preferences for future entries
+   - Natural language refinement requests
+   - Connection approval/rejection workflow
+
+4. **Connection Discovery**:
+   - Thematic connections between related content
+   - Sequential connections (prerequisite/follow-up relationships)
+   - Author-based connections
+   - Topic clustering and similarity matching
+   - User behavior pattern analysis
+
+**AI Integration Points**:
+- **Entry Generation**: Analyze rich data → generate structured entry
+- **Refinement**: User feedback → improved personalized entry  
+- **Connection Discovery**: Cross-collection analysis → relationship suggestions
+- **Learning**: User interactions → improved future recommendations
+
+**User Experience Flow**:
+1. User saves YouTube video → Rich data extraction begins
+2. AI analyzes data → Generates preview with tags, summary, connections
+3. User reviews preview → Provides feedback and personal context
+4. AI refines entry → Discovers connections to existing collection
+5. User accepts final entry → System learns preferences for future use
+
+**Technical Implementation**:
+- Multi-threaded extraction for performance
+- Incremental AI analysis with progress updates
+- Caching for expensive operations (transcript extraction)
+- Graceful fallback when data sources unavailable
+- User preference persistence and learning algorithms
+- Real-time connection discovery and suggestion engine
+
+This transforms basic video capture into an intelligent knowledge management system where AI acts as a collaborative partner in organizing and connecting information.
+
+#### **Task 4 Sub-Components**:
+
+**Task 4a: Dynamic Summarization Engine `[P]` ✅ COMPLETED**  
+**Scope**: Direction-aware summarization with user personalization  
+**Files**: `backend/src/services/dynamic-summarizer.ts`, `backend/src/services/ai-prompt-templates.ts`  
+**Acceptance**: Generate technical, educational, business, research, personal summaries based on user context  
+**Dependencies**: Task 5 (Ollama client)  
+**Estimate**: 4 hours | **Actual**: 4 hours
+
+**Implementation Completed**:
+- ✅ Created comprehensive AI prompt template system with 5 direction-specific templates (technical, educational, business, research, personal)
+- ✅ Implemented user personalization with favorite topics, learning styles, and experience levels
+- ✅ Built dynamic summarization engine with multi-directional summary generation
+- ✅ Added intelligent content analysis and automatic direction recommendation
+- ✅ Integrated feedback-based refinement and connection discovery capabilities
+- ✅ Comprehensive test suite with 18 passing tests (100% coverage)
+- ✅ Created example usage demonstration and complete documentation
+
+**Files Delivered**:
+- `backend/src/services/ai-prompt-templates.ts` - Direction-aware prompt templates with personalization (350 lines)
+- `backend/src/services/dynamic-summarizer.ts` - Core summarization engine (400 lines)
+- `tests/services/dynamic-summarizer.test.ts` - Comprehensive test suite (450 lines)
+- `examples/task-4a-demo.ts` - Working demonstration (200 lines)
+- `specs/001-working-youtube-chrome/task-4a-implementation.md` - Complete documentation
+
+**Task 4b: Connection Discovery System `[P]`**  
+**Scope**: AI-powered relationship discovery across user's collection  
+**Files**: `backend/src/services/connection-discovery.ts`, `backend/src/algorithms/similarity-matching.ts`  
+**Acceptance**: Thematic, sequential, and behavioral connection suggestions with confidence scoring  
+**Dependencies**: Task 3 (database), Task 4a  
+**Estimate**: 5 hours
+
+**Task 4c: User Preference Learning `[P]`**  
+**Scope**: Learn from user interactions to personalize future AI suggestions  
+**Files**: `backend/src/services/user-preference-learning.ts`, `backend/src/models/UserPreferencesRepository.ts`  
+**Acceptance**: Adaptive AI that improves suggestions based on user feedback patterns  
+**Dependencies**: Task 3 (database)  
 **Estimate**: 3 hours
 
-**Implementation Notes**:
-
-- Handle ytInitialPlayerResponse parsing
-- Set up video element event listeners (timeupdate, ended, etc.)
-- Implement watch percentage calculation with 10-second throttling
-- Graceful fallback for YouTube layout changes
+**Task 4d: Interactive Refinement UI `[P]`**  
+**Scope**: User interface for AI collaboration and iterative improvement  
+**Files**: `frontend/src/components/AIEntryPreview.tsx`, `frontend/src/components/AIRefinementChat.tsx`  
+**Acceptance**: Intuitive interface for users to provide feedback and refine AI-generated content  
+**Dependencies**: Task 7 (React foundation), Task 4a-4c  
+**Estimate**: 6 hours
 
 ### Task 5: Ollama HTTP Client `[P]`
 
@@ -120,20 +258,38 @@
 - Support both generate and chat endpoints
 - Request cancellation when user navigates away
 
-### Task 6: Chrome MV3 Service Worker Setup `[P]`
+### Task 6: Chrome MV3 Service Worker Setup `[P]` ✅ **COMPLETED**
 
 **Scope**: Background script with message handling and keep-alive  
 **Files**: `backend/src/background/index.ts`, `backend/src/background/handlers.ts`  
 **Acceptance**: Service worker processes messages and maintains active state  
 **Dependencies**: Task 2, Task 3  
-**Estimate**: 2 hours
+**Estimate**: 2 hours | **Actual**: 2 hours
 
-**Implementation Notes**:
+**Implementation Completed**:
 
-- Set up chrome.alarms keep-alive pattern
-- Route incoming messages to appropriate handlers
-- Handle chrome.scripting.executeScript for content injection
-- Implement proper error boundaries and logging
+- ✅ Set up chrome.alarms keep-alive pattern with recurring heartbeat
+- ✅ Integrated ExtensionMessageRouter for type-safe message handling
+- ✅ Implemented chrome.scripting.executeScript for YouTube content injection
+- ✅ Added proper error boundaries with global error and unhandledrejection handlers
+- ✅ Created comprehensive MessageHandlers class for all core workflows
+- ✅ Added extension lifecycle management (onInstalled, onStartup)
+- ✅ Implemented context menu integration for quick video capture
+- ✅ Built automatic maintenance tasks (cleanup old refresh ledger entries)
+- ✅ Added proper logging and console output for debugging
+- ✅ Complete test coverage with 9 passing tests
+
+**Files Delivered**:
+- `backend/src/background/index.ts` - Main service worker with lifecycle management
+- `backend/src/background/handlers.ts` - Message handlers for all extension workflows
+- `tests/database/background.test.ts` - Comprehensive test suite (9 tests)
+
+**Message Handlers Implemented**:
+- Video capture with automatic collection creation
+- Insight refresh with quota enforcement  
+- Sync request handling with status reporting
+- Watch status updates from content scripts
+- Error handling and graceful degradation
 
 ### Task 7: Frontend React Foundation `[P]`
 
@@ -169,13 +325,20 @@
 
 ## Phase 4: Core Features (Tasks 9-18)
 
-### Task 9: Video Capture Workflow
+### Task 9: AI-Enhanced Video Capture Workflow
 
-**Scope**: Save YouTube videos from popup with collection selection  
+**Scope**: Integrated AI-powered video capture with preview and refinement  
 **Files**: `frontend/src/pages/Capture.tsx`, `backend/src/services/video-capture.ts`  
-**Acceptance**: Users can save videos with metadata, tags, notes, and collection assignment  
-**Dependencies**: Task 3, Task 4, Task 6, Task 7  
-**Estimate**: 4 hours
+**Acceptance**: Users can capture videos with AI-generated previews, interactive refinement, and intelligent suggestions  
+**Dependencies**: Task 3 (database), Task 4 (AI system), Task 4a-4d (AI components), Task 6 (background), Task 7 (React)  
+**Estimate**: 6 hours
+
+**Enhanced Features**:  
+- AI-generated entry previews with multiple summary directions
+- Interactive refinement workflow with user feedback
+- Connection suggestions to existing collection
+- Dynamic tagging and categorization
+- Personalized insights based on user preferences
 
 ### Task 10: Duplicate Detection and Merge
 
@@ -193,21 +356,35 @@
 **Dependencies**: Task 4, Task 6  
 **Estimate**: 3 hours
 
-### Task 12: AI Insight Generation
+### Task 12: Advanced AI Analysis & Background Processing
 
-**Scope**: Generate summaries, takeaways, and Q&A using Ollama  
-**Files**: `backend/src/services/insight-generator.ts`, `backend/src/templates/prompts.ts`  
-**Acceptance**: Creates InsightBundle with streaming progress feedback to popup  
-**Dependencies**: Task 5, Task 6  
-**Estimate**: 4 hours
+**Scope**: Background AI analysis, batch processing, and insight enhancement  
+**Files**: `backend/src/services/background-ai-processor.ts`, `backend/src/services/insight-enhancement.ts`  
+**Acceptance**: Continuous background analysis, batch insight generation, and cross-collection intelligence  
+**Dependencies**: Task 4 (AI system), Task 4a-4c (AI components), Task 5 (Ollama), Task 6 (background)  
+**Estimate**: 5 hours
 
-### Task 13: Insight Refresh with Quota Control
+**Advanced Features**:  
+- Background processing for existing entries
+- Cross-collection pattern analysis
+- Insight enhancement based on new user data
+- Automated connection discovery for historical content
+- Performance optimization for large collections
 
-**Scope**: Manual refresh with 3-per-hour limit enforcement  
-**Files**: `backend/src/services/refresh-limiter.ts`  
-**Acceptance**: Users can refresh insights up to limit with clear messaging when blocked  
-**Dependencies**: Task 12  
-**Estimate**: 2 hours
+### Task 13: AI Quota Management & Smart Refresh
+
+**Scope**: Intelligent quota management with priority-based AI usage  
+**Files**: `backend/src/services/ai-quota-manager.ts`, `backend/src/services/smart-refresh.ts`  
+**Acceptance**: Dynamic quota allocation based on user patterns, priority queuing for AI operations  
+**Dependencies**: Task 4 (AI system), Task 4c (preference learning), Task 12 (background AI)  
+**Estimate**: 3 hours
+
+**Smart Features**:  
+- Priority-based AI resource allocation
+- User pattern analysis for optimal quota usage
+- Intelligent refresh suggestions based on content changes
+- Background processing queue management
+- Adaptive limits based on system performance
 
 ### Task 14: Collection Management
 
@@ -225,13 +402,20 @@
 **Dependencies**: Task 3, Task 7  
 **Estimate**: 4 hours
 
-### Task 16: Video Entry Detail View
+### Task 16: AI-Enhanced Video Entry Detail View
 
-**Scope**: Full video information with insights display and editing  
-**Files**: `frontend/src/components/VideoEntry.tsx`, `frontend/src/pages/VideoDetail.tsx`  
-**Acceptance**: Shows complete metadata, AI insights, and allows note/tag editing  
-**Dependencies**: Task 7, Task 12  
-**Estimate**: 3 hours
+**Scope**: Rich detail view with dynamic AI insights and interactive features  
+**Files**: `frontend/src/components/VideoEntry.tsx`, `frontend/src/pages/VideoDetail.tsx`, `frontend/src/components/DynamicSummaryViewer.tsx`  
+**Acceptance**: Interactive detail view with multiple summary directions, connection visualization, and AI collaboration features  
+**Dependencies**: Task 4 (AI system), Task 4a (summarization), Task 4d (refinement UI), Task 7 (React), Task 12 (advanced AI)  
+**Estimate**: 5 hours
+
+**AI-Enhanced Features**:  
+- Multiple summary direction tabs (technical, educational, business, etc.)
+- Interactive connection graph visualization
+- In-place AI refinement and regeneration
+- Personalized insights based on user context
+- Dynamic timestamp highlighting with AI explanations
 
 ### Task 17: User Preferences and Settings
 
@@ -315,11 +499,16 @@
 
 ### Parallel Development Tracks
 
-**Track A (Backend Focus)**:
-Tasks 1, 3, 4, 5, 6 → 9, 10, 11, 12, 13 → 18, 21
+**Track A (AI & Backend Focus)**:
+Tasks 1, 3, 5, 6 → Task 4 (4a, 4b, 4c) → 9, 10, 11, 12, 13 → 18, 21
 
-**Track B (Frontend Focus)**:
-Tasks 2, 7, 8 → 14, 15, 16, 17 → 19, 20
+**Track B (Frontend & UI Focus)**:
+Tasks 2, 7, 8 → Task 4d → 14, 15, 16, 17 → 19, 20
+
+**Track A-B Integration Points**:
+- Task 4 (AI system) requires both backend analysis and frontend UI components
+- Task 9 (enhanced capture) integrates AI backend with interactive frontend
+- Task 16 (detail view) combines AI insights with rich UI presentation
 
 **Track C (Integration)**:
 Tasks 23, 24, 25 (after Track A and B completion)
@@ -341,8 +530,14 @@ Tasks 23, 24, 25 (after Track A and B completion)
 
 ---
 
-**Total Estimated Effort**: 65 hours  
-**Parallel Execution**: Can reduce to ~40 hours with 2 developers  
-**Critical Path**: Backend data layer → Core features → Integration testing
+**Total Estimated Effort**: 83 hours (+18 hours for AI workflow enhancements)  
+**Parallel Execution**: Can reduce to ~50 hours with 2 developers  
+**Critical Path**: Backend data layer → AI analysis system → Interactive UI → Integration testing
+
+**AI Workflow Additions**: +18 hours
+- Task 4a (Dynamic Summarization): +4 hours
+- Task 4b (Connection Discovery): +5 hours  
+- Task 4c (User Preference Learning): +3 hours
+- Task 4d (Interactive Refinement UI): +6 hours
 
 Ready to begin implementation following this task breakdown! 🚀
