@@ -10,6 +10,8 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -20,7 +22,7 @@
       "@backend/*": ["./backend/src/*"],
       "@contracts/*": ["./specs/001-working-youtube-chrome/contracts/*"]
     },
-    "types": ["chrome", "vite/client"]
+    "types": ["chrome", "vite/client", "node", "vitest/globals"]
   },
   "include": [
     "frontend/src/**/*",

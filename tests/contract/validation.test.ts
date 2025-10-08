@@ -3,9 +3,9 @@
  * Task 1: Validates all message schemas with valid/invalid examples
  */
 import { describe, it, expect } from 'vitest';
-import { contractValidator } from '../../../backend/src/lib/validation';
-import type { ExtensionMessage } from '../../../specs/001-working-youtube-chrome/contracts/messages';
-import type { ContentScriptEvent } from '../../../specs/001-working-youtube-chrome/contracts/content-script';
+import { contractValidator } from '@backend/lib/validation';
+import type { ExtensionMessage } from '@contracts/messages';
+import type { ContentScriptEvent } from '@contracts/content-script';
 
 describe('Contract Validation', () => {
   describe('Extension Messages', () => {

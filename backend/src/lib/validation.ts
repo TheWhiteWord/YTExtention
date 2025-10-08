@@ -6,20 +6,20 @@ import Ajv, { ValidateFunction } from 'ajv';
 import addFormats from 'ajv-formats';
 
 // Import contract schemas
-import messagesSchema from '@contracts/messages.schema.json';
-import contentScriptSchema from '@contracts/content-script.schema.json';
-import ollamaSchema from '@contracts/ollama.schema.json';
-import syncExportSchema from '@contracts/sync-export.schema.json';
+import messagesSchema from '../../../specs/001-working-youtube-chrome/contracts/messages.schema.json';
+import contentScriptSchema from '../../../specs/001-working-youtube-chrome/contracts/content-script.schema.json';
+import ollamaSchema from '../../../specs/001-working-youtube-chrome/contracts/ollama.schema.json';
+import syncExportSchema from '../../../specs/001-working-youtube-chrome/contracts/sync-export.schema.json';
 
 // Import contract types
-import type { ExtensionMessage } from '@contracts/messages';
-import type { ContentScriptEvent } from '@contracts/content-script';
-import type { SyncExportDocument } from '@contracts/sync-export';
+import type { ExtensionMessage } from '../../../specs/001-working-youtube-chrome/contracts/messages';
+import type { ContentScriptEvent } from '../../../specs/001-working-youtube-chrome/contracts/content-script';
+import type { SyncExportDocument } from '../../../specs/001-working-youtube-chrome/contracts/sync-export';
 import type { 
   OllamaGenerateRequestPayload, 
   OllamaChatRequestPayload,
   OllamaStreamChunk 
-} from '@contracts/ollama';
+} from '../../../specs/001-working-youtube-chrome/contracts/ollama';
 
 class ContractValidator {
   private ajv: Ajv;
@@ -37,24 +37,26 @@ class ContractValidator {
   }
 
   private setupValidators(): void {
+    // Add the full ollama schema first to resolve $refs
+    this.ajv.addSchema(ollamaSchema, 'ollama');
+    
     // Register all contract schemas
     this.validators.set('messages', this.ajv.compile(messagesSchema));
     this.validators.set('content-script', this.ajv.compile(contentScriptSchema));
     this.validators.set('sync-export', this.ajv.compile(syncExportSchema));
     
-    // Ollama has multiple schemas in one file, need to extract
-    this.validators.set('ollama-generate', this.ajv.compile({
-      ...ollamaSchema,
-      ...ollamaSchema.$defs?.ollamaGenerateRequestPayload
-    }));
-    this.validators.set('ollama-chat', this.ajv.compile({
-      ...ollamaSchema,
-      ...ollamaSchema.$defs?.ollamaChatRequestPayload
-    }));
-    this.validators.set('ollama-chunk', this.ajv.compile({
-      ...ollamaSchema,
-      ...ollamaSchema.$defs?.ollamaStreamChunk
-    }));
+    // Now compile Ollama sub-schemas with proper $refs resolution
+    if (ollamaSchema.$defs) {
+      this.validators.set('ollama-generate', this.ajv.compile({
+        $ref: 'ollama#/$defs/ollamaGenerateRequestPayload'
+      }));
+      this.validators.set('ollama-chat', this.ajv.compile({
+        $ref: 'ollama#/$defs/ollamaChatRequestPayload'
+      }));
+      this.validators.set('ollama-chunk', this.ajv.compile({
+        $ref: 'ollama#/$defs/ollamaStreamChunk'
+      }));
+    }
   }
 
   /**
