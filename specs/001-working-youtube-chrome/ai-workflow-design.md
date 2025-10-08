@@ -26,6 +26,7 @@ graph LR
 ```
 
 **Process Flow**:
+
 1. **Rich Data Extraction** (2-3 seconds)
    - Video metadata with engagement metrics
    - Full transcript extraction with timing
@@ -60,6 +61,7 @@ graph LR
 ```
 
 **Refinement Process**:
+
 1. **User Feedback Collection**
    - Content preferences (liked/disliked aspects)
    - Personal context and notes
@@ -93,6 +95,7 @@ graph LR
 ### Content Script Layer
 
 **Rich Data Extraction System**:
+
 ```typescript
 class YouTubeDataExtractor {
   async extractComprehensiveData(captureContext: CaptureContext): Promise<YouTubeRichData> {
@@ -116,7 +119,7 @@ class YouTubeDataExtractor {
 
 **Key Extractors**:
 
-1. **MetadataExtractor**: 
+1. **MetadataExtractor**:
    - Parses `ytInitialPlayerResponse` and `ytInitialData`
    - Extracts engagement metrics, view counts, thumbnails
    - Handles multiple YouTube page layouts gracefully
@@ -144,6 +147,7 @@ class YouTubeDataExtractor {
 ### AI Analysis Engine
 
 **Entry Generation Pipeline**:
+
 ```typescript
 class AIEntryGenerator {
   async generateBaseEntry(richData: YouTubeRichData, userContext?: UserContext): Promise<AIGeneratedEntry> {
@@ -297,6 +301,7 @@ class DynamicSummarizer {
 **AI Prompt Templates**:
 
 1. **Content Categorization**:
+
 ```
 Analyze this YouTube video data and categorize it:
 
@@ -310,6 +315,7 @@ Provide category with confidence score and reasoning.
 ```
 
 2. **Dynamic Direction-Aware Summarization**:
+
 ```
 Create a {summaryDirection} summary of this YouTube video:
 
@@ -335,6 +341,7 @@ Output Format:
 **Summary Direction Templates**:
 
 **Technical Direction**:
+
 ```
 Focus on implementation details, technical concepts, code examples, and methodologies.
 Key Points should include:
@@ -346,6 +353,7 @@ Key Points should include:
 ```
 
 **Educational Direction**:
+
 ```
 Focus on learning objectives, pedagogical structure, and knowledge transfer.
 Key Points should include:
@@ -357,6 +365,7 @@ Key Points should include:
 ```
 
 **Business Direction**:
+
 ```
 Focus on business value, strategic insights, and actionable outcomes.
 Key Points should include:
@@ -368,6 +377,7 @@ Key Points should include:
 ```
 
 **Research Direction**:  
+
 ```
 Focus on findings, methodology, evidence, and academic rigor.
 Key Points should include:
@@ -379,6 +389,7 @@ Key Points should include:
 ```
 
 **Personal Direction**:
+
 ```
 Focus on personal relevance, growth opportunities, and individual application.
 Key Points should include:  
@@ -390,6 +401,7 @@ Key Points should include:
 ```
 
 **Creative Direction**:
+
 ```
 Focus on creative insights, inspiration, and innovative thinking.
 Key Points should include:
@@ -401,6 +413,7 @@ Key Points should include:
 ```
 
 3. **Tag Generation**:
+
 ```
 Generate relevant tags for this video based on comprehensive analysis:
 
@@ -415,6 +428,7 @@ Generate 5-8 tags that are:
 ```
 
 4. **Connection Discovery**:
+
 ```
 Find connections between this new video and existing collection:
 
@@ -432,6 +446,7 @@ Suggest connections with types:
 ### Refinement Engine
 
 **Interactive Improvement System**:
+
 ```typescript
 class AIRefinementEngine {
   async refineEntry(
@@ -468,6 +483,7 @@ class AIRefinementEngine {
 ### Connection Discovery System
 
 **Knowledge Graph Builder**:
+
 ```typescript
 class ConnectionDiscoveryEngine {
   async discoverConnections(
@@ -509,6 +525,7 @@ class ConnectionDiscoveryEngine {
 ### AI Entry Preview Component
 
 **Interactive Preview Interface**:
+
 ```typescript
 interface AIEntryPreviewProps {
   aiEntry: AIGeneratedEntry;
@@ -553,6 +570,7 @@ const AIEntryPreview: React.FC<AIEntryPreviewProps> = ({
 ### Refinement Chat Interface
 
 **Natural Language Interaction**:
+
 - "Focus more on the technical aspects"
 - "I'm especially interested in the section around 15 minutes"
 - "Connect this to my machine learning collection"
@@ -588,6 +606,7 @@ const AIEntryPreview: React.FC<AIEntryPreviewProps> = ({
 ### User Preference Learning Algorithm
 
 **Learning Dimensions**:
+
 - **Content Preferences**: Topics, formats, complexity levels user prefers
 - **Tagging Style**: Consistent patterns in user's tag selection
 - **Connection Patterns**: Types of relationships user finds valuable
@@ -595,6 +614,7 @@ const AIEntryPreview: React.FC<AIEntryPreviewProps> = ({
 - **Temporal Patterns**: When and how user typically saves content
 
 **Adaptation Mechanisms**:
+
 - Weight AI suggestions based on historical user acceptance
 - Adjust prompt templates based on user refinement patterns
 - Personalize connection discovery algorithms
@@ -628,24 +648,28 @@ class UserPreferenceLearningEngine {
 ## Implementation Roadmap
 
 ### Phase 1: Rich Data Extraction (Week 1)
+
 - ✅ Enhanced content script with multiple extractors
 - ✅ Comprehensive YouTube data structure
 - ✅ Robust DOM parsing with fallbacks
 - ✅ Performance optimization and caching
 
 ### Phase 2: AI Analysis Pipeline (Week 2)  
+
 - ✅ Ollama integration for content analysis
 - ✅ Entry generation with categorization and tagging
 - ✅ Basic connection discovery algorithms
 - ✅ Confidence scoring and reasoning
 
 ### Phase 3: Interactive Refinement (Week 3)
+
 - ✅ User feedback collection interface
 - ✅ AI refinement engine with iteration
 - ✅ Enhanced connection discovery
 - ✅ User preference learning system
 
 ### Phase 4: Advanced Features (Week 4)
+
 - ✅ Knowledge graph visualization
 - ✅ Advanced connection algorithms
 - ✅ Performance optimization

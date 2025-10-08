@@ -13,6 +13,7 @@ import {
   SummaryDirection,
   UserContext
 } from './ai-prompt-templates.js';
+import { userPreferenceLearningEngine } from './user-preference-learning.js';
 
 export interface SummarizationResult {
   summary: string;
@@ -143,6 +144,87 @@ export class DynamicSummarizer {
       };
     } catch (error) {
       throw new Error(`Summarization failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  /**
+   * Generate a personalized summary based on user learning profile
+   */
+  static async generatePersonalizedSummary(
+    videoData: VideoData,
+    ollamaClient: any,
+    options: {
+      model?: string;
+      insightDepth?: 'concise' | 'standard' | 'extended';
+      videoEntryId?: string;
+      youtubeId?: string;
+      contextualInfo?: {
+        timeOfDay?: number;
+        sessionType?: 'quick' | 'focused' | 'exploration';
+        recentActivity?: 'high' | 'medium' | 'low';
+      };
+    } = {}
+  ): Promise<SummarizationResult> {
+    const startTime = Date.now();
+    
+    try {
+      // Get user's personalization context
+      const personalizationContext = await userPreferenceLearningEngine.getPersonalizationContext(options.contextualInfo);
+      
+      // Check if personalization is ready
+      const isPersonalizationReady = await userPreferenceLearningEngine.isPersonalizationReady();
+      
+      // Use personalized direction or fall back to default
+      const preferredDirection = isPersonalizationReady 
+        ? personalizationContext.preferredSummaryDirection
+        : 'educational'; // Default fallback
+      
+      // Generate personalized user context
+      const personalizedUserContext: UserContext = {
+        goals: personalizationContext.userGoals,
+        interests: personalizationContext.interests,
+        currentProjects: []
+      };
+      
+      // Create summarization request with personalization
+      const request: SummarizationRequest = {
+        videoData,
+        context: {
+          direction: preferredDirection as SummaryDirection, // Cast to match ai-prompt-templates type
+          insightDepth: options.insightDepth || 'standard'
+        },
+        model: options.model
+      };
+      
+      // Generate summary using existing method
+      const result = await this.generateSummary(request, ollamaClient);
+      
+      // Record this interaction for learning if videoEntryId provided
+      if (options.videoEntryId) {
+        await userPreferenceLearningEngine.learnFromInteraction({
+          interactionType: 'entry_creation',
+          videoEntryId: options.videoEntryId,
+          context: {
+            videoTitle: videoData.title,
+            videoChannel: videoData.channelTitle || 'Unknown',
+            videoDuration: videoData.duration || 0,
+            videoTopics: videoData.tags || []
+          },
+          userActions: {
+            summaryDirection: preferredDirection as any, // Type compatibility
+            personalContext: `Personalized with ${personalizedUserContext.goals?.length || 0} goals`
+          },
+          outcome: {
+            finalEntryAccepted: true, // Will be updated based on actual user interaction
+            iterationCount: 1,
+            timeToCompletion: Date.now() - startTime
+          }
+        });
+      }
+      
+      return result;
+    } catch (error) {
+      throw new Error(`Personalized summary generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
 
@@ -300,17 +382,42 @@ export class DynamicSummarizer {
   }
 
   /**
-   * Refine a summary based on user feedback
+   * Refine a summary based on user feedback with learning integration
    */
   static async refineSummaryWithFeedback(
     originalSummary: SummarizationResult,
     videoData: VideoData,
     feedback: UserFeedback,
-    ollamaClient: any
+    ollamaClient: any,
+    options: {
+      videoEntryId?: string;
+    } = {}
   ): Promise<SummarizationResult> {
     const startTime = Date.now();
     
     try {
+      // Record AI feedback for learning
+      if (options.videoEntryId) {
+        await userPreferenceLearningEngine.learnFromAIFeedback({
+          videoEntryId: options.videoEntryId,
+          suggestionType: 'summary',
+          originalSuggestion: {
+            summary: originalSummary.summary,
+            direction: originalSummary.direction
+          },
+          userFeedback: {
+            accepted: false, // They're asking for refinement
+            modifications: feedback,
+            reasons: feedback.disliked || ['refinement requested']
+          },
+          contextFactors: {
+            videoComplexity: 'intermediate', // Could be enhanced with actual analysis
+            userExperience: 'intermediate', // Could get from personalization context
+            sessionContext: `refinement after ${originalSummary.processingTimeMs}ms`
+          }
+        });
+      }
+      
       // Generate refinement prompt based on feedback
       const refinementPrompt = AIPromptTemplates.generateFeedbackLearningPrompt(
         feedback,
@@ -327,7 +434,7 @@ export class DynamicSummarizer {
           num_predict: originalSummary.metadata.maxTokens
         },
         metadata: {
-          videoEntryId: 'temp-id',
+          videoEntryId: options.videoEntryId || 'temp-id',
           youtubeId: 'temp-youtube-id',
           insightDepth: originalSummary.metadata.insightDepth,
           requestedAt: new Date().toISOString()
@@ -336,7 +443,7 @@ export class DynamicSummarizer {
 
       const processingTime = Date.now() - startTime;
 
-      return {
+      const refinedSummary = {
         ...originalSummary,
         summary: ollamaResponse.response || ollamaResponse.content,
         processingTimeMs: processingTime,
@@ -346,6 +453,36 @@ export class DynamicSummarizer {
           tokenCount: ollamaResponse.eval_count
         }
       };
+      
+      // Record successful refinement interaction
+      if (options.videoEntryId) {
+        await userPreferenceLearningEngine.learnFromInteraction({
+          interactionType: 'refinement',
+          videoEntryId: options.videoEntryId,
+          context: {
+            videoTitle: videoData.title,
+            videoChannel: videoData.channelTitle || 'Unknown',
+            videoDuration: videoData.duration || 0,
+            videoTopics: videoData.tags || []
+          },
+          userActions: {
+            summaryFeedback: {
+              liked: feedback.liked || [],
+              disliked: feedback.disliked || [],
+              requestedChanges: feedback.customNotes || 'General refinement'
+            },
+            refinementPrompts: [refinementPrompt]
+          },
+          outcome: {
+            finalEntryAccepted: true, // Assuming refinement is accepted
+            iterationCount: 2, // Second iteration after refinement
+            timeToCompletion: processingTime,
+            userSatisfaction: 0.8 // Could be enhanced with actual user rating
+          }
+        });
+      }
+
+      return refinedSummary;
     } catch (error) {
       throw new Error(`Summary refinement failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
