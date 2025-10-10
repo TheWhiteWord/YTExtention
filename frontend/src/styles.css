@@ -1,0 +1,134 @@
+/**
+ * Task 7: Frontend React Foundation - Base Styles
+ * Tailwind CSS imports and base styling for the popup extension
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Base styles for popup extension */
+@layer base {
+  html, body {
+    @apply m-0 p-0 w-full h-full;
+  }
+  
+  #root {
+    @apply w-full h-full;
+  }
+  
+  /* Extension popup specific constraints */
+  .popup-container {
+    @apply w-popup h-popup overflow-hidden;
+    max-width: 400px;
+    max-height: 600px;
+  }
+  
+  /* Custom scrollbar for better UX in constrained space */
+  .custom-scrollbar::-webkit-scrollbar {
+    @apply w-2;
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar-track {
+    @apply bg-gray-100;
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    @apply bg-gray-300 rounded;
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    @apply bg-gray-400;
+  }
+}
+
+@layer components {
+  /* Navigation component styles */
+  .nav-button {
+    @apply px-3 py-2 text-sm font-medium rounded-md transition-colors duration-200;
+  }
+  
+  .nav-button-active {
+    @apply bg-youtube-red text-white;
+  }
+  
+  .nav-button-inactive {
+    @apply text-gray-600 hover:text-gray-900 hover:bg-gray-100;
+  }
+  
+  /* Card component styles */
+  .card {
+    @apply bg-white rounded-lg shadow-sm border border-gray-200 p-4;
+  }
+  
+  .card-header {
+    @apply text-lg font-semibold text-gray-900 mb-2;
+  }
+  
+  /* Button variants */
+  .btn-primary {
+    @apply bg-youtube-red text-white px-4 py-2 rounded-md hover:bg-red-700 transition-colors duration-200;
+  }
+  
+  .btn-secondary {
+    @apply bg-gray-200 text-gray-900 px-4 py-2 rounded-md hover:bg-gray-300 transition-colors duration-200;
+  }
+  
+  .btn-outline {
+    @apply border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors duration-200;
+  }
+  
+  /* Form input styles */
+  .form-input {
+    @apply w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-youtube-red focus:border-transparent;
+  }
+  
+  .form-label {
+    @apply block text-sm font-medium text-gray-700 mb-1;
+  }
+  
+  /* Loading spinner */
+  .spinner {
+    @apply inline-block animate-spin rounded-full h-4 w-4 border-b-2 border-youtube-red;
+  }
+}
+
+@layer utilities {
+  /* Popup-specific utilities */
+  .popup-safe-area {
+    @apply p-4 max-h-full overflow-y-auto;
+  }
+  
+  .popup-header {
+    @apply sticky top-0 bg-white z-10 border-b border-gray-200 pb-3 mb-4;
+  }
+  
+  .popup-content {
+    @apply flex-1 overflow-y-auto custom-scrollbar;
+  }
+  
+  .popup-footer {
+    @apply sticky bottom-0 bg-white border-t border-gray-200 pt-3 mt-4;
+  }
+  
+  /* Responsive text for small popup space */
+  .text-popup-xs {
+    @apply text-xs;
+  }
+  
+  .text-popup-sm {
+    @apply text-sm;
+  }
+  
+  /* YouTube branding colors */
+  .bg-youtube {
+    @apply bg-youtube-red;
+  }
+  
+  .text-youtube {
+    @apply text-youtube-red;
+  }
+  
+  .border-youtube {
+    @apply border-youtube-red;
+  }
+}
