@@ -5,14 +5,20 @@
 
 import { 
   videoEntryRepository, 
-  collectionRepository,
-  videoCollectionLinkRepository,
-  refreshLedgerRepository,
-  type CreateVideoEntryInput
+  refreshLedgerRepository
 } from '../models/index';
+import { VideoCaptureService } from '../services/video-capture';
+import { WatchStatusService } from '../services/watch-status';
 import type { ExtensionMessage } from '../../../specs/001-working-youtube-chrome/contracts/messages';
 
 export class MessageHandlers {
+  private videoCaptureService: VideoCaptureService;
+  private watchStatusService: WatchStatusService;
+
+  constructor() {
+    this.videoCaptureService = new VideoCaptureService();
+    this.watchStatusService = new WatchStatusService();
+  }
   
   /**
    * Handle video capture request from popup
@@ -27,73 +33,27 @@ export class MessageHandlers {
     console.log('🎥 Handling video capture request:', message.payload);
 
     try {
-      if (message.kind !== 'popup.capture.request') {
-        throw new Error('Invalid message kind');
-      }
-      const { youtubeId, canonicalUrl, collections } = message.payload;
+      const { youtubeId, canonicalUrl, collections, notes, tags, collectedAt } = message.payload;
       
-      // Check if video already exists
-      const existingVideo = await videoEntryRepository.findByYoutubeId(youtubeId);
-      if (existingVideo) {
-        return {
-          kind: 'background.capture.success',
-          payload: {
-            videoEntryId: existingVideo.videoEntryId,
-            youtubeId: existingVideo.youtubeId,
-            createdAt: existingVideo.createdAt,
-            alreadyExisted: true
-          }
-        };
-      }
-
-      // Create new video entry (will need metadata from content script)
-      const videoInput: CreateVideoEntryInput = {
+      // Use the enhanced video capture service
+      const result = await this.videoCaptureService.captureVideo({
         youtubeId,
         canonicalUrl,
-        title: `YouTube Video ${youtubeId}`, // Placeholder - will be updated with real metadata
-        channelTitle: 'Unknown Channel',
-        description: '',
-        publishedAt: new Date().toISOString(),
-        durationSeconds: 0,
-        thumbnailUrl: `https://i.ytimg.com/vi/${youtubeId}/maxresdefault.jpg`,
-        tags: [],
-        notes: ''
-      };
-
-      const videoEntry = await videoEntryRepository.create(videoInput);
-
-      // Add to specified collections
-      if (collections && collections.length > 0) {
-        for (const collectionName of collections) {
-          try {
-            // Find or create collection
-            let collection = await collectionRepository.findByName(collectionName);
-            if (!collection) {
-              collection = await collectionRepository.create({
-                name: collectionName,
-                description: `Auto-created collection for ${collectionName}`,
-                color: '#3B82F6'
-              });
-            }
-
-            // Add video to collection
-            await videoCollectionLinkRepository.addVideoToCollection({
-              videoEntryId: videoEntry.videoEntryId,
-              collectionId: collection.collectionId
-            });
-          } catch (error) {
-            console.warn(`Failed to add video to collection ${collectionName}:`, error);
-          }
-        }
-      }
+        collectedAt,
+        collections,
+        notes,
+        tags
+      });
 
       return {
         kind: 'background.capture.success',
         payload: {
-          videoEntryId: videoEntry.videoEntryId,
-          youtubeId: videoEntry.youtubeId,
-          createdAt: videoEntry.createdAt,
-          alreadyExisted: false
+          videoEntryId: result.videoEntryId,
+          youtubeId: result.youtubeId,
+          createdAt: result.createdAt,
+          alreadyExisted: result.alreadyExisted,
+          aiProcessingStarted: result.aiProcessingStarted,
+          suggestedConnections: result.suggestedConnections
         }
       };
 
@@ -210,29 +170,31 @@ export class MessageHandlers {
     console.log('⏱️ Handling watch status update:', message.payload);
 
     try {
-      const { youtubeId, watchPercent } = message.payload;
+      const { youtubeId, watchPercent, status, videoDurationSeconds, lastUpdatedAt } = message.payload;
 
-      // Find video entry by YouTube ID
-      const videoEntry = await videoEntryRepository.findByYoutubeId(youtubeId);
-      if (!videoEntry) {
-        console.warn(`Video entry not found for YouTube ID: ${youtubeId}`);
-        return { success: false, reason: 'VIDEO_NOT_FOUND' };
+      // Use watch status service to handle the update
+      const success = await this.watchStatusService.updateWatchStatus({
+        youtubeId,
+        watchPercent,
+        status,
+        videoDurationSeconds,
+        lastUpdatedAt
+      });
+
+      if (success) {
+        // Get updated video entry for response
+        const videoEntry = await videoEntryRepository.findByYoutubeId(youtubeId);
+        return {
+          success: true,
+          videoEntryId: videoEntry?.videoEntryId || null,
+          updatedAt: lastUpdatedAt
+        };
+      } else {
+        return {
+          success: false,
+          reason: 'VIDEO_NOT_FOUND'
+        };
       }
-
-      // Update watch progress
-      await videoEntryRepository.updateWatchProgress(
-        videoEntry.videoEntryId,
-        watchPercent
-      );
-
-      // Note: Duration update would be handled in a separate method
-      // videoDurationSeconds is captured but not used for now
-
-      return {
-        success: true,
-        videoEntryId: videoEntry.videoEntryId,
-        updatedAt: new Date().toISOString()
-      };
 
     } catch (error) {
       console.error('Watch status update failed:', error);

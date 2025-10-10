@@ -77,19 +77,57 @@ export class FrontendMessaging {
    * Check if current tab is a YouTube page
    */
   async isYouTubePage(): Promise<boolean> {
-    const tab = await this.getCurrentTab();
-    return tab?.url?.includes('youtube.com/watch') || false;
+    try {
+      const tab = await this.getCurrentTab();
+      console.log('Checking YouTube page for URL:', tab?.url);
+      
+      if (!tab?.url) return false;
+      
+      // Check for various YouTube URL patterns
+      const youtubePatterns = [
+        /youtube\.com\/watch\?.*v=/,
+        /youtu\.be\//,
+        /youtube\.com\/embed\//,
+        /m\.youtube\.com\/watch\?.*v=/
+      ];
+      
+      return youtubePatterns.some(pattern => pattern.test(tab.url!));
+    } catch (error) {
+      console.error('Error checking YouTube page:', error);
+      return false;
+    }
   }
 
   /**
    * Extract YouTube video ID from current tab
    */
   async getYouTubeVideoId(): Promise<string | null> {
-    const tab = await this.getCurrentTab();
-    if (!tab?.url) return null;
+    try {
+      const tab = await this.getCurrentTab();
+      if (!tab?.url) return null;
 
-    const match = tab.url.match(/[?&]v=([^&]+)/);
-    return match ? match[1] : null;
+      console.log('Extracting video ID from URL:', tab.url);
+
+      // Try different YouTube URL patterns
+      const patterns = [
+        /[?&]v=([^&]+)/,           // youtube.com/watch?v=ID
+        /youtu\.be\/([^?&]+)/,     // youtu.be/ID
+        /embed\/([^?&]+)/,         // youtube.com/embed/ID
+      ];
+
+      for (const pattern of patterns) {
+        const match = tab.url.match(pattern);
+        if (match) {
+          console.log('Found video ID:', match[1]);
+          return match[1];
+        }
+      }
+
+      return null;
+    } catch (error) {
+      console.error('Error extracting video ID:', error);
+      return null;
+    }
   }
 }
 
@@ -157,14 +195,35 @@ export function useExtensionMessaging() {
     []
   );
 
+  const getCurrentTab = React.useCallback(
+    async (): Promise<chrome.tabs.Tab | null> => {
+      return frontendMessaging.getCurrentTab();
+    },
+    []
+  );
+
+  const isYouTubePage = React.useCallback(
+    async (): Promise<boolean> => {
+      return frontendMessaging.isYouTubePage();
+    },
+    []
+  );
+
+  const getYouTubeVideoId = React.useCallback(
+    async (): Promise<string | null> => {
+      return frontendMessaging.getYouTubeVideoId();
+    },
+    []
+  );
+
   return {
     isConnected,
     sendToBackground,
     sendToActiveTab,
     onMessage,
-    getCurrentTab: frontendMessaging.getCurrentTab,
-    isYouTubePage: frontendMessaging.isYouTubePage,
-    getYouTubeVideoId: frontendMessaging.getYouTubeVideoId
+    getCurrentTab,
+    isYouTubePage,
+    getYouTubeVideoId
   };
 }
 

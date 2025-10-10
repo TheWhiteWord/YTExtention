@@ -24,7 +24,7 @@ DESIGN NOTES:
 - efficient data storage and retrieval
 
 USER EXPERIENCE:
-- As user lands on a variable url (right now youtube only ) the app allows to save the video to a collection.
+- As user lands on a supported url (right now youtube only ) the app allows to save the video to a collection.
 - Using the metadata of the video (title, description, tags, transcript, comments etc.) the app generatesset of relevant data to be saved using the Ollama API.
 This includes:
   - summary of the video
