@@ -4,7 +4,7 @@
  */
 
 import { v4 as uuid } from 'uuid';
-import { getDatabase, Collection } from '../services/database.js';
+import { getDatabase, Collection } from '../services/database';
 
 export interface CreateCollectionInput {
   name: string;

@@ -4,7 +4,7 @@
  */
 
 import { v4 as uuid } from 'uuid';
-import { getDatabase, InsightBundle } from '../services/database.js';
+import { getDatabase, InsightBundle } from '../services/database';
 
 export interface CreateInsightBundleInput {
   videoEntryId: string;

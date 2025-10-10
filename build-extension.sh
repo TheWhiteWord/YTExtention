@@ -5,8 +5,17 @@
 
 echo "Building YouTube Collections Extension..."
 
-# Build with Vite
+# Clean dist directory first
+rm -rf dist
+mkdir -p dist
+
+# Build frontend and content scripts first
+echo "Building frontend and content scripts..."
 npm run build:extension
+
+# Build service worker separately with IIFE format
+echo "Building service worker..."
+npx vite build --config vite.background.config.ts
 
 # Copy HTML files from frontend subdirectory to root
 echo "Fixing HTML file locations..."

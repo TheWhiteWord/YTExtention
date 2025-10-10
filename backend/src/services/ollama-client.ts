@@ -2,12 +2,12 @@
  * Task 5: Ollama HTTP Client
  * Local API integration with streaming support, error handling, and request cancellation
  */
-import { contractValidator } from '../lib/validation.js';
+import { contractValidator } from '../lib/validation';
 import type {
   OllamaGenerateRequestPayload,
   OllamaChatRequestPayload,
   OllamaStreamChunk
-} from '../../../specs/001-working-youtube-chrome/contracts/ollama.js';
+} from '../../../specs/001-working-youtube-chrome/contracts/ollama';
 
 export interface OllamaClientOptions {
   baseUrl?: string;

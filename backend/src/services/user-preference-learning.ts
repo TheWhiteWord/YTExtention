@@ -22,7 +22,7 @@ import {
   AddUserInteractionInput,
   AddAIFeedbackInput,
   userPreferencesRepository
-} from '../models/UserPreferencesRepository.js';
+} from '../models/UserPreferencesRepository';
 
 
 

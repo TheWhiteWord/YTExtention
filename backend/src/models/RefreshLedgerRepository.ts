@@ -3,7 +3,7 @@
  * Manages AI insight refresh quota tracking (3 per hour per video)
  */
 
-import { getDatabase, RefreshLedger } from '../services/database.js';
+import { getDatabase, RefreshLedger } from '../services/database';
 
 export class RefreshLedgerRepository {
   /**

@@ -5,7 +5,7 @@
  * based on content analysis, user behavior, and AI-powered insights.
  */
 
-import type { VideoEntry, InsightBundle } from '../models/index.js';
+import type { VideoEntry, InsightBundle } from '../models/index';
 
 export interface SimilarityScore {
   score: number; // 0-1 range

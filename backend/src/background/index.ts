@@ -3,9 +3,9 @@
  * Handles extension lifecycle, message routing, and keep-alive management
  */
 
-import { messageRouter } from '../lib/messaging.js';
-import { initializeDatabase } from '../services/database.js';
-import { MessageHandlers } from './handlers.js';
+import { messageRouter } from '../lib/messaging';
+import { initializeDatabase } from '../services/database';
+import { MessageHandlers } from './handlers';
 
 console.log('🚀 YouTube Collections Extension - Service Worker Starting');
 
@@ -124,7 +124,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 async function performMaintenanceTasks() {
   try {
     // Clean up old refresh ledger entries (keep last 7 days)
-    const { refreshLedgerRepository } = await import('../models/index.js');
+    const { refreshLedgerRepository } = await import('../models/index');
     const cleanedCount = await refreshLedgerRepository.cleanupOldEntries(7);
     
     if (cleanedCount > 0) {

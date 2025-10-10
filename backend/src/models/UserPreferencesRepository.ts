@@ -4,7 +4,7 @@
  * Enhanced with comprehensive AI learning capabilities
  */
 
-import { getDatabase, UserPreferences } from '../services/database.js';
+import { getDatabase, UserPreferences } from '../services/database';
 
 // ==================== CORE PREFERENCE TYPES ====================
 

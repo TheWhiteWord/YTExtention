@@ -51,14 +51,10 @@ export default defineConfig({
       input: {
         popup: resolve(__dirname, 'frontend/popup.html'),
         options: resolve(__dirname, 'frontend/options.html'),
-        background: resolve(__dirname, 'backend/src/background/index.ts'),
         'content-youtube': resolve(__dirname, 'backend/src/content/youtube-extractor.ts')
       },
       output: {
-        entryFileNames: (chunkInfo) => {
-          const facadeModuleId = chunkInfo.facadeModuleId ? chunkInfo.facadeModuleId.split('/').pop() : 'unknown';
-          return facadeModuleId === 'index.ts' ? 'background.js' : '[name].js';
-        }
+        entryFileNames: '[name].js'
       }
     }
   },

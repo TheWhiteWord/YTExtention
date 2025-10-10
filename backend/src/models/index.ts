@@ -4,21 +4,21 @@
  */
 
 // Repository exports
-export { VideoEntryRepository, videoEntryRepository } from './VideoEntryRepository.js';
-export { CollectionRepository, collectionRepository } from './CollectionRepository.js';
-export { VideoCollectionLinkRepository, videoCollectionLinkRepository } from './VideoCollectionLinkRepository.js';
-export { InsightBundleRepository, insightBundleRepository } from './InsightBundleRepository.js';
-export { UserPreferencesRepository, userPreferencesRepository } from './UserPreferencesRepository.js';
-export { RefreshLedgerRepository, refreshLedgerRepository } from './RefreshLedgerRepository.js';
-export { SyncProfileRepository, syncProfileRepository } from './SyncProfileRepository.js';
+export { VideoEntryRepository, videoEntryRepository } from './VideoEntryRepository';
+export { CollectionRepository, collectionRepository } from './CollectionRepository';
+export { VideoCollectionLinkRepository, videoCollectionLinkRepository } from './VideoCollectionLinkRepository';
+export { InsightBundleRepository, insightBundleRepository } from './InsightBundleRepository';
+export { UserPreferencesRepository, userPreferencesRepository } from './UserPreferencesRepository';
+export { RefreshLedgerRepository, refreshLedgerRepository } from './RefreshLedgerRepository';
+export { SyncProfileRepository, syncProfileRepository } from './SyncProfileRepository';
 
 // Type exports for inputs
-export type { CreateVideoEntryInput, UpdateVideoEntryInput } from './VideoEntryRepository.js';
-export type { CreateCollectionInput, UpdateCollectionInput } from './CollectionRepository.js';
-export type { CreateVideoCollectionLinkInput } from './VideoCollectionLinkRepository.js';
-export type { CreateInsightBundleInput, UpdateInsightBundleInput } from './InsightBundleRepository.js';
-export type { UpdateUserPreferencesInput } from './UserPreferencesRepository.js';
-export type { CreateSyncProfileInput, UpdateSyncProfileInput } from './SyncProfileRepository.js';
+export type { CreateVideoEntryInput, UpdateVideoEntryInput } from './VideoEntryRepository';
+export type { CreateCollectionInput, UpdateCollectionInput } from './CollectionRepository';
+export type { CreateVideoCollectionLinkInput } from './VideoCollectionLinkRepository';
+export type { CreateInsightBundleInput, UpdateInsightBundleInput } from './InsightBundleRepository';
+export type { UpdateUserPreferencesInput } from './UserPreferencesRepository';
+export type { CreateSyncProfileInput, UpdateSyncProfileInput } from './SyncProfileRepository';
 
 // Database types
 export type {
@@ -30,4 +30,4 @@ export type {
   RefreshLedger,
   SyncProfile,
   ExtensionDBSchema
-} from '../services/database.js';
+} from '../services/database';

@@ -4,7 +4,7 @@
  */
 
 import { v4 as uuid } from 'uuid';
-import { getDatabase, VideoEntry } from '../services/database.js';
+import { getDatabase, VideoEntry } from '../services/database';
 
 export interface CreateVideoEntryInput {
   youtubeId: string;

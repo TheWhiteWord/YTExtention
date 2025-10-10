@@ -4,7 +4,7 @@
  */
 
 import { v4 as uuid } from 'uuid';
-import { getDatabase, SyncProfile } from '../services/database.js';
+import { getDatabase, SyncProfile } from '../services/database';
 
 export interface CreateSyncProfileInput {
   provider: 'google-drive' | 'dropbox';

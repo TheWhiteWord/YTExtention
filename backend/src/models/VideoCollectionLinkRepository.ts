@@ -3,7 +3,7 @@
  * Manages many-to-many relationships between videos and collections
  */
 
-import { getDatabase, VideoCollectionLink } from '../services/database.js';
+import { getDatabase, VideoCollectionLink } from '../services/database';
 
 export interface CreateVideoCollectionLinkInput {
   videoEntryId: string;

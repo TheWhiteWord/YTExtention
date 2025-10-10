@@ -9,8 +9,8 @@ import {
   videoCollectionLinkRepository,
   refreshLedgerRepository,
   type CreateVideoEntryInput
-} from '../models/index.js';
-import type { ExtensionMessage } from '../../../specs/001-working-youtube-chrome/contracts/messages.js';
+} from '../models/index';
+import type { ExtensionMessage } from '../../../specs/001-working-youtube-chrome/contracts/messages';
 
 export class MessageHandlers {
   

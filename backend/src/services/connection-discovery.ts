@@ -5,18 +5,18 @@
  * Implements the comprehensive connection strategies outlined in the AI workflow design.
  */
 
-import type { VideoEntry, InsightBundle } from '../models/index.js';
-import { VideoEntryRepository } from '../models/VideoEntryRepository.js';
-import { InsightBundleRepository } from '../models/InsightBundleRepository.js';
-import { UserPreferencesRepository } from '../models/UserPreferencesRepository.js';
+import type { VideoEntry, InsightBundle } from '../models/index';
+import { VideoEntryRepository } from '../models/VideoEntryRepository';
+import { InsightBundleRepository } from '../models/InsightBundleRepository';
+import { UserPreferencesRepository } from '../models/UserPreferencesRepository';
 import { 
   SimilarityMatcher, 
   ConnectionMatch, 
   ConnectionType,
   UserConnectionPatterns
-} from '../algorithms/similarity-matching.js';
-import { userPreferenceLearningEngine } from './user-preference-learning.js';
-import { DynamicSummarizer } from './dynamic-summarizer.js';
+} from '../algorithms/similarity-matching';
+import { userPreferenceLearningEngine } from './user-preference-learning';
+import { DynamicSummarizer } from './dynamic-summarizer';
 
 export interface ConnectionSuggestion {
   targetVideoId: string;

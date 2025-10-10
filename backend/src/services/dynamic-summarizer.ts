@@ -12,8 +12,8 @@ import {
   SummarizationContext, 
   SummaryDirection,
   UserContext
-} from './ai-prompt-templates.js';
-import { userPreferenceLearningEngine } from './user-preference-learning.js';
+} from './ai-prompt-templates';
+import { userPreferenceLearningEngine } from './user-preference-learning';
 
 export interface SummarizationResult {
   summary: string;
