@@ -46,7 +46,11 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["icons/*"],
+      "resources": [
+        "icons/*",
+        "content-scripts/*",
+        "lib/*"
+      ],
       "matches": ["https://www.youtube.com/*"]
     }
   ]

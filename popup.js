@@ -197,6 +197,8 @@ class YouTubeCollectionsPopup {
     saveText.classList.add('hidden');
     saveLoading.classList.remove('hidden');
 
+    console.log('🚀 Starting video save process...');
+
     try {
       const formData = {
         video: this.videoData,
@@ -210,8 +212,8 @@ class YouTubeCollectionsPopup {
 
       // Send to background script (now uses converted VideoEntryRepository!)
       const response = await chrome.runtime.sendMessage({
-        action: 'save-video',
-        data: formData
+        kind: 'save-video',
+        payload: formData
       });
 
       if (response.error) {
@@ -259,8 +261,8 @@ class YouTubeCollectionsPopup {
     // Save to storage
     try {
       await chrome.runtime.sendMessage({
-        action: 'create-collection',
-        data: newCollection
+        kind: 'create-collection',
+        payload: newCollection
       });
     } catch (error) {
       console.error('Error creating collection:', error);

@@ -1,21 +1,16 @@
 // content.js - Content script for YouTube pages
-// Vanilla JavaScript - integrates converted TypeScript extractors
-
-import { YouTubeExtractor } from './content-scripts/YouTubeExtractor.js';
-import { ContentMessaging } from './lib/messaging.js';
+// Simplified vanilla JavaScript without ES6 imports
 
 class YouTubeWatcher {
   constructor() {
     this.videoId = null;
     this.watchStartTime = null;
     this.lastProgressUpdate = 0;
-    this.extractor = new YouTubeExtractor();
-    this.messaging = new ContentMessaging();
     this.init();
   }
 
   init() {
-    console.log('🎬 YouTube Watcher initialized with converted extractors!');
+    console.log('🎬 YouTube Watcher initialized!');
     
     // Watch for URL changes (YouTube is a SPA)
     this.watchForVideoChanges();
@@ -44,65 +39,88 @@ class YouTubeWatcher {
     
     if (videoId && videoId !== this.videoId) {
       this.videoId = videoId;
-      this.extractVideoData();
+      // Wait a bit for page to load, then extract
+      setTimeout(() => this.extractVideoData(), 2000);
     }
   }
 
   async extractVideoData() {
-    console.log('🔍 Using converted YouTubeExtractor for comprehensive data extraction...');
+    console.log('🔍 Extracting video data from YouTube page...');
     
     try {
-      // Use converted TypeScript extractor (348 lines of logic preserved!)
-      const videoData = await this.extractor.extractVideoMetadata();
+      const videoData = this.getVideoMetadata();
       
       if (videoData && videoData.title) {
-        console.log('✅ Rich video data extracted:', {
+        console.log('✅ Video data extracted:', {
           title: videoData.title,
           channel: videoData.channelTitle,
-          duration: `${videoData.durationSeconds}s`,
-          views: videoData.viewCount
+          duration: `${videoData.durationSeconds || 0}s`
         });
 
-        // Send enriched data to background script using converted messaging
-        await this.messaging.notifyVideoDetected({
-          ...videoData,
-          extractionMethod: 'converted-typescript-extractor'
-        });
+        // Send data to background script
+        await this.notifyVideoDetected(videoData);
         
         console.log('📡 Video data sent to background service');
       } else {
-        console.warn('⚠️ Failed to extract video data, falling back to simple extraction');
-        this.fallbackExtraction();
+        console.warn('⚠️ Could not extract video data');
       }
     } catch (error) {
       console.error('❌ Error in video extraction:', error);
-      this.fallbackExtraction();
     }
   }
 
-  // Fallback to simple extraction if the comprehensive extractor fails
-  fallbackExtraction() {
-    const videoData = this.getSimpleVideoMetadata();
-    
-    if (videoData.title) {
-      chrome.runtime.sendMessage({
-        action: 'video-detected',
-        data: { ...videoData, extractionMethod: 'fallback-simple' }
-      }).catch(console.error);
+  async notifyVideoDetected(videoData) {
+    try {
+      // Check if extension context is valid
+      if (!chrome.runtime?.id) {
+        console.log('⚠️ Extension context invalidated, skipping notification');
+        return;
+      }
+      
+      await chrome.runtime.sendMessage({
+        kind: 'video-detected',
+        payload: {
+          ...videoData,
+          extractionMethod: 'content-script'
+        }
+      });
+      console.log('📡 Video detection sent to background');
+    } catch (error) {
+      if (error.message.includes('Extension context invalidated')) {
+        console.log('⚠️ Extension was reloaded, video detection skipped');
+      } else {
+        console.error('Error notifying background:', error);
+      }
     }
   }
 
-  getSimpleVideoMetadata() {
-    const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string');
-    const channelElement = document.querySelector('#owner #channel-name a, #owner .ytd-video-owner-renderer a');
-    
-    return {
-      id: this.videoId,
-      url: location.href,
-      title: titleElement?.textContent?.trim() || document.title,
-      channel: channelElement?.textContent?.trim() || 'Unknown Channel',
-      extractedAt: new Date().toISOString()
-    };
+  getVideoMetadata() {
+    try {
+      // YouTube page selectors (may change over time)
+      const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string, h1.title.ytd-video-primary-info-renderer');
+      const channelElement = document.querySelector('#owner #channel-name a, #upload-info #channel-name a, .ytd-video-owner-renderer a');
+      const descElement = document.querySelector('#description-text, #meta-contents #description, .content.ytd-video-secondary-info-renderer');
+      
+      if (!titleElement) {
+        console.log('⚠️ Video title not found, page might still be loading');
+        return null;
+      }
+
+      return {
+        youtubeId: this.videoId,
+        title: titleElement.textContent?.trim() || document.title,
+        channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
+        description: descElement?.textContent?.trim()?.substring(0, 1000) || '',
+        canonicalUrl: window.location.href,
+        thumbnailUrl: this.getThumbnailUrl(),
+        durationSeconds: this.getVideoDuration(),
+        publishedAt: this.getPublishedDate(),
+        extractedAt: new Date().toISOString()
+      };
+    } catch (error) {
+      console.error('Error extracting metadata:', error);
+      return null;
+    }
   }
 
   getThumbnailUrl() {
@@ -146,32 +164,49 @@ class YouTubeWatcher {
   }
 
   setupProgressTracking() {
-    setInterval(() => {
-      const video = document.querySelector('video');
-      
-      if (video && !video.paused && this.videoId) {
-        const currentTime = video.currentTime;
-        const duration = video.duration;
+    const trackingInterval = setInterval(() => {
+      try {
+        // Check if extension context is still valid
+        if (!chrome.runtime?.id) {
+          console.log('🔄 Extension context lost, stopping progress tracking');
+          clearInterval(trackingInterval);
+          return;
+        }
         
-        if (duration > 0) {
-          const progress = (currentTime / duration) * 100;
+        const video = document.querySelector('video');
+        
+        if (video && !video.paused && this.videoId) {
+          const currentTime = video.currentTime;
+          const duration = video.duration;
           
-          // Only update every 10 seconds to avoid spam
-          if (Math.abs(progress - this.lastProgressUpdate) > 2) {
-            this.lastProgressUpdate = progress;
+          if (duration > 0) {
+            const progress = (currentTime / duration) * 100;
             
-            chrome.runtime.sendMessage({
-              action: 'update-watch-progress',
-              data: {
-                videoId: this.videoId,
-                currentTime,
-                duration,
-                progress,
-                timestamp: new Date().toISOString()
-              }
-            }).catch(console.error);
+            // Only update every 10 seconds to avoid spam
+            if (Math.abs(progress - this.lastProgressUpdate) > 2) {
+              this.lastProgressUpdate = progress;
+              
+              chrome.runtime.sendMessage({
+                kind: 'update-watch-progress',
+                payload: {
+                  videoId: this.videoId,
+                  currentTime,
+                  duration,
+                  progress,
+                  timestamp: new Date().toISOString()
+                }
+              }).catch((error) => {
+                // Silently handle context invalidation
+                if (!error.message.includes('Extension context invalidated')) {
+                  console.error('Progress update error:', error);
+                }
+              });
+            }
           }
         }
+      } catch (error) {
+        // Prevent uncaught errors from breaking the interval
+        console.error('Progress tracking error:', error);
       }
     }, 5000); // Check every 5 seconds
   }
