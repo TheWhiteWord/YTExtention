@@ -1,41 +1,31 @@
 #!/bin/bash
 
-# YouTube Collections Extension Build Script
-# This script builds the extension and fixes the HTML file paths
+# Chrome Extension Setup Script
+# No build needed - vanilla JavaScript extension!
 
-echo "Building YouTube Collections Extension..."
-
-# Clean dist directory first
-rm -rf dist
-mkdir -p dist
-
-# Build frontend and content scripts first
-echo "Building frontend and content scripts..."
-npm run build:extension
-
-# Build service worker separately with IIFE format
-echo "Building service worker..."
-npx vite build --config vite.background.config.ts
-
-# Copy HTML files from frontend subdirectory to root
-echo "Fixing HTML file locations..."
-cd dist
-if [ -d "frontend" ]; then
-    cp frontend/popup.html popup.html.tmp
-    cp frontend/options.html options.html.tmp
-    
-    # Fix paths by removing ../ prefix
-    sed 's|src="../|src="|g; s|href="../|href="|g' popup.html.tmp > popup.html
-    sed 's|src="../|src="|g; s|href="../|href="|g' options.html.tmp > options.html
-    
-    # Clean up temp files
-    rm popup.html.tmp options.html.tmp
-    
-    echo "HTML files fixed with correct paths"
-else
-    echo "Frontend directory not found - files may already be in correct location"
-fi
-
-cd ..
-echo "Extension build complete! Ready to load in Chrome."
-echo "Load unpacked extension from: $(pwd)/dist"
+echo "� YouTube Collections Extension - Vanilla JavaScript"
+echo ""
+echo "✨ No build step required! This extension uses vanilla JavaScript."
+echo ""
+echo "📁 Project structure:"
+echo "   popup.html + popup.js    → Extension popup"
+echo "   options.html + options.js → Settings page"
+echo "   background.js            → Service worker"
+echo "   content.js              → YouTube page script"
+echo "   manifest.json           → Extension config"
+echo ""
+echo "� To load in Chrome:"
+echo "1. Open Chrome and go to chrome://extensions/"
+echo "2. Enable 'Developer Mode' (toggle in top-right)"
+echo "3. Click 'Load unpacked'"
+echo "4. Select THIS folder (not a dist folder!)"
+echo "5. After making changes, just click reload button in Chrome"
+echo ""
+echo "💡 Development workflow:"
+echo "   Edit JavaScript files → Save → Reload extension in Chrome → Test"
+echo "   ⚡ Instant development - no build step needed!"
+echo ""
+echo "📦 Dependencies:"
+echo "   • idb.js (IndexedDB library) - loaded from CDN or local copy"
+echo "   • Native Chrome APIs"
+echo "   • Modern JavaScript (ES2020+)"

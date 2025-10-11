@@ -15,11 +15,8 @@
     "activeTab"
   ],
   "host_permissions": [
-    "https://www.youtube.com/*"
-  ],
-  "optional_host_permissions": [
-    "https://www.googleapis.com/*",
-    "https://content.dropboxapi.com/*"
+    "https://www.youtube.com/*",
+    "http://127.0.0.1:11434/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -27,7 +24,7 @@
   "content_scripts": [
     {
       "matches": ["https://www.youtube.com/*"],
-      "js": ["content-youtube.js"],
+      "js": ["content.js"],
       "run_at": "document_idle"
     }
   ],

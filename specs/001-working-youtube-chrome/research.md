@@ -6,31 +6,38 @@
 
 ---
 
-## 1. MV3 Live Reload Workflow (Vite + React)
+## 1. Simple Chrome Extension Development Workflow
 
 ### Findings (Tooling)
 
-- `vite-plugin-web-extension` (v4.1) provides MV3-compatible build + HMR by running Vite dev server and automatically reloading extension assets when the bundle changes. It keeps MV3 service workers alive using a lightweight `keepAlive` helper (via `chrome.alarms`) that avoids MV2-style background scripts.
-- `crxjs/vite-plugin` offers a similar pipeline but currently requires dual builds (one for content scripts, one for UI) and does not provide built-in React fast refresh for popup/options without additional configuration.
-- Live inspection is done by loading the dev build at `chrome://extensions`, enabling Developer Mode, clicking `Load unpacked`, and pointing to `dist`. The plugin rewrites manifest paths to proxy the dev server so changes auto-inject.
+- Chrome MV3 extensions can be developed with vanilla JavaScript and HTML - no build tools required.
+- Development workflow is immediate: edit JavaScript files, reload extension in Chrome - no build step needed.
+- Chrome natively supports modern ES modules, async/await, and all necessary APIs for extension development.
+- This eliminates all build complexity while providing the fastest possible development cycle.
 
 ### Decision (Tooling)
 
-- Adopt `vite-plugin-web-extension` for dev and build flows. Pair it with React Fast Refresh and Tailwind via standard Vite plugins. Configure `extension.config.ts` with `watchFilePaths` to reload on `manifest.json` and contract edits.
+- Use vanilla JavaScript with modern ES modules for all extension code.
+- Extension files are directly editable and runnable - no build or compilation needed.
+- Development process: edit JavaScript → reload extension in Chrome → test changes.
+- Simple file structure with direct HTML/JS files that Chrome loads natively.
 
 ### Implementation Notes (Tooling)
 
-- Use `pnpm run dev:extension` (script to be added) to start Vite with the plugin. On build, run `pnpm run build:extension` which outputs MV3-compliant `dist` zip.
-- Keep a manual `Reload` button in `chrome://extensions` for fallback when service worker idle timer (5 minutes) expires.
+- Extension files are edited directly - no build step required.
+- Load unpacked extension: Chrome → Extensions → Developer Mode → Load unpacked → select project folder.
+- After code changes: save file and click reload button in Chrome extensions page.
+- Development cycle is instant (save + reload) - typically under 1 second.
 
 ### Rejected Alternatives (Tooling)
 
-- `crxjs` rejected because HMR setup is more brittle for MV3 service worker reloads and the project’s roadmap focuses on MV2 ↔ MV3 compatibility rather than MV3-only optimization.
+- Build tools rejected entirely - vanilla JavaScript provides the simplest, most reliable development experience.
+- TypeScript and React add unnecessary complexity for a Chrome extension's straightforward UI needs.
 
 ### References (Tooling)
 
-- <https://vite-plugin-web-extension.aklinker1.io/>  
 - <https://developer.chrome.com/docs/extensions/mv3/getstarted/>
+- <https://vitejs.dev/guide/build.html>
 
 ---
 

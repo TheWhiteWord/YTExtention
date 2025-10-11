@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Extension Test Page</title>
+    <meta charset="UTF-8">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+        .test-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .test-status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        .test-button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: none;
+            border-radius: 4px;
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+        }
+        .test-button:hover { background: #0056b3; }
+        .test-results {
+            margin-top: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background: #f8f9fa;
+        }
+        .log-entry {
+            font-family: monospace;
+            font-size: 12px;
+            padding: 2px 0;
+            border-bottom: 1px solid #eee;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-container">
+        <h1>🧪 YouTube Collections Extension - Test Suite</h1>
+        
+        <div id="extension-status" class="test-status info">
+            Checking extension status...
+        </div>
+
+        <div class="test-section">
+            <h2>🔍 Service Tests</h2>
+            <button class="test-button" onclick="testBackgroundService()">Test Background Service</button>
+            <button class="test-button" onclick="testMessaging()">Test Messaging</button>
+            <button class="test-button" onclick="testContentScript()">Test Content Script</button>
+        </div>
+
+        <div class="test-section">
+            <h2>🧠 AI Service Tests</h2>
+            <button class="test-button" onclick="testDynamicSummarizer()">Test Dynamic Summarizer</button>
+            <button class="test-button" onclick="testConnectionDiscovery()">Test Connection Discovery</button>
+            <button class="test-button" onclick="testSimilarityMatcher()">Test Similarity Matcher</button>
+        </div>
+
+        <div class="test-section">
+            <h2>💾 Database Tests</h2>
+            <button class="test-button" onclick="testVideoRepository()">Test Video Repository</button>
+            <button class="test-button" onclick="testCollectionRepository()">Test Collection Repository</button>
+            <button class="test-button" onclick="testIndexedDB()">Test IndexedDB Connection</button>
+        </div>
+
+        <div class="test-results" id="test-results">
+            <h3>📋 Test Results</h3>
+            <div id="test-log"></div>
+        </div>
+    </div>
+
+    <script>
+        let testCount = 0;
+        let passedTests = 0;
+        let failedTests = 0;
+
+        function log(message, status = 'info') {
+            const logDiv = document.getElementById('test-log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${status}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function updateStats() {
+            const total = passedTests + failedTests;
+            const percentage = total > 0 ? ((passedTests / total) * 100).toFixed(1) : 0;
+            log(`📊 Tests: ${passedTests} passed, ${failedTests} failed (${percentage}% success rate)`);
+        }
+
+        async function checkExtensionStatus() {
+            try {
+                const statusDiv = document.getElementById('extension-status');
+                
+                if (typeof chrome !== 'undefined' && chrome.runtime) {
+                    statusDiv.className = 'test-status success';
+                    statusDiv.textContent = '✅ Extension APIs available - Ready for testing!';
+                    log('Extension environment detected', 'success');
+                    return true;
+                } else {
+                    statusDiv.className = 'test-status error';
+                    statusDiv.textContent = '❌ Chrome extension APIs not available. Load this page from an extension context.';
+                    log('Extension APIs not available', 'error');
+                    return false;
+                }
+            } catch (error) {
+                const statusDiv = document.getElementById('extension-status');
+                statusDiv.className = 'test-status error';
+                statusDiv.textContent = '❌ Error checking extension status: ' + error.message;
+                log('Extension status check failed: ' + error.message, 'error');
+                return false;
+            }
+        }
+
+        async function testBackgroundService() {
+            testCount++;
+            log('🔧 Testing background service communication...');
+            
+            try {
+                const response = await new Promise((resolve, reject) => {
+                    const timeout = setTimeout(() => reject(new Error('Timeout')), 5000);
+                    
+                    chrome.runtime.sendMessage(
+                        { kind: 'ping', data: { timestamp: Date.now() } },
+                        (response) => {
+                            clearTimeout(timeout);
+                            if (chrome.runtime.lastError) {
+                                reject(new Error(chrome.runtime.lastError.message));
+                            } else {
+                                resolve(response);
+                            }
+                        }
+                    );
+                });
+                
+                log('✅ Background service responded: ' + JSON.stringify(response), 'success');
+                passedTests++;
+            } catch (error) {
+                log('❌ Background service test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        async function testMessaging() {
+            testCount++;
+            log('📡 Testing extension messaging system...');
+            
+            try {
+                const testMessage = {
+                    kind: 'test-message',
+                    data: { test: 'messaging-test', timestamp: Date.now() }
+                };
+                
+                const response = await new Promise((resolve, reject) => {
+                    const timeout = setTimeout(() => reject(new Error('Messaging timeout')), 3000);
+                    
+                    chrome.runtime.sendMessage(testMessage, (response) => {
+                        clearTimeout(timeout);
+                        if (chrome.runtime.lastError) {
+                            reject(new Error(chrome.runtime.lastError.message));
+                        } else {
+                            resolve(response);
+                        }
+                    });
+                });
+                
+                log('✅ Messaging system working: ' + JSON.stringify(response), 'success');
+                passedTests++;
+            } catch (error) {
+                log('❌ Messaging test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        async function testContentScript() {
+            testCount++;
+            log('📺 Testing content script functionality...');
+            
+            try {
+                // Get current tab
+                const tabs = await new Promise((resolve, reject) => {
+                    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+                        if (chrome.runtime.lastError) {
+                            reject(new Error(chrome.runtime.lastError.message));
+                        } else {
+                            resolve(tabs);
+                        }
+                    });
+                });
+                
+                if (tabs.length > 0) {
+                    log('✅ Tab access working, active tab: ' + tabs[0].url, 'success');
+                    passedTests++;
+                } else {
+                    throw new Error('No active tabs found');
+                }
+            } catch (error) {
+                log('❌ Content script test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        async function testIndexedDB() {
+            testCount++;
+            log('💾 Testing IndexedDB connection...');
+            
+            try {
+                // Test IndexedDB connection
+                const dbName = 'YouTubeCollections';
+                const request = indexedDB.open(dbName, 1);
+                
+                await new Promise((resolve, reject) => {
+                    request.onerror = () => reject(new Error('IndexedDB connection failed'));
+                    request.onsuccess = (event) => {
+                        const db = event.target.result;
+                        db.close();
+                        resolve();
+                    };
+                    request.onupgradeneeded = (event) => {
+                        const db = event.target.result;
+                        if (!db.objectStoreNames.contains('videos')) {
+                            db.createObjectStore('videos', { keyPath: 'videoId' });
+                        }
+                        if (!db.objectStoreNames.contains('collections')) {
+                            db.createObjectStore('collections', { keyPath: 'collectionId' });
+                        }
+                    };
+                });
+                
+                log('✅ IndexedDB connection successful', 'success');
+                passedTests++;
+            } catch (error) {
+                log('❌ IndexedDB test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        async function testDynamicSummarizer() {
+            testCount++;
+            log('🧠 Testing Dynamic Summarizer service...');
+            
+            try {
+                const response = await chrome.runtime.sendMessage({
+                    kind: 'test-dynamic-summarizer',
+                    data: {
+                        videoData: {
+                            title: 'Test Video',
+                            description: 'Test description for AI analysis',
+                            duration: '10:30'
+                        },
+                        context: { direction: 'technical' }
+                    }
+                });
+                
+                log('✅ Dynamic Summarizer test completed: ' + JSON.stringify(response), 'success');
+                passedTests++;
+            } catch (error) {
+                log('❌ Dynamic Summarizer test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        async function testConnectionDiscovery() {
+            testCount++;
+            log('🔗 Testing Connection Discovery service...');
+            
+            try {
+                const response = await chrome.runtime.sendMessage({
+                    kind: 'test-connection-discovery',
+                    data: { videoCount: 5 }
+                });
+                
+                log('✅ Connection Discovery test completed: ' + JSON.stringify(response), 'success');
+                passedTests++;
+            } catch (error) {
+                log('❌ Connection Discovery test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        async function testSimilarityMatcher() {
+            testCount++;
+            log('🎯 Testing Similarity Matcher algorithms...');
+            
+            try {
+                const response = await chrome.runtime.sendMessage({
+                    kind: 'test-similarity-matcher',
+                    data: {
+                        video1: { title: 'JavaScript Basics', tags: ['programming', 'js'] },
+                        video2: { title: 'Advanced JavaScript', tags: ['programming', 'js', 'advanced'] }
+                    }
+                });
+                
+                log('✅ Similarity Matcher test completed: ' + JSON.stringify(response), 'success');
+                passedTests++;
+            } catch (error) {
+                log('❌ Similarity Matcher test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        async function testVideoRepository() {
+            testCount++;
+            log('📹 Testing Video Repository...');
+            
+            try {
+                const response = await chrome.runtime.sendMessage({
+                    kind: 'test-video-repository',
+                    data: {
+                        videoData: {
+                            videoId: 'test-123',
+                            title: 'Test Video',
+                            url: 'https://youtube.com/watch?v=test-123'
+                        }
+                    }
+                });
+                
+                log('✅ Video Repository test completed: ' + JSON.stringify(response), 'success');
+                passedTests++;
+            } catch (error) {
+                log('❌ Video Repository test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        async function testCollectionRepository() {
+            testCount++;
+            log('📁 Testing Collection Repository...');
+            
+            try {
+                const response = await chrome.runtime.sendMessage({
+                    kind: 'test-collection-repository',
+                    data: {
+                        collectionData: {
+                            name: 'Test Collection',
+                            description: 'Test collection for repository testing'
+                        }
+                    }
+                });
+                
+                log('✅ Collection Repository test completed: ' + JSON.stringify(response), 'success');
+                passedTests++;
+            } catch (error) {
+                log('❌ Collection Repository test failed: ' + error.message, 'error');
+                failedTests++;
+            }
+            
+            updateStats();
+        }
+
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            checkExtensionStatus();
+            log('🚀 Test suite initialized. Click buttons to run individual tests.');
+        });
+    </script>
+</body>
+</html>

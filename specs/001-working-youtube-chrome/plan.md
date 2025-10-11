@@ -38,7 +38,7 @@ Build a Chrome MV3 extension that lets a single user capture any YouTube video p
 ## Technical Context
 
 **Language/Version**: TypeScript 5.x (strict)  
-**Primary Dependencies**: Vite 5 + `vite-plugin-web-extension`, React 18, Tailwind CSS, `idb` for IndexedDB, local HTTP client for Ollama  
+**Primary Dependencies**: None for frontend (vanilla JS), `idb` for IndexedDB, fetch for HTTP client to Ollama  
 **Storage**: IndexedDB (local-first) with optional Google Drive / Dropbox sync via user-triggered OAuth JSON export  
 **Testing**: Vitest + React Testing Library for unit, Playwright for extension E2E smoke flows  
 **Target Platform**: Chrome Desktop (latest stable, MV3) on Linux/macOS/Windows  
@@ -116,7 +116,7 @@ ios/ or android/
 
 ### Research Objectives
 
-- Validate live-reload workflow for MV3 using Vite (compare `vite-plugin-web-extension` vs. `crxjs`).
+- Validate simple build workflow for MV3 using standard Vite configuration.
 - Document latest Ollama HTTP API capabilities, rate limits, and streaming options for local operation.
 - Review Chrome MV3 standards for content scripts, service workers, permissions, and IndexedDB usage.
 - Define watch-progress thresholds (unwatched <20%, in-progress 20–89%, watched ≥90%) via YouTube player events and history APIs.
@@ -130,7 +130,7 @@ ios/ or android/
 
 ### Completion Criteria
 
-- Dev environment recipe (Vite + MV3 live reload) proven viable.
+- Dev environment recipe (Vite + MV3 manual reload) proven viable.
 - Ollama endpoint contract (prompt structure, streaming/timeout handling) documented.
 - Chrome extension permissions and data-access patterns listed with least-privilege justification.
 - Watch status thresholds and data capture approach confirmed.
