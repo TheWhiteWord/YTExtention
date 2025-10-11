@@ -1,6 +1,8 @@
 // DynamicSummarizer.js - Converted from TypeScript backend
 // All original functionality preserved, just vanilla JavaScript syntax
 
+import { AIPromptTemplates } from './AIPromptTemplates.js';
+
 class DynamicSummarizer {
   constructor() {
     this.promptTemplates = new AIPromptTemplates();
@@ -98,92 +100,4 @@ Please improve the summary addressing the feedback.
   }
 }
 
-// AI Prompt Templates - Converted from backend/src/services/ai-prompt-templates.ts
-class AIPromptTemplates {
-  constructor() {
-    this.version = '1.0.0';
-    this.templates = this.initializeTemplates();
-  }
-
-  generateDirectionalPrompt(videoData, direction, userContext) {
-    const baseTemplate = this.templates[direction] || this.templates.technical;
-    
-    return `
-Analyze this YouTube video with ${direction} focus:
-
-Title: ${videoData.title}
-Channel: ${videoData.channel || videoData.channelTitle}
-Description: ${videoData.description}
-Duration: ${videoData.durationSeconds || videoData.duration}s
-
-User Context: ${JSON.stringify(userContext)}
-
-${baseTemplate}
-
-Provide:
-1. Executive Summary (2-3 sentences)
-2. Key Points (5-8 items)
-3. Actionable Insights
-4. Relevant Tags
-5. Questions for exploration
-
-Focus on ${direction} aspects and make it relevant to user's interests: ${userContext.interests || 'general'}.
-`;
-  }
-
-  initializeTemplates() {
-    return {
-      technical: `
-Focus on implementation details, technical concepts, code examples, and methodologies.
-Key Points should include:
-- Technical implementations discussed
-- Code patterns or frameworks mentioned  
-- Problem-solving approaches
-- Tools and technologies referenced
-- Performance considerations
-`,
-      educational: `
-Focus on learning objectives, pedagogical structure, and knowledge transfer.
-Key Points should include:
-- Learning objectives and outcomes
-- Conceptual explanations and definitions
-- Step-by-step processes
-- Prerequisites and follow-up topics
-- Practice exercises mentioned
-`,
-      business: `
-Focus on business value, strategic insights, and actionable outcomes.
-Key Points should include:
-- Business problems solved
-- ROI considerations and metrics
-- Strategic recommendations
-- Market insights or trends
-- Implementation timelines
-`,
-      research: `
-Focus on findings, methodology, evidence, and academic rigor.
-Key Points should include:
-- Research methodology and approach
-- Key findings and conclusions
-- Data sources and evidence quality
-- Limitations and future research
-- Citations and references
-`,
-      personal: `
-Focus on personal relevance, growth opportunities, and individual application.
-Key Points should include:  
-- Personal takeaways relevant to goals
-- Skills or knowledge gaps addressed
-- Connections to personal interests
-- Action items for implementation
-- Reflection questions
-`
-    };
-  }
-
-  getVersion() {
-    return this.version;
-  }
-}
-
-export { DynamicSummarizer, AIPromptTemplates };
+export { DynamicSummarizer };

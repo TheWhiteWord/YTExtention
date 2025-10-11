@@ -6,6 +6,7 @@ import { ConnectionDiscoverySystem } from './services/ConnectionDiscovery.js';
 import { VideoEntryRepository } from './models/VideoEntryRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
 import { BackgroundMessaging } from './lib/messaging.js';
+import { openDB } from './lib/simple-idb.js';
 
 class YouTubeCollectionsBackground {
   constructor() {
@@ -24,6 +25,9 @@ class YouTubeCollectionsBackground {
     console.log('YouTube Collections extension loaded');
     console.log('🎯 Using converted TypeScript backend services!');
     
+    // Initialize database
+    await this.initDatabase();
+    
     // Set up message listeners
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       this.handleMessage(message, sender, sendResponse);
@@ -36,9 +40,7 @@ class YouTubeCollectionsBackground {
 
   async initDatabase() {
     try {
-      // Use idb library for IndexedDB (loaded from CDN or bundled)
-      const { openDB } = await import('https://cdn.skypack.dev/idb');
-      
+      // Use local IndexedDB wrapper (CSP compliant)
       this.db = await openDB('YouTubeCollections', 1, {
         upgrade(db) {
           // Video entries store
@@ -127,19 +129,30 @@ class YouTubeCollectionsBackground {
   }
 
   setupContextMenus() {
-    chrome.contextMenus.create({
-      id: 'save-youtube-video',
-      title: 'Save to Collections',
-      contexts: ['page'],
-      documentUrlPatterns: ['*://www.youtube.com/watch*']
-    });
+    try {
+      // Check if contextMenus API is available
+      if (chrome.contextMenus) {
+        chrome.contextMenus.create({
+          id: 'save-youtube-video',
+          title: 'Save to Collections',
+          contexts: ['page'],
+          documentUrlPatterns: ['*://www.youtube.com/watch*']
+        });
 
-    chrome.contextMenus.onClicked.addListener((info, tab) => {
-      if (info.menuItemId === 'save-youtube-video') {
-        // Open popup or handle saving
-        chrome.action.openPopup();
+        chrome.contextMenus.onClicked.addListener((info, tab) => {
+          if (info.menuItemId === 'save-youtube-video') {
+            // Open popup or handle saving
+            chrome.action.openPopup();
+          }
+        });
+        
+        console.log('✅ Context menus set up successfully');
+      } else {
+        console.log('⚠️ contextMenus API not available - skipping context menu setup');
       }
-    });
+    } catch (error) {
+      console.error('❌ Error setting up context menus:', error);
+    }
   }
 
   async saveVideo(data) {

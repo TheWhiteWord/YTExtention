@@ -175,6 +175,14 @@ class YouTubeCollectionsPopup {
         this.createNewCollection();
       }
     });
+
+    // View Library button (replaces inline onclick)
+    const viewLibraryBtn = document.getElementById('view-library-btn');
+    if (viewLibraryBtn) {
+      viewLibraryBtn.addEventListener('click', () => {
+        chrome.tabs.create({url: 'options.html'});
+      });
+    }
   }
 
   async saveVideo() {

@@ -220,12 +220,12 @@
 
   <div id="library-view" class="hidden">
     <p>Open on a YouTube video to save it to your collection!</p>
-    <button class="btn btn-secondary" onclick="chrome.tabs.create({url: 'options.html'})">
+    <button class="btn btn-secondary" id="view-library-btn">
       View Library
     </button>
   </div>
 
   <!-- Load vanilla JavaScript -->
-  <script type="module" src="popup.js"></script>
+  <script src="popup.js"></script>
 </body>
 </html>
