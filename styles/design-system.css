@@ -1,0 +1,742 @@
+/**
+ * YouTube Knowledge Shelf - Design System
+ * =======================================================================
+ * 
+ * Comprehensive CSS design system for three-tier progressive enhancement
+ * Provides consistent styling across popup, side panel, and dashboard interfaces
+ * 
+ * Version: 1.0.0 - Architecture Realignment
+ * Compatible: Chrome Extension MV3, Vanilla JavaScript
+ */
+
+/* =======================================================================
+   1. CSS Custom Properties (Design Tokens)
+   ======================================================================= */
+
+:root {
+  /* Primary Colors - YouTube Knowledge Shelf Theme */
+  --yt-shelf-primary: #FF0000;              /* YouTube Red - Primary CTAs */
+  --yt-shelf-primary-hover: #CC0000;        /* Darker red for hover states */
+  --yt-shelf-primary-light: #FFE6E6;        /* Light red for backgrounds */
+  --yt-shelf-primary-dark: #990000;         /* Dark red for active states */
+  
+  /* Secondary Colors - Clean Grays */
+  --yt-shelf-gray-50: #F5F5F5;              /* Lightest gray - Page backgrounds */
+  --yt-shelf-gray-100: #E0E0E0;             /* Light gray - Card borders */
+  --yt-shelf-gray-200: #CCCCCC;             /* Medium light gray - Disabled states */
+  --yt-shelf-gray-300: #AAAAAA;             /* Medium gray - Placeholder text */
+  --yt-shelf-gray-400: #9E9E9E;             /* Medium dark gray - Secondary text */
+  --yt-shelf-gray-500: #757575;             /* Dark gray - Body text */
+  --yt-shelf-gray-600: #616161;             /* Darker gray - Headings */
+  --yt-shelf-gray-700: #424242;             /* Very dark gray - Emphasis */
+  --yt-shelf-gray-800: #212121;             /* Near black - High contrast text */
+  --yt-shelf-gray-900: #000000;             /* Pure black - Maximum contrast */
+  
+  /* Semantic Colors */
+  --yt-shelf-success: #22C55E;              /* Success states */
+  --yt-shelf-warning: #F59E0B;              /* Warning states */
+  --yt-shelf-error: #EF4444;                /* Error states */
+  --yt-shelf-info: #3B82F6;                 /* Info states */
+  
+  /* Surface Colors */
+  --yt-shelf-surface-primary: #FFFFFF;      /* Primary surface (cards, modals) */
+  --yt-shelf-surface-secondary: #F5F5F5;    /* Secondary surface (page backgrounds) */
+  --yt-shelf-surface-tertiary: #E0E0E0;     /* Tertiary surface (sidebars, headers) */
+  
+  /* Typography Scale */
+  --yt-shelf-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --yt-shelf-font-size-xs: 12px;            /* Captions, hints */
+  --yt-shelf-font-size-sm: 13px;            /* Small text, labels */
+  --yt-shelf-font-size-base: 14px;          /* Body text, buttons */
+  --yt-shelf-font-size-lg: 16px;            /* Subheadings */
+  --yt-shelf-font-size-xl: 18px;            /* Page headings */
+  --yt-shelf-font-size-2xl: 20px;           /* Section headings */
+  --yt-shelf-font-size-3xl: 24px;           /* Main headings */
+  
+  /* Font Weights */
+  --yt-shelf-font-weight-normal: 400;       /* Regular text */
+  --yt-shelf-font-weight-medium: 500;       /* Medium emphasis */
+  --yt-shelf-font-weight-semibold: 600;     /* Strong emphasis */
+  --yt-shelf-font-weight-bold: 700;         /* Headings, CTAs */
+  
+  /* Spacing Scale (8px base unit) */
+  --yt-shelf-space-1: 4px;                  /* 0.5 units */
+  --yt-shelf-space-2: 8px;                  /* 1 unit - Base */
+  --yt-shelf-space-3: 12px;                 /* 1.5 units */
+  --yt-shelf-space-4: 16px;                 /* 2 units - Standard padding */
+  --yt-shelf-space-5: 20px;                 /* 2.5 units */
+  --yt-shelf-space-6: 24px;                 /* 3 units - Large padding */
+  --yt-shelf-space-8: 32px;                 /* 4 units - Section spacing */
+  --yt-shelf-space-10: 40px;                /* 5 units - Major spacing */
+  --yt-shelf-space-12: 48px;                /* 6 units - Container spacing */
+  
+  /* Border Radius */
+  --yt-shelf-radius-sm: 4px;                /* Small radius - Inputs, small buttons */
+  --yt-shelf-radius-md: 8px;                /* Medium radius - Cards, buttons */
+  --yt-shelf-radius-lg: 12px;               /* Large radius - Containers */
+  --yt-shelf-radius-xl: 16px;               /* Extra large radius - Modals */
+  
+  /* Shadows */
+  --yt-shelf-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --yt-shelf-shadow-md: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+  --yt-shelf-shadow-lg: 0 4px 6px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.06);
+  --yt-shelf-shadow-xl: 0 10px 15px rgba(0, 0, 0, 0.1), 0 4px 6px rgba(0, 0, 0, 0.05);
+  
+  /* Z-Index Scale */
+  --yt-shelf-z-dropdown: 1000;
+  --yt-shelf-z-sticky: 1020;
+  --yt-shelf-z-fixed: 1030;
+  --yt-shelf-z-modal: 1040;
+  --yt-shelf-z-popover: 1050;
+  --yt-shelf-z-tooltip: 1060;
+  
+  /* Interface Dimensions */
+  --yt-shelf-popup-width: 400px;            /* Standard popup width */
+  --yt-shelf-popup-min-height: 500px;       /* Minimum popup height */
+  --yt-shelf-sidepanel-width: 360px;        /* Side panel width */
+  --yt-shelf-header-height: 60px;           /* Navigation header height */
+}
+
+/* =======================================================================
+   2. Base Styles & Reset
+   ======================================================================= */
+
+.yt-shelf-reset {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.yt-shelf-base {
+  font-family: var(--yt-shelf-font-family);
+  font-size: var(--yt-shelf-font-size-base);
+  line-height: 1.5;
+  color: var(--yt-shelf-gray-700);
+  background-color: var(--yt-shelf-surface-secondary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* =======================================================================
+   3. Layout Components
+   ======================================================================= */
+
+/* Container Styles */
+.yt-shelf-container {
+  width: 100%;
+  max-width: var(--yt-shelf-popup-width);
+  margin: 0 auto;
+  padding: var(--yt-shelf-space-4);
+}
+
+.yt-shelf-container--popup {
+  width: var(--yt-shelf-popup-width);
+  min-height: var(--yt-shelf-popup-min-height);
+  background: var(--yt-shelf-surface-secondary);
+}
+
+.yt-shelf-container--sidepanel {
+  width: var(--yt-shelf-sidepanel-width);
+  height: 100vh;
+  background: var(--yt-shelf-surface-primary);
+  border-left: 1px solid var(--yt-shelf-gray-100);
+}
+
+/* Header Component */
+.yt-shelf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--yt-shelf-header-height);
+  padding: 0 var(--yt-shelf-space-4);
+  background: var(--yt-shelf-surface-primary);
+  border-bottom: 1px solid var(--yt-shelf-gray-100);
+}
+
+.yt-shelf-header__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--yt-shelf-space-2);
+}
+
+.yt-shelf-header__logo {
+  width: 24px;
+  height: 24px;
+  background: var(--yt-shelf-primary);
+  border-radius: var(--yt-shelf-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--yt-shelf-surface-primary);
+  font-weight: var(--yt-shelf-font-weight-bold);
+  font-size: var(--yt-shelf-font-size-sm);
+}
+
+.yt-shelf-header__title {
+  font-size: var(--yt-shelf-font-size-xl);
+  font-weight: var(--yt-shelf-font-weight-semibold);
+  color: var(--yt-shelf-gray-800);
+}
+
+.yt-shelf-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--yt-shelf-space-2);
+}
+
+/* =======================================================================
+   4. Card Components
+   ======================================================================= */
+
+.yt-shelf-card {
+  background: var(--yt-shelf-surface-primary);
+  border: 1px solid var(--yt-shelf-gray-100);
+  border-radius: var(--yt-shelf-radius-md);
+  padding: var(--yt-shelf-space-4);
+  box-shadow: var(--yt-shelf-shadow-sm);
+  transition: all 0.2s ease;
+}
+
+.yt-shelf-card:hover {
+  border-color: var(--yt-shelf-gray-200);
+  box-shadow: var(--yt-shelf-shadow-md);
+}
+
+.yt-shelf-card--interactive {
+  cursor: pointer;
+}
+
+.yt-shelf-card--interactive:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--yt-shelf-shadow-lg);
+}
+
+.yt-shelf-card__header {
+  margin-bottom: var(--yt-shelf-space-3);
+  padding-bottom: var(--yt-shelf-space-3);
+  border-bottom: 1px solid var(--yt-shelf-gray-100);
+}
+
+.yt-shelf-card__title {
+  font-size: var(--yt-shelf-font-size-lg);
+  font-weight: var(--yt-shelf-font-weight-semibold);
+  color: var(--yt-shelf-gray-800);
+  margin-bottom: var(--yt-shelf-space-1);
+}
+
+.yt-shelf-card__subtitle {
+  font-size: var(--yt-shelf-font-size-sm);
+  color: var(--yt-shelf-gray-500);
+}
+
+.yt-shelf-card__content {
+  line-height: 1.6;
+}
+
+.yt-shelf-card__footer {
+  margin-top: var(--yt-shelf-space-4);
+  padding-top: var(--yt-shelf-space-3);
+  border-top: 1px solid var(--yt-shelf-gray-100);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* =======================================================================
+   5. Button Components  
+   ======================================================================= */
+
+.yt-shelf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--yt-shelf-space-2);
+  padding: var(--yt-shelf-space-2) var(--yt-shelf-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--yt-shelf-radius-sm);
+  font-family: var(--yt-shelf-font-family);
+  font-size: var(--yt-shelf-font-size-base);
+  font-weight: var(--yt-shelf-font-weight-medium);
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.yt-shelf-btn:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--yt-shelf-primary-light);
+}
+
+.yt-shelf-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Button Variants */
+.yt-shelf-btn--primary {
+  background: var(--yt-shelf-primary);
+  color: var(--yt-shelf-surface-primary);
+}
+
+.yt-shelf-btn--primary:hover {
+  background: var(--yt-shelf-primary-hover);
+}
+
+.yt-shelf-btn--secondary {
+  background: var(--yt-shelf-surface-primary);
+  color: var(--yt-shelf-gray-700);
+  border-color: var(--yt-shelf-gray-200);
+}
+
+.yt-shelf-btn--secondary:hover {
+  background: var(--yt-shelf-gray-50);
+  border-color: var(--yt-shelf-gray-300);
+}
+
+.yt-shelf-btn--ghost {
+  background: transparent;
+  color: var(--yt-shelf-gray-600);
+}
+
+.yt-shelf-btn--ghost:hover {
+  background: var(--yt-shelf-gray-50);
+  color: var(--yt-shelf-gray-800);
+}
+
+/* Button Sizes */
+.yt-shelf-btn--sm {
+  padding: var(--yt-shelf-space-1) var(--yt-shelf-space-3);
+  font-size: var(--yt-shelf-font-size-sm);
+}
+
+.yt-shelf-btn--lg {
+  padding: var(--yt-shelf-space-3) var(--yt-shelf-space-6);
+  font-size: var(--yt-shelf-font-size-lg);
+}
+
+/* =======================================================================
+   6. Form Components
+   ======================================================================= */
+
+.yt-shelf-form-group {
+  margin-bottom: var(--yt-shelf-space-4);
+}
+
+.yt-shelf-label {
+  display: block;
+  font-weight: var(--yt-shelf-font-weight-medium);
+  color: var(--yt-shelf-gray-700);
+  margin-bottom: var(--yt-shelf-space-2);
+  font-size: var(--yt-shelf-font-size-sm);
+}
+
+.yt-shelf-input,
+.yt-shelf-textarea,
+.yt-shelf-select {
+  width: 100%;
+  padding: var(--yt-shelf-space-2) var(--yt-shelf-space-3);
+  border: 1px solid var(--yt-shelf-gray-200);
+  border-radius: var(--yt-shelf-radius-sm);
+  font-family: var(--yt-shelf-font-family);
+  font-size: var(--yt-shelf-font-size-base);
+  line-height: 1.5;
+  color: var(--yt-shelf-gray-700);
+  background: var(--yt-shelf-surface-primary);
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+}
+
+.yt-shelf-input:focus,
+.yt-shelf-textarea:focus,
+.yt-shelf-select:focus {
+  outline: none;
+  border-color: var(--yt-shelf-primary);
+  box-shadow: 0 0 0 3px var(--yt-shelf-primary-light);
+}
+
+.yt-shelf-textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.yt-shelf-form-hint {
+  margin-top: var(--yt-shelf-space-1);
+  font-size: var(--yt-shelf-font-size-xs);
+  color: var(--yt-shelf-gray-500);
+}
+
+/* =======================================================================
+   7. Status & Notification Components
+   ======================================================================= */
+
+.yt-shelf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yt-shelf-space-1);
+  padding: var(--yt-shelf-space-1) var(--yt-shelf-space-2);
+  border-radius: var(--yt-shelf-radius-sm);
+  font-size: var(--yt-shelf-font-size-xs);
+  font-weight: var(--yt-shelf-font-weight-medium);
+  line-height: 1.2;
+}
+
+.yt-shelf-badge--success {
+  background: var(--yt-shelf-success);
+  color: var(--yt-shelf-surface-primary);
+}
+
+.yt-shelf-badge--warning {
+  background: var(--yt-shelf-warning);
+  color: var(--yt-shelf-surface-primary);
+}
+
+.yt-shelf-badge--error {
+  background: var(--yt-shelf-error);
+  color: var(--yt-shelf-surface-primary);
+}
+
+.yt-shelf-badge--info {
+  background: var(--yt-shelf-info);
+  color: var(--yt-shelf-surface-primary);
+}
+
+.yt-shelf-badge--gray {
+  background: var(--yt-shelf-gray-100);
+  color: var(--yt-shelf-gray-700);
+}
+
+/* Processing Status Indicators */
+.yt-shelf-status {
+  display: flex;
+  align-items: center;
+  gap: var(--yt-shelf-space-2);
+  padding: var(--yt-shelf-space-2);
+  border-radius: var(--yt-shelf-radius-sm);
+  font-size: var(--yt-shelf-font-size-sm);
+}
+
+.yt-shelf-status--processing {
+  background: var(--yt-shelf-primary-light);
+  color: var(--yt-shelf-primary-dark);
+}
+
+.yt-shelf-status--complete {
+  background: #E6F7E6;
+  color: var(--yt-shelf-success);
+}
+
+.yt-shelf-status--error {
+  background: #FEE6E6;
+  color: var(--yt-shelf-error);
+}
+
+.yt-shelf-status--offline {
+  background: var(--yt-shelf-gray-100);
+  color: var(--yt-shelf-gray-600);
+}
+
+/* =======================================================================
+   8. Tier-Specific Styles
+   ======================================================================= */
+
+/* Tier 1: Enhanced Basic Functionality */
+.yt-shelf-tier1 .yt-shelf-ai-features {
+  display: none;
+}
+
+/* Tier 2: AI Integration Styles */
+.yt-shelf-tier2 .yt-shelf-ai-insights {
+  display: block;
+  margin-top: var(--yt-shelf-space-3);
+  padding: var(--yt-shelf-space-3);
+  background: var(--yt-shelf-primary-light);
+  border-radius: var(--yt-shelf-radius-sm);
+}
+
+.yt-shelf-tier2 .yt-shelf-processing-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yt-shelf-space-2);
+  font-size: var(--yt-shelf-font-size-sm);
+  color: var(--yt-shelf-gray-600);
+}
+
+/* Tier 3: Conversational Interface Styles */
+.yt-shelf-tier3 .yt-shelf-chat-interface {
+  display: block;
+}
+
+.yt-shelf-tier3 .yt-shelf-query-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--yt-shelf-space-2);
+  margin-top: var(--yt-shelf-space-3);
+}
+
+/* =======================================================================
+   9. Utility Classes
+   ======================================================================= */
+
+/* Spacing Utilities */
+.yt-shelf-m-0 { margin: 0; }
+.yt-shelf-mt-2 { margin-top: var(--yt-shelf-space-2); }
+.yt-shelf-mb-2 { margin-bottom: var(--yt-shelf-space-2); }
+.yt-shelf-mb-4 { margin-bottom: var(--yt-shelf-space-4); }
+.yt-shelf-p-2 { padding: var(--yt-shelf-space-2); }
+.yt-shelf-p-4 { padding: var(--yt-shelf-space-4); }
+.yt-shelf-px-3 { padding-left: var(--yt-shelf-space-3); padding-right: var(--yt-shelf-space-3); }
+.yt-shelf-py-2 { padding-top: var(--yt-shelf-space-2); padding-bottom: var(--yt-shelf-space-2); }
+
+/* Text Utilities */
+.yt-shelf-text-xs { font-size: var(--yt-shelf-font-size-xs); }
+.yt-shelf-text-sm { font-size: var(--yt-shelf-font-size-sm); }
+.yt-shelf-text-base { font-size: var(--yt-shelf-font-size-base); }
+.yt-shelf-text-lg { font-size: var(--yt-shelf-font-size-lg); }
+.yt-shelf-text-xl { font-size: var(--yt-shelf-font-size-xl); }
+
+.yt-shelf-font-medium { font-weight: var(--yt-shelf-font-weight-medium); }
+.yt-shelf-font-semibold { font-weight: var(--yt-shelf-font-weight-semibold); }
+.yt-shelf-font-bold { font-weight: var(--yt-shelf-font-weight-bold); }
+
+.yt-shelf-text-center { text-align: center; }
+.yt-shelf-text-right { text-align: right; }
+
+/* Color Utilities */
+.yt-shelf-text-primary { color: var(--yt-shelf-primary); }
+.yt-shelf-text-gray-500 { color: var(--yt-shelf-gray-500); }
+.yt-shelf-text-gray-600 { color: var(--yt-shelf-gray-600); }
+.yt-shelf-text-gray-700 { color: var(--yt-shelf-gray-700); }
+.yt-shelf-text-gray-800 { color: var(--yt-shelf-gray-800); }
+
+/* Layout Utilities */
+.yt-shelf-flex { display: flex; }
+.yt-shelf-items-center { align-items: center; }
+.yt-shelf-justify-between { justify-content: space-between; }
+.yt-shelf-gap-2 { gap: var(--yt-shelf-space-2); }
+.yt-shelf-gap-3 { gap: var(--yt-shelf-space-3); }
+
+.yt-shelf-hidden { display: none; }
+.yt-shelf-block { display: block; }
+.yt-shelf-inline { display: inline; }
+.yt-shelf-inline-block { display: inline-block; }
+
+/* Responsive Utilities (for side panel and dashboard) */
+.yt-shelf-w-full { width: 100%; }
+.yt-shelf-h-full { height: 100%; }
+
+/* =======================================================================
+   10. Animation Classes
+   ======================================================================= */
+
+.yt-shelf-fade-in {
+  animation: ytShelfFadeIn 0.3s ease-out;
+}
+
+.yt-shelf-slide-up {
+  animation: ytShelfSlideUp 0.3s ease-out;
+}
+
+.yt-shelf-processing-pulse {
+  animation: ytShelfPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes ytShelfFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ytShelfSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ytShelfPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* =======================================================================
+   10. Navigation Components
+   ======================================================================= */
+
+.yt-shelf-navigation-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.yt-shelf-navigation-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  min-width: 180px;
+  background: var(--yt-shelf-surface-primary);
+  border: 1px solid var(--yt-shelf-gray-200);
+  border-radius: var(--yt-shelf-radius-md);
+  box-shadow: var(--yt-shelf-shadow-lg);
+  z-index: var(--yt-shelf-z-dropdown);
+  padding: var(--yt-shelf-space-2);
+  margin-top: var(--yt-shelf-space-1);
+}
+
+.yt-shelf-nav-item {
+  display: block;
+  padding: var(--yt-shelf-space-2) var(--yt-shelf-space-3);
+  color: var(--yt-shelf-gray-700);
+  text-decoration: none;
+  border-radius: var(--yt-shelf-radius-sm);
+  font-size: var(--yt-shelf-font-size-sm);
+  font-weight: var(--yt-shelf-font-weight-medium);
+  transition: all 0.2s ease;
+}
+
+.yt-shelf-nav-item:hover {
+  background: var(--yt-shelf-gray-50);
+  color: var(--yt-shelf-gray-900);
+}
+
+.yt-shelf-nav-divider {
+  height: 1px;
+  background: var(--yt-shelf-gray-100);
+  margin: var(--yt-shelf-space-2) 0;
+}
+
+/* Search Interface Components */
+.yt-shelf-search-filters {
+  border: 1px solid var(--yt-shelf-gray-200);
+  border-radius: var(--yt-shelf-radius-sm);
+  padding: var(--yt-shelf-space-3);
+  margin-top: var(--yt-shelf-space-2);
+}
+
+.yt-shelf-search-filters summary {
+  cursor: pointer;
+  user-select: none;
+  padding: var(--yt-shelf-space-1);
+  border-radius: var(--yt-shelf-radius-sm);
+  transition: background-color 0.2s ease;
+}
+
+.yt-shelf-search-filters summary:hover {
+  background: var(--yt-shelf-gray-50);
+}
+
+.yt-shelf-search-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yt-shelf-space-2);
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.yt-shelf-search-result-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--yt-shelf-space-3);
+  padding: var(--yt-shelf-space-3);
+  border: 1px solid var(--yt-shelf-gray-100);
+  border-radius: var(--yt-shelf-radius-sm);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.yt-shelf-search-result-item:hover {
+  border-color: var(--yt-shelf-gray-200);
+  background: var(--yt-shelf-gray-50);
+}
+
+.yt-shelf-search-result-thumbnail {
+  width: 60px;
+  height: 45px;
+  background: var(--yt-shelf-gray-200);
+  border-radius: var(--yt-shelf-radius-sm);
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.yt-shelf-search-result-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.yt-shelf-search-result-title {
+  font-weight: var(--yt-shelf-font-weight-medium);
+  font-size: var(--yt-shelf-font-size-sm);
+  color: var(--yt-shelf-gray-800);
+  margin-bottom: var(--yt-shelf-space-1);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.yt-shelf-search-result-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--yt-shelf-space-2);
+  font-size: var(--yt-shelf-font-size-xs);
+  color: var(--yt-shelf-gray-500);
+}
+
+.yt-shelf-search-result-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--yt-shelf-space-1);
+  margin-top: var(--yt-shelf-space-1);
+}
+
+.yt-shelf-search-tag {
+  background: var(--yt-shelf-primary-light);
+  color: var(--yt-shelf-primary-dark);
+  padding: 2px var(--yt-shelf-space-2);
+  border-radius: var(--yt-shelf-radius-sm);
+  font-size: var(--yt-shelf-font-size-xs);
+  font-weight: var(--yt-shelf-font-weight-medium);
+}
+
+/* =======================================================================
+   11. Dark Mode Support (Future Enhancement)
+   ======================================================================= */
+
+@media (prefers-color-scheme: dark) {
+  /* Dark mode tokens would go here in future implementation */
+  /* This is prepared for Tier 2/3 enhancement phases */
+  :root {
+    --yt-shelf-surface-primary: #1a1a1a;
+    --yt-shelf-surface-secondary: #0f0f0f;
+  }
+}
+
+/* =======================================================================
+   12. Print Styles (Dashboard Support)  
+   ======================================================================= */
+
+@media print {
+  .yt-shelf-no-print {
+    display: none !important;
+  }
+  
+  .yt-shelf-card {
+    break-inside: avoid;
+    box-shadow: none;
+    border: 1px solid var(--yt-shelf-gray-200);
+  }
+}

@@ -8,26 +8,57 @@ class VideoEntryRepository {
   }
 
   /**
-   * Get database connection (converted from backend/src/services/database.ts)
+   * Get database connection (v2 enhanced schema)
    */
   async getDatabase() {
     const { openDB } = await import('https://cdn.skypack.dev/idb');
     
-    return await openDB(this.dbName, this.version, {
-      upgrade(db) {
+    return await openDB(this.dbName, 2, {
+      upgrade(db, oldVersion, newVersion) {
+        console.log(`📊 Setting up VideoEntry database v${newVersion}`);
+        
+        // Create videoEntries store with enhanced v2 schema
         if (!db.objectStoreNames.contains('videoEntries')) {
           const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
+          
+          // Original indexes
           store.createIndex('byYoutubeId', 'youtubeId', { unique: true });
           store.createIndex('byUpdatedAt', 'updatedAt');
           store.createIndex('byWatchStatus', 'watchStatus');
           store.createIndex('byCollection', 'collections', { multiEntry: true });
+          
+          // Enhanced v2 indexes
+          store.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
+          store.createIndex('byBookmark', 'uiMetadata.bookmarked');
+          store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
+        }
+        
+        // Create other v2 tables if they don't exist
+        if (!db.objectStoreNames.contains('userQueries')) {
+          const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
+          queryStore.createIndex('bySession', 'sessionId');
+          queryStore.createIndex('byIntent', 'intent');
+          queryStore.createIndex('byCreatedAt', 'createdAt');
+        }
+        
+        if (!db.objectStoreNames.contains('knowledgeConnections')) {
+          const connectionStore = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
+          connectionStore.createIndex('bySource', 'sourceVideoId');
+          connectionStore.createIndex('byTarget', 'targetVideoId');
+          connectionStore.createIndex('byStrength', 'relationship.strength');
+          connectionStore.createIndex('byType', 'connectionType');
+        }
+        
+        if (!db.objectStoreNames.contains('uiState')) {
+          const uiStore = db.createObjectStore('uiState', { keyPath: 'userId' });
+          uiStore.createIndex('byLastActive', 'lastActive');
         }
       }
     });
   }
 
   /**
-   * Create new video entry (all original logic from TypeScript)
+   * Create new video entry (enhanced v2 schema with all fields)
    */
   async create(input) {
     const db = await this.getDatabase();
@@ -40,29 +71,71 @@ class VideoEntryRepository {
 
     const now = new Date().toISOString();
     const videoEntry = {
+      // Original v1 fields (preserved)
       videoEntryId: this.generateId(),
       youtubeId: input.youtubeId,
-      canonicalUrl: input.canonicalUrl,
+      canonicalUrl: input.canonicalUrl || input.url,
+      url: input.url || input.canonicalUrl,
       title: input.title,
-      channelTitle: input.channelTitle,
+      channelTitle: input.channelTitle || input.channel,
+      channel: input.channel || input.channelTitle,
       description: input.description,
-      publishedAt: input.publishedAt,
-      durationSeconds: input.durationSeconds,
-      thumbnailUrl: input.thumbnailUrl,
+      publishedAt: input.publishedAt || input.publishDate,
+      publishDate: input.publishDate || input.publishedAt,
+      durationSeconds: input.durationSeconds || input.duration,
+      duration: input.duration || input.durationSeconds,
+      thumbnailUrl: input.thumbnailUrl || input.thumbnail,
+      thumbnail: input.thumbnail || input.thumbnailUrl,
       tags: input.tags || [],
-      collections: [], // Will be populated by VideoCollectionLink
+      collections: input.collections || [],
       notes: input.notes || '',
       watchStatus: 'unwatched',
       watchPercent: 0,
       lastWatchedAt: null,
       insightBundleId: null,
+      syncState: 'dirty',
+      
+      // Enhanced v2 fields (included by default)
+      aiInsights: {
+        directionalSummaries: {
+          technical: null,
+          educational: null,
+          business: null,
+          research: null,
+          personal: null,
+          creative: null
+        },
+        confidence: 0,
+        processingStatus: 'offline',
+        lastProcessed: null,
+        ollamaModel: null,
+        promptVersion: null
+      },
+      
+      connections: {
+        relatedVideos: [],
+        similarityScores: {},
+        learningPath: {
+          prerequisites: [],
+          nextSteps: []
+        }
+      },
+      
+      uiMetadata: {
+        lastViewed: null,
+        viewCount: 0,
+        searchKeywords: [],
+        bookmarked: input.bookmarked || false,
+        editHistory: []
+      },
+      
+      // Timestamps
       createdAt: now,
-      updatedAt: now,
-      syncState: 'dirty'
+      updatedAt: now
     };
 
     await db.put('videoEntries', videoEntry);
-    console.log('Video entry created:', videoEntry.title);
+    console.log('Enhanced video entry created:', videoEntry.title);
     
     return videoEntry;
   }
@@ -240,8 +313,246 @@ class VideoEntryRepository {
     });
   }
 
+
+
   /**
-   * Get statistics (new helper method)
+   * Update AI insights for a video entry (Tier 2/3)
+   */
+  async updateAIInsights(videoEntryId, aiInsights) {
+    const existing = await this.findById(videoEntryId);
+    if (!existing) {
+      throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+
+    const updatedInsights = {
+      ...existing.aiInsights,
+      ...aiInsights,
+      lastProcessed: new Date().toISOString()
+    };
+
+    return await this.update(videoEntryId, {
+      aiInsights: updatedInsights
+    });
+  }
+
+  /**
+   * Update knowledge connections for a video entry (Tier 3)
+   */
+  async updateConnections(videoEntryId, connections) {
+    const existing = await this.findById(videoEntryId);
+    if (!existing) {
+      throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+
+    const updatedConnections = {
+      ...existing.connections,
+      ...connections
+    };
+
+    return await this.update(videoEntryId, {
+      connections: updatedConnections
+    });
+  }
+
+  /**
+   * Update UI metadata for enhanced user experience
+   */
+  async updateUIMetadata(videoEntryId, uiMetadata) {
+    const existing = await this.findById(videoEntryId);
+    if (!existing) {
+      throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+
+    const updatedUIMetadata = {
+      ...existing.uiMetadata,
+      ...uiMetadata,
+      viewCount: (existing.uiMetadata?.viewCount || 0) + (uiMetadata.incrementView ? 1 : 0)
+    };
+
+    // Track view
+    if (uiMetadata.incrementView) {
+      updatedUIMetadata.lastViewed = new Date().toISOString();
+    }
+
+    return await this.update(videoEntryId, {
+      uiMetadata: updatedUIMetadata
+    });
+  }
+
+  /**
+   * Search videos with enhanced AI-powered capabilities (Tier 2/3)
+   */
+  async searchEnhanced(query, filters = {}) {
+    const basicResults = await this.search(query, filters);
+    
+    // Apply enhanced filters for v2 schema
+    let enhancedResults = basicResults;
+    
+    // Filter by AI processing status
+    if (filters.aiProcessingStatus) {
+      enhancedResults = enhancedResults.filter(video => 
+        video.aiInsights?.processingStatus === filters.aiProcessingStatus
+      );
+    }
+    
+    // Filter by bookmarks
+    if (filters.bookmarked !== undefined) {
+      enhancedResults = enhancedResults.filter(video => 
+        video.uiMetadata?.bookmarked === filters.bookmarked
+      );
+    }
+    
+    // Filter by AI confidence threshold
+    if (filters.minAIConfidence) {
+      enhancedResults = enhancedResults.filter(video => 
+        (video.aiInsights?.confidence || 0) >= filters.minAIConfidence
+      );
+    }
+    
+    // Enhanced sorting options
+    if (filters.sortBy === 'aiConfidence') {
+      enhancedResults.sort((a, b) => 
+        (b.aiInsights?.confidence || 0) - (a.aiInsights?.confidence || 0)
+      );
+    } else if (filters.sortBy === 'viewCount') {
+      enhancedResults.sort((a, b) => 
+        (b.uiMetadata?.viewCount || 0) - (a.uiMetadata?.viewCount || 0)
+      );
+    } else if (filters.sortBy === 'lastViewed') {
+      enhancedResults.sort((a, b) => {
+        const aViewed = a.uiMetadata?.lastViewed;
+        const bViewed = b.uiMetadata?.lastViewed;
+        if (!aViewed && !bViewed) return 0;
+        if (!aViewed) return 1;
+        if (!bViewed) return -1;
+        return new Date(bViewed) - new Date(aViewed);
+      });
+    }
+    
+    return enhancedResults;
+  }
+
+  /**
+   * Get videos by AI processing status (Tier 2/3)
+   */
+  async getVideosByProcessingStatus(status) {
+    const db = await this.getDatabase();
+    
+    try {
+      return await db.getAllFromIndex('videoEntries', 'byProcessingStatus', status);
+    } catch (error) {
+      // Fallback for v1 databases without the index
+      const allVideos = await db.getAll('videoEntries');
+      return allVideos.filter(video => 
+        video.aiInsights?.processingStatus === status
+      );
+    }
+  }
+
+  /**
+   * Get bookmarked videos (All Tiers)
+   */
+  async getBookmarkedVideos() {
+    const db = await this.getDatabase();
+    
+    try {
+      return await db.getAllFromIndex('videoEntries', 'byBookmark', true);
+    } catch (error) {
+      // Fallback for v1 databases without the index
+      const allVideos = await db.getAll('videoEntries');
+      return allVideos.filter(video => video.uiMetadata?.bookmarked);
+    }
+  }
+
+  /**
+   * Get recently viewed videos (All Tiers)
+   */
+  async getRecentlyViewedVideos(limit = 20) {
+    const db = await this.getDatabase();
+    
+    try {
+      // Get all videos sorted by last viewed
+      const allVideos = await db.getAll('videoEntries');
+      const viewedVideos = allVideos
+        .filter(video => video.uiMetadata?.lastViewed)
+        .sort((a, b) => new Date(b.uiMetadata.lastViewed) - new Date(a.uiMetadata.lastViewed))
+        .slice(0, limit);
+      
+      return viewedVideos;
+    } catch (error) {
+      console.error('Error getting recently viewed videos:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get videos needing AI processing (Tier 2/3)
+   */
+  async getVideosNeedingAIProcessing() {
+    const allVideos = await this.getAll();
+    
+    return allVideos.filter(video => 
+      !video.aiInsights?.processingStatus || 
+      video.aiInsights.processingStatus === 'offline' ||
+      video.aiInsights.processingStatus === 'error'
+    );
+  }
+
+  /**
+   * Get enhanced statistics with v2 schema data
+   */
+  async getEnhancedStats() {
+    const videos = await this.getAll();
+    const basicStats = await this.getStats();
+    
+    // Enhanced statistics with v2 fields
+    const enhancedStats = {
+      ...basicStats,
+      
+      // AI Processing Statistics
+      aiProcessing: {
+        total: videos.length,
+        processed: videos.filter(v => v.aiInsights?.processingStatus === 'complete').length,
+        pending: videos.filter(v => v.aiInsights?.processingStatus === 'pending').length,
+        processing: videos.filter(v => v.aiInsights?.processingStatus === 'processing').length,
+        offline: videos.filter(v => !v.aiInsights?.processingStatus || v.aiInsights.processingStatus === 'offline').length,
+        error: videos.filter(v => v.aiInsights?.processingStatus === 'error').length
+      },
+      
+      // UI Engagement Statistics
+      engagement: {
+        bookmarked: videos.filter(v => v.uiMetadata?.bookmarked).length,
+        totalViews: videos.reduce((sum, v) => sum + (v.uiMetadata?.viewCount || 0), 0),
+        averageViews: videos.length > 0 ? 
+          videos.reduce((sum, v) => sum + (v.uiMetadata?.viewCount || 0), 0) / videos.length : 0,
+        recentlyViewed: videos.filter(v => {
+          const lastViewed = v.uiMetadata?.lastViewed;
+          if (!lastViewed) return false;
+          const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          return new Date(lastViewed) > dayAgo;
+        }).length
+      },
+      
+      // Knowledge Connections Statistics
+      connections: {
+        videosWithConnections: videos.filter(v => 
+          v.connections?.relatedVideos?.length > 0
+        ).length,
+        totalConnections: videos.reduce((sum, v) => 
+          sum + (v.connections?.relatedVideos?.length || 0), 0
+        ),
+        videosWithLearningPaths: videos.filter(v => 
+          (v.connections?.learningPath?.prerequisites?.length || 0) > 0 ||
+          (v.connections?.learningPath?.nextSteps?.length || 0) > 0
+        ).length
+      }
+    };
+    
+    return enhancedStats;
+  }
+
+  /**
+   * Get statistics (enhanced for backward compatibility)
    */
   async getStats() {
     const videos = await this.getAll();

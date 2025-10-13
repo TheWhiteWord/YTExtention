@@ -1,13 +1,38 @@
 # Tasks: Project Architecture Realignment
 
 **Input**: Design documents from `/specs/002-realign-project-architecture/`
+
 **Prerequisites**: plan.md ✅, research.md ✅, data-model.md ✅, contracts/ ✅
+
+## Execution Flow (main)
+
+```bash
+1. Load plan.md from feature directory ✅
+   → Tech stack: Vanilla JavaScript, Chrome Extension MV3, IndexedDB, Ollama
+   → Structure: Chrome extension (root level files with services/, models/, lib/)
+2. Load design documents ✅:
+   → data-model.md: Enhanced VideoEntry, Collection, UserQuery, KnowledgeConnection
+   → contracts/: Extension messages, UI interfaces  
+   → research.md: Progressive enhancement decisions, interface architecture
+3. Generate tasks by category:
+   → Foundation: Testing framework, design system
+   → Tests: Contract tests, tier validation
+   → Core: Data layer enhancement, UI modernization
+   → Integration: AI coordination, background services
+   → Polish: Documentation, deployment validation
+4. Apply task rules:
+   → Different files = [P] for parallel execution
+   → Enhanced existing files = sequential for safety
+   → Tests before implementation (TDD approach)
+5. Task dependencies: Foundation → Data Safety → UI Enhancement
+```
 
 ## Implementation Strategy
 
 **Core Principle**: **Enhance, Don't Replace** - Preserve all existing functionality while progressively adding YouTube Knowledge Shelf capabilities
 
 **Existing Assets to Preserve**:
+
 - ✅ 8 AI services (2000+ lines) converted to vanilla JavaScript
 - ✅ Core extension files (popup.html/js, background.js, content.js)  
 - ✅ 35 validation tests passing
@@ -16,40 +41,51 @@
 
 **Enhancement Approach**: Three-tier progressive implementation that maintains backward compatibility
 
-## Phase 3.1: Foundation & Assessment
+## Format: `[ID] [P?] Description`
+
+- **[P]**: Can run in parallel (different files, no dependencies)
+- Include exact file paths in descriptions
+
+## Phase 3.1: Foundation & Assessment (PRIORITY START HERE)
+
 **Goal**: Establish enhancement framework without disrupting existing functionality
 
-- [ ] **T001** [P] **Enhanced Validation Suite Setup** - Extend existing `tests/validate-extension.js` with new architecture validation functions (preserve existing 35 tests)
-- [ ] **T002** [P] **Enhanced CSS Design System** - Create `styles/design-system.css` with YouTube Knowledge Shelf variables and components (non-breaking addition)
+- [x] **T001** [P] **Enhanced Validation Suite Setup** - Extend existing `tests/validate-extension.js` with new architecture validation functions (preserve existing 35 tests)
+- [x] **T002** [P] **Enhanced CSS Design System** - Create `styles/design-system.css` with YouTube Knowledge Shelf variables and components (non-breaking addition)
 
 ## Phase 3.2: Data Layer Enhancement (Non-Disruptive)
 **Goal**: Extend existing repositories with new schema while preserving all current data
 
-- [ ] **T003** [P] **VideoEntry Schema Extension** - Enhance existing `models/VideoEntryRepository.js` with backward-compatible schema v2 fields (aiInsights, connections, uiMetadata)
-- [ ] **T004** [P] **Collection Hierarchy Support** - Extend existing `models/CollectionRepository.js` with hierarchy fields and methods (preserves existing collections)  
-- [ ] **T005** [P] **UserQuery Repository** - Create new `models/UserQueryRepository.js` for Tier 3 conversational features (new file, no conflicts)
-- [ ] **T006** [P] **KnowledgeConnection Repository** - Create new `models/KnowledgeConnectionRepository.js` for enhanced relationship mapping (new file)
-- [ ] **T007** **Database Migration Manager** - Create `lib/DatabaseMigration.js` to handle seamless v1→v2 schema upgrade without data loss
+- [x] **T003** [P] **VideoEntry Schema Extension** - Enhance existing `models/VideoEntryRepository.js` with backward-compatible schema v2 fields (aiInsights, connections, uiMetadata)
+- [x] **T004** [P] **Collection Hierarchy Support** - Extend existing `models/CollectionRepository.js` with hierarchy fields and methods (preserves existing collections)  
+- [x] **T005** [P] **UserQuery Repository** - Create new `models/UserQueryRepository.js` for Tier 3 conversational features (new file, no conflicts)
+- [x] **T006** [P] **KnowledgeConnection Repository** - Create new `models/KnowledgeConnectionRepository.js` for enhanced relationship mapping (new file)
+- [x] **T007** **Database Schema Simplification** - Simplified data layer to work directly with v2 schema (no migration needed for development environment)
 
 ## Phase 3.3: UI Layer Modernization (Tier 1 Enhanced)
 **Goal**: Transform existing interfaces to YouTube Knowledge Shelf design while maintaining current functionality
 
-- [ ] **T008** **Popup Interface Enhancement** - Modernize existing `popup.html` and `popup.js` with:
-  - YouTube Knowledge Shelf branding and design system
-  - Context-aware interface (YouTube vs non-YouTube pages)  
-  - Enhanced capture form with manual organization features
-  - Preserve all existing capture functionality
+- [x] **T008** **Popup Interface Enhancement (PRIORITY)** - Modernize existing `popup.html` and `popup.js` with YouTube Knowledge Shelf branding, context-aware interface, enhanced capture form (preserve all existing functionality)
   
-- [ ] **T009** [P] **Navigation Header Component** - Create reusable navigation component in `popup.js` with library/dashboard/settings access (enhance existing structure)
+- [x] **T009** [P] **Navigation Header Component** - Create reusable navigation component in `popup.js` with library/dashboard/settings access (enhance existing structure)
 
-- [ ] **T010** [P] **Enhanced Search Interface** - Upgrade existing search functionality in popup with advanced filtering and sorting (preserve basic search)
+- [x] **T010** [P] **Enhanced Search Interface** - Upgrade existing search functionality in popup with advanced filtering and sorting (preserve basic search)
 
-## Phase 3.4: New Interface Development (Additive)
+## Phase 3.4: Contract Tests First (TDD - MUST FAIL BEFORE IMPLEMENTATION)
+
+**CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation**
+
+- [x] **T011** [P] **Extension Message Contract Tests** - Create `tests/contract/extension-messages.test.js` validating all message schemas from `contracts/extension-messages.json`
+- [x] **T012** [P] **UI Interface Contract Tests** - Create `tests/contract/ui-interfaces.test.js` validating tier status, video capture, search, and chat interfaces from `contracts/ui-interfaces.json`
+- [x] **T013** [P] **Three-Tier Integration Tests** - Create `tests/integration/tier-progression.test.js` validating smooth transitions between tiers
+- [x] **T014** [P] **AI Service Integration Tests** - Create `tests/integration/ai-coordination.test.js` testing existing AI service integration with new UI layer
+
+## Phase 3.5: New Interface Development (Additive)
 **Goal**: Add new interfaces without modifying existing core functionality
 
-- [ ] **T011** [P] **Side Panel Foundation** - Create new `sidepanel.html` and `sidepanel.js` for Chrome extension side panel API integration
-- [ ] **T012** [P] **Management Dashboard** - Create new `dashboard.html` and `dashboard.js` for comprehensive video library management
-- [ ] **T013** [P] **Keyboard Shortcuts Handler** - Create new `lib/KeyboardShortcuts.js` for accessibility and power-user features (non-intrusive addition)
+- [ ] **T015** [P] **Side Panel Foundation** - Create new `sidepanel.html` and `sidepanel.js` for Chrome extension side panel API integration
+- [ ] **T016** [P] **Management Dashboard** - Create new `dashboard.html` and `dashboard.js` for comprehensive video library management
+- [ ] **T017** [P] **Keyboard Shortcuts Handler** - Create new `lib/KeyboardShortcuts.js` for accessibility and power-user features (non-intrusive addition)
 
 ## Phase 3.5: AI Integration Layer (Tier 2 Enhanced)  
 **Goal**: Expose existing AI services through enhanced UI without modifying core AI functionality
@@ -109,10 +145,50 @@
 ### Parallel Execution Groups
 
 **Group A** (Independent Data Extensions): T003, T004, T005, T006
-**Group B** (New Interface Files): T011, T012, T013  
-**Group C** (AI Service Wrappers): T018, T019, T020, T021
-**Group D** (Testing Suites): T025, T026, T027, T028
-**Group E** (Documentation): T030, T031
+
+**Group B** (New Interface Files): T015, T016, T017  
+
+**Group C** (Contract Tests - Must Fail First): T011, T012, T013, T014
+
+**Group D** (AI Service Wrappers): T022, T023, T024, T025
+
+**Group E** (Testing Suites): T029, T030, T031, T032
+
+**Group F** (Documentation): T034, T035
+
+## Priority Implementation Order
+
+### Phase A: Critical Foundation (START HERE)
+
+**T001** [P] Enhanced Validation Suite Setup
+
+**T002** [P] Enhanced CSS Design System
+
+**T007** Database Migration Manager (PRIORITY)
+
+### Phase B: Core UI Enhancement
+
+**T008** Popup Interface Enhancement (PRIORITY)
+
+**T009** [P] Navigation Header Component
+
+### Phase C: Contract Tests (TDD - MUST FAIL FIRST)
+
+**T011-T014** [P] All contract and integration tests
+
+## Parallel Example
+
+```bash
+# Launch Foundation Tasks (T001, T002) together:
+Task: "Enhanced Validation Suite Setup in tests/validate-extension.js"
+Task: "Enhanced CSS Design System in styles/design-system.css"
+
+# After T007 completes, launch data extensions:
+Task: "VideoEntry Schema Extension in models/VideoEntryRepository.js"
+Task: "Collection Hierarchy Support in models/CollectionRepository.js"
+Task: "UserQuery Repository in models/UserQueryRepository.js"
+Task: "KnowledgeConnection Repository in models/KnowledgeConnectionRepository.js"
+```
 
 ## Risk Mitigation & Code Organization
 

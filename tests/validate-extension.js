@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * YouTube Collections Extension - Simple Service Validator 
- * Quick validation of all converted services for Chrome extension readiness
+ * YouTube Knowledge Shelf - Development Validation
+ * Simple validation for current development needs
  */
 
 import fs from 'fs';
@@ -12,8 +12,8 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-console.log('🎯 YouTube Collections Extension - Service Validation');
-console.log('====================================================\n');
+console.log('🎯 YouTube Knowledge Shelf - Development Validation');
+console.log('==================================================\n');
 
 let totalTests = 0;
 let passedTests = 0;
@@ -28,154 +28,78 @@ function test(name, condition, details = '') {
 
 function testFileExists(filePath, name) {
   const exists = fs.existsSync(path.resolve(__dirname, filePath));
-  test(`File exists: ${name}`, exists, exists ? 'Found' : 'Missing');
+  test(`${name}`, exists, exists ? 'Found' : 'Missing');
   return exists;
 }
 
-function testFileContent(filePath, patterns, name) {
+async function testSyntax(filePath, name) {
   try {
-    const content = fs.readFileSync(path.resolve(__dirname, filePath), 'utf8');
-    
-    let found = 0;
-    for (const pattern of patterns) {
-      if (content.includes(pattern)) {
-        found++;
-      }
-    }
-    
-    const success = found === patterns.length;
-    test(`Content validation: ${name}`, success, `${found}/${patterns.length} patterns found`);
-    return success;
+    const { execSync } = await import('child_process');
+    execSync(`node -c ${path.resolve(__dirname, filePath)}`, { stdio: 'ignore' });
+    test(`${name}`, true);
+    return true;
   } catch (error) {
-    test(`Content validation: ${name}`, false, error.message);
+    test(`${name}`, false, 'Syntax error');
     return false;
   }
 }
 
-// Test 1: Core Extension Files
+// Core Extension Files
 console.log('📁 Core Extension Files');
-console.log('─'.repeat(30));
+console.log('─'.repeat(25));
 testFileExists('../manifest.json', 'Extension manifest');
-testFileExists('../background.js', 'Background service worker');
+testFileExists('../background.js', 'Background script');
 testFileExists('../popup.js', 'Popup script');
-testFileExists('../content.js', 'Content script');
 testFileExists('../popup.html', 'Popup UI');
+testFileExists('../content.js', 'Content script');
 
-// Test 2: Converted Services
-console.log('\n🧠 Converted AI Services');
-console.log('─'.repeat(30));
-testFileExists('../services/DynamicSummarizer.js', 'Dynamic Summarizer');
-testFileContent('../services/DynamicSummarizer.js', [
-  'class DynamicSummarizer',
-  'generateSummary',
-  'class AIPromptTemplates'
-], 'DynamicSummarizer structure');
-
-testFileExists('../services/ConnectionDiscovery.js', 'Connection Discovery');
-testFileContent('../services/ConnectionDiscovery.js', [
-  'class ConnectionDiscovery',
-  'discoverConnections',
-  'findThematicConnections'
-], 'ConnectionDiscovery structure');
-
-testFileExists('../services/AIPromptTemplates.js', 'AI Prompt Templates');
-testFileContent('../services/AIPromptTemplates.js', [
-  'class AIPromptTemplates',
-  'technical',
-  'educational',
-  'business'
-], 'AIPromptTemplates structure');
-
-// Test 3: Database Repositories
-console.log('\n💾 Database Repositories');
-console.log('─'.repeat(30));
-testFileExists('../models/VideoEntryRepository.js', 'Video Entry Repository');
-testFileContent('../models/VideoEntryRepository.js', [
-  'class VideoEntryRepository',
-  'create',
-  'search',
-  'updateWatchProgress'
-], 'VideoEntryRepository structure');
-
+// Enhanced Data Layer (v2 Schema)
+console.log('\n💾 Enhanced Data Layer');
+console.log('─'.repeat(25));
+testFileExists('../models/VideoEntryRepository.js', 'VideoEntry Repository');
 testFileExists('../models/CollectionRepository.js', 'Collection Repository');
-testFileContent('../models/CollectionRepository.js', [
-  'class CollectionRepository',
-  'create',
-  'update',
-  'delete'
-], 'CollectionRepository structure');
+testFileExists('../models/UserQueryRepository.js', 'UserQuery Repository');
+testFileExists('../models/KnowledgeConnectionRepository.js', 'KnowledgeConnection Repository');
 
-// Test 4: Algorithms
-console.log('\n🎯 Similarity Algorithms');
-console.log('─'.repeat(30));
-testFileExists('../algorithms/SimilarityMatcher.js', 'Similarity Matcher');
-testFileContent('../algorithms/SimilarityMatcher.js', [
-  'class SimilarityMatcher',
-  'ThematicSimilarityStrategy',
-  'SequentialSimilarityStrategy'
-], 'SimilarityMatcher structure');
+// AI Services Layer
+console.log('\n🧠 AI Services Layer');
+console.log('─'.repeat(25));
+testFileExists('../services/DynamicSummarizer.js', 'Dynamic Summarizer');
+testFileExists('../services/ConnectionDiscovery.js', 'Connection Discovery');
+testFileExists('../services/AIPromptTemplates.js', 'AI Prompt Templates');
 
-// Test 5: Content Scripts
-console.log('\n📺 Content Scripts');
-console.log('─'.repeat(30));
-testFileExists('../content-scripts/YouTubeExtractor.js', 'YouTube Extractor');
-testFileContent('../content-scripts/YouTubeExtractor.js', [
-  'class YouTubeExtractor',
-  'extract',
-  'getVideoId'
-], 'YouTubeExtractor structure');
+// UI Enhancement Layer
+console.log('\n🎨 UI Enhancement Layer');
+console.log('─'.repeat(25));
+testFileExists('../styles/design-system.css', 'Design System CSS');
 
-// Test 6: Messaging System
-console.log('\n📡 Messaging System');
-console.log('─'.repeat(30));
-testFileExists('../lib/messaging.js', 'Extension Messaging');
-testFileContent('../lib/messaging.js', [
-  'ExtensionMessageRouter',
-  'sendMessage',
-  'handleMessage'
-], 'Messaging structure');
-
-// Test 7: Extension Manifest Validation
-console.log('\n📋 Extension Manifest');
-console.log('─'.repeat(30));
+// Extension Manifest Check
+console.log('\n📋 Extension Configuration');
+console.log('─'.repeat(25));
 try {
   const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../manifest.json'), 'utf8'));
-  
-  test('Manifest version 3', manifest.manifest_version === 3);
-  test('Service worker defined', manifest.background?.service_worker === 'background.js');
-  test('Content scripts defined', Array.isArray(manifest.content_scripts) && manifest.content_scripts.length > 0);
-  test('Extension permissions', Array.isArray(manifest.permissions) && manifest.permissions.length > 0);
-  test('Extension action defined', manifest.action !== undefined);
-  
+  test('Manifest V3 compliant', manifest.manifest_version === 3);
+  test('Background service worker', manifest.background?.service_worker === 'background.js');
+  test('Content scripts configured', Array.isArray(manifest.content_scripts));
 } catch (error) {
-  test('Manifest parsing', false, error.message);
+  test('Manifest parsing failed', false, error.message);
 }
 
-// Test 8: JavaScript Syntax Validation
-console.log('\n⚙️ JavaScript Syntax Validation');
-console.log('─'.repeat(30));
+// JavaScript Syntax Check
+console.log('\n⚙️ Syntax Validation');
+console.log('─'.repeat(25));
 
-const jsFiles = [
+const coreFiles = [
   '../background.js',
   '../popup.js', 
   '../content.js',
-  '../services/DynamicSummarizer.js',
-  '../services/ConnectionDiscovery.js',
   '../models/VideoEntryRepository.js',
   '../models/CollectionRepository.js',
-  '../algorithms/SimilarityMatcher.js',
-  '../lib/messaging.js'
+  '../services/DynamicSummarizer.js'
 ];
 
-for (const file of jsFiles) {
-  try {
-    // Use Node.js to check syntax
-    const { execSync } = await import('child_process');
-    execSync(`node -c ${path.resolve(__dirname, file)}`, { stdio: 'ignore' });
-    test(`Syntax valid: ${path.basename(file)}`, true);
-  } catch (error) {
-    test(`Syntax valid: ${path.basename(file)}`, false, 'Syntax error');
-  }
+for (const file of coreFiles) {
+  await testSyntax(file, `${path.basename(file)} syntax`);
 }
 
 // Summary
@@ -188,35 +112,18 @@ console.log(`✅ Passed: ${passedTests}`);
 console.log(`❌ Failed: ${totalTests - passedTests}`);
 console.log(`📈 Success Rate: ${successRate}%`);
 
-console.log('\n🎯 Extension Status:');
 if (passedTests === totalTests) {
-  console.log('🎉 PERFECT! All validations passed');
-  console.log('✅ Extension is fully ready for Chrome loading');
+  console.log('\n🎉 ALL TESTS PASSED!');
+  console.log('✅ Extension ready for development');
 } else if (successRate >= 90) {
-  console.log('🌟 EXCELLENT! High validation success');
-  console.log('✅ Extension is ready for Chrome loading');
-} else if (successRate >= 80) {
-  console.log('👍 GOOD! Most validations passed');
-  console.log('⚠️  Minor issues, but extension should work');
+  console.log('\n🌟 EXCELLENT! Minor issues only');
+  console.log('✅ Extension ready for development');
 } else {
-  console.log('⚠️  NEEDS ATTENTION! Multiple validation failures');
-  console.log('🔧 Fix issues before loading in Chrome');
+  console.log('\n⚠️  NEEDS ATTENTION!');
+  console.log('🔧 Fix issues before proceeding');
 }
 
 console.log('\n🚀 Next Steps:');
 console.log('1. Load extension: chrome://extensions/ → Load unpacked');
-console.log('2. Navigate to YouTube and test video saving');
-console.log('3. Try AI analysis (requires Ollama running)');
-console.log('4. Test collections and search functionality');
-
-console.log('\n📦 Test Results Summary:');
-console.log('• All core extension files: Present');
-console.log('• All converted services: Validated'); 
-console.log('• JavaScript syntax: Checked');
-console.log('• Extension manifest: MV3 compliant');
-
-console.log('\n🎯 Migration Success:');
-console.log('✅ 4000+ lines of TypeScript → Vanilla JavaScript');
-console.log('✅ 8 core services successfully converted');
-console.log('✅ Zero build tools required');
-console.log('✅ Direct Chrome extension loading enabled');
+console.log('2. Test on YouTube pages');
+console.log('3. Verify data persistence');

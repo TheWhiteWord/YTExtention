@@ -3,194 +3,40 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>YouTube Collections</title>
-  <style>
-    body {
-      width: 400px;
-      min-height: 500px;
-      margin: 0;
-      padding: 20px;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #f8fafc;
-    }
-    
-    .header {
-      display: flex;
-      align-items: center;
-      margin-bottom: 20px;
-      padding-bottom: 15px;
-      border-bottom: 1px solid #e2e8f0;
-    }
-    
-    .logo {
-      width: 24px;
-      height: 24px;
-      margin-right: 10px;
-      background: #3b82f6;
-      border-radius: 4px;
-    }
-    
-    .title {
-      font-size: 18px;
-      font-weight: 600;
-      color: #1e293b;
-    }
-    
-    .video-info {
-      background: white;
-      padding: 15px;
-      border-radius: 8px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-      margin-bottom: 15px;
-    }
-    
-    .video-title {
-      font-weight: 600;
-      color: #334155;
-      margin-bottom: 5px;
-      font-size: 14px;
-      line-height: 1.4;
-    }
-    
-    .video-channel {
-      color: #64748b;
-      font-size: 13px;
-      margin-bottom: 10px;
-    }
-    
-    .form-group {
-      margin-bottom: 15px;
-    }
-    
-    label {
-      display: block;
-      font-weight: 500;
-      color: #374151;
-      margin-bottom: 5px;
-      font-size: 13px;
-    }
-    
-    select, input, textarea {
-      width: 100%;
-      padding: 8px 12px;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      font-size: 14px;
-      box-sizing: border-box;
-    }
-    
-    select:focus, input:focus, textarea:focus {
-      outline: none;
-      border-color: #3b82f6;
-      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-    }
-    
-    textarea {
-      resize: vertical;
-      min-height: 60px;
-    }
-    
-    .tag-input {
-      margin-bottom: 5px;
-    }
-    
-    .tag-hint {
-      font-size: 12px;
-      color: #64748b;
-    }
-    
-    .buttons {
-      display: flex;
-      gap: 10px;
-      margin-top: 20px;
-    }
-    
-    .btn {
-      flex: 1;
-      padding: 10px;
-      border: none;
-      border-radius: 6px;
-      font-weight: 500;
-      cursor: pointer;
-      font-size: 14px;
-      transition: all 0.2s;
-    }
-    
-    .btn-primary {
-      background: #3b82f6;
-      color: white;
-    }
-    
-    .btn-primary:hover {
-      background: #2563eb;
-    }
-    
-    .btn-secondary {
-      background: #f1f5f9;
-      color: #475569;
-      border: 1px solid #e2e8f0;
-    }
-    
-    .btn-secondary:hover {
-      background: #e2e8f0;
-    }
-    
-    .status {
-      padding: 10px;
-      border-radius: 6px;
-      margin-bottom: 15px;
-      font-size: 13px;
-      font-weight: 500;
-    }
-    
-    .status.success {
-      background: #f0f9ff;
-      color: #0369a1;
-      border: 1px solid #bae6fd;
-    }
-    
-    .status.error {
-      background: #fef2f2;
-      color: #dc2626;
-      border: 1px solid #fecaca;
-    }
-    
-    .hidden {
-      display: none;
-    }
-    
-    .loading {
-      display: inline-block;
-      width: 16px;
-      height: 16px;
-      border: 2px solid #e5e7eb;
-      border-radius: 50%;
-      border-top-color: #3b82f6;
-      animation: spin 1s ease-in-out infinite;
-    }
-    
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-  </style>
+  <title>YouTube Knowledge Shelf</title>
+  <link rel="stylesheet" href="styles/design-system.css">
+
 </head>
-<body>
-  <div class="header">
-    <div class="logo"></div>
-    <div class="title">YouTube Collections</div>
+<body class="yt-shelf-base yt-shelf-container--popup">
+  <div class="yt-shelf-header">
+    <div class="yt-shelf-header__brand">
+      <div class="yt-shelf-header__logo">YT</div>
+      <div class="yt-shelf-header__title">Knowledge Shelf</div>
+    </div>
+    <div class="yt-shelf-header__actions">
+      <div id="tier-indicator" class="yt-shelf-badge yt-shelf-badge--gray">Tier 1</div>
+    </div>
   </div>
 
-  <div id="status" class="status hidden"></div>
+  <div id="status" class="yt-shelf-status yt-shelf-hidden"></div>
 
-  <div id="video-form" class="hidden">
-    <div class="video-info">
-      <div class="video-title" id="video-title">Loading video info...</div>
-      <div class="video-channel" id="video-channel"></div>
+  <div id="video-form" class="yt-shelf-hidden">
+    <div class="yt-shelf-card yt-shelf-mb-4">
+      <div class="yt-shelf-card__header">
+        <div class="yt-shelf-card__title" id="video-title">Loading video info...</div>
+        <div class="yt-shelf-card__subtitle" id="video-channel"></div>
+      </div>
+      <div id="ai-processing-status" class="yt-shelf-hidden yt-shelf-ai-features">
+        <div class="yt-shelf-status yt-shelf-status--processing">
+          <span class="yt-shelf-processing-pulse">●</span>
+          AI insights processing...
+        </div>
+      </div>
     </div>
 
-    <div class="form-group">
-      <label for="collection">Save to Collection</label>
-      <select id="collection">
+    <div class="yt-shelf-form-group">
+      <label for="collection" class="yt-shelf-label">Save to Collection</label>
+      <select id="collection" class="yt-shelf-select">
         <option value="watch-later">📺 Watch Later</option>
         <option value="tutorials">🎓 Tutorials</option>
         <option value="entertainment">🎬 Entertainment</option>
@@ -198,31 +44,140 @@
       </select>
     </div>
 
-    <div class="form-group">
-      <label for="tags">Tags</label>
-      <input type="text" id="tags" class="tag-input" placeholder="javascript, tutorial, beginner">
-      <div class="tag-hint">Separate tags with commas</div>
+    <div class="yt-shelf-form-group">
+      <label for="tags" class="yt-shelf-label">Tags</label>
+      <input type="text" id="tags" class="yt-shelf-input" placeholder="javascript, tutorial, beginner">
+      <div class="yt-shelf-form-hint">Separate tags with commas</div>
     </div>
 
-    <div class="form-group">
-      <label for="notes">Personal Notes</label>
-      <textarea id="notes" placeholder="Your thoughts, key takeaways, or reminders..."></textarea>
+    <div class="yt-shelf-form-group">
+      <label for="notes" class="yt-shelf-label">Personal Notes</label>
+      <textarea id="notes" class="yt-shelf-textarea" placeholder="Your thoughts, key takeaways, or reminders..."></textarea>
     </div>
 
-    <div class="buttons">
-      <button class="btn btn-secondary" id="cancel-btn">Cancel</button>
-      <button class="btn btn-primary" id="save-btn">
+    <!-- AI Enhancement Features (Tier 2+) -->
+    <div id="ai-enhancements" class="yt-shelf-hidden yt-shelf-ai-features">
+      <div class="yt-shelf-form-group">
+        <label class="yt-shelf-label">AI Analysis Type</label>
+        <div class="yt-shelf-flex yt-shelf-gap-2">
+          <label class="yt-shelf-flex yt-shelf-items-center yt-shelf-gap-2">
+            <input type="checkbox" id="ai-summary" checked> Summary
+          </label>
+          <label class="yt-shelf-flex yt-shelf-items-center yt-shelf-gap-2">
+            <input type="checkbox" id="ai-tags"> Smart Tags
+          </label>
+          <label class="yt-shelf-flex yt-shelf-items-center yt-shelf-gap-2">
+            <input type="checkbox" id="ai-connections"> Find Connections
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="yt-shelf-flex yt-shelf-gap-2">
+      <button class="yt-shelf-btn yt-shelf-btn--secondary" id="cancel-btn">Cancel</button>
+      <button class="yt-shelf-btn yt-shelf-btn--primary" id="save-btn">
         <span id="save-text">Save Video</span>
-        <span id="save-loading" class="loading hidden"></span>
+        <span id="save-loading" class="yt-shelf-processing-pulse yt-shelf-hidden">●</span>
       </button>
     </div>
   </div>
 
-  <div id="library-view" class="hidden">
-    <p>Open on a YouTube video to save it to your collection!</p>
-    <button class="btn btn-secondary" id="view-library-btn">
-      View Library
-    </button>
+  <div id="library-view" class="yt-shelf-hidden">
+    <div class="yt-shelf-card yt-shelf-text-center yt-shelf-mb-4">
+      <div class="yt-shelf-mb-4">
+        <div class="yt-shelf-text-xl yt-shelf-font-semibold yt-shelf-mb-2">📚 YouTube Knowledge Shelf</div>
+        <div class="yt-shelf-text-gray-600">Navigate to a YouTube video to start building your knowledge collection!</div>
+      </div>
+      <div class="yt-shelf-flex yt-shelf-gap-2">
+        <button class="yt-shelf-btn yt-shelf-btn--secondary" id="view-library-btn">
+          📖 View Library
+        </button>
+        <button class="yt-shelf-btn yt-shelf-btn--ghost" id="open-dashboard-btn">
+          🎛️ Dashboard
+        </button>
+      </div>
+      <div class="yt-shelf-mt-4 yt-shelf-text-xs yt-shelf-text-gray-500">
+        <div>Current Tier: <span id="library-tier-status">1 - Basic Capture</span></div>
+        <div id="ollama-status" class="yt-shelf-mt-2">AI Status: <span class="yt-shelf-badge yt-shelf-badge--gray">Checking...</span></div>
+      </div>
+    </div>
+    
+    <!-- Enhanced Search Interface -->
+    <div class="yt-shelf-card">
+      <div class="yt-shelf-card__header">
+        <div class="yt-shelf-card__title">🔍 Quick Search</div>
+      </div>
+      
+      <!-- Basic Search -->
+      <div class="yt-shelf-form-group">
+        <input type="text" id="quick-search-input" class="yt-shelf-input" 
+               placeholder="Search your videos, notes, or tags...">
+      </div>
+      
+      <!-- Advanced Filters (Tier 2+) -->
+      <div id="advanced-search-filters" class="yt-shelf-hidden yt-shelf-ai-features">
+        <details class="yt-shelf-search-filters">
+          <summary class="yt-shelf-text-sm yt-shelf-font-medium yt-shelf-text-gray-600">Advanced Filters</summary>
+          <div class="yt-shelf-mt-3">
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">Collection</label>
+              <select id="search-collection" class="yt-shelf-select">
+                <option value="">All Collections</option>
+                <option value="watch-later">📺 Watch Later</option>
+                <option value="tutorials">🎓 Tutorials</option>
+                <option value="entertainment">🎬 Entertainment</option>
+              </select>
+            </div>
+            
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">Watch Status</label>
+              <select id="search-status" class="yt-shelf-select">
+                <option value="">Any Status</option>
+                <option value="unwatched">Unwatched</option>
+                <option value="in-progress">In Progress</option>
+                <option value="watched">Watched</option>
+              </select>
+            </div>
+            
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">Sort By</label>
+              <select id="search-sort" class="yt-shelf-select">
+                <option value="recent">Most Recent</option>
+                <option value="title">Title A-Z</option>
+                <option value="channel">Channel</option>
+                <option value="rating">Rating</option>
+              </select>
+            </div>
+          </div>
+        </details>
+      </div>
+      
+      <!-- Search Results -->
+      <div id="search-results" class="yt-shelf-mt-4 yt-shelf-hidden">
+        <div class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-3" id="search-results-count">
+          Found 0 videos
+        </div>
+        <div id="search-results-list" class="yt-shelf-search-results-list">
+          <!-- Results will be populated here -->
+        </div>
+      </div>
+      
+      <!-- No Results Message -->
+      <div id="no-search-results" class="yt-shelf-hidden yt-shelf-text-center yt-shelf-text-gray-500 yt-shelf-mt-4">
+        No videos found. Try different search terms or filters.
+      </div>
+      
+      <!-- Search Actions -->
+      <div class="yt-shelf-flex yt-shelf-gap-2 yt-shelf-mt-4">
+        <button class="yt-shelf-btn yt-shelf-btn--secondary yt-shelf-btn--sm" id="clear-search-btn">
+          Clear
+        </button>
+        <button class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" id="export-search-btn" 
+                title="Export search results">
+          📤 Export
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Load vanilla JavaScript -->
