@@ -1,0 +1,280 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Chrome Extension Message Contracts",
+    "description": "Message passing contracts for popup, background, and content scripts",
+    "version": "1.0.0"
+  },
+  "components": {
+    "schemas": {
+      "MessageRequest": {
+        "type": "object",
+        "properties": {
+          "action": { 
+            "type": "string", 
+            "enum": [
+              "capture-video", 
+              "search-videos", 
+              "get-tier-status", 
+              "process-ai-insights", 
+              "chat-query",
+              "get-current-video",
+              "save-ui-state",
+              "get-collections"
+            ] 
+          },
+          "data": { "type": "object" },
+          "requestId": { "type": "string" },
+          "source": { 
+            "type": "string", 
+            "enum": ["popup", "content", "background", "sidepanel"] 
+          },
+          "tier": { "type": "number", "enum": [1, 2, 3] }
+        },
+        "required": ["action", "requestId", "source"]
+      },
+      "MessageResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "data": { "type": "object" },
+          "error": { 
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" },
+              "details": { "type": "object" }
+            }
+          },
+          "requestId": { "type": "string" },
+          "processingTime": { "type": "number" },
+          "tier": { "type": "number" }
+        },
+        "required": ["success", "requestId"]
+      }
+    }
+  },
+  "channels": {
+    "popup-to-background": {
+      "description": "Messages from popup to background service worker",
+      "messages": {
+        "capture-video": {
+          "description": "Capture current YouTube video",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "action": { "const": "capture-video" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "videoData": {
+                    "type": "object",
+                    "properties": {
+                      "youtubeId": { "type": "string" },
+                      "url": { "type": "string" },
+                      "title": { "type": "string" },
+                      "description": { "type": "string" }
+                    }
+                  },
+                  "userInput": { "type": "string" },
+                  "enableAI": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "search-videos": {
+          "description": "Search video collection",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "action": { "const": "search-videos" },
+              "data": {
+                "type": "object", 
+                "properties": {
+                  "query": { "type": "string" },
+                  "searchType": { 
+                    "type": "string", 
+                    "enum": ["basic", "ai-enhanced", "semantic"] 
+                  },
+                  "filters": { "type": "object" },
+                  "pagination": {
+                    "type": "object",
+                    "properties": {
+                      "page": { "type": "number", "minimum": 1 },
+                      "limit": { "type": "number", "minimum": 1, "maximum": 100 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "chat-query": {
+          "description": "Conversational AI query (Tier 3)",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "action": { "const": "chat-query" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "userInput": { "type": "string", "minLength": 1 },
+                  "sessionId": { "type": "string" },
+                  "context": { "type": "object" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "background-to-content": {
+      "description": "Messages from background to content script", 
+      "messages": {
+        "get-current-video": {
+          "description": "Extract current YouTube video data",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "action": { "const": "get-current-video" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "includeTranscript": { "type": "boolean" },
+                  "includeComments": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "content-to-background": {
+      "description": "Messages from content script to background",
+      "messages": {
+        "video-detected": {
+          "description": "Notify when new video detected",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "action": { "const": "video-detected" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "videoData": {
+                    "type": "object",
+                    "properties": {
+                      "youtubeId": { "type": "string" },
+                      "url": { "type": "string" },
+                      "title": { "type": "string" },
+                      "description": { "type": "string" },
+                      "channel": { "type": "string" },
+                      "duration": { "type": "number" },
+                      "thumbnail": { "type": "string" }
+                    }
+                  },
+                  "extractionMethod": { "type": "string" },
+                  "confidence": { "type": "number" }
+                }
+              }
+            }
+          }
+        },
+        "video-progress": {
+          "description": "Update video watch progress",
+          "payload": {
+            "type": "object", 
+            "properties": {
+              "action": { "const": "video-progress" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "youtubeId": { "type": "string" },
+                  "currentTime": { "type": "number" },
+                  "duration": { "type": "number" },
+                  "watchStatus": { 
+                    "type": "string", 
+                    "enum": ["unwatched", "in-progress", "watched"] 
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ai-processing": {
+      "description": "AI processing status and results",
+      "messages": {
+        "ai-status-update": {
+          "description": "AI processing status change",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "action": { "const": "ai-status-update" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "videoEntryId": { "type": "string" },
+                  "processingId": { "type": "string" },
+                  "status": { 
+                    "type": "string", 
+                    "enum": ["pending", "processing", "complete", "error"] 
+                  },
+                  "progress": { "type": "number", "minimum": 0, "maximum": 100 },
+                  "results": { "type": "object" },
+                  "error": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "ollama-connection": {
+          "description": "Ollama service connection status",
+          "payload": {
+            "type": "object",
+            "properties": {
+              "action": { "const": "ollama-connection" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "connected": { "type": "boolean" },
+                  "models": { "type": "array", "items": { "type": "string" } },
+                  "error": { "type": "string" },
+                  "lastChecked": { "type": "string", "format": "date-time" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "errorCodes": {
+    "TIER_NOT_AVAILABLE": {
+      "description": "Requested tier functionality not available",
+      "details": "User requested Tier 2/3 functionality but AI services unavailable"
+    },
+    "INVALID_VIDEO_DATA": {
+      "description": "Video data validation failed",
+      "details": "Required video metadata missing or invalid"
+    },
+    "AI_PROCESSING_ERROR": {
+      "description": "AI analysis failed",
+      "details": "Local Ollama service error or processing timeout"
+    },
+    "STORAGE_ERROR": {
+      "description": "Database operation failed",
+      "details": "IndexedDB or Chrome storage operation error"
+    },
+    "YOUTUBE_EXTRACTION_ERROR": {
+      "description": "Failed to extract YouTube video data",
+      "details": "Content script unable to parse video metadata"
+    },
+    "QUERY_PARSING_ERROR": {
+      "description": "Natural language query parsing failed",
+      "details": "Unable to understand user intent from conversational input"
+    }
+  }
+}

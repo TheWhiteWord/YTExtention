@@ -1,0 +1,304 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "YouTube Knowledge Shelf - UI Interface Contracts",
+    "description": "Interface contracts for three-tier progressive enhancement architecture",
+    "version": "1.0.0"
+  },
+  "components": {
+    "schemas": {
+      "VideoEntryEnhanced": {
+        "type": "object",
+        "properties": {
+          "videoEntryId": { "type": "string" },
+          "youtubeId": { "type": "string" },
+          "url": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "channel": { "type": "string" },
+          "duration": { "type": "number" },
+          "thumbnail": { "type": "string" },
+          "publishDate": { "type": "string", "format": "date-time" },
+          "notes": { "type": "string" },
+          "customTags": { "type": "array", "items": { "type": "string" } },
+          "collections": { "type": "array", "items": { "type": "string" } },
+          "personalRating": { "type": "number", "minimum": 1, "maximum": 5 },
+          "watchStatus": { "type": "string", "enum": ["unwatched", "in-progress", "watched"] },
+          "aiInsights": {
+            "type": "object",
+            "properties": {
+              "directionalSummaries": {
+                "type": "object",
+                "properties": {
+                  "technical": { "type": "string" },
+                  "educational": { "type": "string" },
+                  "business": { "type": "string" },
+                  "research": { "type": "string" },
+                  "personal": { "type": "string" },
+                  "creative": { "type": "string" }
+                }
+              },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+              "processingStatus": { "type": "string", "enum": ["pending", "processing", "complete", "offline", "error"] },
+              "lastProcessed": { "type": "string", "format": "date-time" },
+              "ollamaModel": { "type": "string" }
+            }
+          },
+          "connections": {
+            "type": "object", 
+            "properties": {
+              "relatedVideos": { "type": "array", "items": { "type": "string" } },
+              "similarityScores": { "type": "object" }
+            }
+          },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["videoEntryId", "youtubeId", "url", "title"]
+      },
+      "UserQuery": {
+        "type": "object", 
+        "properties": {
+          "queryId": { "type": "string" },
+          "sessionId": { "type": "string" },
+          "userInput": { "type": "string", "minLength": 1 },
+          "intent": { "type": "string", "enum": ["search", "learn", "explore", "analyze", "connect"] },
+          "context": {
+            "type": "object",
+            "properties": {
+              "currentVideo": { "type": "string" },
+              "activeCollection": { "type": "string" },
+              "recentVideos": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "response": {
+            "type": "object",
+            "properties": {
+              "answer": { "type": "string" },
+              "relevantVideos": { "type": "array", "items": { "type": "string" } },
+              "suggestedQueries": { "type": "array", "items": { "type": "string" } },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          }
+        },
+        "required": ["userInput", "intent"]
+      },
+      "TierStatus": {
+        "type": "object",
+        "properties": {
+          "currentTier": { "type": "number", "enum": [1, 2, 3] },
+          "availableTiers": { "type": "array", "items": { "type": "number" } },
+          "ollamaAvailable": { "type": "boolean" },
+          "aiProcessingEnabled": { "type": "boolean" },
+          "features": {
+            "type": "object",
+            "properties": {
+              "basicCapture": { "type": "boolean" },
+              "aiInsights": { "type": "boolean" },
+              "conversationalQueries": { "type": "boolean" },
+              "knowledgeConnections": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/popup/capture": {
+      "post": {
+        "summary": "Capture video from YouTube page",
+        "description": "Tier 1: Basic capture, Tier 2: AI-enhanced capture, Tier 3: Smart connections",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "videoData": {
+                    "type": "object",
+                    "properties": {
+                      "youtubeId": { "type": "string" },
+                      "url": { "type": "string" },
+                      "title": { "type": "string" },
+                      "description": { "type": "string" }
+                    }
+                  },
+                  "userInput": { "type": "string" },
+                  "enableAI": { "type": "boolean" },
+                  "requestedTier": { "type": "number", "enum": [1, 2, 3] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Video captured successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "videoEntry": { "$ref": "#/components/schemas/VideoEntryEnhanced" },
+                    "tierStatus": { "$ref": "#/components/schemas/TierStatus" },
+                    "processingStatus": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search/videos": {
+      "get": {
+        "summary": "Search video collection",
+        "description": "Tier 1: Basic text search, Tier 2: AI-enhanced search, Tier 3: Semantic queries",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query", 
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "searchType",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["basic", "ai-enhanced", "semantic"] }
+          },
+          {
+            "name": "filters",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "collections": { "type": "array", "items": { "type": "string" } },
+                "watchStatus": { "type": "string" },
+                "tags": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/VideoEntryEnhanced" }
+                    },
+                    "totalCount": { "type": "number" },
+                    "searchStrategy": { "type": "string" },
+                    "processingTime": { "type": "number" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/query": {
+      "post": {
+        "summary": "Conversational knowledge query (Tier 3 only)",
+        "description": "Natural language queries about video collection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userInput": { "type": "string", "minLength": 1 },
+                  "sessionId": { "type": "string" },
+                  "context": {
+                    "type": "object",
+                    "properties": {
+                      "currentVideo": { "type": "string" },
+                      "recentQueries": { "type": "array", "items": { "type": "string" } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "AI response to query",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserQuery" }
+              }
+            }
+          },
+          "503": {
+            "description": "AI service unavailable - Tier 3 not accessible"
+          }
+        }
+      }
+    },
+    "/ui/status": {
+      "get": {
+        "summary": "Get current tier status and capabilities",
+        "description": "Determine available functionality based on system state",
+        "responses": {
+          "200": {
+            "description": "Current system capabilities",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TierStatus" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/process": {
+      "post": {
+        "summary": "Process video with AI analysis (Tier 2/3)",
+        "description": "Generate AI insights for video entry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "videoEntryId": { "type": "string" },
+                  "analysisType": {
+                    "type": "array",
+                    "items": { 
+                      "type": "string", 
+                      "enum": ["summary", "tags", "categories", "connections", "directional-analysis"] 
+                    }
+                  },
+                  "priority": { "type": "string", "enum": ["low", "normal", "high"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "AI processing initiated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "processingId": { "type": "string" },
+                    "estimatedTime": { "type": "number" },
+                    "status": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -47,7 +47,15 @@
 ## Constitution Check
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+**P1 - Knowledge Management Architecture**: Does this feature maintain vanilla JavaScript simplicity while supporting sophisticated AI services? Are edit-reload cycles preserved?
+
+**P2 - Progressive Enhancement**: Does the feature work in all three tiers (Basic, AI Enhanced, Advanced Intelligence)? Is YouTube integration seamless and non-intrusive?
+
+**P3 - Local-First AI Privacy**: Does AI processing stay local via Ollama? Are privacy boundaries clear? Does the system degrade gracefully without AI?
+
+**P4 - Tiered Enhancement Strategy**: Does the feature provide complete value at each tier? Do enhancements build naturally toward advanced capabilities?
+
+**P5 - Knowledge Transformation**: Does the feature help transform YouTube consumption into queryable knowledge? Is source traceability maintained?
 
 ## Project Structure
 
@@ -209,4 +217,4 @@ ios/ or android/
 - [ ] Complexity deviations documented
 
 ---
-*Based on Constitution v2.1.1 - See `/memory/constitution.md`*
+*Based on Constitution v3.0.0 - See `/memory/constitution.md`*
