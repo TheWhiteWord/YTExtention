@@ -1,8 +1,9 @@
 // background.js - Service Worker for Chrome Extension
 // Vanilla JavaScript - integrates ALL converted TypeScript backend services
 
-// Import services using importScripts for MV3 compatibility
-// Note: We'll lazy load these when needed to avoid service worker startup issues
+// Static imports (allowed in module-type service workers)
+import { VideoEntryRepository } from './models/VideoEntryRepository.js';
+import { CollectionRepository } from './models/CollectionRepository.js';
 
 class YouTubeCollectionsBackground {
   constructor() {
@@ -24,11 +25,38 @@ class YouTubeCollectionsBackground {
     // Initialize database
     await this.initDatabase();
     
-    // Set up message listeners
+    // Set up message listeners FIRST (before heavy initialization)
+    // This ensures sidepanel can connect immediately
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      this.handleMessage(message, sender, sendResponse);
+      console.log('📬 Message received in background:', message?.kind || message?.action || 'unknown');
+      
+      // Handle async message processing INLINE to maintain proper response context
+      this.handleMessage(message, sender, sendResponse)
+        .then(() => {
+          // Response already sent in handleMessage
+        })
+        .catch(error => {
+          console.error('❌ Error in message handler:', error);
+          try {
+            sendResponse({ success: false, error: error.message });
+          } catch (e) {
+            console.error('❌ Failed to send error response:', e);
+          }
+        });
+      
       return true; // Keep connection open for async response
     });
+    
+    console.log('✅ Message listener installed');
+    
+    // SKIP repository initialization - causes version conflict
+    // Repositories try to open YouTubeCollections v2, but background already has v1
+    // This causes IndexedDB to hang waiting for upgrade
+    // Use fallback methods instead (direct database access)
+    console.log('ℹ️ Skipping repository initialization (using fallback methods)');
+    this.videoRepo = null;
+    this.collectionRepo = null;
+    this.repositoryInitPromise = Promise.resolve();
 
     // Set up sidepanel
     this.setupSidePanel();
@@ -47,6 +75,17 @@ class YouTubeCollectionsBackground {
       console.log('Database initialized');
     } catch (error) {
       console.error('Failed to initialize database:', error);
+    }
+  }
+
+  async ensureDatabaseReady() {
+    // If database is already initialized, return immediately
+    if (this.db) return;
+
+    // Wait up to 3 seconds for database to initialize
+    const startTime = Date.now();
+    while (!this.db && (Date.now() - startTime) < 3000) {
+      await new Promise(resolve => setTimeout(resolve, 100));
     }
   }
 
@@ -89,6 +128,13 @@ class YouTubeCollectionsBackground {
     try {
       console.log('📨 Handling message with converted services:', message.kind);
       
+      // Handle missing kind property
+      if (!message || !message.kind) {
+        console.warn('⚠️ Message missing kind property:', message);
+        sendResponse({ error: 'Message must have a kind property' });
+        return;
+      }
+      
       switch (message.kind) {
         case 'save-video':
           const savedVideo = await this.saveVideo(message.payload);
@@ -101,13 +147,48 @@ class YouTubeCollectionsBackground {
           break;
 
         case 'get-collections':
+          console.log('🔄 Processing get-collections request...');
           const collections = await this.getCollections();
-          sendResponse({ success: true, collections });
+          console.log(`✅ Got ${collections.length} collections, sending response`);
+          console.log('📦 Collections data:', JSON.stringify(collections, null, 2));
+          // Deep clone to ensure serializable
+          const collectionsResponse = {
+            success: true,
+            collections: JSON.parse(JSON.stringify(collections))
+          };
+          console.log('📤 Sending collections response with', collectionsResponse.collections.length, 'collections');
+          console.log('📤 Response keys:', Object.keys(collectionsResponse));
+          try {
+            sendResponse(collectionsResponse);
+            console.log('✅ sendResponse completed successfully');
+          } catch (error) {
+            console.error('❌ sendResponse failed:', error);
+            throw error;
+          }
           break;
 
         case 'get-videos':
+          console.log('🔄 Processing get-videos request...');
           const videos = await this.getVideos(message.payload?.collectionId);
-          sendResponse({ success: true, videos });
+          console.log(`✅ Got ${videos.length} videos, sending response`);
+          if (videos.length > 0) {
+            console.log('📦 First video sample:', JSON.stringify(videos[0], null, 2));
+          }
+          // Deep clone to ensure serializable (Chrome structured cloning requirement)
+          const videosResponse = { 
+            success: true, 
+            videos: JSON.parse(JSON.stringify(videos))
+          };
+          console.log('📤 Sending videos response with', videosResponse.videos.length, 'videos');
+          console.log('📤 Response keys:', Object.keys(videosResponse));
+          console.log('📤 Videos array check:', Array.isArray(videosResponse.videos), videosResponse.videos?.length);
+          try {
+            sendResponse(videosResponse);
+            console.log('✅ sendResponse completed successfully');
+          } catch (error) {
+            console.error('❌ sendResponse failed:', error);
+            throw error;
+          }
           break;
 
         case 'search-videos':
@@ -213,6 +294,30 @@ class YouTubeCollectionsBackground {
             console.error('❌ Direct test exception:', error);
             sendResponse({ success: false, error: error.message });
           }
+          break;
+
+        case 'get-stats':
+          console.log('🔄 Getting extension statistics...');
+          const statsData = await this.getStats();
+          sendResponse({ success: true, data: statsData });
+          break;
+
+        case 'export-data':
+          console.log('🔄 Exporting data...');
+          const allData = await this.exportAllData();
+          sendResponse({ success: true, data: allData });
+          break;
+
+        case 'import-data':
+          console.log('🔄 Importing data...');
+          await this.importAllData(message.payload);
+          sendResponse({ success: true });
+          break;
+
+        case 'clear-cache':
+          console.log('🔄 Clearing cache...');
+          await this.clearCacheData();
+          sendResponse({ success: true });
           break;
 
         default:
@@ -332,62 +437,55 @@ class YouTubeCollectionsBackground {
     });
   }
 
-  async createCollection(collection) {
-    try {
-      if (!this.db) throw new Error('Database not initialized');
 
-      const newCollection = {
-        id: collection.id || `collection_${Date.now()}`,
-        name: collection.name,
-        description: collection.description || '',
-        createdAt: new Date().toISOString()
-      };
-
-      await this.putInStore('collections', newCollection);
-      console.log('Collection created:', collection.name);
-      return newCollection;
-    } catch (error) {
-      console.error('Error creating collection:', error);
-      throw error;
-    }
-  }
-
-  async getCollections() {
-    try {
-      if (!this.db) return [];
-
-      const collections = await this.getAllFromStore('collections');
-      
-      // Add default collections if none exist
-      if (collections.length === 0) {
-        const defaults = [
-          { id: 'watch-later', name: '📺 Watch Later' },
-          { id: 'tutorials', name: '🎓 Tutorials' },
-          { id: 'entertainment', name: '🎬 Entertainment' }
-        ];
-
-        for (const collection of defaults) {
-          await this.createCollection(collection);
-        }
-
-        return await this.getAllFromStore('collections');
-      }
-
-      return collections;
-    } catch (error) {
-      console.error('Error getting collections:', error);
-      return [];
-    }
-  }
 
   async getVideos(collectionId = null) {
     try {
-      if (!this.db) return [];
+      // Wait for repositories to finish initializing if still in progress (with timeout)
+      if (this.repositoryInitPromise) {
+        try {
+          await Promise.race([
+            this.repositoryInitPromise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
+          ]);
+        } catch (error) {
+          console.warn('⚠️ Repository init timeout, using fallback');
+          this.videoRepo = null; // Force fallback
+        }
+      }
+      
+      // Wait for database to be ready
+      if (!this.db) {
+        console.log('⏳ Database not ready, waiting for initialization...');
+        await this.ensureDatabaseReady();
+      }
+      
+      if (!this.db) {
+        console.error('❌ Database still not available after waiting');
+        return [];
+      }
 
-      const allVideos = await this.getAllFromStore('videos');
+      // Try to get from 'videos' store (current implementation)
+      let allVideos = [];
+      try {
+        allVideos = await this.getAllFromStore('videos');
+      } catch (error) {
+        console.log('Videos store not found, trying videoEntries...');
+        // Fallback to videoEntries if using repository structure
+        try {
+          allVideos = await this.getAllFromStore('videoEntries');
+        } catch (e) {
+          console.error('Could not access video data:', e);
+          return [];
+        }
+      }
       
       if (collectionId) {
-        return allVideos.filter(video => video.collection === collectionId);
+        return allVideos.filter(video => {
+          // Handle both old and new schema
+          return video.collection === collectionId || 
+                 (video.collections && video.collections.includes(collectionId));
+        });
       }
       
       return allVideos;
@@ -706,24 +804,65 @@ Format your response clearly.`;
     }
   }
 
-  async searchVideos(query, filters = {}) {
-    try {
-      console.log('🔍 Searching videos using converted VideoEntryRepository...');
 
-      // Use converted repository search (all original search logic preserved!)
-      const results = await this.videoRepo.search(query, filters);
-
-      console.log(`📊 Found ${results.length} matching videos`);
-      return results;
-
-    } catch (error) {
-      console.error('❌ Error searching videos:', error);
-      throw error;
-    }
-  }
 
   async getCollections() {
     try {
+      // Wait for repositories to finish initializing if still in progress (with timeout)
+      if (this.repositoryInitPromise) {
+        console.log('⏳ Waiting for repository initialization...');
+        try {
+          await Promise.race([
+            this.repositoryInitPromise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
+          ]);
+          console.log('✅ Repository initialization complete');
+        } catch (error) {
+          console.warn('⚠️ Repository init timeout or failed, using fallback:', error.message);
+          this.collectionRepo = null; // Force fallback
+        }
+      }
+      
+      // Check if repository is available
+      if (!this.collectionRepo) {
+        console.log('📁 Getting collections (fallback - repo not available)...');
+        
+        // Wait for database to be ready
+        if (!this.db) {
+          console.log('⏳ Database not ready for collections, waiting...');
+          await this.ensureDatabaseReady();
+        }
+        
+        if (!this.db) {
+          console.error('❌ Database still not available for collections');
+          return [];
+        }
+
+        let collections = [];
+        try {
+          collections = await this.getAllFromStore('collections');
+        } catch (error) {
+          console.log('Collections store not found');
+        }
+        
+        // Add default collections if none exist
+        if (collections.length === 0) {
+          const defaults = [
+            { id: 'watch-later', name: '📺 Watch Later', description: 'Videos to watch later' },
+            { id: 'tutorials', name: '🎓 Tutorials', description: 'Educational content' },
+            { id: 'entertainment', name: '🎬 Entertainment', description: 'Fun videos' }
+          ];
+
+          for (const collection of defaults) {
+            await this.createCollection(collection);
+          }
+
+          collections = await this.getAllFromStore('collections');
+        }
+
+        return collections;
+      }
+
       console.log('📁 Getting collections using converted CollectionRepository...');
 
       // Use converted repository (260 lines of logic preserved!)
@@ -746,17 +885,33 @@ Format your response clearly.`;
 
   async createCollection(data) {
     try {
-      console.log('➕ Creating collection using converted repository...');
+      // Use repository if available
+      if (this.collectionRepo) {
+        console.log('➕ Creating collection using converted repository...');
+        const collection = await this.collectionRepo.create({
+          name: data.name,
+          description: data.description || '',
+          color: data.color || '#3B82F6'
+        });
+        console.log('✅ Collection created:', collection.name);
+        return collection;
+      }
 
-      // Use converted CollectionRepository with all validation logic
-      const collection = await this.collectionRepo.create({
+      // Fallback to direct database access
+      console.log('➕ Creating collection (fallback method)...');
+      if (!this.db) throw new Error('Database not initialized');
+
+      const newCollection = {
+        id: data.id || `collection_${Date.now()}`,
         name: data.name,
         description: data.description || '',
-        color: data.color || '#3B82F6'
-      });
+        color: data.color || '#3B82F6',
+        createdAt: new Date().toISOString()
+      };
 
-      console.log('✅ Collection created:', collection.name);
-      return collection;
+      await this.putInStore('collections', newCollection);
+      console.log('✅ Collection created:', newCollection.name);
+      return newCollection;
 
     } catch (error) {
       console.error('❌ Error creating collection:', error);
@@ -1195,6 +1350,119 @@ Format your response clearly.`;
       return matches[0].split(/\n[-•*]/).slice(1).map(q => q.trim()).filter(q => q);
     }
     return [];
+  }
+
+  // Settings and Data Management Methods
+  async getStats() {
+    try {
+      await this.ensureDatabaseReady();
+      
+      const videos = await this.getVideos();
+      const collections = await this.getCollections();
+      
+      // Count AI insights (videos with insights)
+      const videosWithInsights = videos.filter(v => v.insights || v.summary).length;
+      
+      // Count connections (videos with connections array)
+      const totalConnections = videos.reduce((sum, v) => 
+        sum + (v.connections?.length || 0), 0
+      );
+
+      return {
+        totalVideos: videos.length,
+        totalCollections: collections.length,
+        aiInsights: videosWithInsights,
+        connections: totalConnections
+      };
+    } catch (error) {
+      console.error('Error getting stats:', error);
+      return {
+        totalVideos: 0,
+        totalCollections: 0,
+        aiInsights: 0,
+        connections: 0
+      };
+    }
+  }
+
+  async exportAllData() {
+    try {
+      await this.ensureDatabaseReady();
+      
+      const videos = await this.getVideos();
+      const collections = await this.getCollections();
+      const settings = await chrome.storage.sync.get(null);
+
+      return {
+        version: '1.0',
+        exportDate: new Date().toISOString(),
+        videos,
+        collections,
+        settings
+      };
+    } catch (error) {
+      console.error('Error exporting data:', error);
+      throw error;
+    }
+  }
+
+  async importAllData(data) {
+    try {
+      await this.ensureDatabaseReady();
+
+      if (!data || !data.version) {
+        throw new Error('Invalid import data format');
+      }
+
+      // Import videos
+      if (data.videos && Array.isArray(data.videos)) {
+        const tx = this.db.transaction(['videos'], 'readwrite');
+        const store = tx.objectStore('videos');
+        
+        for (const video of data.videos) {
+          await store.put(video);
+        }
+        
+        await tx.complete;
+        console.log(`Imported ${data.videos.length} videos`);
+      }
+
+      // Import collections
+      if (data.collections && Array.isArray(data.collections)) {
+        const tx = this.db.transaction(['collections'], 'readwrite');
+        const store = tx.objectStore('collections');
+        
+        for (const collection of data.collections) {
+          await store.put(collection);
+        }
+        
+        await tx.complete;
+        console.log(`Imported ${data.collections.length} collections`);
+      }
+
+      // Import settings
+      if (data.settings) {
+        await chrome.storage.sync.set(data.settings);
+        console.log('Imported settings');
+      }
+
+      return true;
+    } catch (error) {
+      console.error('Error importing data:', error);
+      throw error;
+    }
+  }
+
+  async clearCacheData() {
+    try {
+      // Clear any cached AI responses
+      await chrome.storage.local.remove(['aiCache', 'ollamaCache']);
+      console.log('Cache cleared');
+      return true;
+    } catch (error) {
+      console.error('Error clearing cache:', error);
+      throw error;
+    }
   }
 }
 

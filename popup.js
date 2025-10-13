@@ -15,10 +15,52 @@ class YouTubeKnowledgeShelfPopup {
     // Load collections and check if we're on YouTube
     await this.detectTierStatus();
     await this.loadCollections();
+    
+    // Smart context detection
+    const isYouTubeVideo = await this.checkIfYouTubeVideo();
+    
+    if (!isYouTubeVideo) {
+      // Not on YouTube video → Auto-open sidepanel
+      this.autoOpenSidepanel();
+      return;
+    }
+    
+    // On YouTube video → Show save form
     await this.checkCurrentTab();
-    this.createNavigationHeader();
     this.setupEventListeners();
     this.updateTierIndicators();
+  }
+  
+  async checkIfYouTubeVideo() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const url = tab?.url || '';
+      
+      // Check if URL matches YouTube video pattern
+      return url.includes('youtube.com/watch?v=') || url.includes('youtu.be/');
+    } catch (error) {
+      console.error('Error checking tab:', error);
+      return false;
+    }
+  }
+  
+  async autoOpenSidepanel() {
+    const nonYoutubeView = document.getElementById('non-youtube-view');
+    if (nonYoutubeView) {
+      nonYoutubeView.classList.remove('yt-shelf-hidden');
+    }
+    
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      await chrome.sidePanel.open({ windowId: tab.windowId });
+      
+      // Close popup after short delay
+      setTimeout(() => window.close(), 500);
+    } catch (error) {
+      console.error('Failed to open sidepanel:', error);
+      // Still close popup
+      window.close();
+    }
   }
 
   async detectTierStatus() {
@@ -84,97 +126,7 @@ class YouTubeKnowledgeShelfPopup {
   }
 
   // Navigation Header Component - Enhanced with menu system
-  createNavigationHeader() {
-    const headerActions = document.querySelector('.yt-shelf-header__actions');
-    if (!headerActions) return;
 
-    // Clear existing actions except tier indicator
-    const tierIndicator = document.getElementById('tier-indicator');
-    headerActions.innerHTML = '';
-    
-    // Add navigation menu
-    const navMenu = document.createElement('div');
-    navMenu.className = 'yt-shelf-navigation-menu';
-    navMenu.innerHTML = `
-      <button id="nav-menu-btn" class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" title="Navigation Menu">
-        ☰
-      </button>
-      <div id="nav-dropdown" class="yt-shelf-navigation-dropdown yt-shelf-hidden">
-        <a href="#" id="nav-library" class="yt-shelf-nav-item">
-          📚 Library
-        </a>
-        <a href="#" id="nav-dashboard" class="yt-shelf-nav-item">
-          🎛️ Dashboard
-        </a>
-        <a href="#" id="nav-settings" class="yt-shelf-nav-item">
-          ⚙️ Settings
-        </a>
-        <div class="yt-shelf-nav-divider"></div>
-        <a href="#" id="nav-help" class="yt-shelf-nav-item">
-          ❓ Help
-        </a>
-      </div>
-    `;
-    
-    headerActions.appendChild(navMenu);
-    
-    // Re-add tier indicator
-    if (tierIndicator) {
-      headerActions.appendChild(tierIndicator);
-    }
-    
-    this.setupNavigationEvents();
-  }
-
-  setupNavigationEvents() {
-    // Menu toggle
-    const menuBtn = document.getElementById('nav-menu-btn');
-    const dropdown = document.getElementById('nav-dropdown');
-    
-    if (menuBtn && dropdown) {
-      menuBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        dropdown.classList.toggle('yt-shelf-hidden');
-      });
-      
-      // Close dropdown when clicking outside
-      document.addEventListener('click', () => {
-        dropdown.classList.add('yt-shelf-hidden');
-      });
-      
-      dropdown.addEventListener('click', (e) => {
-        e.stopPropagation();
-      });
-    }
-    
-    // Navigation items
-    const navItems = {
-      'nav-library': async () => {
-        try {
-          const [currentTab] = await chrome.tabs.query({active: true, currentWindow: true});
-          await chrome.sidePanel.open({windowId: currentTab.windowId});
-          window.close();
-        } catch (error) {
-          chrome.tabs.create({url: 'options.html'});
-          window.close();
-        }
-      },
-      'nav-dashboard': () => chrome.tabs.create({url: 'dashboard.html'}),
-      'nav-settings': () => chrome.tabs.create({url: 'options.html#settings'}),
-      'nav-help': () => chrome.tabs.create({url: 'https://github.com/TheWhiteWord/YTExtention/wiki'})
-    };
-    
-    Object.entries(navItems).forEach(([id, handler]) => {
-      const element = document.getElementById(id);
-      if (element) {
-        element.addEventListener('click', (e) => {
-          e.preventDefault();
-          dropdown.classList.add('yt-shelf-hidden');
-          handler();
-        });
-      }
-    });
-  }
 
   async loadCollections() {
     try {
@@ -352,31 +304,56 @@ class YouTubeKnowledgeShelfPopup {
       }
     });
 
-    // View Library button (replaces inline onclick)
-    const viewLibraryBtn = document.getElementById('view-library-btn');
-    if (viewLibraryBtn) {
-      viewLibraryBtn.addEventListener('click', async () => {
-        try {
-          const [currentTab] = await chrome.tabs.query({active: true, currentWindow: true});
-          await chrome.sidePanel.open({windowId: currentTab.windowId});
-          window.close();
-        } catch (error) {
-          chrome.tabs.create({url: 'options.html'});
-          window.close();
-        }
+    // Dropdown menu toggle
+    const menuBtn = document.getElementById('menu-btn');
+    const dropdownMenu = document.getElementById('dropdown-menu');
+    
+    if (menuBtn && dropdownMenu) {
+      menuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isVisible = dropdownMenu.style.display === 'block';
+        dropdownMenu.style.display = isVisible ? 'none' : 'block';
+      });
+      
+      // Close dropdown when clicking outside
+      document.addEventListener('click', () => {
+        dropdownMenu.style.display = 'none';
       });
     }
+
+    // Navigation menu items to open sidepanel with specific tab
+    const navItems = {
+      'nav-library': 'library',
+      'nav-collections': 'collections',
+      'nav-chat': 'chat',
+      'nav-settings': 'settings'
+    };
+
+    Object.entries(navItems).forEach(([itemId, tabName]) => {
+      const item = document.getElementById(itemId);
+      if (item) {
+        item.addEventListener('click', async (e) => {
+          e.preventDefault();
+          try {
+            // Store the desired tab so sidepanel can read it on load
+            await chrome.storage.local.set({ 'sidepanel-target-tab': tabName });
+            
+            const [currentTab] = await chrome.tabs.query({active: true, currentWindow: true});
+            
+            // Open sidepanel (it will read the target tab from storage)
+            await chrome.sidePanel.open({windowId: currentTab.windowId});
+            
+            // Small delay before closing to ensure sidepanel loads
+            setTimeout(() => window.close(), 100);
+          } catch (error) {
+            console.error('Failed to open sidepanel:', error);
+            window.close();
+          }
+        });
+      }
+    });
     
-    // Dashboard button
-    const dashboardBtn = document.getElementById('open-dashboard-btn');
-    if (dashboardBtn) {
-      dashboardBtn.addEventListener('click', () => {
-        chrome.tabs.create({url: 'dashboard.html'});
-      });
-    }
-    
-    // Enhanced Search Interface Event Listeners
-    this.setupSearchInterface();
+
   }
 
   async saveVideo() {
@@ -497,7 +474,9 @@ class YouTubeKnowledgeShelfPopup {
   }
 
   // Enhanced Search Interface Implementation
-  setupSearchInterface() {
+  // Search functionality removed - use sidepanel Library tab for searching
+  
+  setupSearchInterface_REMOVED() {
     const searchInput = document.getElementById('quick-search-input');
     const searchCollection = document.getElementById('search-collection');
     const searchStatus = document.getElementById('search-status');

@@ -230,6 +230,196 @@
       0% { transform: rotate(0deg); }
       100% { transform: rotate(360deg); }
     }
+    
+    /* Library Tab Styles */
+    .videos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: var(--yt-shelf-space-4);
+    }
+    
+    .video-card {
+      background: var(--yt-shelf-surface-primary);
+      border: 1px solid var(--yt-shelf-gray-100);
+      border-radius: var(--yt-shelf-radius-md);
+      overflow: hidden;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    
+    .video-card:hover {
+      border-color: var(--yt-shelf-primary);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    .video-thumbnail {
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      background: var(--yt-shelf-gray-200);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 48px;
+    }
+    
+    .video-info {
+      padding: var(--yt-shelf-space-3);
+    }
+    
+    .video-title {
+      font-weight: var(--yt-shelf-font-weight-medium);
+      margin-bottom: var(--yt-shelf-space-2);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-size: var(--yt-shelf-font-size-sm);
+    }
+    
+    .video-meta {
+      display: flex;
+      flex-direction: column;
+      gap: var(--yt-shelf-space-1);
+      font-size: var(--yt-shelf-font-size-xs);
+      color: var(--yt-shelf-gray-600);
+    }
+    
+    .video-actions {
+      display: flex;
+      gap: var(--yt-shelf-space-2);
+      margin-top: var(--yt-shelf-space-2);
+      padding-top: var(--yt-shelf-space-2);
+      border-top: 1px solid var(--yt-shelf-gray-100);
+    }
+    
+    .video-action-btn {
+      font-size: var(--yt-shelf-font-size-xs);
+      padding: 4px 8px;
+    }
+    
+    .library-stats {
+      display: flex;
+      gap: var(--yt-shelf-space-4);
+      padding: var(--yt-shelf-space-3);
+      background: var(--yt-shelf-surface-secondary);
+      border-radius: var(--yt-shelf-radius-md);
+      margin-bottom: var(--yt-shelf-space-4);
+    }
+    
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: var(--yt-shelf-space-1);
+    }
+    
+    .stat-value {
+      font-size: var(--yt-shelf-font-size-xl);
+      font-weight: var(--yt-shelf-font-weight-bold);
+      color: var(--yt-shelf-primary);
+    }
+    
+    .stat-label {
+      font-size: var(--yt-shelf-font-size-xs);
+      color: var(--yt-shelf-gray-600);
+    }
+    
+    .library-filters {
+      display: flex;
+      gap: var(--yt-shelf-space-2);
+      margin-bottom: var(--yt-shelf-space-4);
+      flex-wrap: wrap;
+    }
+    
+    .empty-state {
+      text-align: center;
+      padding: var(--yt-shelf-space-6);
+      color: var(--yt-shelf-gray-500);
+    }
+    
+    .empty-state-icon {
+      font-size: 48px;
+      margin-bottom: var(--yt-shelf-space-3);
+    }
+    
+    #videoCountBadge {
+      font-size: var(--yt-shelf-font-size-sm);
+      color: var(--yt-shelf-gray-500);
+      font-weight: normal;
+    }
+    
+    #recentVideosGrid .video-card {
+      font-size: var(--yt-shelf-font-size-xs);
+    }
+    
+    #recentVideosGrid .video-thumbnail {
+      height: 100px;
+    }
+
+    /* Watch status badges */
+    .watch-status {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: var(--yt-shelf-radius-sm);
+      font-size: var(--yt-shelf-font-size-xs);
+      font-weight: var(--yt-shelf-font-weight-medium);
+      margin-top: var(--yt-shelf-space-1);
+    }
+
+    .watch-status.status-watched {
+      background-color: var(--yt-shelf-success-light);
+      color: var(--yt-shelf-success-dark);
+    }
+
+    .watch-status.status-watching {
+      background-color: var(--yt-shelf-warning-light);
+      color: var(--yt-shelf-warning-dark);
+    }
+
+    .watch-status.status-unwatched {
+      background-color: var(--yt-shelf-gray-100);
+      color: var(--yt-shelf-gray-700);
+    }
+
+    /* Collection badge */
+    .video-collection {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: var(--yt-shelf-radius-sm);
+      font-size: var(--yt-shelf-font-size-xs);
+      background-color: var(--yt-shelf-primary-light);
+      color: var(--yt-shelf-primary-dark);
+      margin-top: var(--yt-shelf-space-1);
+      margin-left: var(--yt-shelf-space-1);
+    }
+
+    /* Settings stats grid */
+    .settings-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: var(--yt-shelf-space-3);
+    }
+
+    .settings-stat-item {
+      background: linear-gradient(135deg, var(--yt-shelf-primary), var(--yt-shelf-primary-dark));
+      color: white;
+      padding: var(--yt-shelf-space-3);
+      border-radius: var(--yt-shelf-radius-md);
+      text-align: center;
+    }
+
+    .settings-stat-number {
+      font-size: var(--yt-shelf-font-size-2xl);
+      font-weight: var(--yt-shelf-font-weight-bold);
+      margin-bottom: var(--yt-shelf-space-1);
+    }
+
+    .settings-stat-label {
+      font-size: var(--yt-shelf-font-size-xs);
+      opacity: 0.9;
+    }
   </style>
 </head>
 <body>
@@ -254,16 +444,116 @@
     </div>
 
     <!-- Tab Navigation -->
-    <div class="sidepanel-tabs">
-      <button class="sidepanel-tab active" data-tab="search">Search</button>
-      <button class="sidepanel-tab" data-tab="collections">Collections</button>
-      <button class="sidepanel-tab" data-tab="chat" id="chatTab">Chat</button>
+        <div class="sidepanel-tabs">
+      <button class="sidepanel-tab active" data-tab="library">📚 Library</button>
+      <button class="sidepanel-tab" data-tab="collections">📁 Collections</button>
+      <button class="sidepanel-tab" data-tab="chat">💬 Chat</button>
+      <button class="sidepanel-tab" data-tab="settings" style="display: none;">⚙️ Settings</button>
     </div>
 
     <!-- Tab Content -->
     <div class="sidepanel-content">
+      <!-- Library Tab (Merged with Search) -->
+      <div class="tab-pane active" id="libraryTab">
+        <!-- Quick Action -->
+        <div class="quick-actions">
+          <div class="quick-action" id="captureCurrentVideoLib">
+            <div class="quick-action-icon">+</div>
+            <span>Capture Current Video</span>
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="library-stats">
+          <div class="stat-item">
+            <div class="stat-value" id="totalVideosCount">0</div>
+            <div class="stat-label">Videos</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="totalCollectionsCount">0</div>
+            <div class="stat-label">Collections</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="unwatchedCount">0</div>
+            <div class="stat-label">Unwatched</div>
+          </div>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="yt-shelf-form-group">
+          <input 
+            type="text" 
+            class="yt-shelf-input" 
+            id="librarySearchInput" 
+            placeholder="🔍 Search your library..."
+            autocomplete="off"
+          >
+        </div>
+
+        <!-- Advanced Filters (Collapsible) -->
+        <details class="yt-shelf-search-filters">
+          <summary>Advanced Filters</summary>
+          <div class="library-filters" style="flex-direction: column;">
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">Collection</label>
+              <select class="yt-shelf-select" id="libraryCollectionFilter">
+                <option value="">All Collections</option>
+              </select>
+            </div>
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">Watch Status</label>
+              <select class="yt-shelf-select" id="libraryWatchStatusFilter">
+                <option value="">All Status</option>
+                <option value="unwatched">Unwatched</option>
+                <option value="in-progress">In Progress</option>
+                <option value="watched">Watched</option>
+              </select>
+            </div>
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">Sort By</label>
+              <select class="yt-shelf-select" id="librarySortFilter">
+                <option value="savedAt-desc">Recently Added</option>
+                <option value="savedAt-asc">Oldest First</option>
+                <option value="title-asc">Title (A-Z)</option>
+                <option value="title-desc">Title (Z-A)</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <!-- Recently Added -->
+        <details class="yt-shelf-search-filters" open id="recentVideosSection">
+          <summary>Recently Added</summary>
+          <div id="recentVideosGrid" class="videos-grid" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));">
+            <!-- Recent videos will be populated here -->
+          </div>
+        </details>
+
+        <!-- All Videos Section -->
+        <div style="margin-top: var(--yt-shelf-space-4);">
+          <h4 class="yt-shelf-mb-2">All Videos <span id="videoCountBadge"></span></h4>
+          <div class="videos-grid" id="libraryVideosGrid">
+            <!-- Videos will be populated here -->
+          </div>
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="libraryEmptyState" style="display: none;">
+          <div class="empty-state-icon">📚</div>
+          <div>No videos in your library yet</div>
+          <div style="margin-top: var(--yt-shelf-space-2); font-size: var(--yt-shelf-font-size-sm);">
+            Save videos while watching YouTube to build your collection
+          </div>
+        </div>
+
+        <div class="processing-indicator" id="libraryProcessing">
+          <div class="processing-spinner"></div>
+          <span>Loading library...</span>
+        </div>
+      </div>
+
       <!-- Search Tab -->
-      <div class="tab-pane active" id="searchTab">
+      <div class="tab-pane" id="searchTab">
         <div class="search-section">
           <div class="yt-shelf-form-group">
             <input 
@@ -299,10 +589,6 @@
           <div class="quick-action" id="captureCurrentVideo">
             <div class="quick-action-icon">+</div>
             <span>Capture Current Video</span>
-          </div>
-          <div class="quick-action" id="viewLibrary">
-            <div class="quick-action-icon">📚</div>
-            <span>Open Full Library</span>
           </div>
         </div>
         
@@ -370,6 +656,117 @@
         <div class="processing-indicator" id="chatProcessing">
           <div class="processing-spinner"></div>
           <span>Processing your question...</span>
+        </div>
+      </div>
+
+      <!-- Settings Tab -->
+      <div class="tab-pane" id="settingsTabPane">
+        <!-- AI Settings -->
+        <div class="yt-shelf-card yt-shelf-mb-4">
+          <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">🤖 AI Settings</h3>
+          
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label">Default Summary Direction</label>
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mb-2">
+              Choose the default AI analysis style for new videos
+            </div>
+            <select class="yt-shelf-select" id="defaultDirection">
+              <option value="technical">Technical - Implementation focused</option>
+              <option value="educational">Educational - Learning focused</option>
+              <option value="business">Business - Strategic insights</option>
+              <option value="research">Research - Academic analysis</option>
+              <option value="personal">Personal - Individual relevance</option>
+              <option value="creative">Creative - Innovation focused</option>
+            </select>
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label">AI Insight Depth</label>
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mb-2">
+              Control the depth of AI analysis
+            </div>
+            <select class="yt-shelf-select" id="insightDepth">
+              <option value="concise">Concise - Quick summaries</option>
+              <option value="standard" selected>Standard - Balanced analysis</option>
+              <option value="extended">Extended - Comprehensive insights</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Collection Settings -->
+        <div class="yt-shelf-card yt-shelf-mb-4">
+          <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">📁 Collection Settings</h3>
+          
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label">Default Collection</label>
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mb-2">
+              Where new videos are saved by default
+            </div>
+            <select class="yt-shelf-select" id="defaultCollection">
+              <option value="">No default collection</option>
+              <option value="watch-later">📺 Watch Later</option>
+              <option value="learning">🎓 Learning</option>
+              <option value="favorites">⭐ Favorites</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Connection Discovery -->
+        <div class="yt-shelf-card yt-shelf-mb-4">
+          <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">🔗 Connection Discovery</h3>
+          
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label">Connection Sensitivity</label>
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mb-2">
+              How aggressively to find connections between videos
+            </div>
+            <select class="yt-shelf-select" id="connectionSensitivity">
+              <option value="conservative">Conservative - High confidence only</option>
+              <option value="balanced" selected>Balanced - Good connections</option>
+              <option value="aggressive">Aggressive - Find more connections</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Extension Statistics -->
+        <div class="yt-shelf-card yt-shelf-mb-4">
+          <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">📊 Extension Statistics</h3>
+          
+          <div class="settings-stats-grid">
+            <div class="settings-stat-item">
+              <div class="settings-stat-number" id="settingsTotalVideos">0</div>
+              <div class="settings-stat-label">Videos Saved</div>
+            </div>
+            <div class="settings-stat-item">
+              <div class="settings-stat-number" id="settingsTotalCollections">0</div>
+              <div class="settings-stat-label">Collections</div>
+            </div>
+            <div class="settings-stat-item">
+              <div class="settings-stat-number" id="settingsAiInsights">0</div>
+              <div class="settings-stat-label">AI Insights</div>
+            </div>
+            <div class="settings-stat-item">
+              <div class="settings-stat-number" id="settingsConnections">0</div>
+              <div class="settings-stat-label">Connections</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Data Management -->
+        <div class="yt-shelf-card">
+          <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">💾 Data Management</h3>
+          
+          <div class="yt-shelf-flex yt-shelf-flex-col yt-shelf-gap-2">
+            <button class="yt-shelf-btn yt-shelf-btn--primary" id="exportDataBtn">
+              📤 Export All Data
+            </button>
+            <button class="yt-shelf-btn yt-shelf-btn--secondary" id="importDataBtn">
+              📥 Import Data
+            </button>
+            <button class="yt-shelf-btn yt-shelf-btn--secondary" id="clearCacheBtn">
+              🗑️ Clear Cache
+            </button>
+          </div>
         </div>
       </div>
     </div>

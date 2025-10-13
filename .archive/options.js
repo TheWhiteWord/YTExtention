@@ -75,9 +75,13 @@ class LibraryPage {
         payload: {}
       });
       
-      console.log('📡 Videos response:', videosResponse);
-      
-      if (videosResponse && videosResponse.success) {
+    console.log('📡 Videos response:', videosResponse);
+    console.log('📡 Videos response type:', typeof videosResponse);
+    console.log('📡 Videos response.success:', videosResponse?.success);
+    console.log('📡 Videos response.videos:', videosResponse?.videos);
+    console.log('📡 Videos response.videos length:', videosResponse?.videos?.length);
+    console.log('📡 ALL keys in response:', Object.keys(videosResponse || {}));
+    console.log('📡 FULL response JSON:', JSON.stringify(videosResponse, null, 2));      if (videosResponse && videosResponse.success) {
         console.log('[DEBUG] videosResponse.videos before assignment:', videosResponse.videos);
         this.videos = videosResponse.videos || [];
         console.log(`📹 Loaded ${this.videos.length} videos:`, this.videos);
@@ -94,6 +98,10 @@ class LibraryPage {
       });
       
       console.log('📡 Collections response:', collectionsResponse);
+      console.log('📡 Collections response type:', typeof collectionsResponse);
+      console.log('📡 Collections response.success:', collectionsResponse?.success);
+      console.log('📡 Collections response.collections:', collectionsResponse?.collections);
+      console.log('📡 Collections response.collections length:', collectionsResponse?.collections?.length);
       
       if (collectionsResponse && collectionsResponse.success) {
         this.collections = this.normalizeCollections(collectionsResponse.collections || []);

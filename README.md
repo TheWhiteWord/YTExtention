@@ -51,7 +51,7 @@ A Chrome extension for curating YouTube videos with AI-powered insights using lo
 ```
 ├── popup.html          # Extension popup UI
 ├── popup.js            # Popup logic (vanilla JS)
-├── options.html        # Settings page
+├── sidepanel.html      # Main interface (Library, Collections, Chat, Settings)
 ├── options.js          # Settings logic
 ├── background.js       # Service worker (background tasks)
 ├── content.js          # YouTube page integration
@@ -118,7 +118,7 @@ YouTube Page → Content Script → Background Service Worker → IndexedDB
 1. **UI Changes**: Edit `popup.html` and `popup.js`
 2. **Background Logic**: Modify `background.js`
 3. **YouTube Integration**: Update `content.js`
-4. **Settings**: Edit `options.html` and `options.js`
+4. **Settings**: Accessible via gear icon in sidepanel
 
 ### Local Storage
 

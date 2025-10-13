@@ -1,6 +1,8 @@
 // VideoEntryRepository.js - Converted from TypeScript backend
 // All CRUD operations preserved, just vanilla JavaScript syntax
 
+import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
+
 class VideoEntryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
@@ -16,37 +18,57 @@ class VideoEntryRepository {
 
   /**
    * Get database connection (v2 enhanced schema)
+   * Uses native IndexedDB for Service Worker compatibility
    */
   async getDatabase() {
-    let openDB;
-    
     // Use mock for Node.js testing environment
     if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
-      openDB = globalThis.mockIDB.openDB;
-    } else {
-      const idb = await import('https://cdn.skypack.dev/idb');
-      openDB = idb.openDB;
+      const self = this;
+      return await globalThis.mockIDB.openDB(this.dbName, 2, {
+        upgrade(db, oldVersion, newVersion) {
+          self._setupDatabase(db, oldVersion, newVersion);
+        }
+      });
     }
     
-    return await openDB(this.dbName, 2, {
-      upgrade(db, oldVersion, newVersion) {
-        console.log(`📊 Setting up VideoEntry database v${newVersion}`);
-        
-        // Create videoEntries store with enhanced v2 schema
-        if (!db.objectStoreNames.contains('videoEntries')) {
-          const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
-          
-          // Original indexes
-          store.createIndex('byYoutubeId', 'youtubeId', { unique: true });
-          store.createIndex('byUpdatedAt', 'updatedAt');
-          store.createIndex('byWatchStatus', 'watchStatus');
-          store.createIndex('byCollection', 'collections', { multiEntry: true });
-          
-          // Enhanced v2 indexes
-          store.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
-          store.createIndex('byBookmark', 'uiMetadata.bookmarked');
-          store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
-        }
+    // Use native IndexedDB for Service Worker (no dynamic import)
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(this.dbName, 2);
+      
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        // Wrap in compatibility layer for idb-like API
+        resolve(new IDBDatabaseWrapper(request.result));
+      };
+      
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        this._setupDatabase(db, event.oldVersion, event.newVersion);
+      };
+    });
+  }
+
+  /**
+   * Setup database schema (extracted for reuse)
+   */
+  _setupDatabase(db, oldVersion, newVersion) {
+    console.log(`📊 Setting up VideoEntry database v${newVersion}`);
+    
+    // Create videoEntries store with enhanced v2 schema
+    if (!db.objectStoreNames.contains('videoEntries')) {
+      const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
+      
+      // Original indexes
+      store.createIndex('byYoutubeId', 'youtubeId', { unique: true });
+      store.createIndex('byUpdatedAt', 'updatedAt');
+      store.createIndex('byWatchStatus', 'watchStatus');
+      store.createIndex('byCollection', 'collections', { multiEntry: true });
+      
+      // Enhanced v2 indexes
+      store.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
+      store.createIndex('byBookmark', 'uiMetadata.bookmarked');
+      store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
+    }
         
         // Create other v2 tables if they don't exist
         if (!db.objectStoreNames.contains('userQueries')) {
@@ -68,8 +90,6 @@ class VideoEntryRepository {
           const uiStore = db.createObjectStore('uiState', { keyPath: 'userId' });
           uiStore.createIndex('byLastActive', 'lastActive');
         }
-      }
-    });
   }
 
   /**

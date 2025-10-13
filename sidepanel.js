@@ -19,8 +19,9 @@ class SidePanelInterface {
     this.currentTier = 1;
     this.searchResults = [];
     this.collections = [];
+    this.videos = [];
     this.chatSession = null;
-    this.currentTab = 'search';
+    this.currentTab = 'library';
     
     // UI Elements
     this.elements = {
@@ -36,10 +37,24 @@ class SidePanelInterface {
       sendChatBtn: document.getElementById('sendChatBtn'),
       chatTab: document.getElementById('chatTab'),
       captureCurrentVideo: document.getElementById('captureCurrentVideo'),
-      viewLibrary: document.getElementById('viewLibrary'),
       createCollectionBtn: document.getElementById('createCollectionBtn'),
       watchStatusFilter: document.getElementById('watchStatusFilter'),
-      collectionFilter: document.getElementById('collectionFilter')
+      collectionFilter: document.getElementById('collectionFilter'),
+      // Library elements
+      libraryVideosGrid: document.getElementById('libraryVideosGrid'),
+      libraryEmptyState: document.getElementById('libraryEmptyState'),
+      libraryProcessing: document.getElementById('libraryProcessing'),
+      totalVideosCount: document.getElementById('totalVideosCount'),
+      totalCollectionsCount: document.getElementById('totalCollectionsCount'),
+      unwatchedCount: document.getElementById('unwatchedCount'),
+      libraryCollectionFilter: document.getElementById('libraryCollectionFilter'),
+      libraryWatchStatusFilter: document.getElementById('libraryWatchStatusFilter'),
+      librarySearchInput: document.getElementById('librarySearchInput'),
+      librarySortFilter: document.getElementById('librarySortFilter'),
+      recentVideosGrid: document.getElementById('recentVideosGrid'),
+      recentVideosSection: document.getElementById('recentVideosSection'),
+      videoCountBadge: document.getElementById('videoCountBadge'),
+      captureCurrentVideoLib: document.getElementById('captureCurrentVideoLib')
     };
     
     this.init();
@@ -54,6 +69,9 @@ class SidePanelInterface {
     // Initialize messaging
     this.setupMessaging();
     
+    // Check if popup requested a specific tab
+    await this.checkTargetTab();
+    
     // Load initial data
     await this.loadInitialData();
     
@@ -61,6 +79,24 @@ class SidePanelInterface {
     await this.updateTierStatus();
     
     console.log('Side Panel Interface initialized');
+  }
+
+  async checkTargetTab() {
+    try {
+      const result = await chrome.storage.local.get('sidepanel-target-tab');
+      if (result['sidepanel-target-tab']) {
+        const targetTab = result['sidepanel-target-tab'];
+        console.log('📍 Switching to requested tab:', targetTab);
+        
+        // Clear the stored value
+        await chrome.storage.local.remove('sidepanel-target-tab');
+        
+        // Switch to the requested tab
+        this.switchTab(targetTab);
+      }
+    } catch (error) {
+      console.error('Error checking target tab:', error);
+    }
   }
 
   setupEventListeners() {
@@ -88,12 +124,42 @@ class SidePanelInterface {
     this.elements.captureCurrentVideo.addEventListener('click', 
       () => this.captureCurrentVideo()
     );
-    this.elements.viewLibrary.addEventListener('click', 
-      () => this.openDashboard()
-    );
     this.elements.createCollectionBtn.addEventListener('click', 
       () => this.createCollection()
     );
+
+    // Library filters and search
+    if (this.elements.libraryCollectionFilter) {
+      this.elements.libraryCollectionFilter.addEventListener('change', 
+        () => this.renderLibrary()
+      );
+    }
+    if (this.elements.libraryWatchStatusFilter) {
+      this.elements.libraryWatchStatusFilter.addEventListener('change', 
+        () => this.renderLibrary()
+      );
+    }
+    if (this.elements.librarySortFilter) {
+      this.elements.librarySortFilter.addEventListener('change', 
+        () => this.renderLibrary()
+      );
+    }
+    if (this.elements.librarySearchInput) {
+      this.elements.librarySearchInput.addEventListener('input', 
+        this.debounce((e) => this.renderLibrary(), 300)
+      );
+    }
+    if (this.elements.captureCurrentVideoLib) {
+      this.elements.captureCurrentVideoLib.addEventListener('click', 
+        () => this.captureCurrentVideo()
+      );
+    }
+
+    // Settings button
+    const settingsBtn = document.getElementById('settingsBtn');
+    if (settingsBtn) {
+      settingsBtn.addEventListener('click', () => this.openSettings());
+    }
 
     // Chat functionality (Tier 3)
     this.elements.chatInput.addEventListener('keypress', (e) => {
@@ -123,7 +189,9 @@ class SidePanelInterface {
 
   async handleMessage(message, sender, sendResponse) {
     try {
-      switch (message.action) {
+      const action = message.action || message.kind;
+      
+      switch (action) {
         case 'tier-status-update':
           this.updateTierDisplay(message.data);
           break;
@@ -144,8 +212,15 @@ class SidePanelInterface {
           this.displayChatResponse(message.data);
           break;
           
+        case 'open-sidepanel-tab':
+          // Switch to specific tab when opened from popup
+          if (message.payload?.tab) {
+            this.switchTab(message.payload.tab);
+          }
+          break;
+          
         default:
-          console.log('Unknown message action:', message.action);
+          console.log('Unknown message action:', action);
       }
       
       sendResponse({ success: true });
@@ -160,6 +235,9 @@ class SidePanelInterface {
       // Load collections for filter dropdown
       await this.loadCollections();
       
+      // Load library data
+      await this.loadLibraryData();
+      
       // Load recent videos for quick access
       await this.loadRecentVideos();
       
@@ -169,6 +247,221 @@ class SidePanelInterface {
     } catch (error) {
       console.error('Error loading initial data:', error);
     }
+  }
+
+  async loadLibraryData() {
+    console.log('📚 Loading library data...');
+    try {
+      this.showProcessing('libraryProcessing');
+
+      // Load videos
+      const videosResponse = await chrome.runtime.sendMessage({
+        kind: 'get-videos',
+        payload: {}
+      });
+
+      if (videosResponse && videosResponse.success) {
+        this.videos = videosResponse.videos || [];
+        console.log(`📹 Loaded ${this.videos.length} videos`);
+      }
+
+      // Update stats
+      this.updateLibraryStats();
+
+      // Render library
+      this.renderLibrary();
+
+      this.hideProcessing('libraryProcessing');
+    } catch (error) {
+      console.error('❌ Error loading library data:', error);
+      this.hideProcessing('libraryProcessing');
+    }
+  }
+
+  updateLibraryStats() {
+    if (this.elements.totalVideosCount) {
+      this.elements.totalVideosCount.textContent = this.videos.length;
+    }
+    if (this.elements.totalCollectionsCount) {
+      this.elements.totalCollectionsCount.textContent = this.collections.length;
+    }
+    if (this.elements.unwatchedCount) {
+      const unwatched = this.videos.filter(v => v.watchStatus === 'unwatched').length;
+      this.elements.unwatchedCount.textContent = unwatched;
+    }
+  }
+
+  renderLibrary() {
+    console.log('🎨 Rendering library...');
+    const grid = this.elements.libraryVideosGrid;
+    const emptyState = this.elements.libraryEmptyState;
+    const recentGrid = this.elements.recentVideosGrid;
+    const countBadge = this.elements.videoCountBadge;
+
+    if (!grid) return;
+
+    // Get filter values
+    const collectionFilter = this.elements.libraryCollectionFilter?.value || '';
+    const watchStatusFilter = this.elements.libraryWatchStatusFilter?.value || '';
+    const sortFilter = this.elements.librarySortFilter?.value || 'savedAt-desc';
+    const searchQuery = this.elements.librarySearchInput?.value.toLowerCase() || '';
+
+    // Filter videos
+    let filteredVideos = [...this.videos];
+
+    // Search filter
+    if (searchQuery) {
+      filteredVideos = filteredVideos.filter(v => 
+        v.title?.toLowerCase().includes(searchQuery) ||
+        v.channelTitle?.toLowerCase().includes(searchQuery) ||
+        v.description?.toLowerCase().includes(searchQuery)
+      );
+    }
+
+    // Collection filter
+    if (collectionFilter) {
+      filteredVideos = filteredVideos.filter(v => v.collection === collectionFilter);
+    }
+
+    // Watch status filter
+    if (watchStatusFilter) {
+      filteredVideos = filteredVideos.filter(v => v.watchStatus === watchStatusFilter);
+    }
+
+    // Sort videos
+    filteredVideos = this.sortVideos(filteredVideos, sortFilter);
+
+    console.log(`📋 Displaying ${filteredVideos.length} videos`);
+
+    // Update count badge
+    if (countBadge) {
+      countBadge.textContent = `(${filteredVideos.length})`;
+    }
+
+    // Render recent videos (top 3, no filters applied)
+    if (recentGrid && !searchQuery && !collectionFilter && !watchStatusFilter) {
+      const recentVideos = this.sortVideos([...this.videos], 'savedAt-desc').slice(0, 3);
+      if (recentVideos.length > 0) {
+        this.elements.recentVideosSection.style.display = 'block';
+        recentGrid.innerHTML = recentVideos.map(video => this.createVideoCard(video, true)).join('');
+        this.addVideoCardHandlers(recentGrid);
+      } else {
+        this.elements.recentVideosSection.style.display = 'none';
+      }
+    } else {
+      // Hide recent section when filtering/searching
+      if (this.elements.recentVideosSection) {
+        this.elements.recentVideosSection.style.display = 'none';
+      }
+    }
+
+    // Show/hide empty state
+    if (filteredVideos.length === 0) {
+      grid.style.display = 'none';
+      if (emptyState) emptyState.style.display = 'block';
+      return;
+    }
+
+    grid.style.display = 'grid';
+    if (emptyState) emptyState.style.display = 'none';
+
+    // Render all videos
+    grid.innerHTML = filteredVideos.map(video => this.createVideoCard(video)).join('');
+    
+    // Add click handlers
+    this.addVideoCardHandlers(grid);
+  }
+
+  sortVideos(videos, sortBy) {
+    const [field, order] = sortBy.split('-');
+    
+    return videos.sort((a, b) => {
+      let aVal = a[field];
+      let bVal = b[field];
+
+      if (field === 'title' || field === 'channelTitle') {
+        aVal = (aVal || '').toLowerCase();
+        bVal = (bVal || '').toLowerCase();
+      }
+
+      if (field === 'savedAt' || field === 'publishedAt') {
+        aVal = new Date(aVal || 0);
+        bVal = new Date(bVal || 0);
+      }
+
+      if (order === 'asc') {
+        return aVal > bVal ? 1 : aVal < bVal ? -1 : 0;
+      } else {
+        return aVal < bVal ? 1 : aVal > bVal ? -1 : 0;
+      }
+    });
+  }
+
+  addVideoCardHandlers(container) {
+    container.querySelectorAll('.video-card').forEach(card => {
+      card.addEventListener('click', (e) => {
+        if (!e.target.closest('.video-action-btn')) {
+          window.open(card.dataset.url, '_blank');
+        }
+      });
+    });
+  }
+
+  createVideoCard(video, compact = false) {
+    const thumbnail = video.thumbnailUrl || '📹';
+    const thumbnailHtml = video.thumbnailUrl 
+      ? `<img src="${video.thumbnailUrl}" alt="${video.title}" class="video-thumbnail">`
+      : `<div class="video-thumbnail">${thumbnail}</div>`;
+
+    const cardClass = compact ? 'video-card video-card-compact' : 'video-card';
+    
+    // Add watch status and collection badges
+    const watchStatusClass = video.watchStatus ? `status-${video.watchStatus}` : '';
+    const watchStatusBadge = video.watchStatus ? 
+      `<span class="watch-status ${watchStatusClass}">${video.watchStatus}</span>` : '';
+    
+    const collectionBadge = video.collection ? 
+      `<span class="video-collection">📁 ${this.escapeHtml(video.collection)}</span>` : '';
+
+    return `
+      <div class="${cardClass}" data-url="${video.canonicalUrl}" data-id="${video.id}">
+        ${thumbnailHtml}
+        <div class="video-info">
+          <div class="video-title">${this.escapeHtml(video.title)}</div>
+          <div class="video-meta">
+            <div>${video.channelTitle || 'Unknown Channel'}</div>
+            <div>${this.formatDate(video.savedAt)}</div>
+            ${watchStatusBadge}
+            ${collectionBadge}
+          </div>
+          <div class="video-actions">
+            <button class="yt-shelf-btn yt-shelf-btn--ghost video-action-btn" 
+                    onclick="event.stopPropagation(); this.dispatchEvent(new CustomEvent('delete-video', {detail: '${video.id}', bubbles: true}))">
+              🗑️
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  formatDate(dateString) {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diff = now - date;
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return `${days} days ago`;
+    if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
+    return date.toLocaleDateString();
   }
   
   async loadRecentItems() {
@@ -260,7 +553,7 @@ class SidePanelInterface {
   async updateTierStatus() {
     try {
       const response = await this.sendMessage({
-        action: 'get-tier-status',
+        kind: 'get-tier-status',
         source: 'sidepanel'
       });
       
@@ -340,11 +633,17 @@ class SidePanelInterface {
 
     // Load tab-specific data
     switch (tabName) {
+      case 'library':
+        this.loadLibraryData();
+        break;
       case 'collections':
         this.loadCollections();
         break;
       case 'chat':
         this.initChatSession();
+        break;
+      case 'settings':
+        this.loadSettings();
         break;
     }
   }
@@ -361,8 +660,8 @@ class SidePanelInterface {
       const searchType = this.currentTier >= 2 ? 'ai-enhanced' : 'basic';
       
       const response = await this.sendMessage({
-        action: 'search-videos',
-        data: {
+        kind: 'search-videos',
+        payload: {
           query: query.trim(),
           searchType,
           filters: this.getActiveFilters(),
@@ -373,7 +672,7 @@ class SidePanelInterface {
       });
 
       if (response.success) {
-        this.displaySearchResults(response.data.results);
+        this.displaySearchResults(response.results);
       } else {
         throw new Error(response.error?.message || 'Search failed');
       }
@@ -437,22 +736,34 @@ class SidePanelInterface {
   }
 
   async loadCollections() {
+    console.log('🔄 loadCollections() called');
     this.showProcessing('collectionsProcessing');
 
     try {
+      console.log('📤 Sending get-collections message...');
       const response = await this.sendMessage({
-        action: 'get-collections',
+        kind: 'get-collections',
         source: 'sidepanel'
       });
 
-      if (response.success) {
-        this.collections = response.data.collections || [];
+      console.log('📥 Received response:', response);
+
+      if (response && response.success) {
+        console.log(`✅ Got ${response.collections?.length || 0} collections`);
+        this.collections = response.collections || [];
         this.displayCollections();
         this.updateCollectionFilter();
+      } else {
+        console.warn('⚠️ Response missing success or failed:', response);
+        this.collections = [];
+        this.displayCollections();
       }
     } catch (error) {
-      console.error('Error loading collections:', error);
+      console.error('❌ Error loading collections:', error);
+      this.collections = [];
+      this.displayCollections();
     } finally {
+      console.log('🏁 loadCollections() complete, hiding spinner');
       this.hideProcessing('collectionsProcessing');
     }
   }
@@ -486,15 +797,35 @@ class SidePanelInterface {
   }
 
   updateCollectionFilter() {
+    // Update search tab filter
     const select = this.elements.collectionFilter;
-    select.innerHTML = '<option value="">All Collections</option>';
-    
-    this.collections.forEach(collection => {
-      const option = document.createElement('option');
-      option.value = collection.collectionId;
-      option.textContent = collection.name;
-      select.appendChild(option);
-    });
+    if (select) {
+      select.innerHTML = '<option value="">All Collections</option>';
+      
+      this.collections.forEach(collection => {
+        const option = document.createElement('option');
+        option.value = collection.id || collection.collectionId;
+        option.textContent = collection.name;
+        select.appendChild(option);
+      });
+    }
+
+    // Update library tab filter
+    const librarySelect = this.elements.libraryCollectionFilter;
+    if (librarySelect) {
+      librarySelect.innerHTML = '<option value="">All Collections</option>';
+      
+      this.collections.forEach(collection => {
+        const option = document.createElement('option');
+        option.value = collection.id || collection.collectionId;
+        option.textContent = collection.name;
+        librarySelect.appendChild(option);
+      });
+    }
+  }
+
+  openSettings() {
+    this.switchTab('settings');
   }
 
   async captureCurrentVideo() {
@@ -611,8 +942,8 @@ class SidePanelInterface {
       }
 
       const response = await this.sendMessage({
-        action: 'chat-query',
-        data: {
+        kind: 'chat-query',
+        payload: {
           userInput: message,
           sessionId: this.chatSession,
           context: {
@@ -741,8 +1072,8 @@ class SidePanelInterface {
   openVideoDetails(videoId) {
     // Open video details in dashboard or new tab
     this.sendMessage({
-      action: 'open-video-details',
-      data: { videoId },
+      kind: 'open-video-details',
+      payload: { videoId },
       source: 'sidepanel'
     });
   }
@@ -765,18 +1096,7 @@ class SidePanelInterface {
     // This could open a modal or navigate to dashboard
     // For now, we'll send a message to handle it
     this.sendMessage({
-      action: 'create-collection',
-      source: 'sidepanel'
-    });
-  }
-
-  openDashboard() {
-    chrome.tabs.create({url: 'options.html'});
-  }
-
-  openSettings() {
-    this.sendMessage({
-      action: 'open-settings',
+      kind: 'create-collection',
       source: 'sidepanel'
     });
   }
@@ -805,6 +1125,209 @@ class SidePanelInterface {
   displayChatResponse(data) {
     // Handle incoming chat responses
     this.addChatMessage(data.answer, 'assistant');
+  }
+
+  // Settings Methods
+  async loadSettings() {
+    console.log('📋 Loading settings...');
+    
+    // Load settings from storage
+    const settings = await chrome.storage.sync.get({
+      defaultDirection: 'educational',
+      insightDepth: 'standard',
+      defaultCollection: '',
+      connectionSensitivity: 'balanced'
+    });
+
+    // Populate settings fields
+    if (document.getElementById('defaultDirection')) {
+      document.getElementById('defaultDirection').value = settings.defaultDirection;
+    }
+    if (document.getElementById('insightDepth')) {
+      document.getElementById('insightDepth').value = settings.insightDepth;
+    }
+    if (document.getElementById('defaultCollection')) {
+      document.getElementById('defaultCollection').value = settings.defaultCollection;
+    }
+    if (document.getElementById('connectionSensitivity')) {
+      document.getElementById('connectionSensitivity').value = settings.connectionSensitivity;
+    }
+
+    // Load and display statistics
+    await this.loadSettingsStats();
+
+    // Add event listeners for settings changes
+    this.initSettingsListeners();
+  }
+
+  async loadSettingsStats() {
+    // Get stats from background
+    const response = await chrome.runtime.sendMessage({
+      kind: 'get-stats'
+    });
+
+    if (response && response.success) {
+      const stats = response.data;
+      
+      if (document.getElementById('settingsTotalVideos')) {
+        document.getElementById('settingsTotalVideos').textContent = stats.totalVideos || 0;
+      }
+      if (document.getElementById('settingsTotalCollections')) {
+        document.getElementById('settingsTotalCollections').textContent = stats.totalCollections || 0;
+      }
+      if (document.getElementById('settingsAiInsights')) {
+        document.getElementById('settingsAiInsights').textContent = stats.aiInsights || 0;
+      }
+      if (document.getElementById('settingsConnections')) {
+        document.getElementById('settingsConnections').textContent = stats.connections || 0;
+      }
+    }
+  }
+
+  initSettingsListeners() {
+    // AI Settings
+    const defaultDirection = document.getElementById('defaultDirection');
+    const insightDepth = document.getElementById('insightDepth');
+    const defaultCollection = document.getElementById('defaultCollection');
+    const connectionSensitivity = document.getElementById('connectionSensitivity');
+
+    if (defaultDirection) {
+      defaultDirection.addEventListener('change', async (e) => {
+        await chrome.storage.sync.set({ defaultDirection: e.target.value });
+        this.showSuccess('Settings saved');
+      });
+    }
+
+    if (insightDepth) {
+      insightDepth.addEventListener('change', async (e) => {
+        await chrome.storage.sync.set({ insightDepth: e.target.value });
+        this.showSuccess('Settings saved');
+      });
+    }
+
+    if (defaultCollection) {
+      defaultCollection.addEventListener('change', async (e) => {
+        await chrome.storage.sync.set({ defaultCollection: e.target.value });
+        this.showSuccess('Settings saved');
+      });
+    }
+
+    if (connectionSensitivity) {
+      connectionSensitivity.addEventListener('change', async (e) => {
+        await chrome.storage.sync.set({ connectionSensitivity: e.target.value });
+        this.showSuccess('Settings saved');
+      });
+    }
+
+    // Data Management
+    const exportBtn = document.getElementById('exportDataBtn');
+    const importBtn = document.getElementById('importDataBtn');
+    const clearCacheBtn = document.getElementById('clearCacheBtn');
+
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => this.exportData());
+    }
+
+    if (importBtn) {
+      importBtn.addEventListener('click', () => this.importData());
+    }
+
+    if (clearCacheBtn) {
+      clearCacheBtn.addEventListener('click', () => this.clearCache());
+    }
+  }
+
+  async exportData() {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'export-data'
+      });
+
+      if (response && response.success) {
+        const dataStr = JSON.stringify(response.data, null, 2);
+        const dataBlob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(dataBlob);
+        
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `youtube-shelf-export-${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        
+        URL.revokeObjectURL(url);
+        this.showSuccess('Data exported successfully');
+      } else {
+        this.showError('Failed to export data');
+      }
+    } catch (error) {
+      console.error('Export error:', error);
+      this.showError('Export failed: ' + error.message);
+    }
+  }
+
+  importData() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json';
+    
+    input.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+
+        const response = await chrome.runtime.sendMessage({
+          kind: 'import-data',
+          payload: data
+        });
+
+        if (response && response.success) {
+          this.showSuccess('Data imported successfully');
+          this.loadSettings(); // Reload to show updated stats
+        } else {
+          this.showError('Failed to import data');
+        }
+      } catch (error) {
+        console.error('Import error:', error);
+        this.showError('Import failed: ' + error.message);
+      }
+    };
+
+    input.click();
+  }
+
+  async clearCache() {
+    if (!confirm('Are you sure you want to clear the cache? This will not delete your videos.')) {
+      return;
+    }
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'clear-cache'
+      });
+
+      if (response && response.success) {
+        this.showSuccess('Cache cleared successfully');
+      } else {
+        this.showError('Failed to clear cache');
+      }
+    } catch (error) {
+      console.error('Clear cache error:', error);
+      this.showError('Clear cache failed: ' + error.message);
+    }
+  }
+
+  showSuccess(message) {
+    // Simple success notification
+    console.log('✅', message);
+    // TODO: Add visual notification
+  }
+
+  showError(message) {
+    // Simple error notification
+    console.error('❌', message);
+    // TODO: Add visual notification
   }
 }
 

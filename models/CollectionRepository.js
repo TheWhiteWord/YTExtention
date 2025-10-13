@@ -1,6 +1,8 @@
 // CollectionRepository.js - Converted from TypeScript (260 lines preserved)
 // CRUD operations for collections with name uniqueness enforcement
 
+import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
+
 class CollectionRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
@@ -16,36 +18,54 @@ class CollectionRepository {
 
   /**
    * Get database connection (v2 enhanced schema with hierarchy support)
+   * Uses native IndexedDB for Service Worker compatibility
    */
   async getDatabase() {
-    let openDB;
-    
     // Use mock for Node.js testing environment
     if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
-      openDB = globalThis.mockIDB.openDB;
-    } else {
-      const idb = await import('https://cdn.skypack.dev/idb');
-      openDB = idb.openDB;
+      const self = this;
+      return await globalThis.mockIDB.openDB(this.dbName, this.version, {
+        upgrade(db, oldVersion, newVersion) {
+          self._setupDatabase(db, oldVersion, newVersion);
+        }
+      });
     }
     
-    return await openDB(this.dbName, this.version, {
-      upgrade(db, oldVersion, newVersion) {
-        console.log(`📊 Setting up Collections database v${newVersion}`);
-        
-        // Create collections store with enhanced v2 schema
-        if (!db.objectStoreNames.contains('collections')) {
-          const store = db.createObjectStore('collections', { keyPath: 'collectionId' });
-          
-          // Original indexes
-          store.createIndex('byName', 'name', { unique: true });
-          store.createIndex('byUpdatedAt', 'updatedAt');
-          
-          // Enhanced v2 indexes for hierarchy
-          store.createIndex('byParentId', 'hierarchy.parentId');
-          store.createIndex('byLevel', 'hierarchy.level');
-        }
-      }
+    // Use native IndexedDB for Service Worker (no dynamic import)
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(this.dbName, this.version);
+      
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        // Wrap in compatibility layer for idb-like API
+        resolve(new IDBDatabaseWrapper(request.result));
+      };
+      
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        this._setupDatabase(db, event.oldVersion, event.newVersion);
+      };
     });
+  }
+
+  /**
+   * Setup database schema (extracted for reuse)
+   */
+  _setupDatabase(db, oldVersion, newVersion) {
+    console.log(`📊 Setting up Collections database v${newVersion}`);
+    
+    // Create collections store with enhanced v2 schema
+    if (!db.objectStoreNames.contains('collections')) {
+      const store = db.createObjectStore('collections', { keyPath: 'collectionId' });
+      
+      // Original indexes
+      store.createIndex('byName', 'name', { unique: true });
+      store.createIndex('byUpdatedAt', 'updatedAt');
+      
+      // Enhanced v2 indexes for hierarchy
+      store.createIndex('byParentId', 'hierarchy.parentId');
+      store.createIndex('byLevel', 'hierarchy.level');
+    }
   }
 
   /**
