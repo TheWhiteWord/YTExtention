@@ -18,6 +18,10 @@ class LibraryPage {
     await this.loadStatistics();
     this.setupTabs();
     this.bindEvents();
+    this.bindSettingChanges();
+    
+    // Force render after all data is loaded
+    console.log('🔄 Force rendering videos after initialization...');
     this.renderVideos();
   }
 
@@ -62,37 +66,68 @@ class LibraryPage {
   }
 
   async loadData() {
+    console.log('📚 Loading library data...');
     try {
       // Load videos
+      console.log('🔄 Requesting videos from background script...');
       const videosResponse = await chrome.runtime.sendMessage({
         kind: 'get-videos',
         payload: {}
       });
       
+      console.log('📡 Videos response:', videosResponse);
+      
       if (videosResponse && videosResponse.success) {
+        console.log('[DEBUG] videosResponse.videos before assignment:', videosResponse.videos);
         this.videos = videosResponse.videos || [];
-        console.log(`📹 Loaded ${this.videos.length} videos`);
+        console.log(`📹 Loaded ${this.videos.length} videos:`, this.videos);
+      } else {
+        console.warn('❌ Failed to load videos:', videosResponse);
+        this.videos = [];
       }
       
       // Load collections
+      console.log('🔄 Requesting collections from background script...');
       const collectionsResponse = await chrome.runtime.sendMessage({
         kind: 'get-collections',
         payload: {}
       });
       
-      if (collectionsResponse && collectionsResponse.success) {
-        this.collections = collectionsResponse.collections || [];
-        console.log(`📁 Loaded ${this.collections.length} collections`);
-      }
+      console.log('📡 Collections response:', collectionsResponse);
       
+      if (collectionsResponse && collectionsResponse.success) {
+        this.collections = this.normalizeCollections(collectionsResponse.collections || []);
+        console.log(`📁 Loaded ${this.collections.length} collections:`, this.collections);
+      } else {
+        console.warn('❌ Failed to load collections:', collectionsResponse);
+        this.collections = [];
+      }
+      // Always render, even if empty
       this.renderCollectionsList();
       this.updateStats();
-      
+      // Show appropriate state
+      if (this.videos.length === 0) {
+        console.log('📭 No videos found, showing empty state');
+        this.showEmptyState();
+      } else {
+        console.log('✅ Videos found, rendering grid');
+      }
     } catch (error) {
-      console.error('Error loading data:', error);
-      // Show empty state on error
+      console.error('❌ Error loading data:', error);
+      this.videos = [];
+      this.collections = [];
       this.showEmptyState();
     }
+  }
+
+  // Normalize collections to always have 'id' field
+  normalizeCollections(collections) {
+    return collections.map(c => {
+      if (!c.id && c.collectionId) {
+        c.id = c.collectionId;
+      }
+      return c;
+    });
   }
 
   async loadStatistics() {
@@ -123,8 +158,23 @@ class LibraryPage {
         payload: {}
       });
 
-      if (response && response.success) {
-        return response.stats;
+      if (response && response.success && response.stats) {
+        // Always add 'watched' property for UI compatibility
+        const stats = response.stats;
+        // Defensive: if this.videos is loaded, use it for watched count, else fallback to 0
+        let watchedCount = 0;
+        if (Array.isArray(this.videos) && this.videos.length > 0) {
+          watchedCount = this.videos.filter(v => v.watchStatus === 'watched').length;
+        } else if (typeof stats.videos === 'number' && stats.videos > 0) {
+          // If videos not loaded, but stats.videos > 0, we can't count watched, so leave as 0
+        }
+        return {
+          videos: stats.videos || 0,
+          collections: stats.collections || 0,
+          insights: stats.insights || 0,
+          connections: stats.connections || 0,
+          watched: watchedCount
+        };
       }
     } catch (error) {
       console.log('Using calculated statistics from loaded data');
@@ -165,47 +215,65 @@ class LibraryPage {
   }
 
   renderVideos() {
+    console.log('🎨 Rendering videos...');
     const videosGrid = document.getElementById('videosGrid');
     const emptyState = document.getElementById('emptyLibraryState');
     
-    if (!videosGrid) return;
+    if (!videosGrid) {
+      console.error('❌ Videos grid element not found');
+      return;
+    }
+    
+    console.log(`📋 Total videos available: ${this.videos.length}`);
+    console.log(`🔍 Current collection filter: "${this.currentCollection}"`);
+    console.log(`🔍 Current search query: "${this.searchQuery}"`);
     
     // Filter videos based on current collection and search
-    let filteredVideos = this.videos;
+    let filteredVideos = [...this.videos]; // Create copy to avoid mutations
     
     if (this.currentCollection) {
-      filteredVideos = filteredVideos.filter(v => v.collection === this.currentCollection);
+      filteredVideos = filteredVideos.filter(v => {
+        // Support both string and object references for collection
+        return v.collection === this.currentCollection || v.collection === String(this.currentCollection);
+      });
+      console.log(`📁 After collection filter: ${filteredVideos.length} videos`);
     }
     
     if (this.searchQuery) {
       const query = this.searchQuery.toLowerCase();
       filteredVideos = filteredVideos.filter(v => 
-        v.title.toLowerCase().includes(query) ||
-        v.channelTitle.toLowerCase().includes(query) ||
+        (v.title && v.title.toLowerCase().includes(query)) ||
+        (v.channelTitle && v.channelTitle.toLowerCase().includes(query)) ||
         (v.tags && v.tags.some(tag => tag.toLowerCase().includes(query)))
       );
+      console.log(`🔍 After search filter: ${filteredVideos.length} videos`);
     }
     
     // Show empty state if no videos
     if (filteredVideos.length === 0) {
+      console.log('📭 No videos to display, showing empty state');
       videosGrid.style.display = 'none';
-      emptyState.style.display = 'block';
+      if (emptyState) emptyState.style.display = 'block';
       return;
     }
     
     // Hide empty state and show grid
+    console.log(`✅ Displaying ${filteredVideos.length} videos`);
     videosGrid.style.display = 'grid';
-    emptyState.style.display = 'none';
+    if (emptyState) emptyState.style.display = 'none';
     
     // Render video cards
     videosGrid.innerHTML = '';
-    filteredVideos.forEach(video => {
+    filteredVideos.forEach((video, index) => {
+      console.log(`🎬 Rendering video ${index + 1}:`, video.title);
       const videoCard = this.createVideoCard(video);
       videosGrid.appendChild(videoCard);
     });
   }
 
   createVideoCard(video) {
+    console.log('🎬 Creating card for video:', video);
+    
     const card = document.createElement('div');
     card.className = 'video-card';
     card.dataset.videoId = video.id;
@@ -218,25 +286,34 @@ class LibraryPage {
     
     const defaultThumbnail = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjgwIiBoZWlnaHQ9IjE1MCIgdmlld0JveD0iMCAwIDI4MCAxNTAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIyODAiIGhlaWdodD0iMTUwIiBmaWxsPSIjRjNGNEY2Ii8+Cjx0ZXh0IHg9IjE0MCIgeT0iNzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIuM2VtIiBmb250LWZhbWlseT0ic3lzdGVtLXVpIiBmb250LXNpemU9IjE0IiBmaWxsPSIjNjM3NjYwIj5WaWRlbzwvdGV4dD4KPHN2Zz4=';
     
+    // Handle different possible field names from different save sources
+    const videoTitle = video.title || 'Untitled Video';
+    const channelTitle = video.channelTitle || video.channel || 'Unknown Channel';
+    const thumbnailUrl = video.thumbnailUrl || video.thumbnail || defaultThumbnail;
+    const videoUrl = video.canonicalUrl || video.url || '#';
+    const watchStatus = video.watchStatus || 'unwatched';
+    const savedDate = video.savedAt || video.createdAt || new Date().toISOString();
+    const tags = video.tags || video.customTags || [];
+    
     card.innerHTML = `
       <img class="video-thumbnail" 
-           src="${video.thumbnailUrl || defaultThumbnail}" 
-           alt="${video.title}"
+           src="${thumbnailUrl}" 
+           alt="${videoTitle}"
            onerror="this.src='${defaultThumbnail}'"
            loading="lazy">
       <div class="video-info">
-        <div class="video-title">${video.title}</div>
+        <div class="video-title">${videoTitle}</div>
         <div class="video-meta">
-          <div>${statusEmoji[video.watchStatus || 'unwatched']} ${video.channelTitle}</div>
-          <div>Added ${new Date(video.savedAt).toLocaleDateString()}</div>
-          ${video.tags && video.tags.length > 0 ? `
+          <div>${statusEmoji[watchStatus]} ${channelTitle}</div>
+          <div>Added ${new Date(savedDate).toLocaleDateString()}</div>
+          ${tags && tags.length > 0 ? `
             <div class="yt-shelf-flex yt-shelf-gap-1 yt-shelf-mt-1">
-              ${video.tags.slice(0, 3).map(tag => `<span class="yt-shelf-badge yt-shelf-badge--sm">${tag}</span>`).join('')}
+              ${tags.slice(0, 3).map(tag => `<span class="yt-shelf-badge yt-shelf-badge--sm">${tag}</span>`).join('')}
             </div>
           ` : ''}
         </div>
         <div class="video-actions yt-shelf-mt-2">
-          <button class="yt-shelf-btn yt-shelf-btn--primary yt-shelf-btn--sm" onclick="window.open('${video.canonicalUrl}', '_blank')">
+          <button class="yt-shelf-btn yt-shelf-btn--primary yt-shelf-btn--sm" onclick="window.open('${videoUrl}', '_blank')">
             Watch
           </button>
           <button class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" onclick="libraryPage.editVideo('${video.id}')">
@@ -396,6 +473,16 @@ class LibraryPage {
       });
     }
     
+    // Refresh library
+    const refreshLibraryBtn = document.getElementById('refreshLibraryBtn');
+    if (refreshLibraryBtn) {
+      refreshLibraryBtn.addEventListener('click', async () => {
+        console.log('🔄 Manual refresh requested');
+        await this.loadData();
+        this.renderVideos();
+      });
+    }
+    
     // Settings form changes
     const settingsInputs = document.querySelectorAll('#settingsTab select');
     settingsInputs.forEach(input => {
@@ -445,6 +532,8 @@ class LibraryPage {
       if (response && response.success) {
         // Reload data to show new collection
         await this.loadData();
+        // Defensive: re-normalize collections after creation
+        this.collections = this.normalizeCollections(this.collections);
         console.log('✅ Collection created:', name);
       }
     } catch (error) {
@@ -491,8 +580,6 @@ class LibraryPage {
     setTimeout(() => {
       document.body.removeChild(successMsg);
     }, 3000);
-  }    // Settings change handlers
-    this.bindSettingChanges();
   }
 
   bindSettingChanges() {

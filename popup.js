@@ -149,7 +149,16 @@ class YouTubeKnowledgeShelfPopup {
     
     // Navigation items
     const navItems = {
-      'nav-library': () => chrome.sidePanel.open({windowId: chrome.windows.WINDOW_ID_CURRENT}).then(() => window.close()),
+      'nav-library': async () => {
+        try {
+          const [currentTab] = await chrome.tabs.query({active: true, currentWindow: true});
+          await chrome.sidePanel.open({windowId: currentTab.windowId});
+          window.close();
+        } catch (error) {
+          chrome.tabs.create({url: 'options.html'});
+          window.close();
+        }
+      },
       'nav-dashboard': () => chrome.tabs.create({url: 'dashboard.html'}),
       'nav-settings': () => chrome.tabs.create({url: 'options.html#settings'}),
       'nav-help': () => chrome.tabs.create({url: 'https://github.com/TheWhiteWord/YTExtention/wiki'})
@@ -346,8 +355,15 @@ class YouTubeKnowledgeShelfPopup {
     // View Library button (replaces inline onclick)
     const viewLibraryBtn = document.getElementById('view-library-btn');
     if (viewLibraryBtn) {
-      viewLibraryBtn.addEventListener('click', () => {
-        chrome.sidePanel.open({windowId: chrome.windows.WINDOW_ID_CURRENT}).then(() => window.close());
+      viewLibraryBtn.addEventListener('click', async () => {
+        try {
+          const [currentTab] = await chrome.tabs.query({active: true, currentWindow: true});
+          await chrome.sidePanel.open({windowId: currentTab.windowId});
+          window.close();
+        } catch (error) {
+          chrome.tabs.create({url: 'options.html'});
+          window.close();
+        }
       });
     }
     
@@ -428,8 +444,16 @@ class YouTubeKnowledgeShelfPopup {
         }, 1000);
       }
       
-      // Close popup after delay
-      setTimeout(() => window.close(), 2500);
+      // Open sidepanel to show saved video, then close popup
+      setTimeout(async () => {
+        try {
+          const [currentTab] = await chrome.tabs.query({active: true, currentWindow: true});
+          await chrome.sidePanel.open({windowId: currentTab.windowId});
+        } catch (error) {
+          console.log('Could not open sidepanel:', error);
+        }
+        window.close();
+      }, 1500);
 
     } catch (error) {
       console.error('❌ Error saving video:', error);
@@ -450,10 +474,12 @@ class YouTubeKnowledgeShelfPopup {
       return;
     }
 
-    const newCollection = {
-      id: name.toLowerCase().replace(/\s+/g, '-'),
-      name: `📁 ${name}`
-    };
+      // Standardize: id is always a slug, name is user-facing
+      const id = name.trim().toLowerCase().replace(/\s+/g, '-');
+      const newCollection = {
+        id,
+        name: name.trim()
+      };
 
     this.collections.push(newCollection);
     this.populateCollectionSelect();

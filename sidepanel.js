@@ -163,9 +163,98 @@ class SidePanelInterface {
       // Load recent videos for quick access
       await this.loadRecentVideos();
       
+      // Load recent items for display
+      await this.loadRecentItems();
+      
     } catch (error) {
       console.error('Error loading initial data:', error);
     }
+  }
+  
+  async loadRecentItems() {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'get-videos',
+        payload: { limit: 3, sortBy: 'createdAt', order: 'desc' }
+      });
+      
+      if (response && response.success && response.videos && response.videos.length > 0) {
+        this.displayRecentItems(response.videos.slice(0, 3));
+      }
+    } catch (error) {
+      console.error('Error loading recent items:', error);
+    }
+  }
+  
+  displayRecentItems(videos) {
+    const recentSection = document.getElementById('recentItemsSection');
+    const recentList = document.getElementById('recentItemsList');
+    
+    if (!recentSection || !recentList || videos.length === 0) {
+      if (recentSection) recentSection.style.display = 'none';
+      return;
+    }
+    
+    recentSection.style.display = 'block';
+    recentList.innerHTML = '';
+    
+    videos.forEach(video => {
+      const item = document.createElement('div');
+      item.className = 'recent-item';
+      item.style.cssText = `
+        display: flex;
+        align-items: center;
+        gap: var(--yt-shelf-space-2);
+        padding: var(--yt-shelf-space-2);
+        background: var(--yt-shelf-surface-primary);
+        border-radius: var(--yt-shelf-radius-sm);
+        border: 1px solid var(--yt-shelf-gray-100);
+        cursor: pointer;
+        font-size: var(--yt-shelf-font-size-sm);
+        transition: background-color 0.2s ease;
+      `;
+      
+      const statusEmoji = {
+        'unwatched': '⚪',
+        'in-progress': '🔵',
+        'watched': '✅'
+      };
+      
+      item.innerHTML = `
+        <div style="
+          width: 32px;
+          height: 24px;
+          background: var(--yt-shelf-gray-200);
+          border-radius: var(--yt-shelf-radius-sm);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+        ">
+          ${statusEmoji[video.watchStatus || 'unwatched']}
+        </div>
+        <div style="flex: 1; min-width: 0;">
+          <div style="font-weight: var(--yt-shelf-font-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${video.title}">${video.title}</div>
+          <div style="color: var(--yt-shelf-gray-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${video.channelTitle}</div>
+        </div>
+      `;
+      
+      item.addEventListener('mouseover', () => {
+        item.style.background = 'var(--yt-shelf-gray-50)';
+      });
+      
+      item.addEventListener('mouseout', () => {
+        item.style.background = 'var(--yt-shelf-surface-primary)';
+      });
+      
+      item.addEventListener('click', () => {
+        if (video.canonicalUrl) {
+          chrome.tabs.create({url: video.canonicalUrl});
+        }
+      });
+      
+      recentList.appendChild(item);
+    });
   }
 
   async updateTierStatus() {
@@ -412,30 +501,95 @@ class SidePanelInterface {
     try {
       this.showProcessing('searchProcessing');
       
-      const response = await this.sendMessage({
-        action: 'capture-video',
-        data: {
-          enableAI: this.currentTier >= 2
-        },
-        source: 'sidepanel',
-        tier: this.currentTier
+      // Get current tab
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      if (!tab.url || !tab.url.includes('youtube.com/watch')) {
+        this.showError('Please navigate to a YouTube video page first.');
+        return;
+      }
+      
+      // Extract video ID from URL
+      const url = new URL(tab.url);
+      const videoId = url.searchParams.get('v');
+      
+      if (!videoId) {
+        this.showError('Could not extract video ID.');
+        return;
+      }
+      
+      // Get video data from tab
+      const videoData = await this.getVideoDataFromTab(tab.id);
+      
+      const videoInfo = {
+        id: videoId,
+        url: tab.url,
+        title: videoData?.title || tab.title,
+        channel: videoData?.channel || 'Unknown Channel',
+        description: videoData?.description || '',
+        thumbnail: videoData?.thumbnail || ''
+      };
+      
+      // Save video
+      const saveData = {
+        video: videoInfo,
+        collection: 'watch-later',
+        tags: [],
+        notes: '',
+        savedAt: new Date().toISOString(),
+        tier: this.currentTier,
+        requestAI: this.currentTier >= 2
+      };
+      
+      const response = await chrome.runtime.sendMessage({
+        kind: 'save-video',
+        payload: saveData,
+        requestId: `sidepanel-${Date.now()}`,
+        source: 'sidepanel'
       });
-
-      if (response.success) {
-        this.showSuccess('Video captured successfully!');
-        // Refresh search results if we have a current search
+      
+      if (response && response.success) {
+        this.showSuccess(`✅ Video saved: "${videoInfo.title}"`);
+        // Refresh recent items and search if active
+        this.loadRecentItems();
         const currentQuery = this.elements.searchInput.value;
         if (currentQuery.trim()) {
           await this.performSearch(currentQuery);
         }
       } else {
-        throw new Error(response.error?.message || 'Failed to capture video');
+        this.showError('Failed to save video.');
       }
+      
     } catch (error) {
       console.error('Error capturing video:', error);
       this.showError('Failed to capture video: ' + error.message);
     } finally {
       this.hideProcessing('searchProcessing');
+    }
+  }
+  
+  async getVideoDataFromTab(tabId) {
+    try {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId },
+        function: () => {
+          const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string');
+          const channelElement = document.querySelector('#owner #channel-name a');
+          const descElement = document.querySelector('#description-text');
+          
+          return {
+            title: titleElement?.textContent?.trim() || document.title,
+            channel: channelElement?.textContent?.trim() || 'Unknown Channel',
+            description: descElement?.textContent?.trim() || '',
+            thumbnail: document.querySelector('video')?.poster || ''
+          };
+        }
+      });
+      
+      return results[0]?.result;
+    } catch (error) {
+      console.error('Error getting video data from tab:', error);
+      return null;
     }
   }
 
@@ -617,10 +771,7 @@ class SidePanelInterface {
   }
 
   openDashboard() {
-    this.sendMessage({
-      action: 'open-dashboard',
-      source: 'sidepanel'
-    });
+    chrome.tabs.create({url: 'options.html'});
   }
 
   openSettings() {
