@@ -1,8 +1,15 @@
-# 🧪 Chrome Extension Testing Guide
+# 🧪 Chrome Extension Testing Guide - UPDATED
 
-## ✅ Pre-Flight Check: PASSED (90.6% success rate)
+⚠️ **This file contains legacy testing information. For the complete testing framework, see [README.md](./README.md)**
 
-All converted services have been validated and are ready for Chrome testing!
+## ✅ New Comprehensive Testing
+
+The testing framework has been completely reorganized with:
+- 🧪 **Comprehensive Test Suite**: `node tests/run-all.js`
+- 🎯 **Real Model Testing**: `node tests/run-all.js --real-models`
+- ⚡ **Quick Validation**: `node tests/run-all.js --quick`
+
+For detailed testing documentation, **[see README.md](./README.md)**
 
 ## 🚀 Loading Extension in Chrome
 

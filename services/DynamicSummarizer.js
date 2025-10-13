@@ -28,7 +28,7 @@ class DynamicSummarizer {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: options.model || 'llama3.2:3b',
+          model: options.model || 'qwen3:4B',
           prompt: prompt,
           stream: options.streaming || false,
           options: {
@@ -46,7 +46,7 @@ class DynamicSummarizer {
         direction: context.direction,
         confidence: this.calculateConfidence(result, context),
         processingTimeMs: performance.now() - startTime,
-        model: options.model || 'llama3.2:3b',
+        model: options.model || 'qwen3:4B',
         promptVersion: this.promptTemplates.getVersion(),
         metadata: {
           tokenCount: result.response?.length || 0,

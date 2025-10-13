@@ -958,7 +958,7 @@ Format your response clearly.`;
 
   selectBestModel(availableModels) {
     if (!availableModels || availableModels.length === 0) {
-      return 'llama3.2:3b'; // fallback
+      return 'qwen3:4B'; // fallback
     }
 
     // Priority order for model selection (best to fallback)

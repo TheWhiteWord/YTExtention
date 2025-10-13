@@ -8,10 +8,25 @@ class VideoEntryRepository {
   }
 
   /**
+   * Initialize repository (compatibility method for tests)
+   */
+  async initialize() {
+    await this.getDatabase();
+  }
+
+  /**
    * Get database connection (v2 enhanced schema)
    */
   async getDatabase() {
-    const { openDB } = await import('https://cdn.skypack.dev/idb');
+    let openDB;
+    
+    // Use mock for Node.js testing environment
+    if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
+      openDB = globalThis.mockIDB.openDB;
+    } else {
+      const idb = await import('https://cdn.skypack.dev/idb');
+      openDB = idb.openDB;
+    }
     
     return await openDB(this.dbName, 2, {
       upgrade(db, oldVersion, newVersion) {
@@ -263,6 +278,7 @@ class VideoEntryRepository {
   async delete(videoEntryId) {
     const db = await this.getDatabase();
     await db.delete('videoEntries', videoEntryId);
+    return true;
   }
 
   /**

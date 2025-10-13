@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en" class="yt-shelf-base yt-shelf-reset">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YouTube Knowledge Shelf - Side Panel</title>
+  <link rel="stylesheet" href="styles/design-system.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+    }
+    
+    .sidepanel-container {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      background: var(--yt-shelf-surface-primary);
+    }
+    
+    .sidepanel-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--yt-shelf-gray-100);
+      background: var(--yt-shelf-surface-tertiary);
+    }
+    
+    .sidepanel-tab {
+      flex: 1;
+      padding: var(--yt-shelf-space-3);
+      text-align: center;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      color: var(--yt-shelf-gray-600);
+      font-size: var(--yt-shelf-font-size-sm);
+      font-weight: var(--yt-shelf-font-weight-medium);
+      transition: all 0.2s ease;
+    }
+    
+    .sidepanel-tab.active {
+      background: var(--yt-shelf-surface-primary);
+      color: var(--yt-shelf-primary);
+      border-bottom: 2px solid var(--yt-shelf-primary);
+    }
+    
+    .sidepanel-tab:hover:not(.active) {
+      background: var(--yt-shelf-gray-50);
+      color: var(--yt-shelf-gray-800);
+    }
+    
+    .sidepanel-content {
+      flex: 1;
+      padding: var(--yt-shelf-space-4);
+      overflow-y: auto;
+    }
+    
+    .tab-pane {
+      display: none;
+    }
+    
+    .tab-pane.active {
+      display: block;
+    }
+    
+    .search-section {
+      margin-bottom: var(--yt-shelf-space-6);
+    }
+    
+    .collections-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: var(--yt-shelf-space-3);
+      margin-top: var(--yt-shelf-space-4);
+    }
+    
+    .collection-card {
+      padding: var(--yt-shelf-space-3);
+      background: var(--yt-shelf-surface-secondary);
+      border-radius: var(--yt-shelf-radius-md);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    
+    .collection-card:hover {
+      background: var(--yt-shelf-gray-50);
+      transform: translateY(-1px);
+    }
+    
+    .collection-name {
+      font-weight: var(--yt-shelf-font-weight-medium);
+      margin-bottom: var(--yt-shelf-space-1);
+    }
+    
+    .collection-count {
+      font-size: var(--yt-shelf-font-size-xs);
+      color: var(--yt-shelf-gray-500);
+    }
+    
+    .chat-interface {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: var(--yt-shelf-space-2);
+      margin-bottom: var(--yt-shelf-space-3);
+      max-height: 300px;
+    }
+    
+    .chat-message {
+      margin-bottom: var(--yt-shelf-space-3);
+      padding: var(--yt-shelf-space-3);
+      border-radius: var(--yt-shelf-radius-md);
+    }
+    
+    .chat-message--user {
+      background: var(--yt-shelf-primary-light);
+      margin-left: var(--yt-shelf-space-4);
+    }
+    
+    .chat-message--assistant {
+      background: var(--yt-shelf-surface-secondary);
+      margin-right: var(--yt-shelf-space-4);
+    }
+    
+    .chat-input-container {
+      display: flex;
+      gap: var(--yt-shelf-space-2);
+      margin-top: auto;
+    }
+    
+    .tier-status {
+      display: flex;
+      align-items: center;
+      gap: var(--yt-shelf-space-2);
+      padding: var(--yt-shelf-space-2);
+      background: var(--yt-shelf-surface-secondary);
+      border-radius: var(--yt-shelf-radius-sm);
+      font-size: var(--yt-shelf-font-size-sm);
+      margin-bottom: var(--yt-shelf-space-4);
+    }
+    
+    .tier-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--yt-shelf-success);
+    }
+    
+    .tier-indicator--tier2 {
+      background: var(--yt-shelf-warning);
+    }
+    
+    .tier-indicator--tier3 {
+      background: var(--yt-shelf-primary);
+    }
+    
+    .tier-indicator--offline {
+      background: var(--yt-shelf-gray-300);
+    }
+    
+    .quick-actions {
+      display: flex;
+      flex-direction: column;
+      gap: var(--yt-shelf-space-2);
+      margin-bottom: var(--yt-shelf-space-4);
+    }
+    
+    .quick-action {
+      display: flex;
+      align-items: center;
+      gap: var(--yt-shelf-space-2);
+      padding: var(--yt-shelf-space-3);
+      background: var(--yt-shelf-surface-secondary);
+      border: 1px solid var(--yt-shelf-gray-100);
+      border-radius: var(--yt-shelf-radius-sm);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    
+    .quick-action:hover {
+      background: var(--yt-shelf-gray-50);
+      border-color: var(--yt-shelf-gray-200);
+    }
+    
+    .quick-action-icon {
+      width: 16px;
+      height: 16px;
+      background: var(--yt-shelf-primary);
+      border-radius: var(--yt-shelf-radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 10px;
+      font-weight: var(--yt-shelf-font-weight-bold);
+    }
+    
+    .processing-indicator {
+      display: none;
+      align-items: center;
+      gap: var(--yt-shelf-space-2);
+      padding: var(--yt-shelf-space-2);
+      background: var(--yt-shelf-primary-light);
+      border-radius: var(--yt-shelf-radius-sm);
+      margin-top: var(--yt-shelf-space-3);
+    }
+    
+    .processing-indicator.active {
+      display: flex;
+    }
+    
+    .processing-spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--yt-shelf-primary-light);
+      border-top: 2px solid var(--yt-shelf-primary);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="sidepanel-container">
+    <!-- Header -->
+    <div class="yt-shelf-header">
+      <div class="yt-shelf-header__brand">
+        <div class="yt-shelf-header__logo">Y</div>
+        <span class="yt-shelf-header__title">Knowledge Shelf</span>
+      </div>
+      <div class="yt-shelf-header__actions">
+        <button class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" id="settingsBtn" title="Settings">
+          ⚙️
+        </button>
+      </div>
+    </div>
+
+    <!-- Tier Status -->
+    <div class="tier-status" id="tierStatus">
+      <div class="tier-indicator" id="tierIndicator"></div>
+      <span id="tierText">Tier 1 - Basic Features</span>
+    </div>
+
+    <!-- Tab Navigation -->
+    <div class="sidepanel-tabs">
+      <button class="sidepanel-tab active" data-tab="search">Search</button>
+      <button class="sidepanel-tab" data-tab="collections">Collections</button>
+      <button class="sidepanel-tab" data-tab="chat" id="chatTab">Chat</button>
+    </div>
+
+    <!-- Tab Content -->
+    <div class="sidepanel-content">
+      <!-- Search Tab -->
+      <div class="tab-pane active" id="searchTab">
+        <div class="search-section">
+          <div class="yt-shelf-form-group">
+            <input 
+              type="text" 
+              class="yt-shelf-input" 
+              id="searchInput" 
+              placeholder="Search your videos..."
+              autocomplete="off"
+            >
+          </div>
+          
+          <details class="yt-shelf-search-filters">
+            <summary>Advanced Filters</summary>
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">Watch Status</label>
+              <select class="yt-shelf-select" id="watchStatusFilter">
+                <option value="">All Videos</option>
+                <option value="unwatched">Unwatched</option>
+                <option value="in-progress">In Progress</option>
+                <option value="watched">Watched</option>
+              </select>
+            </div>
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">Collections</label>
+              <select class="yt-shelf-select" id="collectionFilter">
+                <option value="">All Collections</option>
+              </select>
+            </div>
+          </details>
+        </div>
+
+        <div class="quick-actions">
+          <div class="quick-action" id="captureCurrentVideo">
+            <div class="quick-action-icon">+</div>
+            <span>Capture Current Video</span>
+          </div>
+          <div class="quick-action" id="viewLibrary">
+            <div class="quick-action-icon">📚</div>
+            <span>Open Library Dashboard</span>
+          </div>
+        </div>
+
+        <div id="searchResults" class="yt-shelf-search-results-list">
+          <!-- Search results will be populated here -->
+        </div>
+
+        <div class="processing-indicator" id="searchProcessing">
+          <div class="processing-spinner"></div>
+          <span>Searching...</span>
+        </div>
+      </div>
+
+      <!-- Collections Tab -->
+      <div class="tab-pane" id="collectionsTab">
+        <div class="yt-shelf-form-group">
+          <button class="yt-shelf-btn yt-shelf-btn--primary yt-shelf-btn--sm" id="createCollectionBtn">
+            + New Collection
+          </button>
+        </div>
+
+        <div class="collections-grid" id="collectionsGrid">
+          <!-- Collections will be populated here -->
+        </div>
+
+        <div class="processing-indicator" id="collectionsProcessing">
+          <div class="processing-spinner"></div>
+          <span>Loading collections...</span>
+        </div>
+      </div>
+
+      <!-- Chat Tab (Tier 3) -->
+      <div class="tab-pane" id="chatTabPane">
+        <div class="chat-interface" id="chatInterface">
+          <div class="yt-shelf-status yt-shelf-status--offline" id="chatStatus">
+            Chat requires Tier 3 (AI services available)
+          </div>
+          
+          <div class="chat-messages" id="chatMessages">
+            <!-- Chat messages will appear here -->
+          </div>
+
+          <div class="chat-input-container">
+            <input 
+              type="text" 
+              class="yt-shelf-input" 
+              id="chatInput" 
+              placeholder="Ask about your videos..."
+              disabled
+            >
+            <button class="yt-shelf-btn yt-shelf-btn--primary" id="sendChatBtn" disabled>
+              Send
+            </button>
+          </div>
+        </div>
+
+        <div class="processing-indicator" id="chatProcessing">
+          <div class="processing-spinner"></div>
+          <span>Processing your question...</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Include Dependencies -->
+  <script src="lib/simple-idb.js"></script>
+  <script src="lib/messaging.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

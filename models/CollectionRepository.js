@@ -8,12 +8,27 @@ class CollectionRepository {
   }
 
   /**
+   * Initialize repository (compatibility method for tests)
+   */
+  async initialize() {
+    await this.getDatabase();
+  }
+
+  /**
    * Get database connection (v2 enhanced schema with hierarchy support)
    */
   async getDatabase() {
-    const { openDB } = await import('https://cdn.skypack.dev/idb');
+    let openDB;
     
-    return await openDB(this.dbName, 2, {
+    // Use mock for Node.js testing environment
+    if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
+      openDB = globalThis.mockIDB.openDB;
+    } else {
+      const idb = await import('https://cdn.skypack.dev/idb');
+      openDB = idb.openDB;
+    }
+    
+    return await openDB(this.dbName, this.version, {
       upgrade(db, oldVersion, newVersion) {
         console.log(`📊 Setting up Collections database v${newVersion}`);
         
@@ -187,6 +202,7 @@ class CollectionRepository {
     // TODO: Handle cascade deletion of VideoCollectionLinks
     await db.delete('collections', collectionId);
     console.log('Collection deleted:', collection.name);
+    return true;
   }
 
   /**

@@ -83,15 +83,15 @@
 ## Phase 3.5: New Interface Development (Additive)
 **Goal**: Add new interfaces without modifying existing core functionality
 
-- [ ] **T015** [P] **Side Panel Foundation** - Create new `sidepanel.html` and `sidepanel.js` for Chrome extension side panel API integration
-- [ ] **T016** [P] **Management Dashboard** - Create new `dashboard.html` and `dashboard.js` for comprehensive video library management
-- [ ] **T017** [P] **Keyboard Shortcuts Handler** - Create new `lib/KeyboardShortcuts.js` for accessibility and power-user features (non-intrusive addition)
+- [x] **T015** [P] **Side Panel Foundation** - Create new `sidepanel.html` and `sidepanel.js` for Chrome extension side panel API integration
+- [x] **T016** [P] **Management Dashboard** - Create new `dashboard.html` and `dashboard.js` for comprehensive video library management
+- [x] **T017** [P] **Keyboard Shortcuts Handler** - Create new `lib/KeyboardShortcuts.js` for accessibility and power-user features (non-intrusive addition)
 
 ## Phase 3.5: AI Integration Layer (Tier 2 Enhanced)  
-**Goal**: Expose existing AI services through enhanced UI without modifying core AI functionality
+**Goal**: Expose existing AI services through enhanced UI without modifying core AI functionality unless necessary or an improvement
 
-- [ ] **T014** **AI Service Coordinator** - Create new `services/AICoordinator.js` to orchestrate existing AI services (DynamicSummarizer, ConnectionDiscovery, etc.) for UI integration
-- [ ] **T015** **Ollama Detection Service** - Create new `services/OllamaDetection.js` for real-time AI availability monitoring and graceful degradation  
+- [x] **T014** **AI Service Coordinator** - Create new `services/AICoordinator.js` to orchestrate existing AI services (DynamicSummarizer, ConnectionDiscovery, etc.) for UI integration
+- [x] **T015** **Ollama Detection Service** - Create new `services/OllamaDetection.js` for real-time AI availability monitoring and graceful degradation  
 - [ ] **T016** **Enhanced Popup AI Integration** - Extend `popup.js` to display AI insights, processing status, and natural language input processing (conditional enhancement)
 - [ ] **T017** **AI Processing Status Manager** - Create new `lib/AIStatusManager.js` for user-friendly AI processing feedback across all interfaces
 

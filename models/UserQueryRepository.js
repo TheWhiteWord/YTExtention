@@ -15,14 +15,29 @@
 class UserQueryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 2; // Enhanced schema version
+    this.version = 2;
   }
 
   /**
-   * Get database connection (v2 enhanced schema)
+   * Initialize repository (compatibility method for tests)
+   */
+  async initialize() {
+    await this.getDatabase();
+  }
+
+  /**
+   * Get database connection
    */
   async getDatabase() {
-    const { openDB } = await import('https://cdn.skypack.dev/idb');
+    let openDB;
+    
+    // Use mock for Node.js testing environment
+    if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
+      openDB = globalThis.mockIDB.openDB;
+    } else {
+      const idb = await import('https://cdn.skypack.dev/idb');
+      openDB = idb.openDB;
+    }
     
     return await openDB(this.dbName, this.version, {
       upgrade(db, oldVersion, newVersion) {
@@ -316,6 +331,28 @@ class UserQueryRepository {
   }
 
   /**
+   * Find queries by session ID
+   */
+  async findBySession(sessionId) {
+    const db = await this.getDatabase();
+    const tx = db.transaction(['userQueries'], 'readonly');
+    const store = tx.objectStore('userQueries');
+    const index = store.index('bySession');
+    return await index.getAll(sessionId);
+  }
+
+  /**
+   * Find queries by intent
+   */
+  async findByIntent(intent) {
+    const db = await this.getDatabase();
+    const tx = db.transaction(['userQueries'], 'readonly');
+    const store = tx.objectStore('userQueries');
+    const index = store.index('byIntent');
+    return await index.getAll(intent);
+  }
+
+  /**
    * Delete query
    */
   async delete(queryId) {
@@ -328,6 +365,7 @@ class UserQueryRepository {
 
     await db.delete('userQueries', queryId);
     console.log('User query deleted:', queryId);
+    return true;
   }
 
   /**

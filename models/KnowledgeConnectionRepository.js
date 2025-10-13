@@ -19,12 +19,27 @@ class KnowledgeConnectionRepository {
   }
 
   /**
+   * Initialize repository (compatibility method for tests)
+   */
+  async initialize() {
+    await this.getDatabase();
+  }
+
+  /**
    * Get database connection (v2 enhanced schema)
    */
   async getDatabase() {
-    const { openDB } = await import('https://cdn.skypack.dev/idb');
+    let openDB;
     
-    return await openDB(this.dbName, this.version, {
+    // Use mock for Node.js testing environment
+    if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
+      openDB = globalThis.mockIDB.openDB;
+    } else {
+      const idb = await import('https://cdn.skypack.dev/idb');
+      openDB = idb.openDB;
+    }
+    
+    return await openDB(this.dbName, 2, {
       upgrade(db, oldVersion, newVersion) {
         console.log(`📊 Setting up KnowledgeConnection database v${newVersion}`);
         
@@ -412,6 +427,43 @@ class KnowledgeConnectionRepository {
   }
 
   /**
+   * Find connections by source video ID
+   */
+  async findBySourceVideo(sourceVideoId) {
+    const db = await this.getDatabase();
+    const tx = db.transaction(['knowledgeConnections'], 'readonly');
+    const store = tx.objectStore('knowledgeConnections');
+    const index = store.index('bySource');
+    return await index.getAll(sourceVideoId);
+  }
+
+  /**
+   * Find connections by video ID (both source and target)
+   */
+  async findByVideo(videoId) {
+    const db = await this.getDatabase();
+    const tx = db.transaction(['knowledgeConnections'], 'readonly');
+    const store = tx.objectStore('knowledgeConnections');
+    
+    // Get connections where this video is either source or target
+    const sourceIndex = store.index('bySource');
+    const targetIndex = store.index('byTarget');
+    
+    const [asSource, asTarget] = await Promise.all([
+      sourceIndex.getAll(videoId),
+      targetIndex.getAll(videoId)
+    ]);
+    
+    // Combine and deduplicate
+    const allConnections = [...asSource, ...asTarget];
+    const unique = allConnections.filter((conn, index, arr) => 
+      arr.findIndex(c => c.connectionId === conn.connectionId) === index
+    );
+    
+    return unique;
+  }
+
+  /**
    * Delete connection
    */
   async delete(connectionId) {
@@ -424,6 +476,7 @@ class KnowledgeConnectionRepository {
 
     await db.delete('knowledgeConnections', connectionId);
     console.log('Knowledge connection deleted:', connectionId);
+    return true;
   }
 
   /**
