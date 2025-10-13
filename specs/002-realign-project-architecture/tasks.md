@@ -25,80 +25,79 @@
 ## Phase 3.2: Data Layer Enhancement (Non-Disruptive)
 **Goal**: Extend existing repositories with new schema while preserving all current data
 
-- [ ] **T004** [P] **VideoEntry Schema Extension** - Enhance existing `models/VideoEntryRepository.js` with backward-compatible schema v2 fields (aiInsights, connections, uiMetadata)
-- [ ] **T005** [P] **Collection Hierarchy Support** - Extend existing `models/CollectionRepository.js` with hierarchy fields and methods (preserves existing collections)  
-- [ ] **T006** [P] **UserQuery Repository** - Create new `models/UserQueryRepository.js` for Tier 3 conversational features (new file, no conflicts)
-- [ ] **T007** [P] **KnowledgeConnection Repository** - Create new `models/KnowledgeConnectionRepository.js` for enhanced relationship mapping (new file)
-- [ ] **T008** **Database Migration Manager** - Create `lib/DatabaseMigration.js` to handle seamless v1→v2 schema upgrade without data loss
+- [ ] **T003** [P] **VideoEntry Schema Extension** - Enhance existing `models/VideoEntryRepository.js` with backward-compatible schema v2 fields (aiInsights, connections, uiMetadata)
+- [ ] **T004** [P] **Collection Hierarchy Support** - Extend existing `models/CollectionRepository.js` with hierarchy fields and methods (preserves existing collections)  
+- [ ] **T005** [P] **UserQuery Repository** - Create new `models/UserQueryRepository.js` for Tier 3 conversational features (new file, no conflicts)
+- [ ] **T006** [P] **KnowledgeConnection Repository** - Create new `models/KnowledgeConnectionRepository.js` for enhanced relationship mapping (new file)
+- [ ] **T007** **Database Migration Manager** - Create `lib/DatabaseMigration.js` to handle seamless v1→v2 schema upgrade without data loss
 
 ## Phase 3.3: UI Layer Modernization (Tier 1 Enhanced)
 **Goal**: Transform existing interfaces to YouTube Knowledge Shelf design while maintaining current functionality
 
-- [ ] **T009** **Popup Interface Enhancement** - Modernize existing `popup.html` and `popup.js` with:
+- [ ] **T008** **Popup Interface Enhancement** - Modernize existing `popup.html` and `popup.js` with:
   - YouTube Knowledge Shelf branding and design system
   - Context-aware interface (YouTube vs non-YouTube pages)  
   - Enhanced capture form with manual organization features
   - Preserve all existing capture functionality
   
-- [ ] **T010** [P] **Navigation Header Component** - Create reusable navigation component in `popup.js` with library/dashboard/settings access (enhance existing structure)
+- [ ] **T009** [P] **Navigation Header Component** - Create reusable navigation component in `popup.js` with library/dashboard/settings access (enhance existing structure)
 
-- [ ] **T011** [P] **Enhanced Search Interface** - Upgrade existing search functionality in popup with advanced filtering and sorting (preserve basic search)
+- [ ] **T010** [P] **Enhanced Search Interface** - Upgrade existing search functionality in popup with advanced filtering and sorting (preserve basic search)
 
 ## Phase 3.4: New Interface Development (Additive)
 **Goal**: Add new interfaces without modifying existing core functionality
 
-- [ ] **T012** [P] **Side Panel Foundation** - Create new `sidepanel.html` and `sidepanel.js` for Chrome extension side panel API integration
-- [ ] **T013** [P] **Management Dashboard** - Create new `dashboard.html` and `dashboard.js` for comprehensive video library management
-- [ ] **T014** [P] **Keyboard Shortcuts Handler** - Create new `lib/KeyboardShortcuts.js` for accessibility and power-user features (non-intrusive addition)
+- [ ] **T011** [P] **Side Panel Foundation** - Create new `sidepanel.html` and `sidepanel.js` for Chrome extension side panel API integration
+- [ ] **T012** [P] **Management Dashboard** - Create new `dashboard.html` and `dashboard.js` for comprehensive video library management
+- [ ] **T013** [P] **Keyboard Shortcuts Handler** - Create new `lib/KeyboardShortcuts.js` for accessibility and power-user features (non-intrusive addition)
 
 ## Phase 3.5: AI Integration Layer (Tier 2 Enhanced)  
 **Goal**: Expose existing AI services through enhanced UI without modifying core AI functionality
 
-- [ ] **T015** **AI Service Coordinator** - Create new `services/AICoordinator.js` to orchestrate existing AI services (DynamicSummarizer, ConnectionDiscovery, etc.) for UI integration
-- [ ] **T016** **Ollama Detection Service** - Create new `services/OllamaDetection.js` for real-time AI availability monitoring and graceful degradation  
-- [ ] **T017** **Enhanced Popup AI Integration** - Extend `popup.js` to display AI insights, processing status, and natural language input processing (conditional enhancement)
-- [ ] **T018** **AI Processing Status Manager** - Create new `lib/AIStatusManager.js` for user-friendly AI processing feedback across all interfaces
+- [ ] **T014** **AI Service Coordinator** - Create new `services/AICoordinator.js` to orchestrate existing AI services (DynamicSummarizer, ConnectionDiscovery, etc.) for UI integration
+- [ ] **T015** **Ollama Detection Service** - Create new `services/OllamaDetection.js` for real-time AI availability monitoring and graceful degradation  
+- [ ] **T016** **Enhanced Popup AI Integration** - Extend `popup.js` to display AI insights, processing status, and natural language input processing (conditional enhancement)
+- [ ] **T017** **AI Processing Status Manager** - Create new `lib/AIStatusManager.js` for user-friendly AI processing feedback across all interfaces
 
 ## Phase 3.6: Advanced Intelligence Features (Tier 3)
 **Goal**: Add conversational capabilities using existing AI architecture
 
-- [ ] **T019** [P] **Conversational Query Engine** - Create new `services/QueryEngine.js` leveraging existing AI services for natural language video queries
-- [ ] **T020** [P] **Chat Interface Component** - Create reusable chat interface component for side panel and dashboard integration
-- [ ] **T021** **Learning Path Discovery** - Create new `services/LearningPathService.js` using existing ConnectionDiscovery and SimilarityMatcher services
-- [ ] **T022** **Knowledge Synthesis Engine** - Create new `services/KnowledgeSynthesis.js` for cross-video insight generation using existing AI services
+- [ ] **T018** [P] **Conversational Query Engine** - Create new `services/QueryEngine.js` leveraging existing AI services for natural language video queries
+- [ ] **T019** [P] **Chat Interface Component** - Create reusable chat interface component for side panel and dashboard integration
+- [ ] **T020** **Learning Path Discovery** - Create new `services/LearningPathService.js` using existing ConnectionDiscovery and SimilarityMatcher services
+- [ ] **T021** **Knowledge Synthesis Engine** - Create new `services/KnowledgeSynthesis.js` for cross-video insight generation using existing AI services
 
 ## Phase 3.7: Enhanced Background Integration
 **Goal**: Upgrade background service coordination without disrupting existing message handling
 
-- [ ] **T023** **Enhanced Message Router** - Extend existing `lib/messaging.js` with new three-tier message types while preserving existing message handling
-- [ ] **T024** **Background Service Coordinator** - Enhance existing `background.js` to orchestrate new services while maintaining existing functionality  
-- [ ] **T025** **Content Script Enhancement** - Extend existing `content.js` with enhanced metadata extraction for new UI features (preserve existing YouTube integration)
+- [ ] **T022** **Enhanced Message Router** - Extend existing `lib/messaging.js` with new three-tier message types while preserving existing message handling
+- [ ] **T023** **Background Service Coordinator** - Enhance existing `background.js` to orchestrate new services while maintaining existing functionality  
+- [ ] **T024** **Content Script Enhancement** - Extend existing `content.js` with enhanced metadata extraction for new UI features (preserve existing YouTube integration)
 
 ## Phase 3.8: Testing & Validation
 **Goal**: Comprehensive testing of enhanced functionality while preserving existing test coverage
 
-- [ ] **T026** [P] **Tier 1 Enhanced Functionality Tests** - Create new test scenarios for enhanced basic functionality in `tests/tier1-validation.js`
-- [ ] **T027** [P] **Tier 2 AI Integration Tests** - Create AI service integration tests in `tests/tier2-validation.js` using existing AI service architecture
-- [ ] **T028** [P] **Tier 3 Conversational Tests** - Create advanced intelligence tests in `tests/tier3-validation.js`  
-- [ ] **T029** **Migration & Compatibility Tests** - Create data migration and backward compatibility validation in `tests/migration-validation.js`
-- [ ] **T030** **Performance Benchmarking** - Create performance validation suite in `tests/performance-validation.js` ensuring all tier targets are met
+- [ ] **T025** [P] **Tier 1 Enhanced Functionality Tests** - Create new test scenarios for enhanced basic functionality in `tests/tier1-validation.js`
+- [ ] **T026** [P] **Tier 2 AI Integration Tests** - Create AI service integration tests in `tests/tier2-validation.js` using existing AI service architecture
+- [ ] **T027** [P] **Tier 3 Conversational Tests** - Create advanced intelligence tests in `tests/tier3-validation.js`  
+- [ ] **T028** **Migration & Compatibility Tests** - Create data migration and backward compatibility validation in `tests/migration-validation.js`
+- [ ] **T029** **Performance Benchmarking** - Create performance validation suite in `tests/performance-validation.js` ensuring all tier targets are met
 
 ## Phase 3.9: Documentation & Deployment
 **Goal**: Update documentation and ensure smooth deployment without service interruption
 
-- [ ] **T031** [P] **Enhanced README Documentation** - Update existing `README.md` with YouTube Knowledge Shelf features and three-tier usage guide
-- [ ] **T032** [P] **Quickstart Validation** - Execute complete `quickstart.md` validation scenarios to ensure all tiers function correctly
-- [ ] **T033** **Extension Manifest Enhancement** - Update `manifest.json` with any new permissions needed for side panel and enhanced features (minimal changes)
-- [ ] **T034** **Deployment Validation** - Final end-to-end testing in clean Chrome environment using `install.sh` process
+- [ ] **T030** [P] **Enhanced README Documentation** - Update existing `README.md` with YouTube Knowledge Shelf features and three-tier usage guide
+- [ ] **T031** [P] **Quickstart Validation** - Execute complete `quickstart.md` validation scenarios to ensure all tiers function correctly
+- [ ] **T032** **Extension Manifest Enhancement** - Update `manifest.json` with any new permissions needed for side panel and enhanced features (minimal changes)
+- [ ] **T033** **Deployment Validation** - Final end-to-end testing in clean Chrome environment using `install.sh` process
 
 ## Task Dependencies
 
 ### Sequential Dependencies
-- **T001 → T002**: Backup before validation setup
-- **T008 → T004,T005**: Migration manager before schema changes
-- **T009 → T010**: Core popup before navigation components
-- **T015 → T017**: AI coordinator before popup AI integration
-- **T023 → T024**: Message router before background coordination
+- **T007 → T003,T004**: Migration manager before schema changes
+- **T008 → T009**: Core popup before navigation components
+- **T014 → T016**: AI coordinator before popup AI integration
+- **T022 → T023**: Message router before background coordination
 
 ### Phase Dependencies  
 - **Phase 3.1** → **Phase 3.2**: Foundation before data changes
@@ -109,11 +108,11 @@
 
 ### Parallel Execution Groups
 
-**Group A** (Independent Data Extensions): T004, T005, T006, T007
-**Group B** (New Interface Files): T012, T013, T014  
-**Group C** (AI Service Wrappers): T019, T020, T021, T022
-**Group D** (Testing Suites): T026, T027, T028, T029
-**Group E** (Documentation): T031, T032
+**Group A** (Independent Data Extensions): T003, T004, T005, T006
+**Group B** (New Interface Files): T011, T012, T013  
+**Group C** (AI Service Wrappers): T018, T019, T020, T021
+**Group D** (Testing Suites): T025, T026, T027, T028
+**Group E** (Documentation): T030, T031
 
 ## Risk Mitigation & Code Organization
 
@@ -121,7 +120,7 @@
 - **No Modification** of existing AI services (services/*.js) - only create coordinating wrappers
 - **Additive Schema Changes** only - no existing field modifications in repositories
 - **Conditional Enhancement** - new features activate only when explicitly enabled
-- **Rollback Capability** - T001 backup enables immediate reversion if needed
+- **Git Version Control** - master branch preserves original working state for easy reversion
 
 ### Clean Environment Maintenance  
 - **New Files Only** for major features to avoid merge conflicts
@@ -151,5 +150,6 @@
 - **Testing Strategy**: Run existing validation suite after each phase to ensure no regressions
 - **Development Workflow**: Maintain instant edit-reload cycles throughout implementation
 - **User Experience**: Extension remains fully functional and installable after every completed task
+- **Version Control**: Use git branches for experimental features with easy merging back to main
 
 This task list transforms the existing extension into the YouTube Knowledge Shelf vision while maintaining a clean, organized development environment and minimizing disruption to proven functionality.
