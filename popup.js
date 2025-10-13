@@ -25,7 +25,7 @@ class YouTubeKnowledgeShelfPopup {
     try {
       // Check Ollama availability for Tier 2/3 functionality
       const response = await chrome.runtime.sendMessage({
-        action: 'get-tier-status'
+        kind: 'get-tier-status'
       });
       
       if (response && response.success) {
@@ -149,7 +149,7 @@ class YouTubeKnowledgeShelfPopup {
     
     // Navigation items
     const navItems = {
-      'nav-library': () => chrome.tabs.create({url: 'options.html'}),
+      'nav-library': () => chrome.sidePanel.open({windowId: chrome.windows.WINDOW_ID_CURRENT}).then(() => window.close()),
       'nav-dashboard': () => chrome.tabs.create({url: 'dashboard.html'}),
       'nav-settings': () => chrome.tabs.create({url: 'options.html#settings'}),
       'nav-help': () => chrome.tabs.create({url: 'https://github.com/TheWhiteWord/YTExtention/wiki'})
@@ -347,7 +347,7 @@ class YouTubeKnowledgeShelfPopup {
     const viewLibraryBtn = document.getElementById('view-library-btn');
     if (viewLibraryBtn) {
       viewLibraryBtn.addEventListener('click', () => {
-        chrome.tabs.create({url: 'options.html'});
+        chrome.sidePanel.open({windowId: chrome.windows.WINDOW_ID_CURRENT}).then(() => window.close());
       });
     }
     
@@ -399,10 +399,10 @@ class YouTubeKnowledgeShelfPopup {
 
       console.log(`🚀 Saving video using Tier ${this.currentTier} functionality...`);
 
-      // Send to background script using new message format
+      // Send to background script using correct message format
       const response = await chrome.runtime.sendMessage({
-        action: 'capture-video',
-        data: formData,
+        kind: 'save-video',
+        payload: formData,
         requestId: `popup-${Date.now()}`,
         source: 'popup',
         tier: this.currentTier
@@ -548,8 +548,8 @@ class YouTubeKnowledgeShelfPopup {
       
       // Send search request to background script
       const response = await chrome.runtime.sendMessage({
-        action: 'search-videos',
-        data: searchParams,
+        kind: 'search-videos',
+        payload: searchParams,
         requestId: `search-${Date.now()}`,
         source: 'popup',
         tier: this.currentTier

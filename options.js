@@ -1,17 +1,24 @@
-// options.js - Settings page functionality
+// options.js - Library & Settings page functionality
 // Vanilla JavaScript - integrates with converted backend services
 
-class OptionsPage {
+class LibraryPage {
   constructor() {
+    this.videos = [];
+    this.collections = [];
+    this.currentCollection = '';
+    this.searchQuery = '';
     this.init();
   }
 
   async init() {
-    console.log('🎛️ Options page loaded with converted services');
+    console.log('📚 Library page loaded with converted services');
     
+    await this.loadData();
     await this.loadSettings();
     await this.loadStatistics();
+    this.setupTabs();
     this.bindEvents();
+    this.renderVideos();
   }
 
   async loadSettings() {
@@ -54,15 +61,55 @@ class OptionsPage {
     if (sensitivitySelect) sensitivitySelect.value = connectionSensitivity;
   }
 
+  async loadData() {
+    try {
+      // Load videos
+      const videosResponse = await chrome.runtime.sendMessage({
+        kind: 'get-videos',
+        payload: {}
+      });
+      
+      if (videosResponse && videosResponse.success) {
+        this.videos = videosResponse.videos || [];
+        console.log(`📹 Loaded ${this.videos.length} videos`);
+      }
+      
+      // Load collections
+      const collectionsResponse = await chrome.runtime.sendMessage({
+        kind: 'get-collections',
+        payload: {}
+      });
+      
+      if (collectionsResponse && collectionsResponse.success) {
+        this.collections = collectionsResponse.collections || [];
+        console.log(`📁 Loaded ${this.collections.length} collections`);
+      }
+      
+      this.renderCollectionsList();
+      this.updateStats();
+      
+    } catch (error) {
+      console.error('Error loading data:', error);
+      // Show empty state on error
+      this.showEmptyState();
+    }
+  }
+
   async loadStatistics() {
     try {
       // Get stats using converted repositories
       const stats = await this.getExtensionStats();
       
+      // Update main stats
       document.getElementById('total-videos').textContent = stats.videos || '0';
       document.getElementById('total-collections').textContent = stats.collections || '0';
       document.getElementById('ai-insights').textContent = stats.insights || '0';
       document.getElementById('connections-found').textContent = stats.connections || '0';
+
+      // Update quick stats in sidebar
+      document.getElementById('quickTotalVideos').textContent = stats.videos || '0';
+      document.getElementById('quickWatchedCount').textContent = stats.watched || '0';
+      document.getElementById('quickAiInsights').textContent = stats.insights || '0';
 
     } catch (error) {
       console.error('Error loading statistics:', error);
@@ -77,22 +124,286 @@ class OptionsPage {
       });
 
       if (response && response.success) {
-        return response.statistics;
+        return response.stats;
       }
     } catch (error) {
-      console.log('Using mock statistics');
+      console.log('Using calculated statistics from loaded data');
     }
 
-    // Mock stats - would integrate with converted repositories
+    // Calculate stats from loaded data
+    const watchedCount = this.videos.filter(v => v.watchStatus === 'watched').length;
     return {
-      videos: 42,
-      collections: 5,
-      insights: 28,
-      connections: 156
+      videos: this.videos.length,
+      collections: this.collections.length,
+      insights: this.videos.filter(v => v.aiInsights).length,
+      connections: this.videos.length * 2, // Rough estimate
+      watched: watchedCount
     };
   }
 
+  setupTabs() {
+    const tabs = document.querySelectorAll('.library-tab');
+    const panes = document.querySelectorAll('.tab-pane');
+    
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        // Remove active class from all tabs and panes
+        tabs.forEach(t => t.classList.remove('active'));
+        panes.forEach(p => p.classList.remove('active'));
+        
+        // Add active class to clicked tab
+        tab.classList.add('active');
+        
+        // Show corresponding pane
+        const targetTab = tab.dataset.tab;
+        const targetPane = document.getElementById(`${targetTab}Tab`);
+        if (targetPane) {
+          targetPane.classList.add('active');
+        }
+      });
+    });
+  }
+
+  renderVideos() {
+    const videosGrid = document.getElementById('videosGrid');
+    const emptyState = document.getElementById('emptyLibraryState');
+    
+    if (!videosGrid) return;
+    
+    // Filter videos based on current collection and search
+    let filteredVideos = this.videos;
+    
+    if (this.currentCollection) {
+      filteredVideos = filteredVideos.filter(v => v.collection === this.currentCollection);
+    }
+    
+    if (this.searchQuery) {
+      const query = this.searchQuery.toLowerCase();
+      filteredVideos = filteredVideos.filter(v => 
+        v.title.toLowerCase().includes(query) ||
+        v.channelTitle.toLowerCase().includes(query) ||
+        (v.tags && v.tags.some(tag => tag.toLowerCase().includes(query)))
+      );
+    }
+    
+    // Show empty state if no videos
+    if (filteredVideos.length === 0) {
+      videosGrid.style.display = 'none';
+      emptyState.style.display = 'block';
+      return;
+    }
+    
+    // Hide empty state and show grid
+    videosGrid.style.display = 'grid';
+    emptyState.style.display = 'none';
+    
+    // Render video cards
+    videosGrid.innerHTML = '';
+    filteredVideos.forEach(video => {
+      const videoCard = this.createVideoCard(video);
+      videosGrid.appendChild(videoCard);
+    });
+  }
+
+  createVideoCard(video) {
+    const card = document.createElement('div');
+    card.className = 'video-card';
+    card.dataset.videoId = video.id;
+    
+    const statusEmoji = {
+      'unwatched': '⚪',
+      'in-progress': '🔵',
+      'watched': '✅'
+    };
+    
+    const defaultThumbnail = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjgwIiBoZWlnaHQ9IjE1MCIgdmlld0JveD0iMCAwIDI4MCAxNTAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIyODAiIGhlaWdodD0iMTUwIiBmaWxsPSIjRjNGNEY2Ii8+Cjx0ZXh0IHg9IjE0MCIgeT0iNzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIuM2VtIiBmb250LWZhbWlseT0ic3lzdGVtLXVpIiBmb250LXNpemU9IjE0IiBmaWxsPSIjNjM3NjYwIj5WaWRlbzwvdGV4dD4KPHN2Zz4=';
+    
+    card.innerHTML = `
+      <img class="video-thumbnail" 
+           src="${video.thumbnailUrl || defaultThumbnail}" 
+           alt="${video.title}"
+           onerror="this.src='${defaultThumbnail}'"
+           loading="lazy">
+      <div class="video-info">
+        <div class="video-title">${video.title}</div>
+        <div class="video-meta">
+          <div>${statusEmoji[video.watchStatus || 'unwatched']} ${video.channelTitle}</div>
+          <div>Added ${new Date(video.savedAt).toLocaleDateString()}</div>
+          ${video.tags && video.tags.length > 0 ? `
+            <div class="yt-shelf-flex yt-shelf-gap-1 yt-shelf-mt-1">
+              ${video.tags.slice(0, 3).map(tag => `<span class="yt-shelf-badge yt-shelf-badge--sm">${tag}</span>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+        <div class="video-actions yt-shelf-mt-2">
+          <button class="yt-shelf-btn yt-shelf-btn--primary yt-shelf-btn--sm" onclick="window.open('${video.canonicalUrl}', '_blank')">
+            Watch
+          </button>
+          <button class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" onclick="libraryPage.editVideo('${video.id}')">
+            Edit
+          </button>
+        </div>
+      </div>
+    `;
+    
+    return card;
+  }
+
+  renderCollectionsList() {
+    const collectionsList = document.getElementById('collectionsList');
+    if (!collectionsList) return;
+    
+    // Clear existing items except "All Videos"
+    const allVideosItem = collectionsList.querySelector('[data-collection=""]');
+    collectionsList.innerHTML = '';
+    if (allVideosItem) {
+      collectionsList.appendChild(allVideosItem);
+    }
+    
+    // Add collections
+    this.collections.forEach(collection => {
+      const item = document.createElement('li');
+      item.className = 'collection-item';
+      item.dataset.collection = collection.id;
+      
+      const videoCount = this.videos.filter(v => v.collection === collection.id).length;
+      
+      item.innerHTML = `
+        <span class="collection-name">${collection.name}</span>
+        <span class="collection-count">${videoCount}</span>
+      `;
+      
+      item.addEventListener('click', () => {
+        this.selectCollection(collection.id);
+      });
+      
+      collectionsList.appendChild(item);
+    });
+    
+    // Update all videos count
+    const allVideosCount = document.getElementById('allVideosCount');
+    if (allVideosCount) {
+      allVideosCount.textContent = this.videos.length;
+    }
+  }
+
+  selectCollection(collectionId) {
+    // Update active state
+    document.querySelectorAll('.collection-item').forEach(item => {
+      item.classList.remove('active');
+      if (item.dataset.collection === collectionId) {
+        item.classList.add('active');
+      }
+    });
+    
+    this.currentCollection = collectionId;
+    this.renderVideos();
+  }
+
+  updateStats() {
+    this.loadStatistics();
+  }
+
+  showEmptyState() {
+    const videosGrid = document.getElementById('videosGrid');
+    const emptyState = document.getElementById('emptyLibraryState');
+    
+    if (videosGrid) videosGrid.style.display = 'none';
+    if (emptyState) emptyState.style.display = 'block';
+  }
+
+  async editVideo(videoId) {
+    // For now, just show an alert - could open a modal later
+    const video = this.videos.find(v => v.id === videoId);
+    if (video) {
+      alert(`Edit video: ${video.title}\n\nThis feature will open an edit dialog in a future update.`);
+    }
+  }
+
   bindEvents() {
+    // Search functionality
+    const searchInput = document.getElementById('librarySearchInput');
+    if (searchInput) {
+      let searchTimeout;
+      searchInput.addEventListener('input', (e) => {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => {
+          this.searchQuery = e.target.value.trim();
+          this.renderVideos();
+        }, 300);
+      });
+    }
+    
+    // Filter and sort
+    const filterSelect = document.getElementById('libraryFilter');
+    const sortSelect = document.getElementById('librarySort');
+    
+    if (filterSelect) {
+      filterSelect.addEventListener('change', () => {
+        this.renderVideos();
+      });
+    }
+    
+    if (sortSelect) {
+      sortSelect.addEventListener('change', () => {
+        this.renderVideos();
+      });
+    }
+    
+    // Collection selection
+    const allVideosItem = document.querySelector('[data-collection=""]');
+    if (allVideosItem) {
+      allVideosItem.addEventListener('click', () => {
+        this.selectCollection('');
+      });
+    }
+    
+    // Header buttons
+    const dashboardBtn = document.getElementById('dashboardBtn');
+    if (dashboardBtn) {
+      dashboardBtn.addEventListener('click', () => {
+        chrome.tabs.create({url: 'dashboard.html'});
+      });
+    }
+    
+    const captureBtn = document.getElementById('captureBtn');
+    if (captureBtn) {
+      captureBtn.addEventListener('click', () => {
+        // Open popup for capture
+        chrome.action.openPopup();
+      });
+    }
+    
+    const getStartedBtn = document.getElementById('getStartedBtn');
+    if (getStartedBtn) {
+      getStartedBtn.addEventListener('click', () => {
+        chrome.action.openPopup();
+      });
+    }
+    
+    // Collection management
+    const newCollectionBtn = document.getElementById('newCollectionBtn');
+    if (newCollectionBtn) {
+      newCollectionBtn.addEventListener('click', () => {
+        this.createNewCollection();
+      });
+    }
+    
+    const createCollectionBtn = document.getElementById('createCollectionBtn');
+    if (createCollectionBtn) {
+      createCollectionBtn.addEventListener('click', () => {
+        this.createNewCollection();
+      });
+    }
+    
+    // Settings form changes
+    const settingsInputs = document.querySelectorAll('#settingsTab select');
+    settingsInputs.forEach(input => {
+      input.addEventListener('change', () => {
+        this.saveSettings();
+      });
+    });
+    
     // Export data button
     const exportBtn = document.getElementById('export-data');
     if (exportBtn) {
@@ -110,14 +421,77 @@ class OptionsPage {
     }
 
     // Clear cache button
-    const clearBtn = document.getElementById('clear-cache');
-    if (clearBtn) {
-      clearBtn.addEventListener('click', () => {
+    const clearCacheBtn = document.getElementById('clear-cache');
+    if (clearCacheBtn) {
+      clearCacheBtn.addEventListener('click', () => {
         this.clearCache();
       });
     }
+  }
 
-    // Settings change handlers
+  async createNewCollection() {
+    const name = prompt('Enter collection name:');
+    if (!name || !name.trim()) return;
+    
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'create-collection',
+        payload: {
+          name: name.trim(),
+          description: ''
+        }
+      });
+      
+      if (response && response.success) {
+        // Reload data to show new collection
+        await this.loadData();
+        console.log('✅ Collection created:', name);
+      }
+    } catch (error) {
+      console.error('Error creating collection:', error);
+      alert('Failed to create collection. Please try again.');
+    }
+  }
+
+  async saveSettings() {
+    try {
+      const settings = {
+        defaultDirection: document.getElementById('default-direction')?.value || 'technical',
+        insightDepth: document.getElementById('insight-depth')?.value || 'standard',
+        defaultCollection: document.getElementById('default-collection')?.value || 'watch-later',
+        connectionSensitivity: document.getElementById('connection-sensitivity')?.value || 'balanced'
+      };
+      
+      const response = await chrome.runtime.sendMessage({
+        kind: 'save-preferences',
+        payload: settings
+      });
+      
+      if (response && response.success) {
+        // Show success feedback
+        this.showSuccessMessage('Settings saved successfully');
+      }
+    } catch (error) {
+      console.error('Error saving settings:', error);
+    }
+  }
+
+  showSuccessMessage(message) {
+    // Create a temporary success message
+    const successMsg = document.createElement('div');
+    successMsg.className = 'yt-shelf-status yt-shelf-status--success';
+    successMsg.textContent = message;
+    successMsg.style.position = 'fixed';
+    successMsg.style.top = '20px';
+    successMsg.style.right = '20px';
+    successMsg.style.zIndex = '1000';
+    
+    document.body.appendChild(successMsg);
+    
+    setTimeout(() => {
+      document.body.removeChild(successMsg);
+    }, 3000);
+  }    // Settings change handlers
     this.bindSettingChanges();
   }
 
@@ -297,7 +671,8 @@ class OptionsPage {
   }
 }
 
-// Initialize options page when DOM is ready
+// Initialize Library page when DOM is ready
+let libraryPage;
 document.addEventListener('DOMContentLoaded', () => {
-  new OptionsPage();
+  libraryPage = new LibraryPage();
 });

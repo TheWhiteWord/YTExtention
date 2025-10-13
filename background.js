@@ -30,6 +30,9 @@ class YouTubeCollectionsBackground {
       return true; // Keep connection open for async response
     });
 
+    // Set up sidepanel
+    this.setupSidePanel();
+
     // Set up context menus
     this.setupContextMenus();
     
@@ -133,8 +136,13 @@ class YouTubeCollectionsBackground {
           break;
 
         case 'get-statistics':
-          const statistics = await this.getStatistics();
-          sendResponse({ success: true, statistics });
+          const stats = await this.getStatistics();
+          sendResponse({ success: true, stats });
+          break;
+
+        case 'get-tier-status':
+          const tierStatus = await this.getTierStatus();
+          sendResponse({ success: true, data: tierStatus });
           break;
 
         case 'get-preferences':
@@ -818,6 +826,45 @@ Format your response clearly.`;
     }
   }
 
+  async getTierStatus() {
+    try {
+      // Check Ollama availability to determine tier
+      let ollamaAvailable = false;
+      let currentTier = 1;
+      
+      try {
+        const response = await fetch('http://127.0.0.1:11434/api/tags', {
+          signal: AbortSignal.timeout(2000)
+        });
+        if (response.ok) {
+          ollamaAvailable = true;
+          currentTier = 2; // AI Enhanced tier when Ollama is available
+          
+          // Check for advanced features to determine Tier 3
+          const data = await response.json();
+          if (data.models && data.models.length > 0) {
+            currentTier = 3; // Conversational AI tier
+          }
+        }
+      } catch (error) {
+        console.log('Ollama not available, using Tier 1');
+      }
+      
+      return {
+        currentTier,
+        ollamaAvailable,
+        availableModels: ollamaAvailable ? ['qwen3:4B', 'qwen3:8B', 'qwen3:2B'] : []
+      };
+    } catch (error) {
+      console.error('Error getting tier status:', error);
+      return {
+        currentTier: 1,
+        ollamaAvailable: false,
+        availableModels: []
+      };
+    }
+  }
+
   async getPreferences() {
     try {
       let preferences = await this.getFromStore('preferences', 'default');
@@ -1010,6 +1057,19 @@ Format your response clearly.`;
     }
 
     return 'llama3.2:3b';
+  }
+
+  setupSidePanel() {
+    // Enable sidepanel for YouTube tabs
+    chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+      if (changeInfo.status === 'complete' && tab.url && tab.url.includes('youtube.com')) {
+        try {
+          await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+        } catch (error) {
+          console.log('SidePanel API not available or already configured');
+        }
+      }
+    });
   }
 
   setupKeepAlive() {

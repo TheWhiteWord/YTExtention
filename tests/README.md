@@ -49,7 +49,6 @@ node tests/run-all.js --integration
 ## 🧪 Test Categories & Known Issues
 
 ### Issues to Fix
-- **Repository Tests**: Constructor signature mismatches in VideoEntryRepository, CollectionRepository 
 - **Integration Tests**: Missing tier progression features, database initialization
 - **Dependencies**: Some tests need proper mocking vs real services
 
@@ -60,7 +59,7 @@ node tests/run-all.js --integration
 
 ## 🔧 Common Issues & Solutions
 
-**Repository Tests Failing**: Constructor signatures need fixing in VideoEntryRepository, CollectionRepository
+**Popup Save Error**: Fixed - Updated message format from `action` to `kind` for background script compatibility
 
 **Integration Tests Partial**: Missing tier progression features and database initialization  
 
