@@ -251,6 +251,12 @@ class YouTubeCollectionsBackground {
           sendResponse({ success: true });
           break;
 
+        case 'delete-video':
+          console.log('🗑️ Deleting video:', message.payload.videoId);
+          await this.deleteVideoFromDB(message.payload.videoId);
+          sendResponse({ success: true });
+          break;
+
         case 'get-ollama-info':
           const ollamaInfo = await this.getOllamaInfo();
           sendResponse({ success: true, info: ollamaInfo });
@@ -1120,6 +1126,19 @@ Format your response clearly.`;
       console.log('✅ Data imported successfully');
     } catch (error) {
       console.error('Error importing data:', error);
+      throw error;
+    }
+  }
+
+  async deleteVideoFromDB(videoId) {
+    try {
+      await this.ensureDatabaseReady();
+      const tx = this.db.transaction(['videos'], 'readwrite');
+      const store = tx.objectStore('videos');
+      await store.delete(videoId);
+      console.log('✅ Video deleted from database:', videoId);
+    } catch (error) {
+      console.error('Error deleting video:', error);
       throw error;
     }
   }

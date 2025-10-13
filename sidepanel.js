@@ -399,12 +399,54 @@ class SidePanelInterface {
 
   addVideoCardHandlers(container) {
     container.querySelectorAll('.video-card').forEach(card => {
+      // Click to open video
       card.addEventListener('click', (e) => {
         if (!e.target.closest('.video-action-btn')) {
           window.open(card.dataset.url, '_blank');
         }
       });
     });
+    
+    // Attach delete button handlers
+    container.querySelectorAll('.delete-video-btn').forEach(button => {
+      button.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const videoId = button.dataset.videoId;
+        if (videoId) {
+          await this.deleteVideo(videoId);
+        }
+      });
+    });
+  }
+
+  async deleteVideo(videoId) {
+    if (!confirm('Are you sure you want to delete this video from your library?')) {
+      return;
+    }
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'delete-video',
+        payload: { videoId }
+      });
+
+      if (response && response.success) {
+        console.log('✅ Video deleted successfully');
+        
+        // Remove from local array
+        this.videos = this.videos.filter(v => v.id !== videoId);
+        
+        // Re-render the library
+        this.renderLibrary();
+        this.updateLibraryStats();
+      } else {
+        console.error('Failed to delete video:', response?.error);
+        alert('Failed to delete video. Please try again.');
+      }
+    } catch (error) {
+      console.error('Error deleting video:', error);
+      alert('Error deleting video: ' + error.message);
+    }
   }
 
   createVideoCard(video, compact = false) {
@@ -435,8 +477,8 @@ class SidePanelInterface {
             ${collectionBadge}
           </div>
           <div class="video-actions">
-            <button class="yt-shelf-btn yt-shelf-btn--ghost video-action-btn" 
-                    onclick="event.stopPropagation(); this.dispatchEvent(new CustomEvent('delete-video', {detail: '${video.id}', bubbles: true}))">
+            <button class="yt-shelf-btn yt-shelf-btn--ghost video-action-btn delete-video-btn" 
+                    data-video-id="${video.id}">
               🗑️
             </button>
           </div>
