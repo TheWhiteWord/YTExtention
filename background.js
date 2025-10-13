@@ -1060,11 +1060,16 @@ Format your response clearly.`;
   }
 
   setupSidePanel() {
-    // Enable sidepanel for YouTube tabs
+    // Make sidepanel available but don't auto-open on icon click
+    // The popup will be the default action, users can manually open sidepanel
     chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
       if (changeInfo.status === 'complete' && tab.url && tab.url.includes('youtube.com')) {
         try {
-          await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+          // Enable sidepanel but keep popup as default action
+          await chrome.sidePanel.setOptions({
+            tabId,
+            enabled: true
+          });
         } catch (error) {
           console.log('SidePanel API not available or already configured');
         }
