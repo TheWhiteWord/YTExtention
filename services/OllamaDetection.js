@@ -2,6 +2,8 @@
 // Provides real-time Ollama detection, health monitoring, and graceful degradation
 // Designed to work standalone or integrate with AICoordinator
 
+import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
+
 /**
  * OllamaDetection Service - Enhanced AI availability monitoring
  * 
@@ -76,9 +78,21 @@ class OllamaDetection {
       errorCounts: new Map()
     };
     
-    // Initialize if auto-start enabled
+    this.readyPromise = null;
+
+    this.hydrateFromCache();
+
+    // Initialize monitoring or perform an initial check for baseline status
     if (this.config.autoStart) {
-      this.startMonitoring();
+      this.readyPromise = this.startMonitoring().catch((error) => {
+        console.error('OllamaDetection failed to start monitoring:', error);
+        this.readyPromise = null;
+      });
+    } else {
+      this.readyPromise = this.performComprehensiveCheck().catch((error) => {
+        console.warn('OllamaDetection initial check failed:', error.message);
+        this.readyPromise = null;
+      });
     }
   }
 
@@ -130,6 +144,91 @@ class OllamaDetection {
       uptime: this.getUptime(),
       analytics: this.getAnalytics()
     });
+  }
+
+  getLastCheckedTimestamp() {
+    if (!this.state.lastChecked) {
+      return null;
+    }
+
+    if (typeof this.state.lastChecked === 'number') {
+      return this.state.lastChecked;
+    }
+
+    const parsed = Date.parse(this.state.lastChecked);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  isConnectionStale(maxAge = this.config.quickCheckInterval) {
+    const lastCheck = this.getLastCheckedTimestamp();
+    if (!lastCheck) {
+      return true;
+    }
+    return (Date.now() - lastCheck) > maxAge;
+  }
+
+  hydrateFromCache() {
+    const cached = getOllamaStatusCache();
+    if (!cached) {
+      return;
+    }
+
+    this.state.connected = cached.connected;
+    if (cached.lastChecked) {
+      this.state.lastChecked = cached.lastChecked;
+      if (cached.connected) {
+        this.state.lastConnected = cached.lastChecked;
+      }
+    }
+
+    if (Array.isArray(cached.models) && cached.models.length > 0) {
+      this.state.models = cached.models;
+    }
+
+    if (typeof cached.healthScore === 'number') {
+      this.state.healthScore = cached.healthScore;
+    }
+
+    if (cached.recommendedModel) {
+      this.state.recommendedModel = cached.recommendedModel;
+    }
+  }
+
+  syncCache(source = 'OllamaDetection') {
+    const lastChecked = this.getLastCheckedTimestamp() || Date.now();
+    setOllamaStatusCache({
+      connected: Boolean(this.state.connected),
+      lastChecked,
+      models: this.state.models,
+      healthScore: this.state.healthScore,
+      recommendedModel: this.state.recommendedModel,
+      source
+    });
+  }
+
+  async ensureStatusFresh(maxAge = this.config.quickCheckInterval) {
+    try {
+      if (!this.state.lastChecked) {
+        this.hydrateFromCache();
+      }
+
+      if (!this.state.lastChecked) {
+        if (this.readyPromise) {
+          await this.readyPromise;
+        } else {
+          this.readyPromise = this.performComprehensiveCheck();
+          await this.readyPromise;
+        }
+        return;
+      }
+
+      const lastCheck = this.getLastCheckedTimestamp();
+      if (!lastCheck || (Date.now() - lastCheck) > maxAge) {
+        await this.performComprehensiveCheck();
+      }
+    } catch (error) {
+      console.warn('OllamaDetection status refresh failed:', error.message);
+    }
   }
 
   /**
@@ -359,10 +458,11 @@ class OllamaDetection {
    */
   updateStateFromCheck(checkResult) {
     const wasConnected = this.state.connected;
+    const timestampMs = Date.parse(checkResult.timestamp) || Date.now();
     
     this.state.connected = true;
-    this.state.lastChecked = checkResult.timestamp;
-    this.state.lastConnected = checkResult.timestamp;
+    this.state.lastChecked = timestampMs;
+    this.state.lastConnected = timestampMs;
     this.state.models = checkResult.models;
     this.state.responseTime = checkResult.responseTime;
     this.state.healthScore = checkResult.healthScore;
@@ -383,9 +483,12 @@ class OllamaDetection {
         models: this.state.models,
         recommendedModel: this.state.recommendedModel,
         healthScore: this.state.healthScore,
-        responseTime: this.state.responseTime
+        responseTime: this.state.responseTime,
+        lastChecked: new Date(timestampMs).toISOString()
       });
     }
+
+    this.syncCache();
   }
 
   /**
@@ -395,7 +498,7 @@ class OllamaDetection {
     const wasConnected = this.state.connected;
     
     this.state.connected = false;
-    this.state.lastChecked = new Date().toISOString();
+    this.state.lastChecked = Date.now();
     this.state.consecutiveFailures++;
     this.state.healthScore = 0;
     
@@ -409,9 +512,12 @@ class OllamaDetection {
       this.emit('disconnected', {
         error: error.message,
         consecutiveFailures: this.state.consecutiveFailures,
-        errorType
+        errorType,
+        lastChecked: new Date(this.state.lastChecked).toISOString()
       });
     }
+
+    this.syncCache();
   }
 
   /**
@@ -468,7 +574,8 @@ class OllamaDetection {
         } else {
           // Update response time
           this.state.responseTime = responseTime;
-          this.state.lastChecked = new Date().toISOString();
+          this.state.lastChecked = Date.now();
+          this.syncCache('OllamaDetection-quick');
         }
       } else {
         throw new Error(`HTTP ${response.status}`);
@@ -528,10 +635,11 @@ class OllamaDetection {
 
   // Get current status
   getStatus() {
+    const toISO = (value) => (value ? new Date(value).toISOString() : null);
     return {
       connected: this.state.connected,
-      lastChecked: this.state.lastChecked,
-      lastConnected: this.state.lastConnected,
+      lastChecked: toISO(this.state.lastChecked),
+      lastConnected: toISO(this.state.lastConnected),
       models: this.state.models,
       recommendedModel: this.state.recommendedModel,
       healthScore: this.state.healthScore,
@@ -572,13 +680,26 @@ class OllamaDetection {
 
   // Check if AI is currently available for use
   isAIAvailable() {
+    if (this.state.connected === null) {
+      this.hydrateFromCache();
+    }
+
     return this.state.connected && 
-           this.state.healthScore >= this.config.minHealthScore &&
-           this.state.models.length > 0;
+      !this.isConnectionStale(this.config.healthCheckInterval) &&
+      this.state.healthScore >= this.config.minHealthScore &&
+      this.state.models.length > 0;
   }
 
   // Get degradation strategy for UI
   getDegradationStrategy() {
+    if (this.state.connected === null) {
+      this.hydrateFromCache();
+    }
+
+    if (this.state.connected === null) {
+      return { tier: 2, strategy: 'pending-check', reason: 'Awaiting initial status check' };
+    }
+
     if (this.isAIAvailable()) {
       return { tier: 3, strategy: 'full-ai', reason: 'AI fully available' };
     } else if (this.state.connected && this.state.models.length > 0) {

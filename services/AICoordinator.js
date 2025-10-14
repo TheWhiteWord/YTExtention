@@ -5,6 +5,7 @@
 import { DynamicSummarizer } from './DynamicSummarizer.js';
 import { ConnectionDiscoverySystem } from './ConnectionDiscovery.js';
 import { AIPromptTemplates } from './AIPromptTemplates.js';
+import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
 
 /**
  * AICoordinator - Orchestrates existing AI services for UI integration
@@ -29,6 +30,8 @@ class AICoordinator {
       models: [],
       preferredModel: 'qwen3:4B'
     };
+
+    this.hydrateAvailabilityFromCache();
     
     this.processingQueue = new Map();  // Track ongoing AI operations
     this.cache = new Map();            // Cache recent AI results
@@ -213,6 +216,23 @@ class AICoordinator {
     return insights;
   }
 
+  hydrateAvailabilityFromCache() {
+    const cached = getOllamaStatusCache();
+    if (!cached) {
+      return;
+    }
+
+    this.availability.ollama = cached.connected;
+    this.availability.lastChecked = cached.lastChecked
+      ? new Date(cached.lastChecked).toISOString()
+      : this.availability.lastChecked;
+    this.availability.models = cached.models.length > 0 ? cached.models : this.availability.models;
+
+    if (cached.recommendedModel) {
+      this.availability.preferredModel = cached.recommendedModel;
+    }
+  }
+
   /**
    * Process conversational AI query (Tier 3 functionality)
    * Coordinates multiple services for natural language understanding
@@ -288,6 +308,15 @@ class AICoordinator {
           this.availability.preferredModel = this.availability.models[0];
         }
 
+        setOllamaStatusCache({
+          connected: true,
+          lastChecked: Date.now(),
+          models: this.availability.models,
+          healthScore: 1,
+          recommendedModel: this.availability.preferredModel,
+          source: 'AICoordinator'
+        });
+
         // Emit availability event
         this.emitOllamaEvent(true, this.availability.models);
         
@@ -301,6 +330,15 @@ class AICoordinator {
       this.availability.ollama = false;
       this.availability.models = [];
       this.availability.lastChecked = new Date().toISOString();
+
+      setOllamaStatusCache({
+        connected: false,
+        lastChecked: Date.now(),
+        models: [],
+        healthScore: 0,
+        recommendedModel: null,
+        source: 'AICoordinator'
+      });
       
       // Emit unavailability event
       this.emitOllamaEvent(false, [], error.message);
@@ -314,10 +352,25 @@ class AICoordinator {
    */
   async isAIAvailable() {
     // Check cached status first
-    if (this.availability.ollama !== null) {
+    if (this.availability.ollama !== null && this.availability.lastChecked) {
       const cacheAge = Date.now() - new Date(this.availability.lastChecked).getTime();
       if (cacheAge < 30000) { // 30 second cache
         return this.availability.ollama;
+      }
+    }
+
+    // Attempt to hydrate from shared cache if local cache stale or unknown
+    const sharedCache = getOllamaStatusCache();
+    if (sharedCache && sharedCache.lastChecked) {
+      const sharedAge = Date.now() - sharedCache.lastChecked;
+      if (sharedAge < 30000) {
+        this.availability.ollama = sharedCache.connected;
+        this.availability.models = sharedCache.models;
+        this.availability.lastChecked = new Date(sharedCache.lastChecked).toISOString();
+        if (sharedCache.recommendedModel) {
+          this.availability.preferredModel = sharedCache.recommendedModel;
+        }
+        return sharedCache.connected;
       }
     }
     
@@ -341,7 +394,7 @@ class AICoordinator {
         lastChecked: this.availability.lastChecked
       },
       capabilities: {
-        tier1: ['video-capture', 'search', 'collections'],
+        tier1: ['video-capture', 'search', 'collections', 'manual-tagging'],
         tier2: isAIAvailable ? ['ai-insights', 'smart-summaries', 'connections'] : [],
         tier3: isAIAvailable ? ['conversational-queries', 'learning-paths'] : []
       }

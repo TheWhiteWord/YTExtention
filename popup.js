@@ -8,12 +8,32 @@ class YouTubeKnowledgeShelfPopup {
     this.currentTier = 1;
     this.ollamaAvailable = false;
     this.aiProcessing = false;
+    this.aiElements = {
+      section: null,
+      status: null,
+      insightsList: null,
+      generateButton: null,
+      metadata: null,
+      promptGroup: null,
+      promptInput: null,
+      promptApply: null,
+      promptSuggestions: null
+    };
+    this.currentVideoEntryId = null;
+    this.naturalLanguageValue = '';
+    this.promptSuggestions = [];
+    this.stopWords = new Set([
+      'the', 'and', 'that', 'this', 'with', 'from', 'have', 'about', 'into', 'while',
+      'there', 'which', 'video', 'your', 'using', 'been', 'will', 'also', 'when', 'where',
+      'what', 'does', 'like', 'into', 'over', 'then', 'than', 'some', 'very', 'much'
+    ]);
     this.init();
   }
 
   async init() {
     // Load collections and check if we're on YouTube
     await this.detectTierStatus();
+    this.setupAIEnhancements();
     await this.loadCollections();
     
     // Smart context detection
@@ -123,9 +143,427 @@ class YouTubeKnowledgeShelfPopup {
         feature.classList.add('yt-shelf-hidden');
       }
     });
+
+    this.updateAIControlsState();
   }
 
   // Navigation Header Component - Enhanced with menu system
+
+  setupAIEnhancements() {
+    const aiEnhancements = document.getElementById('ai-enhancements');
+    if (this.currentTier >= 2) {
+      if (aiEnhancements) {
+        aiEnhancements.classList.remove('yt-shelf-hidden');
+      }
+      this.injectAIInsightsSection();
+      this.injectNaturalLanguageSection();
+      this.attachAIEventHandlers();
+      this.clearAIInsights();
+      this.updateAIControlsState();
+    } else {
+      if (aiEnhancements) {
+        aiEnhancements.classList.add('yt-shelf-hidden');
+      }
+      if (this.aiElements.section) {
+        this.aiElements.section.classList.add('yt-shelf-hidden');
+      }
+      if (this.aiElements.promptGroup) {
+        this.aiElements.promptGroup.classList.add('yt-shelf-hidden');
+      }
+    }
+  }
+
+  injectAIInsightsSection() {
+    if (this.aiElements.section) return;
+    const videoForm = document.getElementById('video-form');
+    if (!videoForm) return;
+
+    const insertBefore = document.getElementById('ai-enhancements');
+    const section = document.createElement('div');
+    section.id = 'ai-insights-section';
+    section.className = 'yt-shelf-card yt-shelf-ai-features yt-shelf-ai-insights';
+    section.innerHTML = `
+      <div class="yt-shelf-flex yt-shelf-justify-between yt-shelf-items-center">
+        <div class="yt-shelf-font-semibold">🤖 AI Insights</div>
+        <button type="button" class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" id="ai-generate-button">Generate Insights</button>
+      </div>
+      <div id="ai-insights-status" class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mt-2">AI enhancements activate when Ollama is connected.</div>
+      <div id="ai-insights-meta" class="yt-shelf-text-xs yt-shelf-text-gray-500 yt-shelf-mt-2"></div>
+      <div id="ai-insights-list" class="yt-shelf-mt-3"></div>
+    `;
+
+    if (insertBefore) {
+      videoForm.insertBefore(section, insertBefore);
+    } else {
+      videoForm.appendChild(section);
+    }
+
+    this.aiElements.section = section;
+    this.aiElements.status = section.querySelector('#ai-insights-status');
+    this.aiElements.metadata = section.querySelector('#ai-insights-meta');
+    this.aiElements.insightsList = section.querySelector('#ai-insights-list');
+    this.aiElements.generateButton = section.querySelector('#ai-generate-button');
+  }
+
+  injectNaturalLanguageSection() {
+    if (this.aiElements.promptGroup) return;
+    const tagsField = document.getElementById('tags');
+    if (!tagsField) return;
+    const tagsGroup = tagsField.closest('.yt-shelf-form-group');
+    if (!tagsGroup || !tagsGroup.parentNode) return;
+
+    const group = document.createElement('div');
+    group.id = 'natural-language-group';
+    group.className = 'yt-shelf-form-group yt-shelf-ai-features';
+    group.innerHTML = `
+      <label for="natural-language-input" class="yt-shelf-label">Natural Language Guidance</label>
+      <textarea id="natural-language-input" class="yt-shelf-textarea" placeholder="Describe what stood out, e.g. \"Focuses on machine learning basics for beginners\""></textarea>
+      <div class="yt-shelf-form-hint">We use this description to refine AI summaries, tags, and connections.</div>
+      <div class="yt-shelf-query-suggestions yt-shelf-hidden" id="natural-language-suggestions"></div>
+      <button type="button" class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm yt-shelf-mt-2" id="apply-natural-language">Use Suggestions for Tags</button>
+    `;
+
+    tagsGroup.parentNode.insertBefore(group, tagsGroup);
+
+    this.aiElements.promptGroup = group;
+    this.aiElements.promptInput = group.querySelector('#natural-language-input');
+    this.aiElements.promptApply = group.querySelector('#apply-natural-language');
+    this.aiElements.promptSuggestions = group.querySelector('#natural-language-suggestions');
+  }
+
+  attachAIEventHandlers() {
+    if (this.aiElements.generateButton && !this.aiElements.generateButton.dataset.listenerBound) {
+      this.aiElements.generateButton.addEventListener('click', () => this.handleGenerateInsightsClick());
+      this.aiElements.generateButton.dataset.listenerBound = 'true';
+    }
+
+    if (this.aiElements.promptInput && !this.aiElements.promptInput.dataset.listenerBound) {
+      this.aiElements.promptInput.addEventListener('input', () => this.handleNaturalLanguageInput());
+      this.aiElements.promptInput.dataset.listenerBound = 'true';
+    }
+
+    if (this.aiElements.promptApply && !this.aiElements.promptApply.dataset.listenerBound) {
+      this.aiElements.promptApply.addEventListener('click', () => this.applyPromptSuggestions());
+      this.aiElements.promptApply.dataset.listenerBound = 'true';
+    }
+  }
+
+  handleGenerateInsightsClick() {
+    if (!this.ollamaAvailable) {
+      this.showAIProcessingState('offline', 'AI offline. Start Ollama to enable insights.');
+      return;
+    }
+
+    if (!this.currentVideoEntryId) {
+      this.showAIProcessingState('error', 'Save this video first to generate insights.');
+      return;
+    }
+
+    const preferences = this.getSelectedAIPreferences();
+    this.triggerAIProcessing(this.currentVideoEntryId, preferences, this.naturalLanguageValue);
+  }
+
+  async triggerAIProcessing(videoEntryId, aiPreferences = {}, naturalInput = '') {
+    if (!videoEntryId) return;
+    if (!this.ollamaAvailable) {
+      this.showAIProcessingState('offline', 'AI offline. Insights will generate once Ollama is running.');
+      return;
+    }
+
+    if (this.aiProcessing) return;
+    this.aiProcessing = true;
+    this.setGenerateButtonState(true);
+    this.showAIProcessingState('processing', 'Analyzing video with AI...');
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'generate-insights',
+        payload: {
+          videoId: videoEntryId,
+          options: {
+            generateInsights: aiPreferences.generateSummary !== false,
+            discoverConnections: !!aiPreferences.findConnections,
+            userContext: {
+              naturalInput: naturalInput || this.naturalLanguageValue,
+              requestedTags: !!aiPreferences.generateTags
+            }
+          }
+        },
+        requestId: `popup-ai-${Date.now()}`,
+        source: 'popup',
+        tier: this.currentTier
+      });
+
+      if (response?.success && response.insights) {
+        this.showAIInsights(response.insights);
+      } else {
+        throw new Error(response?.error || 'AI insights unavailable');
+      }
+    } catch (error) {
+      console.error('AI processing failed:', error);
+      const offline = /unavailable|offline|connect/i.test(error.message || '');
+      this.showAIProcessingState(offline ? 'offline' : 'error', offline ? 'AI offline. Insights will generate once Ollama is running.' : 'AI processing failed. Try again later.');
+    } finally {
+      this.aiProcessing = false;
+      this.setGenerateButtonState(false);
+    }
+  }
+
+  showAIProcessingState(state, message) {
+    if (this.aiElements.status) {
+      this.aiElements.status.textContent = message;
+    }
+    this.updateAIIndicator(state, message);
+  }
+
+  updateAIIndicator(state, message) {
+    const container = document.getElementById('ai-processing-status');
+    if (!container) return;
+
+    const stateClass = state === 'complete' ? 'complete' : state === 'error' ? 'error' : state === 'offline' ? 'offline' : 'processing';
+    let prefix = '';
+    if (state === 'processing') {
+      prefix = '<span class="yt-shelf-processing-pulse">●</span>';
+    } else if (state === 'complete') {
+      prefix = '✅';
+    } else if (state === 'error') {
+      prefix = '⚠️';
+    } else if (state === 'offline') {
+      prefix = '🛑';
+    } else {
+      prefix = '🤖';
+    }
+
+    const safeMessage = this.escapeHTML(message);
+    container.classList.remove('yt-shelf-hidden');
+    container.innerHTML = `
+      <div class="yt-shelf-status yt-shelf-status--${stateClass}">
+        ${prefix} ${safeMessage}
+      </div>
+    `;
+  }
+
+  showAIInsights(result) {
+    const aiData = result?.aiInsights || result;
+    if (!aiData) {
+      this.clearAIInsights();
+      return;
+    }
+
+    if (this.aiElements.insightsList) {
+      this.aiElements.insightsList.innerHTML = this.renderDirectionalSummaries(aiData);
+    }
+
+    if (this.aiElements.metadata) {
+      const confidence = typeof aiData.confidence === 'number' ? `${Math.round(aiData.confidence * 100)}% confidence` : 'Confidence pending';
+      const model = aiData.ollamaModel ? `Model: ${aiData.ollamaModel}` : '';
+      const lastProcessed = aiData.lastProcessed ? `Processed: ${new Date(aiData.lastProcessed).toLocaleTimeString()}` : '';
+      this.aiElements.metadata.textContent = [confidence, model, lastProcessed].filter(Boolean).join(' • ');
+    }
+
+    this.showAIProcessingState('complete', 'AI insights ready.');
+  }
+
+  renderDirectionalSummaries(aiInsights) {
+    const summaries = aiInsights.directionalSummaries || {};
+    const entries = Object.entries(summaries).filter(([, text]) => text && text.trim());
+
+    if (entries.length === 0) {
+      return '<div class="yt-shelf-text-sm yt-shelf-text-gray-600">AI insights will appear after analysis completes.</div>';
+    }
+
+    return entries.map(([direction, summary]) => {
+      const label = direction.charAt(0).toUpperCase() + direction.slice(1);
+      const safeLabel = this.escapeHTML(label);
+      const safeSummary = this.escapeHTML(summary);
+      return `
+        <div class="yt-shelf-mb-3">
+          <div class="yt-shelf-font-medium yt-shelf-text-primary">${safeLabel}</div>
+          <div class="yt-shelf-text-sm yt-shelf-text-gray-700">${safeSummary}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  clearAIInsights() {
+    if (this.aiElements.insightsList) {
+      this.aiElements.insightsList.innerHTML = '<div class="yt-shelf-text-sm yt-shelf-text-gray-600">AI insights will appear once analysis finishes.</div>';
+    }
+    if (this.aiElements.metadata) {
+      this.aiElements.metadata.textContent = '';
+    }
+  }
+
+  async loadExistingAIInsights() {
+    if (this.currentTier < 2 || !this.videoData?.id) {
+      this.clearAIInsights();
+      return;
+    }
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'get-videos',
+        payload: {},
+        requestId: `popup-videos-${Date.now()}`,
+        source: 'popup',
+        tier: this.currentTier
+      });
+
+      if (response?.success && Array.isArray(response.videos)) {
+        const existing = response.videos.find(video => video.youtubeId === this.videoData.id);
+        if (existing) {
+          this.currentVideoEntryId = existing.id || existing.videoEntryId || null;
+
+          if (existing.aiInsights && existing.aiInsights.directionalSummaries) {
+            this.showAIInsights(existing.aiInsights);
+          } else if (existing.summary) {
+            this.showAIInsights({
+              directionalSummaries: { overview: existing.summary },
+              confidence: 0.6,
+              lastProcessed: existing.generatedAt
+            });
+          } else {
+            this.clearAIInsights();
+            this.showAIProcessingState(this.ollamaAvailable ? 'idle' : 'offline', this.ollamaAvailable ? 'Click Generate Insights to run AI analysis for this saved video.' : 'AI offline. Insights will generate once Ollama is running.');
+          }
+        } else {
+          this.currentVideoEntryId = null;
+          this.clearAIInsights();
+          this.showAIProcessingState(this.ollamaAvailable ? 'idle' : 'offline', this.ollamaAvailable ? 'Save this video to generate AI insights.' : 'AI offline. Save now and insights will generate later.');
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load AI insights:', error);
+      this.showAIProcessingState('error', 'Unable to load AI insights. Try again later.');
+    }
+  }
+
+  handleNaturalLanguageInput() {
+    const value = this.aiElements.promptInput?.value?.trim() || '';
+    this.naturalLanguageValue = value;
+
+    if (!this.aiElements.promptSuggestions) return;
+
+    if (!value) {
+      this.promptSuggestions = [];
+      this.aiElements.promptSuggestions.innerHTML = '';
+      this.aiElements.promptSuggestions.classList.add('yt-shelf-hidden');
+      return;
+    }
+
+    this.promptSuggestions = this.generateTagSuggestions(value);
+    if (this.promptSuggestions.length === 0) {
+      this.aiElements.promptSuggestions.innerHTML = '';
+      this.aiElements.promptSuggestions.classList.add('yt-shelf-hidden');
+      return;
+    }
+
+    this.aiElements.promptSuggestions.innerHTML = this.promptSuggestions
+      .map(tag => `<span class="yt-shelf-badge yt-shelf-badge--info" data-suggestion="${tag}">${tag}</span>`)
+      .join(' ');
+    this.aiElements.promptSuggestions.classList.remove('yt-shelf-hidden');
+  }
+
+  generateTagSuggestions(text) {
+    return Array.from(new Set(
+      text
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(word => word.length > 3 && !this.stopWords.has(word))
+    )).slice(0, 6);
+  }
+
+  applyPromptSuggestions() {
+    if (!this.promptSuggestions.length) return;
+    const tagsInput = document.getElementById('tags');
+    if (!tagsInput) return;
+
+    const existing = tagsInput.value
+      .split(',')
+      .map(tag => tag.trim())
+      .filter(Boolean);
+
+    const merged = Array.from(new Set([...existing, ...this.promptSuggestions]));
+    tagsInput.value = merged.join(', ');
+    this.showStatus('Added AI tag suggestions to tags field.', 'complete');
+  }
+
+  updateAIControlsState() {
+    const aiReady = this.currentTier >= 2;
+
+    if (this.aiElements.section) {
+      this.aiElements.section.classList.toggle('yt-shelf-hidden', !aiReady);
+    }
+
+    if (this.aiElements.promptGroup) {
+      this.aiElements.promptGroup.classList.toggle('yt-shelf-hidden', !aiReady);
+    }
+
+    this.setGenerateButtonState(this.aiProcessing);
+
+    if (!aiReady) {
+      this.showAIProcessingState('idle', 'AI enhancements are available on Tier 2.');
+      return;
+    }
+
+    const message = this.ollamaAvailable
+      ? 'AI ready. Generate insights or save the video to kick off automatic analysis.'
+      : 'AI offline. Save now and insights will generate when Ollama is running.';
+    this.showAIProcessingState(this.ollamaAvailable ? 'idle' : 'offline', message);
+  }
+
+  setGenerateButtonState(forceDisabled) {
+    if (!this.aiElements.generateButton) return;
+    const disabled = forceDisabled || !this.ollamaAvailable || this.currentTier < 2;
+    this.aiElements.generateButton.disabled = disabled;
+    this.aiElements.generateButton.title = disabled && !this.ollamaAvailable ? 'AI offline. Start Ollama to enable insights.' : 'Generate AI insights';
+  }
+
+  getSelectedAIPreferences() {
+    return {
+      generateSummary: document.getElementById('ai-summary')?.checked !== false,
+      generateTags: document.getElementById('ai-tags')?.checked || false,
+      findConnections: document.getElementById('ai-connections')?.checked || false
+    };
+  }
+
+  handleAIAfterSave(video, formData) {
+    if (this.currentTier < 2) return;
+
+    this.currentVideoEntryId = video?.id || video?.videoEntryId || this.currentVideoEntryId;
+
+    if (!this.ollamaAvailable) {
+      this.showAIProcessingState('offline', 'AI offline. Insights will generate once Ollama is running.');
+      return;
+    }
+
+    if (formData.requestAI && this.currentVideoEntryId) {
+      this.triggerAIProcessing(this.currentVideoEntryId, formData.aiPreferences || {}, formData.naturalLanguageInput);
+    } else if (this.currentVideoEntryId) {
+      this.showAIProcessingState('idle', 'AI ready. Click Generate Insights to analyze this saved video.');
+    }
+  }
+
+  escapeHTML(value) {
+    const text = value == null ? '' : String(value);
+    return text.replace(/[&<>"']/g, (char) => {
+      switch (char) {
+        case '&':
+          return '&amp;';
+        case '<':
+          return '&lt;';
+        case '>':
+          return '&gt;';
+        case '"':
+          return '&quot;';
+        case "'":
+          return '&#39;';
+        default:
+          return char;
+      }
+    });
+  }
 
 
   async loadCollections() {
@@ -182,7 +620,7 @@ class YouTubeKnowledgeShelfPopup {
         thumbnail: videoData?.thumbnail || ''
       };
 
-      this.displayVideoInfo();
+      await this.displayVideoInfo();
     } catch (error) {
       console.error('Error extracting video data:', error);
       this.videoData = {
@@ -193,7 +631,7 @@ class YouTubeKnowledgeShelfPopup {
         description: '',
         thumbnail: ''
       };
-      this.displayVideoInfo();
+      await this.displayVideoInfo();
     }
   }
 
@@ -242,24 +680,18 @@ class YouTubeKnowledgeShelfPopup {
     select.appendChild(newOption);
   }
 
-  displayVideoInfo() {
+  async displayVideoInfo() {
     if (!this.videoData) return;
 
     document.getElementById('video-title').textContent = this.videoData.title;
     document.getElementById('video-channel').textContent = this.videoData.channel;
-    
-    // Show AI processing indicator for Tier 2+
-    if (this.currentTier >= 2 && this.ollamaAvailable) {
-      const aiStatus = document.getElementById('ai-processing-status');
-      if (aiStatus) {
-        aiStatus.classList.remove('yt-shelf-hidden');
-        aiStatus.innerHTML = `
-          <div class="yt-shelf-status yt-shelf-status--processing">
-            <span class="yt-shelf-processing-pulse">●</span>
-            Ready for AI analysis - Tier ${this.currentTier}
-          </div>
-        `;
-      }
+
+    if (this.currentTier >= 2) {
+      const message = this.ollamaAvailable
+        ? `Ready for AI analysis - Tier ${this.currentTier}`
+        : 'AI offline. Save now and insights will generate when Ollama is running.';
+      this.showAIProcessingState(this.ollamaAvailable ? 'idle' : 'offline', message);
+      await this.loadExistingAIInsights();
     }
   }
 
@@ -352,7 +784,8 @@ class YouTubeKnowledgeShelfPopup {
         });
       }
     });
-    
+
+    this.attachAIEventHandlers();
 
   }
 
@@ -378,7 +811,9 @@ class YouTubeKnowledgeShelfPopup {
         notes: document.getElementById('notes').value,
         savedAt: new Date().toISOString(),
         tier: this.currentTier,
-        requestAI: this.currentTier >= 2 && this.ollamaAvailable
+        requestAI: this.currentTier >= 2 && this.ollamaAvailable,
+        naturalLanguageInput: this.naturalLanguageValue,
+        promptSuggestions: this.promptSuggestions
       };
       
       // Add AI analysis preferences for Tier 2+
@@ -419,6 +854,10 @@ class YouTubeKnowledgeShelfPopup {
         setTimeout(() => {
           this.showStatus('🤖 AI analysis running in background...', 'processing');
         }, 1000);
+      }
+
+      if (this.currentTier >= 2) {
+        this.handleAIAfterSave(response.video, formData);
       }
       
       // Open sidepanel to show saved video, then close popup
