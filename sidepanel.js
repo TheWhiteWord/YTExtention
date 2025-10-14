@@ -22,12 +22,16 @@ class SidePanelInterface {
     this.videos = [];
     this.chatSession = null;
     this.currentTab = 'library';
+    this.statusManager = null;
+    this.statusUnsubscribe = null;
+    this.ollamaStatus = { connected: null, message: '' };
     
     // UI Elements
     this.elements = {
       tierStatus: document.getElementById('tierStatus'),
       tierIndicator: document.getElementById('tierIndicator'),
       tierText: document.getElementById('tierText'),
+      aiStatusBanner: document.getElementById('aiStatusBanner'),
       searchInput: document.getElementById('searchInput'),
       searchResults: document.getElementById('searchResults'),
       collectionsGrid: document.getElementById('collectionsGrid'),
@@ -35,7 +39,7 @@ class SidePanelInterface {
       chatMessages: document.getElementById('chatMessages'),
       chatStatus: document.getElementById('chatStatus'),
       sendChatBtn: document.getElementById('sendChatBtn'),
-      chatTab: document.getElementById('chatTab'),
+  chatTab: document.querySelector('.sidepanel-tab[data-tab="chat"]'),
       captureCurrentVideo: document.getElementById('captureCurrentVideo'),
       createCollectionBtn: document.getElementById('createCollectionBtn'),
       watchStatusFilter: document.getElementById('watchStatusFilter'),
@@ -68,6 +72,8 @@ class SidePanelInterface {
     
     // Initialize messaging
     this.setupMessaging();
+
+    await this.initAIStatusManager();
     
     // Check if popup requested a specific tab
     await this.checkTargetTab();
@@ -184,6 +190,56 @@ class SidePanelInterface {
       chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         this.handleMessage(message, sender, sendResponse);
       });
+    }
+  }
+
+  async initAIStatusManager() {
+    try {
+      if (this.statusManager) return;
+
+      const existing = window.__ytShelfSidepanelStatusManager;
+      if (existing && typeof existing.subscribe === 'function') {
+        this.statusManager = existing;
+      } else {
+        this.statusManager = new AIStatusManager({
+          instanceId: 'sidepanel',
+          enableDomBridge: true,
+          enableRuntimeBridge: true,
+          immediateSnapshotOnSubscribe: false
+        });
+        window.__ytShelfSidepanelStatusManager = this.statusManager;
+      }
+
+      this.statusUnsubscribe = this.statusManager.subscribe(payload => this.handleAIStatusUpdate(payload));
+
+      if (typeof window !== 'undefined') {
+        window.addEventListener('unload', () => {
+          if (this.statusUnsubscribe) {
+            this.statusUnsubscribe();
+            this.statusUnsubscribe = null;
+          }
+        }, { once: true });
+      }
+
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        try {
+          const response = await chrome.runtime.sendMessage({
+            action: 'ai-status-request',
+            source: 'sidepanel'
+          });
+
+          if (response?.success && response.data) {
+            this.statusManager.applySnapshot(response.data, {
+              broadcast: false,
+              source: 'background'
+            });
+          }
+        } catch (error) {
+          console.error('Failed to request AI status snapshot:', error);
+        }
+      }
+    } catch (error) {
+      console.error('AIStatusManager init failed in sidepanel:', error);
     }
   }
 
@@ -611,6 +667,9 @@ class SidePanelInterface {
 
   updateTierDisplay(tierData) {
     this.currentTier = tierData.currentTier || 1;
+    if (tierData.ollamaAvailable !== undefined) {
+      this.ollamaStatus.connected = !!tierData.ollamaAvailable;
+    }
     const indicator = this.elements.tierIndicator;
     const text = this.elements.tierText;
     
@@ -636,19 +695,28 @@ class SidePanelInterface {
     }
     
     // Update chat tab visibility and functionality
+    const chatTabButton = this.elements.chatTab;
+
     if (this.currentTier >= 3) {
-      this.elements.chatTab.style.display = 'block';
+      if (chatTabButton) {
+        chatTabButton.style.display = '';
+      }
       this.elements.chatInput.disabled = false;
       this.elements.sendChatBtn.disabled = false;
       this.elements.chatStatus.className = 'yt-shelf-status yt-shelf-status--complete';
       this.elements.chatStatus.textContent = 'AI Chat Available';
     } else {
+      if (chatTabButton) {
+        chatTabButton.style.display = 'none';
+      }
       this.elements.chatInput.disabled = true;
       this.elements.sendChatBtn.disabled = true;
       this.elements.chatStatus.className = 'yt-shelf-status yt-shelf-status--offline';
       this.elements.chatStatus.textContent = 
         `Chat requires Tier 3 (Current: Tier ${this.currentTier})`;
     }
+
+    this.updateAIStatusBanner(null, { connected: this.ollamaStatus.connected });
   }
 
   switchTab(tabName) {
@@ -1155,8 +1223,128 @@ class SidePanelInterface {
   }
 
   handleAIStatusUpdate(data) {
-    // Handle AI processing status updates
-    console.log('AI status update:', data);
+    if (!data) return;
+
+    const summary = data.summary || {};
+    const ollama = data.ollama || {};
+    const record = data.record || this.pickActiveProcessing(data.processing);
+
+    let tierChanged = false;
+    if (typeof summary.tier === 'number' && summary.tier !== this.currentTier) {
+      this.currentTier = summary.tier;
+      tierChanged = true;
+    }
+
+    if (ollama.connected !== undefined) {
+      if (this.ollamaStatus.connected !== !!ollama.connected) {
+        this.ollamaStatus.connected = !!ollama.connected;
+        tierChanged = true;
+      }
+      if (ollama.message) {
+        this.ollamaStatus.message = ollama.message;
+      }
+    } else if (ollama.message) {
+      this.ollamaStatus.message = ollama.message;
+    }
+
+    if (tierChanged) {
+      this.updateTierDisplay({
+        currentTier: this.currentTier,
+        ollamaAvailable: this.ollamaStatus.connected
+      });
+    }
+
+    this.updateAIStatusBanner(record, ollama);
+  }
+
+  updateAIStatusBanner(record, ollama = {}) {
+    const banner = this.elements.aiStatusBanner;
+    if (!banner) return;
+
+    let state = null;
+    let message = '';
+
+    if (record && record.status) {
+      state = record.status;
+      message = this.formatStatusMessage(record);
+    } else if (ollama.message) {
+      state = ollama.connected ? 'idle' : (ollama.degraded ? 'degraded' : 'offline');
+      message = ollama.message;
+    } else if (this.ollamaStatus.connected === false) {
+      state = 'offline';
+      message = 'AI offline. Start Ollama to enable enhancements.';
+    } else if (this.ollamaStatus.connected === true) {
+      state = 'idle';
+      message = this.ollamaStatus.message || 'AI connected and ready.';
+    } else {
+      banner.style.display = 'none';
+      return;
+    }
+
+    const classSuffix = this.getStatusClassSuffix(state);
+    banner.className = `yt-shelf-status ${classSuffix}`;
+    banner.textContent = message;
+    banner.style.display = 'block';
+  }
+
+  getStatusClassSuffix(state) {
+    switch (state) {
+      case 'complete':
+        return 'yt-shelf-status--complete';
+      case 'error':
+        return 'yt-shelf-status--error';
+      case 'offline':
+      case 'degraded':
+        return 'yt-shelf-status--offline';
+      case 'queued':
+      case 'pending':
+      case 'processing':
+        return 'yt-shelf-status--processing';
+      default:
+        return 'yt-shelf-status--processing';
+    }
+  }
+
+  pickActiveProcessing(records = []) {
+    if (!Array.isArray(records) || records.length === 0) return null;
+    const active = records.find(item => item && ['processing', 'queued', 'pending'].includes(item.status));
+    return active || records[records.length - 1] || null;
+  }
+
+  formatStatusMessage(record) {
+    if (!record) return 'AI status update received.';
+    if (record.message) return record.message;
+
+    const label = this.formatTaskLabel(record.currentTask || record.stage || 'AI analysis');
+
+    switch (record.status) {
+      case 'queued':
+        return `${label} queued.`;
+      case 'pending':
+        return `${label} pending.`;
+      case 'processing': {
+        const progress = typeof record.progress === 'number' ? `${record.progress}% complete.` : 'in progress.';
+        return `${label} ${progress}`;
+      }
+      case 'complete':
+        return 'AI analysis complete.';
+      case 'error':
+        return record.error?.message ? `AI analysis failed: ${record.error.message}` : 'AI analysis failed.';
+      case 'offline':
+        return 'AI offline. Start Ollama to resume analysis.';
+      default:
+        return 'AI status update received.';
+    }
+  }
+
+  formatTaskLabel(value) {
+    if (!value) return 'AI analysis';
+    const label = String(value)
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return label.charAt(0).toUpperCase() + label.slice(1);
   }
 
   handleVideoCaptured(data) {

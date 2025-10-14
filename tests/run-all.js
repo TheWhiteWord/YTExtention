@@ -17,6 +17,7 @@ import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
 import { DataModelsTestSuite } from './unit/models/data-models.test.js';
 import { ContractTestSuite } from './contract/contracts.test.js';
 import { IntegrationTestSuite } from './integration/integration.test.js';
+import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
 import { testWithRealModels } from './test-real-models.js';
 import fs from 'fs';
 import path from 'path';
@@ -365,6 +366,7 @@ class MasterTestRunner {
         if (this.options.runUnit) {
           await this.runTestSuite(AIServicesTestSuite, 'AI Services Tests');
           await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
+          await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
         }
 
         if (this.options.runContract) {

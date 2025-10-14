@@ -3,6 +3,8 @@
 
 class YouTubeKnowledgeShelfPopup {
   constructor() {
+    this.statusManager = null;
+    this.statusUnsubscribe = null;
     this.videoData = null;
     this.collections = [];
     this.currentTier = 1;
@@ -32,6 +34,7 @@ class YouTubeKnowledgeShelfPopup {
 
   async init() {
     // Load collections and check if we're on YouTube
+    await this.initAIStatusManager();
     await this.detectTierStatus();
     this.setupAIEnhancements();
     await this.loadCollections();
@@ -49,6 +52,55 @@ class YouTubeKnowledgeShelfPopup {
     await this.checkCurrentTab();
     this.setupEventListeners();
     this.updateTierIndicators();
+  }
+
+  async initAIStatusManager() {
+    try {
+      if (this.statusManager) return;
+      const existing = window.__ytShelfStatusManager;
+      if (existing && typeof existing.subscribe === 'function') {
+        this.statusManager = existing;
+      } else {
+        this.statusManager = new AIStatusManager({
+          enableRuntimeBridge: true,
+          enableDomBridge: true,
+          immediateSnapshotOnSubscribe: true,
+          instanceId: 'popup'
+        });
+        window.__ytShelfStatusManager = this.statusManager;
+      }
+
+      this.statusUnsubscribe = this.statusManager.subscribe(payload => this.handleAIStatusUpdate(payload));
+
+      if (typeof window !== 'undefined') {
+        window.addEventListener('unload', () => {
+          if (this.statusUnsubscribe) {
+            this.statusUnsubscribe();
+            this.statusUnsubscribe = null;
+          }
+        }, { once: true });
+      }
+
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        try {
+          const response = await chrome.runtime.sendMessage({
+            action: 'ai-status-request',
+            source: 'popup'
+          });
+
+          if (response?.success && response.data) {
+            this.statusManager.applySnapshot(response.data, {
+              broadcast: false,
+              source: 'background'
+            });
+          }
+        } catch (error) {
+          console.error('Failed to request AI status snapshot:', error);
+        }
+      }
+    } catch (error) {
+      console.error('AIStatusManager init failed:', error);
+    }
   }
   
   async checkIfYouTubeVideo() {
@@ -310,28 +362,51 @@ class YouTubeKnowledgeShelfPopup {
   }
 
   showAIProcessingState(state, message) {
+    const activeStates = ['processing', 'queued', 'pending'];
+    this.aiProcessing = activeStates.includes(state);
     if (this.aiElements.status) {
       this.aiElements.status.textContent = message;
     }
     this.updateAIIndicator(state, message);
+    this.setGenerateButtonState(this.aiProcessing);
   }
 
   updateAIIndicator(state, message) {
     const container = document.getElementById('ai-processing-status');
     if (!container) return;
 
-    const stateClass = state === 'complete' ? 'complete' : state === 'error' ? 'error' : state === 'offline' ? 'offline' : 'processing';
+    let stateClass = 'processing';
     let prefix = '';
-    if (state === 'processing') {
-      prefix = '<span class="yt-shelf-processing-pulse">●</span>';
-    } else if (state === 'complete') {
-      prefix = '✅';
-    } else if (state === 'error') {
-      prefix = '⚠️';
-    } else if (state === 'offline') {
-      prefix = '🛑';
-    } else {
-      prefix = '🤖';
+
+    switch (state) {
+      case 'complete':
+        stateClass = 'complete';
+        prefix = '✅';
+        break;
+      case 'error':
+        stateClass = 'error';
+        prefix = '⚠️';
+        break;
+      case 'offline':
+        stateClass = 'offline';
+        prefix = '🛑';
+        break;
+      case 'degraded':
+        stateClass = 'processing';
+        prefix = '⚠️';
+        break;
+      case 'queued':
+      case 'pending':
+        stateClass = 'processing';
+        prefix = '⏳';
+        break;
+      case 'processing':
+        stateClass = 'processing';
+        prefix = '<span class="yt-shelf-processing-pulse">●</span>';
+        break;
+      default:
+        stateClass = 'processing';
+        prefix = '🤖';
     }
 
     const safeMessage = this.escapeHTML(message);
@@ -341,6 +416,88 @@ class YouTubeKnowledgeShelfPopup {
         ${prefix} ${safeMessage}
       </div>
     `;
+  }
+
+  handleAIStatusUpdate(payload) {
+    if (!payload) return;
+
+    const summary = payload.summary || {};
+    const ollama = payload.ollama || {};
+    const record = payload.record || this.pickActiveProcessing(payload.processing);
+
+    let tierChanged = false;
+    if (typeof summary.tier === 'number' && summary.tier !== this.currentTier) {
+      this.currentTier = summary.tier;
+      tierChanged = true;
+    }
+
+    let ollamaChanged = false;
+    if (ollama.connected !== undefined && !!ollama.connected !== this.ollamaAvailable) {
+      this.ollamaAvailable = !!ollama.connected;
+      ollamaChanged = true;
+    } else if (this.ollamaAvailable && ollama.connected === false) {
+      this.ollamaAvailable = false;
+      ollamaChanged = true;
+    }
+
+    if (tierChanged || ollamaChanged) {
+      this.updateTierIndicators();
+    }
+
+    if (record && record.status) {
+      const status = record.status;
+      const message = record.message || this.buildStatusMessage(record);
+      this.showAIProcessingState(status, message);
+
+      if (status === 'complete' && record.results?.aiInsights) {
+        this.showAIInsights(record.results.aiInsights);
+      }
+    } else if (ollama.message) {
+      const state = ollama.connected ? 'idle' : 'offline';
+      this.showAIProcessingState(state, ollama.message);
+    }
+  }
+
+  pickActiveProcessing(records = []) {
+    if (!Array.isArray(records) || records.length === 0) return null;
+    const active = records.find(item => item && ['processing', 'queued', 'pending'].includes(item.status));
+    return active || records[records.length - 1] || null;
+  }
+
+  buildStatusMessage(record) {
+    if (!record) return 'AI status update.';
+    if (record.message) return record.message;
+
+    const task = record.currentTask || record.stage || 'AI processing';
+
+    switch (record.status) {
+      case 'queued':
+        return `${this.formatTaskLabel(task)} queued. Waiting for AI capacity.`;
+      case 'pending':
+        return `${this.formatTaskLabel(task)} pending.`;
+      case 'processing': {
+        const progress = typeof record.progress === 'number' ? `${record.progress}% complete.` : 'in progress.';
+        return `${this.formatTaskLabel(task)} ${progress}`;
+      }
+      case 'complete':
+        return 'AI analysis complete.';
+      case 'error':
+        return record.error?.message ? `AI analysis failed: ${record.error.message}` : 'AI analysis failed.';
+      case 'offline':
+        return 'AI offline. Start Ollama to resume analysis.';
+      default:
+        return 'AI status update received.';
+    }
+  }
+
+  formatTaskLabel(value) {
+    if (!value) return 'AI analysis';
+    const label = String(value)
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return label.charAt(0).toUpperCase() + label.slice(1);
   }
 
   showAIInsights(result) {

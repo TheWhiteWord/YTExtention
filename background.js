@@ -4,6 +4,7 @@
 // Static imports (allowed in module-type service workers)
 import { VideoEntryRepository } from './models/VideoEntryRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
+import { AIStatusManager } from './lib/AIStatusManager.js';
 
 class YouTubeCollectionsBackground {
   constructor() {
@@ -13,6 +14,20 @@ class YouTubeCollectionsBackground {
     this.videoRepo = null;
     this.collectionRepo = null;
     this.messaging = null;
+    this.aiStatusManager = new AIStatusManager({
+      instanceId: 'background',
+      enableDomBridge: false,
+      enableRuntimeBridge: false,
+      autoBroadcast: true,
+      autoCleanup: true,
+      immediateSnapshotOnSubscribe: false
+    });
+    this.activeProcessing = new Map();
+
+    this.aiStatusManager.updateOllamaStatus({
+      connected: null,
+      message: 'Checking AI availability...'
+    });
     
     console.log('🎯 YouTube Collections Background Service Worker Started!');
     this.init();
@@ -66,6 +81,8 @@ class YouTubeCollectionsBackground {
     
     // Keep service worker alive
     this.setupKeepAlive();
+
+    await this.bootstrapAIStatus();
   }
 
   async initDatabase() {
@@ -126,16 +143,16 @@ class YouTubeCollectionsBackground {
 
   async handleMessage(message, sender, sendResponse) {
     try {
-      console.log('📨 Handling message with converted services:', message.kind);
-      
-      // Handle missing kind property
-      if (!message || !message.kind) {
-        console.warn('⚠️ Message missing kind property:', message);
-        sendResponse({ error: 'Message must have a kind property' });
+      const action = message?.kind || message?.action;
+      console.log('📨 Handling message with converted services:', action);
+
+      if (!action) {
+        console.warn('⚠️ Message missing kind/action property:', message);
+        sendResponse({ success: false, error: 'Message must include kind or action' });
         return;
       }
-      
-      switch (message.kind) {
+
+      switch (action) {
         case 'save-video':
           const savedVideo = await this.saveVideo(message.payload);
           sendResponse({ success: true, video: savedVideo });
@@ -201,10 +218,24 @@ class YouTubeCollectionsBackground {
           sendResponse({ success: true, connections });
           break;
 
-        case 'generate-insights':
-          const insights = await this.generateInsightsWithConvertedServices(message.payload?.videoId, message.payload?.options);
-          sendResponse({ success: true, insights });
+        case 'generate-insights': {
+          const videoId = message.payload?.videoId;
+          if (!videoId) {
+            throw new Error('Missing videoId for generate-insights');
+          }
+
+          const processingId = message.payload?.processingId || `manual-${videoId}-${Date.now()}`;
+          const options = {
+            ...(message.payload?.options || {}),
+            processingId,
+            trigger: message.payload?.trigger || message.source || 'manual',
+            source: message.source || message.kind || 'popup'
+          };
+
+          const insights = await this.generateInsightsWithConvertedServices(videoId, options);
+          sendResponse({ success: true, insights, processingId });
           break;
+        }
 
         case 'video-detected':
           await this.handleVideoDetected(message.payload);
@@ -251,6 +282,24 @@ class YouTubeCollectionsBackground {
           sendResponse({ success: true });
           break;
 
+        case 'ai-status-request':
+          sendResponse({
+            success: true,
+            data: this.aiStatusManager ? this.aiStatusManager.getSnapshot() : null,
+            source: 'background'
+          });
+          break;
+
+        case 'ai-status-update':
+          if (this.aiStatusManager) {
+            this.aiStatusManager.applySnapshot(message.data || {}, {
+              broadcast: false,
+              source: message.source || 'ui'
+            });
+          }
+          sendResponse({ success: true });
+          break;
+
         case 'delete-video':
           console.log('🗑️ Deleting video:', message.payload.videoId);
           await this.deleteVideoFromDB(message.payload.videoId);
@@ -270,7 +319,11 @@ class YouTubeCollectionsBackground {
             channelTitle: 'Test Channel',
             description: 'This is a test video for AI processing'
           };
-          const testResult = await this.processVideoWithAI(testVideo);
+          const testResult = await this.processVideoWithAI(testVideo, {
+            processingId: `diagnostic-${Date.now()}`,
+            trigger: 'diagnostic',
+            source: 'background'
+          });
           sendResponse({ success: true, result: testResult });
           break;
 
@@ -399,7 +452,11 @@ class YouTubeCollectionsBackground {
       console.log('✅ Video saved successfully:', videoEntry.title);
       
       // Trigger AI processing in background (simplified for now)
-      this.processVideoWithAI(videoEntry).catch(console.error);
+      this.processVideoWithAI(videoEntry, {
+        processingId: `auto-${videoEntry.id}-${Date.now()}`,
+        trigger: 'auto-save',
+        source: 'background'
+      }).catch(console.error);
       
       return videoEntry;
 
@@ -501,22 +558,60 @@ class YouTubeCollectionsBackground {
     }
   }
 
-  async processVideoWithAI(videoEntry) {
+  async processVideoWithAI(videoEntry, context = {}) {
+    const processingId = context.processingId || `video-${videoEntry?.id || Date.now()}`;
+    const triggerSource = context.trigger || 'manual';
+    const startTime = Date.now();
+
+    this.activeProcessing.set(processingId, { videoEntryId: videoEntry?.id });
+
     try {
       console.log('🤖 Processing video with AI...');
+
+      this.aiStatusManager?.handleProcessingUpdate({
+        processingId,
+        status: 'processing',
+        progress: 5,
+        stage: 'initializing',
+        videoEntryId: videoEntry?.id,
+        title: videoEntry?.title,
+        metadata: { trigger: triggerSource }
+      });
 
       // Check Ollama availability and get available models
       const availableModels = await this.getOllamaModels();
       if (!availableModels) {
         console.log('⚠️ Ollama not available, skipping AI insights');
+        this.aiStatusManager?.handleProcessingUpdate({
+          processingId,
+          status: 'offline',
+          progress: 0,
+          currentTask: 'connectOllama',
+          message: 'AI offline. Start Ollama to resume analysis.'
+        });
         return null;
       }
+
+      this.aiStatusManager?.handleProcessingUpdate({
+        processingId,
+        status: 'processing',
+        progress: 20,
+        currentTask: 'selectModel',
+        message: `Selecting optimal model from ${availableModels.length} options.`
+      });
 
       console.log('🎯 Available Ollama models:', availableModels.map(m => m.name).join(', '));
       
       // Select best model for summarization
       const selectedModel = this.selectBestModel(availableModels);
       console.log('✨ Selected model:', selectedModel);
+      this.aiStatusManager?.handleProcessingUpdate({
+        processingId,
+        status: 'processing',
+        progress: 30,
+        currentTask: 'preparePrompt',
+        message: `Preparing AI prompt for ${selectedModel}.`
+      });
       
       // Continue with AI processing
 
@@ -555,6 +650,14 @@ Format your response clearly.`;
       console.log('📤 Request payload:', JSON.stringify(requestPayload, null, 2));
 
       // Call Ollama API with selected model
+      this.aiStatusManager?.handleProcessingUpdate({
+        processingId,
+        status: 'processing',
+        progress: 45,
+        currentTask: 'requestAnalysis',
+        message: `Requesting analysis from ${selectedModel}.`
+      });
+
       const response = await fetch('http://127.0.0.1:11434/api/generate', {
         method: 'POST',
         headers: { 
@@ -578,9 +681,32 @@ Format your response clearly.`;
           modelInfo: availableModels.find(m => m.name === selectedModel)
         };
 
+        this.aiStatusManager?.handleProcessingUpdate({
+          processingId,
+          status: 'processing',
+          progress: 85,
+          currentTask: 'storeResults',
+          message: 'Storing AI insights...'
+        });
+
         await this.putInStore('insights', insights);
         console.log('✨ AI insights saved for:', videoEntry.title);
         console.log('📊 Summary preview:', result.response.substring(0, 150) + '...');
+        this.aiStatusManager?.handleProcessingUpdate({
+          processingId,
+          status: 'complete',
+          progress: 100,
+          completedAt: Date.now(),
+          results: {
+            aiInsights: this.formatInsightsForManager(insights)
+          },
+          metadata: {
+            trigger: triggerSource,
+            durationMs: Date.now() - startTime,
+            model: selectedModel
+          },
+          message: 'AI analysis complete.'
+        });
         
         return insights;
       } else {
@@ -628,6 +754,22 @@ Format your response clearly.`;
 
                 await this.putInStore('insights', insights);
                 console.log('✨ AI insights saved with fallback model:', videoEntry.title);
+                this.aiStatusManager?.handleProcessingUpdate({
+                  processingId,
+                  status: 'complete',
+                  progress: 100,
+                  completedAt: Date.now(),
+                  results: {
+                    aiInsights: this.formatInsightsForManager(insights)
+                  },
+                  metadata: {
+                    trigger: triggerSource,
+                    durationMs: Date.now() - startTime,
+                    model: fallbackModel,
+                    fallback: true
+                  },
+                  message: `AI analysis complete using fallback model ${fallbackModel}.`
+                });
                 return insights;
               }
             }
@@ -668,6 +810,22 @@ Format your response clearly.`;
 
               await this.putInStore('insights', insights);
               console.log('✨ AI insights saved with simplified request:', videoEntry.title);
+              this.aiStatusManager?.handleProcessingUpdate({
+                processingId,
+                status: 'complete',
+                progress: 100,
+                completedAt: Date.now(),
+                results: {
+                  aiInsights: this.formatInsightsForManager(insights)
+                },
+                metadata: {
+                  trigger: triggerSource,
+                  durationMs: Date.now() - startTime,
+                  model: selectedModel,
+                  simplifiedRequest: true
+                },
+                message: 'AI analysis complete (simplified request).'
+              });
               return insights;
             }
           } catch (retryError) {
@@ -708,6 +866,23 @@ Format your response clearly.`;
 
                   await this.putInStore('insights', insights);
                   console.log('✨ AI insights saved with fallback for 403:', videoEntry.title);
+                  this.aiStatusManager?.handleProcessingUpdate({
+                    processingId,
+                    status: 'complete',
+                    progress: 100,
+                    completedAt: Date.now(),
+                    results: {
+                      aiInsights: this.formatInsightsForManager(insights)
+                    },
+                    metadata: {
+                      trigger: triggerSource,
+                      durationMs: Date.now() - startTime,
+                      model: fallbackModel,
+                      fallback: true,
+                      originalError: '403 Forbidden'
+                    },
+                    message: `AI analysis complete using fallback model ${fallbackModel}.`
+                  });
                   return insights;
                 }
               } catch (fallbackError) {
@@ -724,9 +899,57 @@ Format your response clearly.`;
 
     } catch (error) {
       console.error('❌ Error processing AI insights:', error);
+      this.aiStatusManager?.handleProcessingUpdate({
+        processingId,
+        status: 'error',
+        progress: 0,
+        error: { message: error.message },
+        message: `AI processing failed: ${error.message}`
+      });
+      throw error;
+    } finally {
+      this.activeProcessing.delete(processingId);
     }
-    
-    return null;
+  }
+
+  formatInsightsForManager(insights) {
+    if (!insights) return null;
+
+    const formatted = {
+      directionalSummaries: {},
+      confidence: insights.confidence ?? 0.75,
+      lastProcessed: insights.generatedAt || new Date().toISOString(),
+      ollamaModel: insights.model || null
+    };
+
+    if (insights.summary) {
+      formatted.directionalSummaries.overview = insights.summary;
+    }
+
+    if (Array.isArray(insights.keyTakeaways) && insights.keyTakeaways.length > 0) {
+      formatted.directionalSummaries.takeaways = insights.keyTakeaways.join('\n');
+    }
+
+    if (Array.isArray(insights.tags) && insights.tags.length > 0) {
+      formatted.tags = insights.tags;
+    }
+
+    if (insights.model) {
+      formatted.model = insights.model;
+    }
+
+    return formatted;
+  }
+
+  getTierLabel(tier) {
+    switch (tier) {
+      case 3:
+        return 'Tier 3 - Conversational AI';
+      case 2:
+        return 'Tier 2 - AI Enhanced';
+      default:
+        return 'Tier 1 - Basic Features';
+    }
   }
 
   async generateInsightsWithConvertedServices(videoId, options = {}) {
@@ -735,8 +958,24 @@ Format your response clearly.`;
     if (!videoEntry) {
       throw new Error(`Video ${videoId} not found`);
     }
+
+    const processingId = options.processingId || `manual-${videoId}-${Date.now()}`;
+
+    this.aiStatusManager?.handleProcessingUpdate({
+      processingId,
+      status: 'queued',
+      progress: 0,
+      videoEntryId: videoEntry.id,
+      title: videoEntry.title,
+      currentTask: 'queue',
+      message: 'Preparing AI analysis request...'
+    });
     
-    return await this.processVideoWithAI(videoEntry);
+    return await this.processVideoWithAI(videoEntry, {
+      processingId,
+      trigger: options.trigger || options.source || 'manual',
+      source: options.source || 'background'
+    });
   }
 
   async discoverConnections(videoId, options = {}) {
@@ -989,35 +1228,39 @@ Format your response clearly.`;
 
   async getTierStatus() {
     try {
-      // Check Ollama availability to determine tier
-      let ollamaAvailable = false;
+      const models = await this.getOllamaModels({ silent: false });
+      const availableModels = Array.isArray(models) ? models.map(model => model.name || model) : [];
+
       let currentTier = 1;
-      
-      try {
-        const response = await fetch('http://127.0.0.1:11434/api/tags', {
-          signal: AbortSignal.timeout(2000)
-        });
-        if (response.ok) {
+      let ollamaAvailable = false;
+
+      if (Array.isArray(models)) {
+        currentTier = 2;
+        if (availableModels.length > 0) {
+          currentTier = 3;
           ollamaAvailable = true;
-          currentTier = 2; // AI Enhanced tier when Ollama is available
-          
-          // Check for advanced features to determine Tier 3
-          const data = await response.json();
-          if (data.models && data.models.length > 0) {
-            currentTier = 3; // Conversational AI tier
-          }
         }
-      } catch (error) {
-        console.log('Ollama not available, using Tier 1');
       }
-      
+
+      const tierLabel = this.getTierLabel(currentTier);
+      this.aiStatusManager?.updateTierStatus({
+        currentTier,
+        tierLabel,
+        ollamaAvailable
+      });
+
       return {
         currentTier,
         ollamaAvailable,
-        availableModels: ollamaAvailable ? ['qwen3:4B', 'qwen3:8B', 'qwen3:2B'] : []
+        availableModels
       };
     } catch (error) {
       console.error('Error getting tier status:', error);
+      this.aiStatusManager?.updateTierStatus({
+        currentTier: 1,
+        tierLabel: this.getTierLabel(1),
+        ollamaAvailable: false
+      });
       return {
         currentTier: 1,
         ollamaAvailable: false,
@@ -1160,18 +1403,46 @@ Format your response clearly.`;
     }
   }
 
-  async getOllamaModels() {
+  async getOllamaModels(options = {}) {
+    const { silent = false } = options;
+    const startTime = Date.now();
+
     try {
       const response = await fetch('http://127.0.0.1:11434/api/tags');
       if (!response.ok) {
+        if (!silent) {
+          this.aiStatusManager?.updateOllamaStatus({
+            connected: false,
+            message: `AI offline (status ${response.status}).`,
+            raw: { status: response.status }
+          });
+        }
         return null;
       }
       
       const data = await response.json();
+      const models = data.models || [];
       console.log('📋 Available Ollama models:', JSON.stringify(data, null, 2));
+
+      if (!silent) {
+        this.aiStatusManager?.updateOllamaStatus({
+          connected: true,
+          models: models.map(model => model.name || model),
+          latency: Date.now() - startTime,
+          message: models.length ? `AI connected • ${models.length} models available.` : 'AI connected. No models detected.',
+          raw: data
+        });
+      }
       
-      return data.models || [];
+      return models;
     } catch (error) {
+      if (!silent) {
+        this.aiStatusManager?.updateOllamaStatus({
+          connected: false,
+          message: 'AI offline. Start Ollama to enable insights.',
+          raw: { error: error.message }
+        });
+      }
       console.error('Failed to get Ollama models:', error);
       return null;
     }
@@ -1277,6 +1548,14 @@ Format your response clearly.`;
       // Heartbeat to prevent idle timeout
       console.log('💓 Background heartbeat');
     }, 25000); // Every 25 seconds
+  }
+
+  async bootstrapAIStatus() {
+    try {
+      await this.getTierStatus();
+    } catch (error) {
+      console.error('Failed to bootstrap AI status:', error);
+    }
   }
 
   formatBytes(bytes) {
