@@ -24,10 +24,21 @@ class SidePanelInterface {
     this.collections = [];
     this.videos = [];
     this.chatSession = null;
-    this.currentTab = 'library';
+    this.currentTab = 'save';
     this.statusManager = null;
     this.statusUnsubscribe = null;
     this.ollamaStatus = { connected: null, message: '' };
+    this.videoData = null;
+    this.currentVideoEntryId = null;
+    this.naturalLanguageValue = '';
+    this.promptSuggestions = [];
+    this.aiProcessing = false;
+    this.videoDataLoaded = false; // Track if we've already loaded video data
+    this.stopWords = new Set([
+      'the', 'and', 'that', 'this', 'with', 'from', 'have', 'about', 'into', 'while',
+      'there', 'which', 'video', 'your', 'using', 'been', 'will', 'also', 'when', 'where',
+      'what', 'does', 'like', 'into', 'over', 'then', 'than', 'some', 'very', 'much'
+    ]);
     
     // UI Elements
     this.elements = {
@@ -42,11 +53,39 @@ class SidePanelInterface {
       chatMessages: document.getElementById('chatMessages'),
       chatStatus: document.getElementById('chatStatus'),
       sendChatBtn: document.getElementById('sendChatBtn'),
-  chatTab: document.querySelector('.sidepanel-tab[data-tab="chat"]'),
+      chatTab: document.querySelector('.sidepanel-tab[data-tab="chat"]'),
       captureCurrentVideo: document.getElementById('captureCurrentVideo'),
       createCollectionBtn: document.getElementById('createCollectionBtn'),
       watchStatusFilter: document.getElementById('watchStatusFilter'),
       collectionFilter: document.getElementById('collectionFilter'),
+      // Save tab elements
+      saveTab: document.querySelector('.sidepanel-tab[data-tab="save"]'),
+      saveNotYoutube: document.getElementById('save-not-youtube'),
+      saveVideoForm: document.getElementById('save-video-form'),
+      saveVideoTitle: document.getElementById('save-video-title'),
+      saveVideoChannel: document.getElementById('save-video-channel'),
+      saveCollection: document.getElementById('save-collection'),
+      saveTags: document.getElementById('save-tags'),
+      saveNotes: document.getElementById('save-notes'),
+      saveSubmitBtn: document.getElementById('save-submit-btn'),
+      saveCancelBtn: document.getElementById('save-cancel-btn'),
+      saveSubmitText: document.getElementById('save-submit-text'),
+      saveSubmitLoading: document.getElementById('save-submit-loading'),
+      saveStatus: document.getElementById('save-status'),
+      saveAiEnhancements: document.getElementById('save-ai-enhancements'),
+      saveAiSummary: document.getElementById('save-ai-summary'),
+      saveAiTags: document.getElementById('save-ai-tags'),
+      saveAiConnections: document.getElementById('save-ai-connections'),
+      saveAiInsightsSection: document.getElementById('save-ai-insights-section'),
+      saveAiInsightsList: document.getElementById('save-ai-insights-list'),
+      saveAiInsightsStatus: document.getElementById('save-ai-insights-status'),
+      saveAiInsightsMeta: document.getElementById('save-ai-insights-meta'),
+      saveAiGenerateButton: document.getElementById('save-ai-generate-button'),
+      saveNaturalLanguageGroup: document.getElementById('save-natural-language-group'),
+      saveNaturalLanguageInput: document.getElementById('save-natural-language-input'),
+      saveNaturalLanguageSuggestions: document.getElementById('save-natural-language-suggestions'),
+      saveApplyNaturalLanguage: document.getElementById('save-apply-natural-language'),
+      saveAiProcessingStatus: document.getElementById('save-ai-processing-status'),
       // Library elements
       libraryVideosGrid: document.getElementById('libraryVideosGrid'),
       libraryEmptyState: document.getElementById('libraryEmptyState'),
@@ -87,7 +126,24 @@ class SidePanelInterface {
     // Check tier status
     await this.updateTierStatus();
     
+    // Check if we're on a YouTube video page and switch to Save tab
+    await this.checkYouTubeContext();
+    
     console.log('Side Panel Interface initialized');
+  }
+
+  async checkYouTubeContext() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
+        console.log('📺 YouTube video detected, switching to Save tab');
+        this.switchTab('save');
+        await this.loadCurrentVideo(tab);
+      }
+    } catch (error) {
+      console.error('Error checking YouTube context:', error);
+    }
   }
 
   async checkTargetTab() {
@@ -185,6 +241,30 @@ class SidePanelInterface {
     document.getElementById('settingsBtn').addEventListener('click', 
       () => this.openSettings()
     );
+
+    // Save tab event listeners
+    if (this.elements.saveSubmitBtn) {
+      this.elements.saveSubmitBtn.addEventListener('click', () => this.saveCurrentVideo());
+    }
+    if (this.elements.saveCancelBtn) {
+      this.elements.saveCancelBtn.addEventListener('click', () => this.clearSaveForm());
+    }
+    if (this.elements.saveCollection) {
+      this.elements.saveCollection.addEventListener('change', (e) => {
+        if (e.target.value === 'new') {
+          this.createCollectionFromSave();
+        }
+      });
+    }
+    if (this.elements.saveAiGenerateButton) {
+      this.elements.saveAiGenerateButton.addEventListener('click', () => this.handleGenerateInsightsClick());
+    }
+    if (this.elements.saveNaturalLanguageInput) {
+      this.elements.saveNaturalLanguageInput.addEventListener('input', () => this.handleNaturalLanguageInput());
+    }
+    if (this.elements.saveApplyNaturalLanguage) {
+      this.elements.saveApplyNaturalLanguage.addEventListener('click', () => this.applyPromptSuggestions());
+    }
   }
 
   setupMessaging() {
@@ -746,6 +826,12 @@ class SidePanelInterface {
 
     // Load tab-specific data
     switch (tabName) {
+      case 'save':
+        // Only check/load if we haven't already loaded video data
+        if (!this.videoDataLoaded) {
+          this.checkYouTubeContext();
+        }
+        break;
       case 'library':
         this.loadLibraryData();
         break;
@@ -1562,6 +1648,647 @@ class SidePanelInterface {
     console.error('❌', message);
     // TODO: Add visual notification
   }
+
+  // ==================== SAVE TAB FUNCTIONALITY ====================
+
+  async loadCurrentVideo(tab) {
+    try {
+      console.log('📹 Loading current video data...');
+
+      // Extract video ID from URL
+      const url = new URL(tab.url);
+      const videoId = url.searchParams.get('v');
+
+      if (!videoId) {
+        this.showSaveNotYoutube();
+        return;
+      }
+
+      // Get video data from tab
+      const videoData = await this.getVideoDataFromTab(tab.id);
+
+      this.videoData = {
+        id: videoId,
+        url: tab.url,
+        title: videoData?.title || tab.title,
+        channel: videoData?.channel || 'Unknown Channel',
+        description: videoData?.description || '',
+        thumbnail: videoData?.thumbnail || ''
+      };
+
+      this.videoDataLoaded = true; // Mark as loaded to prevent reloading
+      await this.displayVideoInSaveForm();
+      this.showSaveForm();
+
+    } catch (error) {
+      console.error('Error loading current video:', error);
+      this.videoDataLoaded = true; // Mark as attempted to prevent infinite retry
+      this.showSaveNotYoutube();
+    }
+  }
+
+  async getVideoDataFromTab(tabId) {
+    try {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId },
+        function: () => {
+          const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string');
+          const channelElement = document.querySelector('#owner #channel-name a');
+          const descElement = document.querySelector('#description-text');
+
+          return {
+            title: titleElement?.textContent?.trim() || document.title,
+            channel: channelElement?.textContent?.trim() || 'Unknown Channel',
+            description: descElement?.textContent?.trim() || '',
+            thumbnail: document.querySelector('video')?.poster || ''
+          };
+        }
+      });
+
+      return results[0]?.result;
+    } catch (error) {
+      console.error('Error getting video data from tab:', error);
+      return null;
+    }
+  }
+
+  showSaveNotYoutube() {
+    if (this.elements.saveNotYoutube) {
+      this.elements.saveNotYoutube.style.display = 'block';
+    }
+    if (this.elements.saveVideoForm) {
+      this.elements.saveVideoForm.style.display = 'none';
+    }
+  }
+
+  showSaveForm() {
+    if (this.elements.saveNotYoutube) {
+      this.elements.saveNotYoutube.style.display = 'none';
+    }
+    if (this.elements.saveVideoForm) {
+      this.elements.saveVideoForm.style.display = 'block';
+    }
+  }
+
+  async displayVideoInSaveForm() {
+    if (!this.videoData) return;
+
+    if (this.elements.saveVideoTitle) {
+      this.elements.saveVideoTitle.textContent = this.videoData.title;
+    }
+    if (this.elements.saveVideoChannel) {
+      this.elements.saveVideoChannel.textContent = this.videoData.channel;
+    }
+
+    // Update AI features based on tier
+    this.setupAIEnhancementsForSave();
+
+    // Populate collections dropdown
+    await this.populateSaveCollections();
+
+    // Load existing AI insights if video was already saved (this will set appropriate status)
+    await this.loadExistingAIInsights();
+  }
+
+  async populateSaveCollections() {
+    const select = this.elements.saveCollection;
+    if (!select) return;
+
+    select.innerHTML = '';
+
+    this.collections.forEach(collection => {
+      const option = document.createElement('option');
+      option.value = collection.id || collection.collectionId;
+      option.textContent = collection.name;
+      select.appendChild(option);
+    });
+
+    // Add "Create New" option
+    const newOption = document.createElement('option');
+    newOption.value = 'new';
+    newOption.textContent = '➕ Create New Collection...';
+    select.appendChild(newOption);
+  }
+
+  setupAIEnhancementsForSave() {
+    const aiReady = this.currentTier >= 2;
+
+    // Show/hide AI sections
+    const aiSections = [
+      this.elements.saveAiEnhancements,
+      this.elements.saveAiInsightsSection,
+      this.elements.saveNaturalLanguageGroup
+    ];
+
+    aiSections.forEach(section => {
+      if (section) {
+        if (aiReady) {
+          section.classList.remove('yt-shelf-hidden');
+        } else {
+          section.classList.add('yt-shelf-hidden');
+        }
+      }
+    });
+
+    // Update button states only (no status messages)
+    if (aiReady) {
+      this.updateAIControlsStateForSave();
+    }
+  }
+
+  updateAIControlsStateForSave() {
+    const aiReady = this.currentTier >= 2;
+
+    if (this.elements.saveAiGenerateButton) {
+      const disabled = this.aiProcessing || !this.ollamaStatus.connected || this.currentTier < 2;
+      this.elements.saveAiGenerateButton.disabled = disabled;
+      this.elements.saveAiGenerateButton.title = disabled && !this.ollamaStatus.connected
+        ? 'AI offline. Start Ollama to enable insights.'
+        : 'Generate AI insights';
+    }
+
+    // Don't update status messages here - they're managed by loadExistingAIInsights
+    // This prevents flickering when AI status updates come in
+  }
+
+  handleGenerateInsightsClick() {
+    if (!this.ollamaStatus.connected) {
+      this.showAIProcessingStateForSave('offline', 'AI offline. Start Ollama to enable insights.');
+      return;
+    }
+
+    if (!this.currentVideoEntryId) {
+      this.showAIProcessingStateForSave('error', 'Save this video first to generate insights.');
+      return;
+    }
+
+    const preferences = this.getSelectedAIPreferences();
+    this.triggerAIProcessing(this.currentVideoEntryId, preferences, this.naturalLanguageValue);
+  }
+
+  getSelectedAIPreferences() {
+    return {
+      generateSummary: this.elements.saveAiSummary?.checked !== false,
+      generateTags: this.elements.saveAiTags?.checked || false,
+      findConnections: this.elements.saveAiConnections?.checked || false
+    };
+  }
+
+  async triggerAIProcessing(videoEntryId, aiPreferences = {}, naturalInput = '') {
+    if (!videoEntryId) return;
+    if (!this.ollamaStatus.connected) {
+      this.showAIProcessingStateForSave('offline', 'AI offline. Insights will generate once Ollama is running.');
+      return;
+    }
+
+    if (this.aiProcessing) return;
+    this.aiProcessing = true;
+    this.setGenerateButtonStateForSave(true);
+    this.showAIProcessingStateForSave('processing', 'Analyzing video with AI...');
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'generate-insights',
+        payload: {
+          videoId: videoEntryId,
+          options: {
+            generateInsights: aiPreferences.generateSummary !== false,
+            discoverConnections: !!aiPreferences.findConnections,
+            userContext: {
+              naturalInput: naturalInput || this.naturalLanguageValue,
+              requestedTags: !!aiPreferences.generateTags
+            }
+          }
+        },
+        requestId: `sidepanel-ai-${Date.now()}`,
+        source: 'sidepanel',
+        tier: this.currentTier
+      });
+
+      if (response?.success && response.insights) {
+        this.showAIInsightsForSave(response.insights);
+      } else {
+        throw new Error(response?.error || 'AI insights unavailable');
+      }
+    } catch (error) {
+      console.error('AI processing failed:', error);
+      const offline = /unavailable|offline|connect/i.test(error.message || '');
+      this.showAIProcessingStateForSave(
+        offline ? 'offline' : 'error',
+        offline ? 'AI offline. Insights will generate once Ollama is running.' : 'AI processing failed. Try again later.'
+      );
+    } finally {
+      this.aiProcessing = false;
+      this.setGenerateButtonStateForSave(false);
+    }
+  }
+
+  setGenerateButtonStateForSave(forceDisabled) {
+    if (!this.elements.saveAiGenerateButton) return;
+    const disabled = forceDisabled || !this.ollamaStatus.connected || this.currentTier < 2;
+    this.elements.saveAiGenerateButton.disabled = disabled;
+    this.elements.saveAiGenerateButton.title = disabled && !this.ollamaStatus.connected
+      ? 'AI offline. Start Ollama to enable insights.'
+      : 'Generate AI insights';
+  }
+
+  showAIProcessingStateForSave(state, message) {
+    const activeStates = ['processing', 'queued', 'pending'];
+    this.aiProcessing = activeStates.includes(state);
+
+    if (this.elements.saveAiInsightsStatus) {
+      this.elements.saveAiInsightsStatus.textContent = message;
+    }
+
+    this.updateAIIndicatorForSave(state, message);
+    this.setGenerateButtonStateForSave(this.aiProcessing);
+  }
+
+  updateAIIndicatorForSave(state, message) {
+    const container = this.elements.saveAiProcessingStatus;
+    if (!container) return;
+
+    let stateClass = 'processing';
+    let prefix = '';
+
+    switch (state) {
+      case 'complete':
+        stateClass = 'complete';
+        prefix = '✅';
+        break;
+      case 'error':
+        stateClass = 'error';
+        prefix = '⚠️';
+        break;
+      case 'offline':
+        stateClass = 'offline';
+        prefix = '🛑';
+        break;
+      case 'degraded':
+        stateClass = 'processing';
+        prefix = '⚠️';
+        break;
+      case 'queued':
+      case 'pending':
+        stateClass = 'processing';
+        prefix = '⏳';
+        break;
+      case 'processing':
+        stateClass = 'processing';
+        prefix = '<span class="yt-shelf-processing-pulse">●</span>';
+        break;
+      default:
+        stateClass = 'processing';
+        prefix = '🤖';
+    }
+
+    const safeMessage = this.escapeHtml(message);
+    container.classList.remove('yt-shelf-hidden');
+    container.innerHTML = `
+      <div class="yt-shelf-status yt-shelf-status--${stateClass}">
+        ${prefix} ${safeMessage}
+      </div>
+    `;
+  }
+
+  async loadExistingAIInsights() {
+    if (this.currentTier < 2 || !this.videoData?.id) {
+      this.clearAIInsightsForSave();
+      return;
+    }
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'get-videos',
+        payload: {},
+        requestId: `sidepanel-videos-${Date.now()}`,
+        source: 'sidepanel',
+        tier: this.currentTier
+      });
+
+      if (response?.success && Array.isArray(response.videos)) {
+        const existing = response.videos.find(video => video.youtubeId === this.videoData.id);
+        if (existing) {
+          this.currentVideoEntryId = existing.id || existing.videoEntryId || null;
+
+          if (existing.aiInsights && existing.aiInsights.directionalSummaries) {
+            this.showAIInsightsForSave(existing.aiInsights);
+          } else if (existing.summary) {
+            this.showAIInsightsForSave({
+              directionalSummaries: { overview: existing.summary },
+              confidence: 0.6,
+              lastProcessed: existing.generatedAt
+            });
+          } else {
+            this.clearAIInsightsForSave();
+            // Only show status message once, not multiple times
+            if (this.elements.saveAiInsightsStatus) {
+              const message = this.ollamaStatus.connected
+                ? 'Click Generate Insights to run AI analysis for this saved video.'
+                : 'AI offline. Insights will generate once Ollama is running.';
+              // Only update if text is different to prevent flickering
+              if (this.elements.saveAiInsightsStatus.textContent !== message) {
+                this.elements.saveAiInsightsStatus.textContent = message;
+              }
+            }
+          }
+        } else {
+          this.currentVideoEntryId = null;
+          this.clearAIInsightsForSave();
+          // Only update status text, don't trigger full state update
+          if (this.elements.saveAiInsightsStatus) {
+            const message = this.ollamaStatus.connected
+              ? 'Save this video to generate AI insights.'
+              : 'AI offline. Save now and insights will generate later.';
+            // Only update if text is different to prevent flickering
+            if (this.elements.saveAiInsightsStatus.textContent !== message) {
+              this.elements.saveAiInsightsStatus.textContent = message;
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load AI insights:', error);
+      if (this.elements.saveAiInsightsStatus) {
+        this.elements.saveAiInsightsStatus.textContent = 'Unable to load AI insights. Try again later.';
+      }
+    }
+  }
+
+  showAIInsightsForSave(result) {
+    const aiData = result?.aiInsights || result;
+    if (!aiData) {
+      this.clearAIInsightsForSave();
+      return;
+    }
+
+    if (this.elements.saveAiInsightsList) {
+      this.elements.saveAiInsightsList.innerHTML = this.renderDirectionalSummaries(aiData);
+    }
+
+    if (this.elements.saveAiInsightsMeta) {
+      const confidence = typeof aiData.confidence === 'number'
+        ? `${Math.round(aiData.confidence * 100)}% confidence`
+        : 'Confidence pending';
+      const model = aiData.ollamaModel ? `Model: ${aiData.ollamaModel}` : '';
+      const lastProcessed = aiData.lastProcessed
+        ? `Processed: ${new Date(aiData.lastProcessed).toLocaleTimeString()}`
+        : '';
+      this.elements.saveAiInsightsMeta.textContent = [confidence, model, lastProcessed].filter(Boolean).join(' • ');
+    }
+
+    this.showAIProcessingStateForSave('complete', 'AI insights ready.');
+  }
+
+  renderDirectionalSummaries(aiInsights) {
+    const summaries = aiInsights.directionalSummaries || {};
+    const entries = Object.entries(summaries).filter(([, text]) => text && text.trim());
+
+    if (entries.length === 0) {
+      return '<div class="yt-shelf-text-sm yt-shelf-text-gray-600">AI insights will appear after analysis completes.</div>';
+    }
+
+    return entries.map(([direction, summary]) => {
+      const label = direction.charAt(0).toUpperCase() + direction.slice(1);
+      const safeLabel = this.escapeHtml(label);
+      const safeSummary = this.escapeHtml(summary);
+      return `
+        <div class="yt-shelf-mb-3">
+          <div class="yt-shelf-font-medium yt-shelf-text-primary">${safeLabel}</div>
+          <div class="yt-shelf-text-sm yt-shelf-text-gray-700">${safeSummary}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  clearAIInsightsForSave() {
+    if (this.elements.saveAiInsightsList) {
+      this.elements.saveAiInsightsList.innerHTML = '<div class="yt-shelf-text-sm yt-shelf-text-gray-600">AI insights will appear once analysis finishes.</div>';
+    }
+    if (this.elements.saveAiInsightsMeta) {
+      this.elements.saveAiInsightsMeta.textContent = '';
+    }
+  }
+
+  handleNaturalLanguageInput() {
+    const value = this.elements.saveNaturalLanguageInput?.value?.trim() || '';
+    this.naturalLanguageValue = value;
+
+    if (!this.elements.saveNaturalLanguageSuggestions) return;
+
+    if (!value) {
+      this.promptSuggestions = [];
+      this.elements.saveNaturalLanguageSuggestions.innerHTML = '';
+      this.elements.saveNaturalLanguageSuggestions.classList.add('yt-shelf-hidden');
+      return;
+    }
+
+    this.promptSuggestions = this.generateTagSuggestions(value);
+    if (this.promptSuggestions.length === 0) {
+      this.elements.saveNaturalLanguageSuggestions.innerHTML = '';
+      this.elements.saveNaturalLanguageSuggestions.classList.add('yt-shelf-hidden');
+      return;
+    }
+
+    this.elements.saveNaturalLanguageSuggestions.innerHTML = this.promptSuggestions
+      .map(tag => `<span class="yt-shelf-badge yt-shelf-badge--info" data-suggestion="${tag}">${tag}</span>`)
+      .join(' ');
+    this.elements.saveNaturalLanguageSuggestions.classList.remove('yt-shelf-hidden');
+  }
+
+  generateTagSuggestions(text) {
+    return Array.from(new Set(
+      text
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(word => word.length > 3 && !this.stopWords.has(word))
+    )).slice(0, 6);
+  }
+
+  applyPromptSuggestions() {
+    if (!this.promptSuggestions.length) return;
+    const tagsInput = this.elements.saveTags;
+    if (!tagsInput) return;
+
+    const existing = tagsInput.value
+      .split(',')
+      .map(tag => tag.trim())
+      .filter(Boolean);
+
+    const merged = Array.from(new Set([...existing, ...this.promptSuggestions]));
+    tagsInput.value = merged.join(', ');
+    this.showSaveStatus('Added AI tag suggestions to tags field.', 'complete');
+  }
+
+  async saveCurrentVideo() {
+    if (!this.videoData) return;
+
+    const saveBtn = this.elements.saveSubmitBtn;
+    const saveText = this.elements.saveSubmitText;
+    const saveLoading = this.elements.saveSubmitLoading;
+
+    // Show loading state
+    saveBtn.disabled = true;
+    saveText.classList.add('yt-shelf-hidden');
+    saveLoading.classList.remove('yt-shelf-hidden');
+
+    console.log('🚀 Starting YouTube Knowledge Shelf video save from sidepanel...');
+
+    try {
+      const formData = {
+        video: this.videoData,
+        collection: this.elements.saveCollection.value,
+        tags: this.elements.saveTags.value.split(',').map(t => t.trim()).filter(t => t),
+        notes: this.elements.saveNotes.value,
+        savedAt: new Date().toISOString(),
+        tier: this.currentTier,
+        requestAI: this.currentTier >= 2 && this.ollamaStatus.connected,
+        naturalLanguageInput: this.naturalLanguageValue,
+        promptSuggestions: this.promptSuggestions
+      };
+
+      // Add AI analysis preferences for Tier 2+
+      if (this.currentTier >= 2) {
+        formData.aiPreferences = this.getSelectedAIPreferences();
+      }
+
+      console.log(`🚀 Saving video using Tier ${this.currentTier} functionality...`);
+
+      // Send to background script
+      const response = await chrome.runtime.sendMessage({
+        kind: 'save-video',
+        payload: formData,
+        requestId: `sidepanel-save-${Date.now()}`,
+        source: 'sidepanel',
+        tier: this.currentTier
+      });
+
+      if (!response.success) {
+        throw new Error(response.error?.message || 'Unknown error');
+      }
+
+      // Show tier-appropriate success message
+      const tierMessages = {
+        1: '✅ Video saved to Knowledge Shelf!',
+        2: '✅ Video saved with AI insights!',
+        3: '✅ Video saved with advanced AI analysis!'
+      };
+
+      this.showSaveStatus(tierMessages[this.currentTier] || tierMessages[1], 'complete');
+
+      // Show additional processing info for AI tiers
+      if (this.currentTier >= 2 && formData.requestAI) {
+        setTimeout(() => {
+          this.showSaveStatus('🤖 AI analysis running in background...', 'processing');
+        }, 1000);
+      }
+
+      if (this.currentTier >= 2) {
+        this.handleAIAfterSave(response.video, formData);
+      }
+
+      // Refresh library data
+      await this.loadLibraryData();
+
+      // Clear form after 2 seconds
+      setTimeout(() => {
+        this.clearSaveForm();
+      }, 2000);
+
+    } catch (error) {
+      console.error('❌ Error saving video:', error);
+      this.showSaveStatus('Error saving video. Please try again.', 'error');
+    } finally {
+      // Reset button state
+      saveBtn.disabled = false;
+      saveText.classList.remove('yt-shelf-hidden');
+      saveLoading.classList.add('yt-shelf-hidden');
+    }
+  }
+
+  handleAIAfterSave(video, formData) {
+    if (this.currentTier < 2) return;
+
+    this.currentVideoEntryId = video?.id || video?.videoEntryId || this.currentVideoEntryId;
+
+    if (!this.ollamaStatus.connected) {
+      this.showAIProcessingStateForSave('offline', 'AI offline. Insights will generate once Ollama is running.');
+      return;
+    }
+
+    if (formData.requestAI && this.currentVideoEntryId) {
+      this.triggerAIProcessing(this.currentVideoEntryId, formData.aiPreferences || {}, formData.naturalLanguageInput);
+    } else if (this.currentVideoEntryId) {
+      this.showAIProcessingStateForSave('idle', 'AI ready. Click Generate Insights to analyze this saved video.');
+    }
+  }
+
+  clearSaveForm() {
+    if (this.elements.saveTags) this.elements.saveTags.value = '';
+    if (this.elements.saveNotes) this.elements.saveNotes.value = '';
+    if (this.elements.saveNaturalLanguageInput) this.elements.saveNaturalLanguageInput.value = '';
+    if (this.elements.saveCollection) this.elements.saveCollection.selectedIndex = 0;
+    this.naturalLanguageValue = '';
+    this.promptSuggestions = [];
+    this.videoDataLoaded = false; // Reset so we reload on next YouTube video
+    this.hideSaveStatus();
+  }
+
+  showSaveStatus(message, type = 'complete') {
+    const statusEl = this.elements.saveStatus;
+    if (!statusEl) return;
+
+    statusEl.textContent = message;
+    statusEl.className = `yt-shelf-status yt-shelf-status--${type}`;
+    statusEl.classList.remove('yt-shelf-hidden');
+
+    // Auto-hide after 3 seconds
+    setTimeout(() => {
+      this.hideSaveStatus();
+    }, 3000);
+  }
+
+  hideSaveStatus() {
+    if (this.elements.saveStatus) {
+      this.elements.saveStatus.classList.add('yt-shelf-hidden');
+    }
+  }
+
+  async createCollectionFromSave() {
+    const name = prompt('Enter collection name:');
+    if (!name) {
+      // Reset select to previous value
+      if (this.elements.saveCollection) {
+        this.elements.saveCollection.value = this.collections[0]?.id || 'watch-later';
+      }
+      return;
+    }
+
+    const id = name.trim().toLowerCase().replace(/\s+/g, '-');
+    const newCollection = {
+      id,
+      name: name.trim()
+    };
+
+    this.collections.push(newCollection);
+    await this.populateSaveCollections();
+    if (this.elements.saveCollection) {
+      this.elements.saveCollection.value = newCollection.id;
+    }
+
+    // Save to storage
+    try {
+      await chrome.runtime.sendMessage({
+        kind: 'create-collection',
+        payload: newCollection
+      });
+    } catch (error) {
+      console.error('Error creating collection:', error);
+    }
+  }
+
+  // ==================== END SAVE TAB FUNCTIONALITY ====================
 }
 
 // Initialize when DOM is loaded

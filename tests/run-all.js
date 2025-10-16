@@ -71,7 +71,7 @@ class MasterTestRunner {
     const requiredFiles = [
       '../manifest.json',
       '../background.js',
-      '../popup.js',
+      '../sidepanel.js',
       '../content.js',
       '../services/AICoordinator.js',
       '../services/OllamaDetection.js',

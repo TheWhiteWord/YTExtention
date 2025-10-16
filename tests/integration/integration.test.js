@@ -264,8 +264,8 @@ class IntegrationTestSuite {
     // Test required files exist
     const requiredFiles = [
       '../../background.js',
-      '../../popup.js',
-      '../../popup.html',
+      '../../sidepanel.js',
+      '../../sidepanel.html',
       '../../content.js'
     ];
 

@@ -1505,12 +1505,20 @@ Format your response clearly.`;
   }
 
   setupSidePanel() {
-    // Make sidepanel available but don't auto-open on icon click
-    // The popup will be the default action, users can manually open sidepanel
+    // Open sidepanel when extension icon is clicked
+    chrome.action.onClicked.addListener(async (tab) => {
+      try {
+        await chrome.sidePanel.open({ windowId: tab.windowId });
+        console.log('📋 Side panel opened');
+      } catch (error) {
+        console.error('Failed to open side panel:', error);
+      }
+    });
+
+    // Enable sidepanel for all tabs
     chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-      if (changeInfo.status === 'complete' && tab.url && tab.url.includes('youtube.com')) {
+      if (changeInfo.status === 'complete') {
         try {
-          // Enable sidepanel but keep popup as default action
           await chrome.sidePanel.setOptions({
             tabId,
             enabled: true

@@ -447,7 +447,8 @@
 
     <!-- Tab Navigation -->
         <div class="sidepanel-tabs">
-      <button class="sidepanel-tab active" data-tab="library">📚 Library</button>
+      <button class="sidepanel-tab active" data-tab="save">💾 Save</button>
+      <button class="sidepanel-tab" data-tab="library">📚 Library</button>
       <button class="sidepanel-tab" data-tab="collections">📁 Collections</button>
       <button class="sidepanel-tab" data-tab="chat">💬 Chat</button>
       <button class="sidepanel-tab" data-tab="settings" style="display: none;">⚙️ Settings</button>
@@ -455,8 +456,126 @@
 
     <!-- Tab Content -->
     <div class="sidepanel-content">
+      <!-- Save Tab -->
+      <div class="tab-pane active" id="saveTab">
+        <div id="save-not-youtube" style="display: none;">
+          <div class="yt-shelf-card yt-shelf-text-center">
+            <div class="yt-shelf-mb-4">
+              <div style="font-size: 48px; margin-bottom: var(--yt-shelf-space-3);">📺</div>
+              <div class="yt-shelf-text-xl yt-shelf-font-semibold yt-shelf-mb-2">No YouTube Video Detected</div>
+              <div class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-4">
+                To save a video, navigate to a YouTube video page first.
+              </div>
+            </div>
+            <div class="yt-shelf-mb-4">
+              <div class="yt-shelf-text-sm yt-shelf-font-medium yt-shelf-mb-2">Quick Actions:</div>
+              <div class="yt-shelf-flex yt-shelf-flex-col yt-shelf-gap-2">
+                <button class="yt-shelf-btn yt-shelf-btn--secondary" onclick="chrome.tabs.create({url: 'https://www.youtube.com'})">
+                  🔍 Open YouTube
+                </button>
+                <button class="yt-shelf-btn yt-shelf-btn--ghost" onclick="document.querySelector('[data-tab=library]').click()">
+                  📚 Browse Your Library
+                </button>
+              </div>
+            </div>
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-500">
+              💡 Tip: Keep this panel open while browsing YouTube for quick saving!
+            </div>
+          </div>
+        </div>
+
+        <div id="save-video-form" style="display: none;">
+          <!-- Video Info Card -->
+          <div class="yt-shelf-card yt-shelf-mb-4">
+            <div class="yt-shelf-card__header">
+              <div class="yt-shelf-card__title" id="save-video-title">Loading video info...</div>
+              <div class="yt-shelf-card__subtitle" id="save-video-channel"></div>
+            </div>
+            <div id="save-ai-processing-status" class="yt-shelf-hidden yt-shelf-ai-features">
+              <div class="yt-shelf-status yt-shelf-status--processing">
+                <span class="yt-shelf-processing-pulse">●</span>
+                AI insights processing...
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Insights Section (Tier 2+) -->
+          <div id="save-ai-insights-section" class="yt-shelf-card yt-shelf-ai-features yt-shelf-ai-insights yt-shelf-hidden yt-shelf-mb-4">
+            <div class="yt-shelf-flex yt-shelf-justify-between yt-shelf-items-center">
+              <div class="yt-shelf-font-semibold">🤖 AI Insights</div>
+              <button type="button" class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" id="save-ai-generate-button">Generate Insights</button>
+            </div>
+            <div id="save-ai-insights-status" class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mt-2">AI enhancements activate when Ollama is connected.</div>
+            <div id="save-ai-insights-meta" class="yt-shelf-text-xs yt-shelf-text-gray-500 yt-shelf-mt-2"></div>
+            <div id="save-ai-insights-list" class="yt-shelf-mt-3"></div>
+          </div>
+
+          <!-- Natural Language Input (Tier 2+) -->
+          <div id="save-natural-language-group" class="yt-shelf-form-group yt-shelf-ai-features yt-shelf-hidden">
+            <label for="save-natural-language-input" class="yt-shelf-label">Natural Language Guidance</label>
+            <textarea id="save-natural-language-input" class="yt-shelf-textarea" placeholder="Describe what stood out, e.g. 'Focuses on machine learning basics for beginners'"></textarea>
+            <div class="yt-shelf-form-hint">We use this description to refine AI summaries, tags, and connections.</div>
+            <div class="yt-shelf-query-suggestions yt-shelf-hidden" id="save-natural-language-suggestions"></div>
+            <button type="button" class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm yt-shelf-mt-2" id="save-apply-natural-language">Use Suggestions for Tags</button>
+          </div>
+
+          <!-- Collection Selection -->
+          <div class="yt-shelf-form-group">
+            <label for="save-collection" class="yt-shelf-label">Save to Collection</label>
+            <select id="save-collection" class="yt-shelf-select">
+              <option value="watch-later">📺 Watch Later</option>
+              <option value="tutorials">🎓 Tutorials</option>
+              <option value="entertainment">🎬 Entertainment</option>
+              <option value="new">➕ Create New Collection...</option>
+            </select>
+          </div>
+
+          <!-- Tags -->
+          <div class="yt-shelf-form-group">
+            <label for="save-tags" class="yt-shelf-label">Tags</label>
+            <input type="text" id="save-tags" class="yt-shelf-input" placeholder="javascript, tutorial, beginner">
+            <div class="yt-shelf-form-hint">Separate tags with commas</div>
+          </div>
+
+          <!-- Notes -->
+          <div class="yt-shelf-form-group">
+            <label for="save-notes" class="yt-shelf-label">Personal Notes</label>
+            <textarea id="save-notes" class="yt-shelf-textarea" placeholder="Your thoughts, key takeaways, or reminders..."></textarea>
+          </div>
+
+          <!-- AI Enhancement Options (Tier 2+) -->
+          <div id="save-ai-enhancements" class="yt-shelf-hidden yt-shelf-ai-features">
+            <div class="yt-shelf-form-group">
+              <label class="yt-shelf-label">AI Analysis Type</label>
+              <div class="yt-shelf-flex yt-shelf-gap-2">
+                <label class="yt-shelf-flex yt-shelf-items-center yt-shelf-gap-2">
+                  <input type="checkbox" id="save-ai-summary" checked> Summary
+                </label>
+                <label class="yt-shelf-flex yt-shelf-items-center yt-shelf-gap-2">
+                  <input type="checkbox" id="save-ai-tags"> Smart Tags
+                </label>
+                <label class="yt-shelf-flex yt-shelf-items-center yt-shelf-gap-2">
+                  <input type="checkbox" id="save-ai-connections"> Find Connections
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="yt-shelf-flex yt-shelf-gap-2">
+            <button class="yt-shelf-btn yt-shelf-btn--secondary" id="save-cancel-btn">Clear Form</button>
+            <button class="yt-shelf-btn yt-shelf-btn--primary" id="save-submit-btn">
+              <span id="save-submit-text">Save Video</span>
+              <span id="save-submit-loading" class="yt-shelf-processing-pulse yt-shelf-hidden">●</span>
+            </button>
+          </div>
+
+          <div id="save-status" class="yt-shelf-status yt-shelf-hidden yt-shelf-mt-3"></div>
+        </div>
+      </div>
+
       <!-- Library Tab (Merged with Search) -->
-      <div class="tab-pane active" id="libraryTab">
+      <div class="tab-pane" id="libraryTab">
         <!-- Quick Action -->
         <div class="quick-actions">
           <div class="quick-action" id="captureCurrentVideoLib">
