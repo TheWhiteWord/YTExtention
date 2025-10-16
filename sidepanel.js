@@ -3,12 +3,12 @@
  * =======================================================================
  * 
  * Side panel implementation for Chrome extension side panel API integration
- * Provides comprehensive video management interface with three-tier functionality
+ * Provides comprehensive video management interface with AI-powered features
  * 
  * Features:
- * - Tier 1: Basic search and video capture
- * - Tier 2: AI-enhanced search and insights 
- * - Tier 3: Conversational AI interface
+ * - Video capture and organization
+ * - AI-enhanced search and insights (when Ollama connected)
+ * - Conversational AI interface (when Ollama connected)
  * 
  * Version: 1.0.0 - New Interface Development (Phase 3.5)
  * Compatible: Chrome Extension MV3, Vanilla JavaScript
@@ -19,7 +19,6 @@ import { AIStatusManager } from './lib/AIStatusManager.js';
 
 class SidePanelInterface {
   constructor() {
-    this.currentTier = 1;
     this.searchResults = [];
     this.collections = [];
     this.videos = [];
@@ -42,9 +41,9 @@ class SidePanelInterface {
     
     // UI Elements
     this.elements = {
-      tierStatus: document.getElementById('tierStatus'),
-      tierIndicator: document.getElementById('tierIndicator'),
-      tierText: document.getElementById('tierText'),
+      aiConnectionStatus: document.getElementById('aiConnectionStatus'),
+      aiStatusIndicator: document.getElementById('aiStatusIndicator'),
+      aiStatusText: document.getElementById('aiStatusText'),
       aiStatusBanner: document.getElementById('aiStatusBanner'),
       searchInput: document.getElementById('searchInput'),
       searchResults: document.getElementById('searchResults'),
@@ -127,8 +126,8 @@ class SidePanelInterface {
     // Load initial data
     await this.loadInitialData();
     
-    // Check tier status
-    await this.updateTierStatus();
+    // Check Ollama connection status
+    await this.updateOllamaStatus();
     
     // Check if we're on a YouTube video page - only if no target tab was set
     if (!hasTargetTab) {
@@ -306,7 +305,7 @@ class SidePanelInterface {
       });
     }
 
-    // Chat functionality (Tier 3)
+    // Chat functionality (requires Ollama)
     this.elements.chatInput.addEventListener('keypress', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -411,10 +410,6 @@ class SidePanelInterface {
       const action = message.action || message.kind;
       
       switch (action) {
-        case 'tier-status-update':
-          this.updateTierDisplay(message.data);
-          break;
-          
         case 'ai-status-update':
           this.handleAIStatusUpdate(message.data);
           break;
@@ -812,56 +807,48 @@ class SidePanelInterface {
     });
   }
 
-  async updateTierStatus() {
+  async updateOllamaStatus() {
     try {
       const response = await this.sendMessage({
-        kind: 'get-tier-status',
+        kind: 'check-ollama-status',
         source: 'sidepanel'
       });
       
       if (response.success) {
-        this.updateTierDisplay(response.data);
+        this.updateOllamaStatusDisplay(response.data);
       }
     } catch (error) {
-      console.error('Error updating tier status:', error);
-      // Default to Tier 1
-      this.updateTierDisplay({ currentTier: 1, ollamaAvailable: false });
+      console.error('Error checking Ollama status:', error);
+      // Default to disconnected
+      this.updateOllamaStatusDisplay({ connected: false });
     }
   }
 
-  updateTierDisplay(tierData) {
-    this.currentTier = tierData.currentTier || 1;
-    if (tierData.ollamaAvailable !== undefined) {
-      this.ollamaStatus.connected = !!tierData.ollamaAvailable;
-    }
-    const indicator = this.elements.tierIndicator;
-    const text = this.elements.tierText;
+  updateOllamaStatusDisplay(statusData) {
+    const connected = statusData.connected || statusData.ollamaAvailable || false;
+    this.ollamaStatus.connected = connected;
+    
+    const indicator = this.elements.aiStatusIndicator;
+    const text = this.elements.aiStatusText;
     
     // Update visual indicator
-    indicator.className = 'tier-indicator';
+    indicator.className = 'ai-status-indicator';
     
-    switch (this.currentTier) {
-      case 1:
-        text.textContent = 'Tier 1 - Basic Features';
-        break;
-      case 2:
-        indicator.classList.add('tier-indicator--tier2');
-        text.textContent = 'Tier 2 - AI Enhanced';
-        break;
-      case 3:
-        indicator.classList.add('tier-indicator--tier3');
-        text.textContent = 'Tier 3 - Conversational AI';
-        this.enableChatInterface();
-        break;
-      default:
-        indicator.classList.add('tier-indicator--offline');
-        text.textContent = 'Tier 1 - Basic Features';
+    if (connected) {
+      indicator.classList.add('ai-status-indicator--connected');
+      text.textContent = 'AI Features: Active';
+      // Enable chat interface if AI is available
+      this.enableChatInterface();
+    } else {
+      indicator.classList.add('ai-status-indicator--disconnected');
+      text.textContent = 'AI Features: Ollama Not Connected';
     }
     
-    // Update chat tab visibility and functionality
+    // Update chat tab visibility and functionality based on Ollama connection
     const chatTabButton = this.elements.chatTab;
+    const ollamaConnected = this.ollamaStatus.connected;
 
-    if (this.currentTier >= 3) {
+    if (ollamaConnected) {
       if (chatTabButton) {
         chatTabButton.style.display = '';
       }
@@ -876,8 +863,7 @@ class SidePanelInterface {
       this.elements.chatInput.disabled = true;
       this.elements.sendChatBtn.disabled = true;
       this.elements.chatStatus.className = 'yt-shelf-status yt-shelf-status--offline';
-      this.elements.chatStatus.textContent = 
-        `Chat requires Tier 3 (Current: Tier ${this.currentTier})`;
+      this.elements.chatStatus.textContent = 'Chat requires Ollama connection';
     }
 
     this.updateAIStatusBanner(null, { connected: this.ollamaStatus.connected });
@@ -943,7 +929,7 @@ class SidePanelInterface {
     this.showProcessing('searchProcessing');
 
     try {
-      const searchType = this.currentTier >= 2 ? 'ai-enhanced' : 'basic';
+      const searchType = this.ollamaStatus.connected ? 'ai-enhanced' : 'basic';
       
       const response = await this.sendMessage({
         kind: 'search-videos',
@@ -954,7 +940,7 @@ class SidePanelInterface {
           pagination: { page: 1, limit: 20 }
         },
         source: 'sidepanel',
-        tier: this.currentTier
+        aiEnabled: this.ollamaStatus.connected
       });
 
       if (response.success) {
@@ -1154,8 +1140,7 @@ class SidePanelInterface {
         tags: [],
         notes: '',
         savedAt: new Date().toISOString(),
-        tier: this.currentTier,
-        requestAI: this.currentTier >= 2
+        requestAI: this.ollamaStatus.connected
       };
       
       const response = await chrome.runtime.sendMessage({
@@ -1238,7 +1223,7 @@ class SidePanelInterface {
           }
         },
         source: 'sidepanel',
-        tier: this.currentTier
+        aiEnabled: this.ollamaStatus.connected
       });
 
       if (response.success) {
@@ -1275,7 +1260,7 @@ class SidePanelInterface {
   }
 
   initChatSession() {
-    if (this.currentTier < 3) return;
+    if (!this.ollamaStatus.connected) return;
     
     // Initialize chat with welcome message if empty
     if (this.elements.chatMessages.children.length === 0) {
@@ -1405,16 +1390,12 @@ class SidePanelInterface {
     const ollama = data.ollama || {};
     const record = data.record || this.pickActiveProcessing(data.processing);
 
-    let tierChanged = false;
-    if (typeof summary.tier === 'number' && summary.tier !== this.currentTier) {
-      this.currentTier = summary.tier;
-      tierChanged = true;
-    }
+    let statusChanged = false;
 
     if (ollama.connected !== undefined) {
       if (this.ollamaStatus.connected !== !!ollama.connected) {
         this.ollamaStatus.connected = !!ollama.connected;
-        tierChanged = true;
+        statusChanged = true;
       }
       if (ollama.message) {
         this.ollamaStatus.message = ollama.message;
@@ -1423,10 +1404,9 @@ class SidePanelInterface {
       this.ollamaStatus.message = ollama.message;
     }
 
-    if (tierChanged) {
-      this.updateTierDisplay({
-        currentTier: this.currentTier,
-        ollamaAvailable: this.ollamaStatus.connected
+    if (statusChanged) {
+      this.updateOllamaStatusDisplay({
+        connected: this.ollamaStatus.connected
       });
     }
 
@@ -1856,7 +1836,7 @@ class SidePanelInterface {
       this.elements.saveVideoChannel.textContent = this.videoData.channel;
     }
 
-    // Update AI features based on tier
+    // Update AI features based on Ollama connection
     this.setupAIEnhancementsForSave();
 
     // Populate collections dropdown
@@ -1887,7 +1867,7 @@ class SidePanelInterface {
   }
 
   setupAIEnhancementsForSave() {
-    const aiReady = this.currentTier >= 2;
+    const aiReady = this.ollamaStatus.connected;
 
     // Show/hide AI sections
     const aiSections = [
@@ -1913,10 +1893,10 @@ class SidePanelInterface {
   }
 
   updateAIControlsStateForSave() {
-    const aiReady = this.currentTier >= 2;
+    const aiReady = this.ollamaStatus.connected;
 
     if (this.elements.saveAiGenerateButton) {
-      const disabled = this.aiProcessing || !this.ollamaStatus.connected || this.currentTier < 2;
+      const disabled = this.aiProcessing || !this.ollamaStatus.connected;
       this.elements.saveAiGenerateButton.disabled = disabled;
       this.elements.saveAiGenerateButton.title = disabled && !this.ollamaStatus.connected
         ? 'AI offline. Start Ollama to enable insights.'
@@ -1978,7 +1958,7 @@ class SidePanelInterface {
         },
         requestId: `sidepanel-ai-${Date.now()}`,
         source: 'sidepanel',
-        tier: this.currentTier
+        aiEnabled: this.ollamaStatus.connected
       });
 
       if (response?.success && response.insights) {
@@ -2001,7 +1981,7 @@ class SidePanelInterface {
 
   setGenerateButtonStateForSave(forceDisabled) {
     if (!this.elements.saveAiGenerateButton) return;
-    const disabled = forceDisabled || !this.ollamaStatus.connected || this.currentTier < 2;
+    const disabled = forceDisabled || !this.ollamaStatus.connected;
     this.elements.saveAiGenerateButton.disabled = disabled;
     this.elements.saveAiGenerateButton.title = disabled && !this.ollamaStatus.connected
       ? 'AI offline. Start Ollama to enable insights.'
@@ -2068,7 +2048,7 @@ class SidePanelInterface {
   }
 
   async loadExistingAIInsights() {
-    if (this.currentTier < 2 || !this.videoData?.id) {
+    if (!this.videoData?.id) {
       this.clearAIInsightsForSave();
       return;
     }
@@ -2079,7 +2059,7 @@ class SidePanelInterface {
         payload: {},
         requestId: `sidepanel-videos-${Date.now()}`,
         source: 'sidepanel',
-        tier: this.currentTier
+        aiEnabled: this.ollamaStatus.connected
       });
 
       if (response?.success && Array.isArray(response.videos) && this.videoData?.id) {
@@ -2258,18 +2238,17 @@ class SidePanelInterface {
         tags: this.elements.saveTags.value.split(',').map(t => t.trim()).filter(t => t),
         notes: this.elements.saveNotes.value,
         savedAt: new Date().toISOString(),
-        tier: this.currentTier,
-        requestAI: this.currentTier >= 2 && this.ollamaStatus.connected,
+        requestAI: this.ollamaStatus.connected,
         naturalLanguageInput: this.naturalLanguageValue,
         promptSuggestions: this.promptSuggestions
       };
 
-      // Add AI analysis preferences for Tier 2+
-      if (this.currentTier >= 2) {
+      // Add AI analysis preferences when Ollama is connected
+      if (this.ollamaStatus.connected) {
         formData.aiPreferences = this.getSelectedAIPreferences();
       }
 
-      console.log(`🚀 Saving video using Tier ${this.currentTier} functionality...`);
+      console.log(`🚀 Saving video with AI ${this.ollamaStatus.connected ? 'enabled' : 'disabled'}...`);
 
       // Send to background script
       const response = await chrome.runtime.sendMessage({
@@ -2277,30 +2256,28 @@ class SidePanelInterface {
         payload: formData,
         requestId: `sidepanel-save-${Date.now()}`,
         source: 'sidepanel',
-        tier: this.currentTier
+        aiEnabled: this.ollamaStatus.connected
       });
 
       if (!response.success) {
         throw new Error(response.error?.message || 'Unknown error');
       }
 
-      // Show tier-appropriate success message
-      const tierMessages = {
-        1: '✅ Video saved to Knowledge Shelf!',
-        2: '✅ Video saved with AI insights!',
-        3: '✅ Video saved with advanced AI analysis!'
-      };
+      // Show appropriate success message
+      const successMessage = this.ollamaStatus.connected 
+        ? '✅ Video saved with AI insights!' 
+        : '✅ Video saved to Knowledge Shelf!';
 
-      this.showSaveStatus(tierMessages[this.currentTier] || tierMessages[1], 'complete');
+      this.showSaveStatus(successMessage, 'complete');
 
-      // Show additional processing info for AI tiers
-      if (this.currentTier >= 2 && formData.requestAI) {
+      // Show additional processing info when AI is enabled
+      if (this.ollamaStatus.connected && formData.requestAI) {
         setTimeout(() => {
           this.showSaveStatus('🤖 AI analysis running in background...', 'processing');
         }, 1000);
       }
 
-      if (this.currentTier >= 2) {
+      if (this.ollamaStatus.connected) {
         this.handleAIAfterSave(response.video, formData);
       }
 
@@ -2324,7 +2301,7 @@ class SidePanelInterface {
   }
 
   handleAIAfterSave(video, formData) {
-    if (this.currentTier < 2) return;
+    if (!this.ollamaStatus.connected) return;
 
     this.currentVideoEntryId = video?.id || video?.videoEntryId || this.currentVideoEntryId;
 
@@ -2576,13 +2553,13 @@ class SidePanelInterface {
       `;
     }
 
-    // AI Insights (Tier 2+)
-    if (this.currentTier >= 2 && video.aiInsights) {
+    // AI Insights (when available)
+    if (video.aiInsights) {
       html += this.renderAIInsightsSection(video.aiInsights);
     }
 
-    // Knowledge Connections (Tier 2+)
-    if (this.currentTier >= 2 && video.connections) {
+    // Knowledge Connections (when available)
+    if (video.connections) {
       html += this.renderConnectionsSection(video.connections);
     }
 

@@ -50,27 +50,30 @@ class DataModelsTestSuite {
       channel: 'JavaScript Mastery',
       duration: 1800, // 30 minutes
       thumbnail: 'https://img.youtube.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
-      publishDate: new Date(),
+      publishDate: new Date().toISOString(),
       notes: 'Great tutorial for intermediate developers',
-      customTags: ['javascript', 'advanced', 'programming'],
+      tags: ['javascript', 'advanced', 'programming'], // Tag names, will be converted to IDs
       collections: [],
-      personalRating: 4,
       watchStatus: 'unwatched',
-      autoTags: ['programming', 'web-development'],
-      summary: 'Covers advanced JavaScript concepts with practical examples.',
-      categories: ['Education', 'Technology'],
-      keyTopics: ['closures', 'prototypes', 'async-await'],
-      // Enhanced fields
+      // Enhanced v3 fields
       aiInsights: {
+        summary: 'Covers advanced JavaScript concepts with practical examples.',
+        suggestedCategory: null, // Will be category ID if set
+        generatedTags: [], // Will be tag IDs if set
         directionalSummaries: {
           technical: 'Technical implementation details...',
-          educational: 'Learning objectives and outcomes...'
+          educational: 'Learning objectives and outcomes...',
+          business: null,
+          research: null,
+          personal: null,
+          creative: null
         },
         confidence: 0.85,
         processingStatus: 'complete',
         lastProcessed: new Date().toISOString(),
         ollamaModel: 'qwen3:4B',
-        promptVersion: '1.0.0'
+        promptVersion: '1.0.0',
+        errorMessage: null
       },
       connections: {
         relatedVideos: [],
@@ -81,9 +84,9 @@ class DataModelsTestSuite {
         }
       },
       uiMetadata: {
-        lastViewed: new Date(),
+        lastViewed: new Date().toISOString(),
         viewCount: 0,
-        searchKeywords: [],
+        searchKeywords: ['javascript', 'programming', 'tutorial'],
         bookmarked: false,
         editHistory: []
       }
@@ -208,23 +211,39 @@ class DataModelsTestSuite {
       throw new Error('Video entry data not preserved during save');
     }
 
-    // Test enhanced schema fields
+    // Test v3 schema fields
     if (!saved.aiInsights || !saved.connections || !saved.uiMetadata) {
       throw new Error('Enhanced schema fields missing');
     }
+    
+    // Test that tags are stored as IDs (v3 schema)
+    if (saved.tags && saved.tags.length > 0) {
+      // Tags should be UUIDs, not strings like 'javascript'
+      const firstTag = saved.tags[0];
+      if (firstTag === 'javascript' || firstTag === 'advanced' || firstTag === 'programming') {
+        throw new Error('Tags should be stored as IDs, not names (v3 schema violation)');
+      }
+    }
 
-    // Test retrieval
+    // Test retrieval with joined data
     const retrieved = await repo.findById(saved.videoEntryId);
     if (!retrieved || retrieved.videoEntryId !== saved.videoEntryId) {
       throw new Error('Failed to retrieve saved video entry');
     }
-
-    // Test update
-    retrieved.personalRating = 5;
-    retrieved.watchStatus = 'watched';
-    const updated = await repo.update(retrieved.videoEntryId, retrieved);
     
-    if (!updated || updated.personalRating !== 5) {
+    // Test that joined tag details are present
+    if (retrieved.tags && retrieved.tags.length > 0 && retrieved.tagDetails) {
+      if (retrieved.tagDetails.length !== retrieved.tags.length) {
+        throw new Error('Tag details count mismatch');
+      }
+    }
+
+    // Test update (pass only the fields we want to update, not the whole object)
+    const updated = await repo.update(retrieved.videoEntryId, {
+      watchStatus: 'watched'
+    });
+    
+    if (!updated || updated.watchStatus !== 'watched') {
       throw new Error('Failed to update video entry');
     }
 
@@ -233,14 +252,20 @@ class DataModelsTestSuite {
     if (!Array.isArray(searchResults)) {
       throw new Error('Search results must be an array');
     }
+    
+    // Test regenerateAIInsights
+    const regenerated = await repo.regenerateAIInsights(saved.videoEntryId, 'Make summary more technical');
+    if (!regenerated || regenerated.aiInsights.processingStatus !== 'pending') {
+      throw new Error('Failed to mark video for AI regeneration');
+    }
 
-    // Test deletion
+    // Test deletion (should clean up tag references)
     const deleted = await repo.delete(saved.videoEntryId);
     if (!deleted) {
       throw new Error('Failed to delete video entry');
     }
 
-    console.log(`     📊 CRUD operations successful for VideoEntry`);
+    console.log(`     📊 CRUD operations successful for VideoEntry (v3 schema)`);
   }
 
   async testCollectionRepository() {

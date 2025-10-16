@@ -16,6 +16,7 @@
 import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
 import { DataModelsTestSuite } from './unit/models/data-models.test.js';
 import { ContractTestSuite } from './contract/contracts.test.js';
+import { CategoryTagContractTestSuite } from './contract/category-tag-management.test.js';
 import { IntegrationTestSuite } from './integration/integration.test.js';
 import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
 import { testWithRealModels } from './test-real-models.js';
@@ -371,6 +372,7 @@ class MasterTestRunner {
 
         if (this.options.runContract) {
           await this.runTestSuite(ContractTestSuite, 'Contract Tests');
+          await this.runTestSuite(CategoryTagContractTestSuite, 'Category/Tag Management Contract Tests');
         }
 
         if (this.options.runIntegration) {

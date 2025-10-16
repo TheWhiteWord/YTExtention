@@ -136,7 +136,7 @@
       margin-top: auto;
     }
     
-    .tier-status {
+    .ai-connection-status {
       display: flex;
       align-items: center;
       gap: var(--yt-shelf-space-2);
@@ -147,23 +147,29 @@
       margin-bottom: var(--yt-shelf-space-4);
     }
     
-    .tier-indicator {
+    .ai-status-indicator {
       width: 8px;
       height: 8px;
       border-radius: 50%;
       background: var(--yt-shelf-success);
     }
     
-    .tier-indicator--tier2 {
+    .ai-status-indicator--connected {
+      background: var(--yt-shelf-success);
+    }
+    
+    .ai-status-indicator--disconnected {
+      background: var(--yt-shelf-error);
+    }
+    
+    .ai-status-indicator--checking {
       background: var(--yt-shelf-warning);
+      animation: pulse 2s ease-in-out infinite;
     }
     
-    .tier-indicator--tier3 {
-      background: var(--yt-shelf-primary);
-    }
-    
-    .tier-indicator--offline {
-      background: var(--yt-shelf-gray-300);
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
     }
     
     .quick-actions {
@@ -598,10 +604,10 @@
       </div>
     </div>
 
-    <!-- Tier Status -->
-    <div class="tier-status" id="tierStatus">
-      <div class="tier-indicator" id="tierIndicator"></div>
-      <span id="tierText">Tier 1 - Basic Features</span>
+    <!-- AI Connection Status -->
+    <div class="ai-connection-status" id="aiConnectionStatus">
+      <div class="ai-status-indicator" id="aiStatusIndicator"></div>
+      <span id="aiStatusText">AI Features: Checking...</span>
     </div>
 
     <div class="yt-shelf-status yt-shelf-status--gray" id="aiStatusBanner" style="display: none;"></div>
@@ -660,7 +666,7 @@
             </div>
           </div>
 
-          <!-- AI Insights Section (Tier 2+) -->
+          <!-- AI Insights Section (when Ollama connected) -->
           <div id="save-ai-insights-section" class="yt-shelf-card yt-shelf-ai-features yt-shelf-ai-insights yt-shelf-hidden yt-shelf-mb-4">
             <div class="yt-shelf-flex yt-shelf-justify-between yt-shelf-items-center">
               <div class="yt-shelf-font-semibold">🤖 AI Insights</div>
@@ -671,7 +677,7 @@
             <div id="save-ai-insights-list" class="yt-shelf-mt-3"></div>
           </div>
 
-          <!-- Natural Language Input (Tier 2+) -->
+          <!-- Natural Language Input (when Ollama connected) -->
           <div id="save-natural-language-group" class="yt-shelf-form-group yt-shelf-ai-features yt-shelf-hidden">
             <label for="save-natural-language-input" class="yt-shelf-label">Natural Language Guidance</label>
             <textarea id="save-natural-language-input" class="yt-shelf-textarea" placeholder="Describe what stood out, e.g. 'Focuses on machine learning basics for beginners'"></textarea>
@@ -704,8 +710,8 @@
             <textarea id="save-notes" class="yt-shelf-textarea" placeholder="Your thoughts, key takeaways, or reminders..."></textarea>
           </div>
 
-          <!-- AI Enhancement Options (Tier 2+) -->
-          <div id="save-ai-enhancements" class="yt-shelf-hidden yt-shelf-ai-features">
+          <!-- AI Enhancement Options (when Ollama connected) -->
+          <div id="save-ai-enhancements" class="yt-shelf-ai-features yt-shelf-hidden">
             <div class="yt-shelf-form-group">
               <label class="yt-shelf-label">AI Analysis Type</label>
               <div class="yt-shelf-flex yt-shelf-gap-2">
@@ -910,11 +916,11 @@
         </div>
       </div>
 
-      <!-- Chat Tab (Tier 3) -->
+      <!-- Chat Tab (requires Ollama) -->
       <div class="tab-pane" id="chatTabPane">
         <div class="chat-interface" id="chatInterface">
           <div class="yt-shelf-status yt-shelf-status--offline" id="chatStatus">
-            Chat requires Tier 3 (AI services available)
+            Chat requires Ollama connection
           </div>
           
           <div class="chat-messages" id="chatMessages">

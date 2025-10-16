@@ -2,11 +2,15 @@
 // All CRUD operations preserved, just vanilla JavaScript syntax
 
 import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
+import { CategoryRepository } from './CategoryRepository.js';
+import { TagRepository } from './TagRepository.js';
 
 class VideoEntryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 1;
+    this.version = 3; // Updated to v3 schema
+    this.categoryRepo = new CategoryRepository();
+    this.tagRepo = new TagRepository();
   }
 
   /**
@@ -17,14 +21,14 @@ class VideoEntryRepository {
   }
 
   /**
-   * Get database connection (v2 enhanced schema)
+   * Get database connection (v3 enhanced schema with categories and tags)
    * Uses native IndexedDB for Service Worker compatibility
    */
   async getDatabase() {
     // Use mock for Node.js testing environment
     if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
       const self = this;
-      return await globalThis.mockIDB.openDB(this.dbName, 2, {
+      return await globalThis.mockIDB.openDB(this.dbName, 3, {
         upgrade(db, oldVersion, newVersion) {
           self._setupDatabase(db, oldVersion, newVersion);
         }
@@ -33,7 +37,7 @@ class VideoEntryRepository {
     
     // Use native IndexedDB for Service Worker (no dynamic import)
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, 2);
+      const request = indexedDB.open(this.dbName, 3);
       
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -50,11 +54,12 @@ class VideoEntryRepository {
 
   /**
    * Setup database schema (extracted for reuse)
+   * Handles v3 schema with categories and tags stores
    */
   _setupDatabase(db, oldVersion, newVersion) {
-    console.log(`📊 Setting up VideoEntry database v${newVersion}`);
+    console.log(`📊 Setting up VideoEntry database v${newVersion} (from v${oldVersion})`);
     
-    // Create videoEntries store with enhanced v2 schema
+    // Create videoEntries store with enhanced v3 schema
     if (!db.objectStoreNames.contains('videoEntries')) {
       const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
       
@@ -69,31 +74,51 @@ class VideoEntryRepository {
       store.createIndex('byBookmark', 'uiMetadata.bookmarked');
       store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
     }
-        
-        // Create other v2 tables if they don't exist
-        if (!db.objectStoreNames.contains('userQueries')) {
-          const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
-          queryStore.createIndex('bySession', 'sessionId');
-          queryStore.createIndex('byIntent', 'intent');
-          queryStore.createIndex('byCreatedAt', 'createdAt');
-        }
-        
-        if (!db.objectStoreNames.contains('knowledgeConnections')) {
-          const connectionStore = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
-          connectionStore.createIndex('bySource', 'sourceVideoId');
-          connectionStore.createIndex('byTarget', 'targetVideoId');
-          connectionStore.createIndex('byStrength', 'relationship.strength');
-          connectionStore.createIndex('byType', 'connectionType');
-        }
-        
-        if (!db.objectStoreNames.contains('uiState')) {
-          const uiStore = db.createObjectStore('uiState', { keyPath: 'userId' });
-          uiStore.createIndex('byLastActive', 'lastActive');
-        }
+    
+    // Create categories store (v3)
+    if (!db.objectStoreNames.contains('categories')) {
+      const categoriesStore = db.createObjectStore('categories', { keyPath: 'categoryId' });
+      categoriesStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+      categoriesStore.createIndex('byUsageCount', 'usageCount');
+      categoriesStore.createIndex('byCreatedAt', 'createdAt');
+      categoriesStore.createIndex('byCreatedBy', 'createdBy');
+      console.log('✅ Categories store created');
+    }
+    
+    // Create tags store (v3)
+    if (!db.objectStoreNames.contains('tags')) {
+      const tagsStore = db.createObjectStore('tags', { keyPath: 'tagId' });
+      tagsStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+      tagsStore.createIndex('byUsageCount', 'usageCount');
+      tagsStore.createIndex('byLastUsed', 'lastUsed');
+      tagsStore.createIndex('byCreatedBy', 'createdBy');
+      console.log('✅ Tags store created');
+    }
+    
+    // Create other v2 tables if they don't exist
+    if (!db.objectStoreNames.contains('userQueries')) {
+      const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
+      queryStore.createIndex('bySession', 'sessionId');
+      queryStore.createIndex('byIntent', 'intent');
+      queryStore.createIndex('byCreatedAt', 'createdAt');
+    }
+    
+    if (!db.objectStoreNames.contains('knowledgeConnections')) {
+      const connectionStore = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
+      connectionStore.createIndex('bySource', 'sourceVideoId');
+      connectionStore.createIndex('byTarget', 'targetVideoId');
+      connectionStore.createIndex('byStrength', 'relationship.strength');
+      connectionStore.createIndex('byType', 'connectionType');
+    }
+    
+    if (!db.objectStoreNames.contains('uiState')) {
+      const uiStore = db.createObjectStore('uiState', { keyPath: 'userId' });
+      uiStore.createIndex('byLastActive', 'lastActive');
+    }
   }
 
   /**
-   * Create new video entry (enhanced v2 schema with all fields)
+   * Create new video entry (v3 schema with category/tag references)
    */
   async create(input) {
     const db = await this.getDatabase();
@@ -105,6 +130,17 @@ class VideoEntryRepository {
     }
 
     const now = new Date().toISOString();
+    
+    // Process tags: convert names to IDs, create if needed
+    const tagIds = [];
+    if (input.tags && Array.isArray(input.tags)) {
+      for (const tagName of input.tags) {
+        const tag = await this.tagRepo.getOrCreate(tagName);
+        tagIds.push(tag.tagId);
+        await this.tagRepo.incrementUsage(tag.tagId);
+      }
+    }
+    
     const videoEntry = {
       // Original v1 fields (preserved)
       videoEntryId: this.generateId(),
@@ -114,14 +150,14 @@ class VideoEntryRepository {
       title: input.title,
       channelTitle: input.channelTitle || input.channel,
       channel: input.channel || input.channelTitle,
-      description: input.description,
+      description: input.description || '',
       publishedAt: input.publishedAt || input.publishDate,
       publishDate: input.publishDate || input.publishedAt,
       durationSeconds: input.durationSeconds || input.duration,
       duration: input.duration || input.durationSeconds,
       thumbnailUrl: input.thumbnailUrl || input.thumbnail,
       thumbnail: input.thumbnail || input.thumbnailUrl,
-      tags: input.tags || [],
+      tags: tagIds, // Store tag IDs instead of names
       collections: input.collections || [],
       notes: input.notes || '',
       watchStatus: 'unwatched',
@@ -130,37 +166,42 @@ class VideoEntryRepository {
       insightBundleId: null,
       syncState: 'dirty',
       
-      // Enhanced v2 fields (included by default)
+      // Enhanced v3 fields
       aiInsights: {
+        summary: input.aiInsights?.summary || null,
+        suggestedCategory: input.aiInsights?.suggestedCategory || null, // Category ID
+        generatedTags: input.aiInsights?.generatedTags || [], // Tag IDs
         directionalSummaries: {
           technical: null,
           educational: null,
           business: null,
           research: null,
           personal: null,
-          creative: null
+          creative: null,
+          ...(input.aiInsights?.directionalSummaries || {})
         },
-        confidence: 0,
-        processingStatus: 'offline',
-        lastProcessed: null,
-        ollamaModel: null,
-        promptVersion: null
+        confidence: input.aiInsights?.confidence || 0,
+        processingStatus: input.aiInsights?.processingStatus || 'offline',
+        lastProcessed: input.aiInsights?.lastProcessed || null,
+        ollamaModel: input.aiInsights?.ollamaModel || null,
+        promptVersion: input.aiInsights?.promptVersion || null,
+        errorMessage: input.aiInsights?.errorMessage || null
       },
       
       connections: {
-        relatedVideos: [],
-        similarityScores: {},
+        relatedVideos: input.connections?.relatedVideos || [],
+        similarityScores: input.connections?.similarityScores || {},
         learningPath: {
-          prerequisites: [],
-          nextSteps: []
+          prerequisites: input.connections?.learningPath?.prerequisites || [],
+          nextSteps: input.connections?.learningPath?.nextSteps || []
         }
       },
       
       uiMetadata: {
         lastViewed: null,
         viewCount: 0,
-        searchKeywords: [],
-        bookmarked: input.bookmarked || false,
+        searchKeywords: input.uiMetadata?.searchKeywords || [],
+        bookmarked: input.bookmarked || input.uiMetadata?.bookmarked || false,
         editHistory: []
       },
       
@@ -168,6 +209,28 @@ class VideoEntryRepository {
       createdAt: now,
       updatedAt: now
     };
+    
+    // Handle suggestedCategory reference
+    if (videoEntry.aiInsights.suggestedCategory) {
+      // Increment category usage if category ID provided
+      try {
+        await this.categoryRepo.incrementUsage(videoEntry.aiInsights.suggestedCategory);
+      } catch (error) {
+        console.warn('Failed to increment category usage:', error.message);
+        videoEntry.aiInsights.suggestedCategory = null;
+      }
+    }
+    
+    // Handle generatedTags references
+    if (videoEntry.aiInsights.generatedTags.length > 0) {
+      for (const tagId of videoEntry.aiInsights.generatedTags) {
+        try {
+          await this.tagRepo.incrementUsage(tagId);
+        } catch (error) {
+          console.warn('Failed to increment tag usage:', error.message);
+        }
+      }
+    }
 
     await db.put('videoEntries', videoEntry);
     console.log('Enhanced video entry created:', videoEntry.title);
@@ -189,20 +252,59 @@ class VideoEntryRepository {
   }
 
   /**
-   * Get video by ID
+   * Get video by ID (joins with categories and tags for v3)
    */
   async findById(videoEntryId) {
     const db = await this.getDatabase();
-    return await db.get('videoEntries', videoEntryId);
+    const video = await db.get('videoEntries', videoEntryId);
+    
+    if (!video) {
+      return null;
+    }
+    
+    // Populate category details if present
+    if (video.aiInsights?.suggestedCategory) {
+      const category = await this.categoryRepo.findById(video.aiInsights.suggestedCategory);
+      if (category) {
+        video.aiInsights.suggestedCategoryDetails = category.toObject();
+      }
+    }
+    
+    // Populate tag details for user tags
+    if (video.tags && Array.isArray(video.tags) && video.tags.length > 0) {
+      const tagDetails = [];
+      for (const tagId of video.tags) {
+        const tag = await this.tagRepo.findById(tagId);
+        if (tag) {
+          tagDetails.push(tag.toObject());
+        }
+      }
+      video.tagDetails = tagDetails;
+    }
+    
+    // Populate AI-generated tag details
+    if (video.aiInsights?.generatedTags && Array.isArray(video.aiInsights.generatedTags) && video.aiInsights.generatedTags.length > 0) {
+      const generatedTagDetails = [];
+      for (const tagId of video.aiInsights.generatedTags) {
+        const tag = await this.tagRepo.findById(tagId);
+        if (tag) {
+          generatedTagDetails.push(tag.toObject());
+        }
+      }
+      video.aiInsights.generatedTagDetails = generatedTagDetails;
+    }
+    
+    return video;
   }
 
   /**
-   * Update video entry (preserve all update logic)
+   * Update video entry (v3 with joined data cleanup)
    */
   async update(videoEntryId, updates) {
     const db = await this.getDatabase();
     
-    const existing = await this.findById(videoEntryId);
+    // Get raw video entry without joined data
+    const existing = await db.get('videoEntries', videoEntryId);
     if (!existing) {
       throw new Error(`Video entry ${videoEntryId} not found`);
     }
@@ -213,6 +315,11 @@ class VideoEntryRepository {
       updatedAt: new Date().toISOString(),
       syncState: 'dirty' // Mark for sync
     };
+    
+    // Remove joined data fields (not stored in database)
+    delete updatedEntry.tagDetails;
+    delete updatedEntry.aiInsights?.suggestedCategoryDetails;
+    delete updatedEntry.aiInsights?.generatedTagDetails;
 
     // Update watch status based on percentage (original logic)
     if (updates.watchPercent !== undefined) {
@@ -293,10 +400,46 @@ class VideoEntryRepository {
   }
 
   /**
-   * Delete video entry
+   * Delete video entry (v3 with category/tag cleanup)
    */
   async delete(videoEntryId) {
     const db = await this.getDatabase();
+    
+    // Get video entry to clean up references
+    const video = await db.get('videoEntries', videoEntryId);
+    if (video) {
+      // Decrement category usage
+      if (video.aiInsights?.suggestedCategory) {
+        try {
+          await this.categoryRepo.decrementUsage(video.aiInsights.suggestedCategory);
+        } catch (error) {
+          console.warn('Failed to decrement category usage on delete:', error.message);
+        }
+      }
+      
+      // Decrement user tag usage
+      if (video.tags && Array.isArray(video.tags)) {
+        for (const tagId of video.tags) {
+          try {
+            await this.tagRepo.decrementUsage(tagId);
+          } catch (error) {
+            console.warn('Failed to decrement tag usage on delete:', error.message);
+          }
+        }
+      }
+      
+      // Decrement AI-generated tag usage
+      if (video.aiInsights?.generatedTags && Array.isArray(video.aiInsights.generatedTags)) {
+        for (const tagId of video.aiInsights.generatedTags) {
+          try {
+            await this.tagRepo.decrementUsage(tagId);
+          } catch (error) {
+            console.warn('Failed to decrement generated tag usage on delete:', error.message);
+          }
+        }
+      }
+    }
+    
     await db.delete('videoEntries', videoEntryId);
     return true;
   }
@@ -352,12 +495,62 @@ class VideoEntryRepository {
 
 
   /**
-   * Update AI insights for a video entry (Tier 2/3)
+   * Update AI insights for a video entry (v3 with category/tag handling)
    */
   async updateAIInsights(videoEntryId, aiInsights) {
     const existing = await this.findById(videoEntryId);
     if (!existing) {
       throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+
+    // Handle category change (decrement old, increment new)
+    if (aiInsights.suggestedCategory !== undefined) {
+      const oldCategory = existing.aiInsights?.suggestedCategory;
+      const newCategory = aiInsights.suggestedCategory;
+      
+      if (oldCategory && oldCategory !== newCategory) {
+        try {
+          await this.categoryRepo.decrementUsage(oldCategory);
+        } catch (error) {
+          console.warn('Failed to decrement old category usage:', error.message);
+        }
+      }
+      
+      if (newCategory && newCategory !== oldCategory) {
+        try {
+          await this.categoryRepo.incrementUsage(newCategory);
+        } catch (error) {
+          console.warn('Failed to increment new category usage:', error.message);
+        }
+      }
+    }
+    
+    // Handle generatedTags change (decrement old, increment new)
+    if (aiInsights.generatedTags !== undefined) {
+      const oldTags = existing.aiInsights?.generatedTags || [];
+      const newTags = aiInsights.generatedTags || [];
+      
+      // Decrement removed tags
+      for (const oldTagId of oldTags) {
+        if (!newTags.includes(oldTagId)) {
+          try {
+            await this.tagRepo.decrementUsage(oldTagId);
+          } catch (error) {
+            console.warn('Failed to decrement tag usage:', error.message);
+          }
+        }
+      }
+      
+      // Increment new tags
+      for (const newTagId of newTags) {
+        if (!oldTags.includes(newTagId)) {
+          try {
+            await this.tagRepo.incrementUsage(newTagId);
+          } catch (error) {
+            console.warn('Failed to increment tag usage:', error.message);
+          }
+        }
+      }
     }
 
     const updatedInsights = {
@@ -369,6 +562,33 @@ class VideoEntryRepository {
     return await this.update(videoEntryId, {
       aiInsights: updatedInsights
     });
+  }
+  
+  /**
+   * Regenerate AI insights with optional user feedback (v3)
+   * @param {string} videoEntryId - Video entry ID
+   * @param {string} feedbackText - Optional natural language feedback from user
+   * @returns {Promise<VideoEntry>} Updated video entry
+   */
+  async regenerateAIInsights(videoEntryId, feedbackText = null) {
+    const existing = await this.findById(videoEntryId);
+    if (!existing) {
+      throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+    
+    // Mark as pending regeneration
+    await this.updateAIInsights(videoEntryId, {
+      processingStatus: 'pending',
+      errorMessage: feedbackText ? `User feedback: ${feedbackText}` : null
+    });
+    
+    console.log(`✅ Video entry ${videoEntryId} marked for AI regeneration`);
+    if (feedbackText) {
+      console.log(`   📝 Feedback: ${feedbackText}`);
+    }
+    
+    // Return updated entry
+    return await this.findById(videoEntryId);
   }
 
   /**
