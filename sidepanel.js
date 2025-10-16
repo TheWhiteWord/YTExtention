@@ -100,7 +100,11 @@ class SidePanelInterface {
       recentVideosGrid: document.getElementById('recentVideosGrid'),
       recentVideosSection: document.getElementById('recentVideosSection'),
       videoCountBadge: document.getElementById('videoCountBadge'),
-      captureCurrentVideoLib: document.getElementById('captureCurrentVideoLib')
+      captureCurrentVideoLib: document.getElementById('captureCurrentVideoLib'),
+      // Detail view elements
+      detailViewPane: document.getElementById('detailViewPane'),
+      detailViewContent: document.getElementById('detailViewContent'),
+      backToLibraryBtn: document.getElementById('backToLibraryBtn')
     };
     
     this.init();
@@ -293,6 +297,13 @@ class SidePanelInterface {
     const settingsBtn = document.getElementById('settingsBtn');
     if (settingsBtn) {
       settingsBtn.addEventListener('click', () => this.openSettings());
+    }
+
+    // Back to library button
+    if (this.elements.backToLibraryBtn) {
+      this.elements.backToLibraryBtn.addEventListener('click', () => {
+        this.switchTab('library');
+      });
     }
 
     // Chat functionality (Tier 3)
@@ -607,10 +618,11 @@ class SidePanelInterface {
 
   addVideoCardHandlers(container) {
     container.querySelectorAll('.video-card').forEach(card => {
-      // Click to open video
+      // Click to open detail view
       card.addEventListener('click', (e) => {
         if (!e.target.closest('.video-action-btn')) {
-          window.open(card.dataset.url, '_blank');
+          const videoId = card.dataset.id;
+          this.openVideoDetailView(videoId);
         }
       });
     });
@@ -884,6 +896,12 @@ class SidePanelInterface {
     document.querySelectorAll('.tab-pane').forEach(pane => {
       pane.classList.remove('active');
     });
+    
+    // Hide detail view pane explicitly
+    if (this.elements.detailViewPane) {
+      this.elements.detailViewPane.style.display = 'none';
+      this.elements.detailViewPane.classList.remove('active');
+    }
     
     const targetPane = document.getElementById(`${tabName}Tab`) || 
                       document.getElementById(`${tabName}TabPane`);
@@ -2064,7 +2082,7 @@ class SidePanelInterface {
         tier: this.currentTier
       });
 
-      if (response?.success && Array.isArray(response.videos)) {
+      if (response?.success && Array.isArray(response.videos) && this.videoData?.id) {
         const existing = response.videos.find(video => video.youtubeId === this.videoData.id);
         if (existing) {
           this.currentVideoEntryId = existing.id || existing.videoEntryId || null;
@@ -2387,6 +2405,414 @@ class SidePanelInterface {
   }
 
   // ==================== END SAVE TAB FUNCTIONALITY ====================
+
+  // ==================== DETAIL VIEW FUNCTIONALITY ====================
+
+  async openVideoDetailView(videoId) {
+    console.log('📖 Opening detail view for video:', videoId);
+    
+    // Find video in loaded videos
+    const video = this.videos.find(v => v.id === videoId || v.videoEntryId === videoId);
+    
+    if (!video) {
+      console.error('Video not found:', videoId);
+      return;
+    }
+
+    // Render detail view
+    await this.renderVideoDetail(video);
+    
+    // Show detail view pane
+    this.showDetailView();
+  }
+
+  showDetailView() {
+    // Hide all other tab panes
+    document.querySelectorAll('.tab-pane').forEach(pane => {
+      pane.classList.remove('active');
+    });
+    
+    // Show detail view pane
+    if (this.elements.detailViewPane) {
+      this.elements.detailViewPane.style.display = 'block';
+      this.elements.detailViewPane.classList.add('active');
+    }
+
+    // Update current tab tracker
+    this.currentTab = 'detailView';
+  }
+
+  async renderVideoDetail(video) {
+    const content = this.elements.detailViewContent;
+    if (!content) return;
+
+    const thumbnail = video.thumbnailUrl || video.thumbnail || '';
+    const thumbnailHtml = thumbnail 
+      ? `<img src="${thumbnail}" alt="${this.escapeHtml(video.title)}" class="detail-thumbnail">`
+      : `<div class="detail-thumbnail" style="display: flex; align-items: center; justify-content: center; font-size: 64px;">📹</div>`;
+
+    // Format duration
+    const duration = this.formatDuration(video.durationSeconds || video.duration);
+
+    // Format dates
+    const publishedDate = video.publishedAt || video.publishDate 
+      ? new Date(video.publishedAt || video.publishDate).toLocaleDateString() 
+      : 'Unknown';
+    const savedDate = video.savedAt || video.createdAt
+      ? new Date(video.savedAt || video.createdAt).toLocaleString()
+      : 'Unknown';
+    const lastWatched = video.lastWatchedAt 
+      ? new Date(video.lastWatchedAt).toLocaleString()
+      : 'Never';
+
+    // Watch status badge
+    const watchStatusClass = video.watchStatus ? `status-${video.watchStatus}` : '';
+    const watchStatusBadge = video.watchStatus 
+      ? `<span class="watch-status ${watchStatusClass}">${video.watchStatus}</span>`
+      : '';
+
+    // Build HTML
+    let html = `
+      <div class="detail-hero">
+        ${thumbnailHtml}
+        <div class="detail-title">${this.escapeHtml(video.title)}</div>
+        <div class="detail-channel">${this.escapeHtml(video.channelTitle || video.channel || 'Unknown Channel')}</div>
+      </div>
+
+      <div class="detail-actions">
+        <button class="yt-shelf-btn yt-shelf-btn--primary" onclick="window.open('${video.canonicalUrl || video.url}', '_blank')">
+          ▶️ Watch on YouTube
+        </button>
+        <button class="yt-shelf-btn yt-shelf-btn--secondary" id="editVideoBtn">
+          ✏️ Edit
+        </button>
+        <button class="yt-shelf-btn yt-shelf-btn--secondary" id="deleteVideoDetailBtn">
+          🗑️ Delete
+        </button>
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-section-title">📊 Metadata</div>
+        <div class="detail-meta-grid">
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Watch Status</div>
+            <div class="detail-meta-value">${watchStatusBadge || 'Unwatched'}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Watch Progress</div>
+            <div class="detail-meta-value">${video.watchPercent || 0}%</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Duration</div>
+            <div class="detail-meta-value">${duration}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Published</div>
+            <div class="detail-meta-value">${publishedDate}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Saved</div>
+            <div class="detail-meta-value">${savedDate}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Last Watched</div>
+            <div class="detail-meta-value">${lastWatched}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Video ID</div>
+            <div class="detail-meta-value" style="font-family: monospace; font-size: 11px;">${this.escapeHtml(video.youtubeId || 'N/A')}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Entry ID</div>
+            <div class="detail-meta-value" style="font-family: monospace; font-size: 11px;">${this.escapeHtml(video.id || video.videoEntryId || 'N/A')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Description
+    if (video.description) {
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">📝 Description</div>
+          <div class="detail-description">${this.escapeHtml(video.description)}</div>
+        </div>
+      `;
+    }
+
+    // Collections
+    if (video.collections && video.collections.length > 0) {
+      const collectionBadges = video.collections
+        .map(coll => `<span class="detail-tag">📁 ${this.escapeHtml(coll)}</span>`)
+        .join('');
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">📁 Collections</div>
+          <div class="detail-tags">${collectionBadges}</div>
+        </div>
+      `;
+    }
+
+    // Tags
+    if (video.tags && video.tags.length > 0) {
+      const tagBadges = video.tags
+        .map(tag => `<span class="detail-tag">${this.escapeHtml(tag)}</span>`)
+        .join('');
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">🏷️ Tags</div>
+          <div class="detail-tags">${tagBadges}</div>
+        </div>
+      `;
+    }
+
+    // Personal Notes
+    if (video.notes) {
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">📋 Personal Notes</div>
+          <div class="detail-notes">${this.escapeHtml(video.notes)}</div>
+        </div>
+      `;
+    }
+
+    // AI Insights (Tier 2+)
+    if (this.currentTier >= 2 && video.aiInsights) {
+      html += this.renderAIInsightsSection(video.aiInsights);
+    }
+
+    // Knowledge Connections (Tier 2+)
+    if (this.currentTier >= 2 && video.connections) {
+      html += this.renderConnectionsSection(video.connections);
+    }
+
+    // UI Metadata (view count, bookmarks, etc.)
+    if (video.uiMetadata) {
+      html += this.renderUIMetadataSection(video.uiMetadata);
+    }
+
+    content.innerHTML = html;
+
+    // Attach event handlers
+    this.attachDetailViewHandlers(video);
+  }
+
+  renderAIInsightsSection(aiInsights) {
+    if (!aiInsights) return '';
+
+    let html = `
+      <div class="detail-section">
+        <div class="detail-section-title">🤖 AI Insights</div>
+    `;
+
+    const status = aiInsights.processingStatus || 'offline';
+    const confidence = typeof aiInsights.confidence === 'number' 
+      ? `${Math.round(aiInsights.confidence * 100)}%` 
+      : 'N/A';
+    const lastProcessed = aiInsights.lastProcessed 
+      ? new Date(aiInsights.lastProcessed).toLocaleString()
+      : 'Never';
+    const model = aiInsights.ollamaModel || 'N/A';
+
+    html += `
+      <div class="detail-meta-grid" style="margin-bottom: var(--yt-shelf-space-3);">
+        <div class="detail-meta-item">
+          <div class="detail-meta-label">Status</div>
+          <div class="detail-meta-value">${this.escapeHtml(status)}</div>
+        </div>
+        <div class="detail-meta-item">
+          <div class="detail-meta-label">Confidence</div>
+          <div class="detail-meta-value">${confidence}</div>
+        </div>
+        <div class="detail-meta-item">
+          <div class="detail-meta-label">Last Processed</div>
+          <div class="detail-meta-value">${lastProcessed}</div>
+        </div>
+        <div class="detail-meta-item">
+          <div class="detail-meta-label">Model</div>
+          <div class="detail-meta-value">${this.escapeHtml(model)}</div>
+        </div>
+      </div>
+    `;
+
+    // Directional summaries
+    if (aiInsights.directionalSummaries) {
+      html += '<div class="detail-insights">';
+      
+      for (const [direction, summary] of Object.entries(aiInsights.directionalSummaries)) {
+        if (summary && summary.trim()) {
+          const label = direction.charAt(0).toUpperCase() + direction.slice(1);
+          html += `
+            <div class="detail-insight">
+              <div class="detail-insight-label">${this.escapeHtml(label)} Perspective</div>
+              <div class="detail-insight-text">${this.escapeHtml(summary)}</div>
+            </div>
+          `;
+        }
+      }
+      
+      html += '</div>';
+    } else {
+      html += '<div class="detail-empty">No AI insights generated yet.</div>';
+    }
+
+    html += '</div>';
+    return html;
+  }
+
+  renderConnectionsSection(connections) {
+    if (!connections) return '';
+
+    let html = `
+      <div class="detail-section">
+        <div class="detail-section-title">🔗 Knowledge Connections</div>
+    `;
+
+    const hasConnections = connections.relatedVideos && connections.relatedVideos.length > 0;
+    const hasPrereqs = connections.learningPath?.prerequisites?.length > 0;
+    const hasNextSteps = connections.learningPath?.nextSteps?.length > 0;
+
+    if (!hasConnections && !hasPrereqs && !hasNextSteps) {
+      html += '<div class="detail-empty">No connections discovered yet.</div>';
+    } else {
+      // Related videos
+      if (hasConnections) {
+        html += `
+          <div style="margin-bottom: var(--yt-shelf-space-3);">
+            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Related Videos</div>
+            <div class="detail-connections">
+        `;
+        connections.relatedVideos.slice(0, 5).forEach(relatedId => {
+          html += `
+            <div class="detail-connection-item" data-video-id="${this.escapeHtml(relatedId)}">
+              📹 ${this.escapeHtml(relatedId)}
+            </div>
+          `;
+        });
+        html += '</div></div>';
+      }
+
+      // Learning path
+      if (hasPrereqs || hasNextSteps) {
+        html += '<div style="margin-top: var(--yt-shelf-space-3);">';
+        
+        if (hasPrereqs) {
+          html += `
+            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Prerequisites</div>
+            <div class="detail-connections" style="margin-bottom: var(--yt-shelf-space-3);">
+          `;
+          connections.learningPath.prerequisites.forEach(prereqId => {
+            html += `
+              <div class="detail-connection-item" data-video-id="${this.escapeHtml(prereqId)}">
+                ⬅️ ${this.escapeHtml(prereqId)}
+              </div>
+            `;
+          });
+          html += '</div>';
+        }
+
+        if (hasNextSteps) {
+          html += `
+            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Next Steps</div>
+            <div class="detail-connections">
+          `;
+          connections.learningPath.nextSteps.forEach(nextId => {
+            html += `
+              <div class="detail-connection-item" data-video-id="${this.escapeHtml(nextId)}">
+                ➡️ ${this.escapeHtml(nextId)}
+              </div>
+            `;
+          });
+          html += '</div>';
+        }
+        
+        html += '</div>';
+      }
+    }
+
+    html += '</div>';
+    return html;
+  }
+
+  renderUIMetadataSection(uiMetadata) {
+    if (!uiMetadata) return '';
+
+    const viewCount = uiMetadata.viewCount || 0;
+    const lastViewed = uiMetadata.lastViewed 
+      ? new Date(uiMetadata.lastViewed).toLocaleString()
+      : 'Never';
+    const bookmarked = uiMetadata.bookmarked ? '⭐ Yes' : 'No';
+
+    return `
+      <div class="detail-section">
+        <div class="detail-section-title">📈 Usage Statistics</div>
+        <div class="detail-meta-grid">
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">View Count</div>
+            <div class="detail-meta-value">${viewCount}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Last Viewed</div>
+            <div class="detail-meta-value">${lastViewed}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Bookmarked</div>
+            <div class="detail-meta-value">${bookmarked}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Search Keywords</div>
+            <div class="detail-meta-value">${uiMetadata.searchKeywords?.length || 0} keywords</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  attachDetailViewHandlers(video) {
+    // Delete button
+    const deleteBtn = document.getElementById('deleteVideoDetailBtn');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', async () => {
+        await this.deleteVideo(video.id || video.videoEntryId);
+        this.switchTab('library'); // Go back to library after delete
+      });
+    }
+
+    // Edit button (placeholder for future implementation)
+    const editBtn = document.getElementById('editVideoBtn');
+    if (editBtn) {
+      editBtn.addEventListener('click', () => {
+        alert('Edit functionality coming soon!');
+      });
+    }
+
+    // Connection item clicks
+    document.querySelectorAll('.detail-connection-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const videoId = item.dataset.videoId;
+        if (videoId) {
+          // Open detail view for the connected video
+          this.openVideoDetailView(videoId);
+        }
+      });
+    });
+  }
+
+  formatDuration(seconds) {
+    if (!seconds) return 'Unknown';
+    
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+
+    if (hours > 0) {
+      return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    } else {
+      return `${minutes}:${String(secs).padStart(2, '0')}`;
+    }
+  }
+
+  // ==================== END DETAIL VIEW FUNCTIONALITY ====================
 }
 
 // Initialize when DOM is loaded
