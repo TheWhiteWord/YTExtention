@@ -118,7 +118,7 @@ class SidePanelInterface {
     await this.initAIStatusManager();
     
     // Check if popup requested a specific tab
-    await this.checkTargetTab();
+    const hasTargetTab = await this.checkTargetTab();
     
     // Load initial data
     await this.loadInitialData();
@@ -126,8 +126,10 @@ class SidePanelInterface {
     // Check tier status
     await this.updateTierStatus();
     
-    // Check if we're on a YouTube video page and switch to Save tab
-    await this.checkYouTubeContext();
+    // Check if we're on a YouTube video page - only if no target tab was set
+    if (!hasTargetTab) {
+      await this.checkYouTubeContext();
+    }
     
     console.log('Side Panel Interface initialized');
   }
@@ -136,13 +138,41 @@ class SidePanelInterface {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       
+      // Always switch to Save tab first (it's the default)
+      this.switchTab('save');
+      
       if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
-        console.log('📺 YouTube video detected, switching to Save tab');
-        this.switchTab('save');
+        console.log('📺 YouTube video detected, loading video data');
         await this.loadCurrentVideo(tab);
+      } else {
+        console.log('Not on a YouTube video page, showing friendly message');
+        this.videoDataLoaded = true; // Mark as loaded to prevent repeated checks
+        this.showSaveNotYoutube();
       }
     } catch (error) {
       console.error('Error checking YouTube context:', error);
+      this.videoDataLoaded = true;
+      this.showSaveNotYoutube();
+    }
+  }
+
+  async checkYouTubeContextForUrlChange() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      // Don't switch tabs, just update content
+      if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
+        console.log('📺 YouTube video detected after URL change, loading video data');
+        await this.loadCurrentVideo(tab);
+      } else {
+        console.log('Not on a YouTube video page after URL change, showing friendly message');
+        this.videoDataLoaded = true; // Mark as loaded to prevent repeated checks
+        this.showSaveNotYoutube();
+      }
+    } catch (error) {
+      console.error('Error checking YouTube context after URL change:', error);
+      this.videoDataLoaded = true;
+      this.showSaveNotYoutube();
     }
   }
 
@@ -158,9 +188,12 @@ class SidePanelInterface {
         
         // Switch to the requested tab
         this.switchTab(targetTab);
+        return true; // Indicate that we switched to a specific tab
       }
+      return false; // No target tab was set
     } catch (error) {
       console.error('Error checking target tab:', error);
+      return false;
     }
   }
 
@@ -171,6 +204,42 @@ class SidePanelInterface {
         this.switchTab(e.target.dataset.tab);
       });
     });
+
+    // Listen for tab URL changes to update Save tab when navigating to/from YouTube
+    if (chrome.tabs && chrome.tabs.onUpdated) {
+      chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+        // Only react if we're on the Save tab and either URL changed or page is loading/complete
+        if (this.currentTab === 'save' && changeInfo.url) {
+          console.log('Tab URL changed, updating Save tab');
+          this.videoDataLoaded = false; // Reset to allow reload
+          this.videoData = null; // Clear old video data
+          // Small delay to let page start loading
+          setTimeout(() => {
+            this.checkYouTubeContextForUrlChange();
+          }, 300);
+        } else if (this.currentTab === 'save' && changeInfo.status === 'complete' && !this.videoDataLoaded) {
+          // If page finished loading and we haven't loaded video data yet, try now
+          console.log('Tab finished loading, checking for video data');
+          this.checkYouTubeContextForUrlChange();
+        }
+      });
+    }
+
+    // Listen for tab activation (user switching between tabs)
+    if (chrome.tabs && chrome.tabs.onActivated) {
+      chrome.tabs.onActivated.addListener(async (activeInfo) => {
+        // Only react if we're on the Save tab
+        if (this.currentTab === 'save') {
+          console.log('User switched to a different tab, updating Save tab');
+          this.videoDataLoaded = false; // Reset to allow reload
+          this.videoData = null; // Clear old video data
+          // Small delay to ensure tab is ready
+          setTimeout(() => {
+            this.checkYouTubeContextForUrlChange();
+          }, 300);
+        }
+      });
+    }
 
     // Search functionality
     this.elements.searchInput.addEventListener('input', 
@@ -1689,6 +1758,9 @@ class SidePanelInterface {
 
   async getVideoDataFromTab(tabId) {
     try {
+      // Wait a bit for YouTube page to load before extracting data
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
       const results = await chrome.scripting.executeScript({
         target: { tabId },
         function: () => {
@@ -1705,7 +1777,33 @@ class SidePanelInterface {
         }
       });
 
-      return results[0]?.result;
+      const data = results[0]?.result;
+      
+      // If we got default values, try again after a longer delay
+      if (data && (data.title === document.title || data.channel === 'Unknown Channel')) {
+        console.log('Retrying video data extraction after longer delay...');
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        const retryResults = await chrome.scripting.executeScript({
+          target: { tabId },
+          function: () => {
+            const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string');
+            const channelElement = document.querySelector('#owner #channel-name a');
+            const descElement = document.querySelector('#description-text');
+
+            return {
+              title: titleElement?.textContent?.trim() || document.title,
+              channel: channelElement?.textContent?.trim() || 'Unknown Channel',
+              description: descElement?.textContent?.trim() || '',
+              thumbnail: document.querySelector('video')?.poster || ''
+            };
+          }
+        });
+        
+        return retryResults[0]?.result || data;
+      }
+
+      return data;
     } catch (error) {
       console.error('Error getting video data from tab:', error);
       return null;
