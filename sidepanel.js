@@ -14,6 +14,9 @@
  * Compatible: Chrome Extension MV3, Vanilla JavaScript
  */
 
+// Import AIStatusManager
+import { AIStatusManager } from './lib/AIStatusManager.js';
+
 class SidePanelInterface {
   constructor() {
     this.currentTier = 1;

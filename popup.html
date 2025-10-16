@@ -217,19 +217,23 @@
       <div id="no-search-results" class="yt-shelf-hidden yt-shelf-text-center yt-shelf-text-gray-500 yt-shelf-mt-4">
         No videos found. Try different search terms or filters.
       </div>
+    </div>
+  </div>
       
-  <!-- Non-YouTube page message (auto-opens sidepanel) -->
+  <!-- Non-YouTube page message -->
   <div id="non-youtube-view" class="yt-shelf-hidden">
     <div class="yt-shelf-card yt-shelf-text-center">
-      <div class="yt-shelf-text-lg yt-shelf-font-semibold yt-shelf-mb-2">📚 Opening Library...</div>
-      <div class="yt-shelf-text-sm yt-shelf-text-gray-600">
-        Navigate to a YouTube video to save it quickly!
+      <div class="yt-shelf-text-lg yt-shelf-font-semibold yt-shelf-mb-2">📚 YouTube Knowledge Shelf</div>
+      <div class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-4">
+        Navigate to a YouTube video to save it quickly, or open the library to browse your collection.
       </div>
+      <button class="yt-shelf-btn yt-shelf-btn--primary" id="open-library-btn">
+        📚 Open Library
+      </button>
     </div>
   </div>
 
   <!-- Load vanilla JavaScript -->
-  <script src="lib/AIStatusManager.js"></script>
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

@@ -1,6 +1,9 @@
 // popup.js - Vanilla JavaScript for Chrome Extension Popup
 // No frameworks, no build tools, just pure JavaScript!
 
+// Import AIStatusManager
+import { AIStatusManager } from './lib/AIStatusManager.js';
+
 class YouTubeKnowledgeShelfPopup {
   constructor() {
     this.statusManager = null;
@@ -43,8 +46,8 @@ class YouTubeKnowledgeShelfPopup {
     const isYouTubeVideo = await this.checkIfYouTubeVideo();
     
     if (!isYouTubeVideo) {
-      // Not on YouTube video → Auto-open sidepanel
-      this.autoOpenSidepanel();
+      // Not on YouTube video → Show library view with manual sidepanel option
+      this.showNonYouTubeView();
       return;
     }
     
@@ -57,6 +60,9 @@ class YouTubeKnowledgeShelfPopup {
   async initAIStatusManager() {
     try {
       if (this.statusManager) return;
+      
+      console.log('Initializing AIStatusManager...');
+      
       const existing = window.__ytShelfStatusManager;
       if (existing && typeof existing.subscribe === 'function') {
         this.statusManager = existing;
@@ -116,22 +122,24 @@ class YouTubeKnowledgeShelfPopup {
     }
   }
   
-  async autoOpenSidepanel() {
+  showNonYouTubeView() {
     const nonYoutubeView = document.getElementById('non-youtube-view');
     if (nonYoutubeView) {
       nonYoutubeView.classList.remove('yt-shelf-hidden');
     }
     
-    try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      await chrome.sidePanel.open({ windowId: tab.windowId });
-      
-      // Close popup after short delay
-      setTimeout(() => window.close(), 500);
-    } catch (error) {
-      console.error('Failed to open sidepanel:', error);
-      // Still close popup
-      window.close();
+    // Set up manual sidepanel button if it exists
+    const openLibraryBtn = document.getElementById('open-library-btn');
+    if (openLibraryBtn) {
+      openLibraryBtn.addEventListener('click', async () => {
+        try {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          await chrome.sidePanel.open({ windowId: tab.windowId });
+          window.close();
+        } catch (error) {
+          console.error('Failed to open sidepanel:', error);
+        }
+      });
     }
   }
 
@@ -915,7 +923,11 @@ class YouTubeKnowledgeShelfPopup {
       'nav-library': 'library',
       'nav-collections': 'collections',
       'nav-chat': 'chat',
-      'nav-settings': 'settings'
+      'nav-settings': 'settings',
+      'nav-library-btn': 'library',
+      'nav-collections-btn': 'collections', 
+      'nav-chat-btn': 'chat',
+      'nav-settings-btn': 'settings'
     };
 
     Object.entries(navItems).forEach(([itemId, tabName]) => {
