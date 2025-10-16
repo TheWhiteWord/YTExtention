@@ -1,0 +1,357 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Save Video Entry Contract",
+  "description": "Contract for saving a new video entry with basic or advanced options",
+  "type": "object",
+  "definitions": {
+    "VideoMetadata": {
+      "type": "object",
+      "required": ["youtubeId", "title", "channelTitle", "publishedAt", "duration", "thumbnailUrl", "canonicalUrl"],
+      "properties": {
+        "youtubeId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{11}$",
+          "description": "YouTube video ID (11 characters)"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1,
+          "description": "Video title from YouTube"
+        },
+        "channelTitle": {
+          "type": "string",
+          "description": "Channel/author name"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 published date"
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Duration in seconds"
+        },
+        "description": {
+          "type": "string",
+          "description": "Video description text"
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Thumbnail image URL"
+        },
+        "canonicalUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://(www\\.youtube\\.com/watch\\?v=|youtu\\.be/)",
+          "description": "Full YouTube video URL"
+        }
+      }
+    },
+    "SaveVideoRequest": {
+      "type": "object",
+      "required": ["metadata", "collections"],
+      "properties": {
+        "metadata": {
+          "$ref": "#/definitions/VideoMetadata"
+        },
+        "collections": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "description": "Collection ID"
+          },
+          "description": "Collections to save video to"
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "description": "User-provided tags"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 10000,
+          "description": "Personal notes"
+        },
+        "aiOptions": {
+          "type": "object",
+          "properties": {
+            "generateSummary": {
+              "type": "boolean",
+              "default": true,
+              "description": "Generate AI summary (Tier 2+)"
+            },
+            "generateCategory": {
+              "type": "boolean",
+              "default": true,
+              "description": "Generate category suggestion (Tier 2+)"
+            },
+            "generateTags": {
+              "type": "boolean",
+              "default": true,
+              "description": "Generate AI tags (Tier 2+)"
+            },
+            "discoverConnections": {
+              "type": "boolean",
+              "default": false,
+              "description": "Find connections to other videos (Tier 3)"
+            },
+            "guidance": {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "User guidance for AI processing"
+            },
+            "preferredDirection": {
+              "type": "string",
+              "enum": ["technical", "educational", "business", "research", "personal", "creative"],
+              "description": "Directional summary preference"
+            }
+          }
+        }
+      }
+    },
+    "SaveVideoResponse": {
+      "type": "object",
+      "required": ["success", "videoEntryId"],
+      "properties": {
+        "success": {
+          "type": "boolean"
+        },
+        "videoEntryId": {
+          "type": "string",
+          "description": "Created video entry ID"
+        },
+        "aiInsights": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string",
+              "nullable": true
+            },
+            "suggestedCategory": {
+              "type": "string",
+              "nullable": true
+            },
+            "generatedTags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "processingStatus": {
+              "type": "string",
+              "enum": ["offline", "pending", "processing", "complete", "error"]
+            }
+          },
+          "description": "AI-generated insights (if Tier 2+ and successful)"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Non-fatal warnings (e.g., 'AI offline, saved without insights')"
+        },
+        "error": {
+          "type": "string",
+          "description": "Error message if success=false"
+        }
+      }
+    },
+    "PreviewVideoRequest": {
+      "type": "object",
+      "required": ["metadata"],
+      "properties": {
+        "metadata": {
+          "$ref": "#/definitions/VideoMetadata"
+        },
+        "collections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "notes": {
+          "type": "string"
+        },
+        "guidance": {
+          "type": "string"
+        }
+      }
+    },
+    "PreviewVideoResponse": {
+      "type": "object",
+      "required": ["success"],
+      "properties": {
+        "success": {
+          "type": "boolean"
+        },
+        "preview": {
+          "type": "object",
+          "properties": {
+            "metadata": {
+              "$ref": "#/definitions/VideoMetadata"
+            },
+            "aiInsights": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "suggestedCategory": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "generatedTags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "confidence": {
+                  "type": "number"
+                }
+              }
+            },
+            "userInputs": {
+              "type": "object",
+              "properties": {
+                "collections": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "notes": {
+                  "type": "string"
+                }
+              }
+            },
+            "validation": {
+              "type": "object",
+              "properties": {
+                "isValid": {
+                  "type": "boolean"
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "isDuplicate": {
+                  "type": "boolean"
+                },
+                "existingEntryId": {
+                  "type": "string",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        },
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "RegenerateAIRequest": {
+      "type": "object",
+      "required": ["videoEntryId"],
+      "properties": {
+        "videoEntryId": {
+          "type": "string",
+          "description": "ID of video entry to regenerate insights for"
+        },
+        "feedback": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Natural language feedback from user"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "regenerateSummary": {
+              "type": "boolean",
+              "default": true
+            },
+            "regenerateCategory": {
+              "type": "boolean",
+              "default": true
+            },
+            "regenerateTags": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        }
+      }
+    },
+    "RegenerateAIResponse": {
+      "type": "object",
+      "required": ["success"],
+      "properties": {
+        "success": {
+          "type": "boolean"
+        },
+        "aiInsights": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            },
+            "suggestedCategory": {
+              "type": "string"
+            },
+            "generatedTags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "confidence": {
+              "type": "number"
+            }
+          }
+        },
+        "error": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
