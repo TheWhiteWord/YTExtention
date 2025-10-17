@@ -5,6 +5,7 @@ import { AICoordinator } from '../../services/AICoordinator.js';
 import { OllamaDetection } from '../../services/OllamaDetection.js';
 import { VideoEntryRepository } from '../../models/VideoEntryRepository.js';
 import { CollectionRepository } from '../../models/CollectionRepository.js';
+import { setupMockIDB } from '../mocks/idb-mock.js';
 
 class IntegrationTestSuite {
   constructor() {
@@ -12,6 +13,9 @@ class IntegrationTestSuite {
     this.passed = 0;
     this.failed = 0;
     this.startTime = Date.now();
+    
+    // Setup mock IDB for Node.js testing
+    setupMockIDB();
   }
 
   async runTest(testName, testFunction) {

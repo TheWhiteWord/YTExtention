@@ -1,6 +1,16 @@
 // YouTubeExtractor.js - Converted from TypeScript (348 lines preserved)
 // Extracts comprehensive video metadata from YouTube pages
 
+// Wrap in IIFE to prevent redeclaration errors when script is injected multiple times
+(function() {
+  'use strict';
+  
+  // Only define if not already defined
+  if (typeof window.YouTubeExtractor !== 'undefined') {
+    console.log('ℹ️ YouTubeExtractor already loaded, skipping redefinition');
+    return;
+  }
+
 class YouTubeExtractor {
   constructor() {
     this.currentVideoId = null;
@@ -402,4 +412,46 @@ if (document.readyState === 'loading') {
 // Make available globally for content script
 window.youtubeExtractor = youtubeExtractor;
 
-export { YouTubeExtractor };
+// Set up message listener for metadata extraction requests
+if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.kind === 'extract-video-metadata') {
+      // Handle async extraction
+      (async () => {
+        try {
+          const extractor = window.youtubeExtractor || new YouTubeExtractor();
+          const metadata = await extractor.extractVideoMetadata();
+          
+          if (metadata) {
+            sendResponse({ 
+              success: true, 
+              data: metadata,
+              timestamp: new Date().toISOString()
+            });
+          } else {
+            sendResponse({ 
+              success: false, 
+              error: 'Not a YouTube video page or unable to extract metadata'
+            });
+          }
+        } catch (error) {
+          console.error('Error in metadata extraction:', error);
+          sendResponse({ 
+            success: false, 
+            error: error.message || 'Extraction failed'
+          });
+        }
+      })();
+      
+      return true; // Keep channel open for async response
+    }
+  });
+}
+
+// Make YouTubeExtractor globally available
+window.YouTubeExtractor = YouTubeExtractor;
+
+})(); // End IIFE
+
+// No export needed - this file is injected as a content script
+// The YouTubeExtractor class is available in the page context when injected

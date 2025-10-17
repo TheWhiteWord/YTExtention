@@ -192,12 +192,70 @@ const mockIDB = {
 // For Node.js testing environment
 if (typeof globalThis !== 'undefined' && typeof globalThis.window === 'undefined') {
   globalThis.mockIDB = mockIDB;
+  
+  // Also mock the global indexedDB object for tests that reference it directly
+  globalThis.indexedDB = {
+    open: (name, version) => {
+      return mockIDB.openDB(name, version, {
+        upgrade: (db) => {
+          // Create stores on upgrade if they don't exist
+          if (!db.objectStoreNames.contains('videoEntries')) {
+            db.createObjectStore('videoEntries');
+          }
+          if (!db.objectStoreNames.contains('categories')) {
+            db.createObjectStore('categories');
+          }
+          if (!db.objectStoreNames.contains('tags')) {
+            db.createObjectStore('tags');
+          }
+          if (!db.objectStoreNames.contains('userQueries')) {
+            db.createObjectStore('userQueries');
+          }
+          if (!db.objectStoreNames.contains('knowledgeConnections')) {
+            db.createObjectStore('knowledgeConnections');
+          }
+          if (!db.objectStoreNames.contains('uiState')) {
+            db.createObjectStore('uiState');
+          }
+        }
+      });
+    }
+  };
 }
 
 // Helper function to setup mock IDB for tests
 export function setupMockIDB() {
   if (typeof globalThis !== 'undefined' && typeof globalThis.window === 'undefined') {
     globalThis.mockIDB = mockIDB;
+    
+    // Also mock the global indexedDB object
+    globalThis.indexedDB = {
+      open: (name, version) => {
+        return mockIDB.openDB(name, version, {
+          upgrade: (db) => {
+            // Create stores on upgrade if they don't exist
+            if (!db.objectStoreNames.contains('videoEntries')) {
+              db.createObjectStore('videoEntries');
+            }
+            if (!db.objectStoreNames.contains('categories')) {
+              db.createObjectStore('categories');
+            }
+            if (!db.objectStoreNames.contains('tags')) {
+              db.createObjectStore('tags');
+            }
+            if (!db.objectStoreNames.contains('userQueries')) {
+              db.createObjectStore('userQueries');
+            }
+            if (!db.objectStoreNames.contains('knowledgeConnections')) {
+              db.createObjectStore('knowledgeConnections');
+            }
+            if (!db.objectStoreNames.contains('uiState')) {
+              db.createObjectStore('uiState');
+            }
+          }
+        });
+      }
+    };
   }
   return mockIDB;
 }

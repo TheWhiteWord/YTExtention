@@ -741,6 +741,7 @@
 /* Container */
 .preview-modal__container {
   position: relative;
+  z-index: 1; /* Above backdrop */
   width: 90vw;
   max-width: 800px;
   max-height: 90vh;

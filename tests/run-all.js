@@ -17,10 +17,15 @@ import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
 import { DataModelsTestSuite } from './unit/models/data-models.test.js';
 import { ContractTestSuite } from './contract/contracts.test.js';
 import { CategoryTagContractTestSuite } from './contract/category-tag-management.test.js';
+import { SaveVideoContractTestSuite } from './contract/save-video.test.js';
 import { IntegrationTestSuite } from './integration/integration.test.js';
+import { VideoMetadataExtractionTestSuite } from './integration/video-metadata-extraction.test.js';
+import { SaveWorkflowTestSuite } from './integration/save-workflow.test.js';
 import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
 import { MultiSelectDropdownTestSuite } from './unit/lib/multiselect-dropdown.test.js';
 import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
+import { OllamaPrerequisiteTestSuite } from './unit/services/ollama-prerequisite.test.js';
+import { ValidationTestSuite } from './unit/validation/save-form-validation.test.js';
 import { testWithRealModels } from './test-real-models.js';
 import fs from 'fs';
 import path from 'path';
@@ -372,15 +377,20 @@ class MasterTestRunner {
           await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
           await this.runTestSuite(MultiSelectDropdownTestSuite, 'MultiSelectDropdown Component Tests');
           await this.runTestSuite(PreviewModalTestSuite, 'PreviewModal Component Tests');
+          await this.runTestSuite(OllamaPrerequisiteTestSuite, 'OllamaPrerequisiteChecker Tests');
+          await this.runTestSuite(ValidationTestSuite, 'Save Form Validation Tests');
         }
 
         if (this.options.runContract) {
           await this.runTestSuite(ContractTestSuite, 'Contract Tests');
           await this.runTestSuite(CategoryTagContractTestSuite, 'Category/Tag Management Contract Tests');
+          await this.runTestSuite(SaveVideoContractTestSuite, 'Save Video Workflow Contract Tests');
         }
 
         if (this.options.runIntegration) {
           await this.runTestSuite(IntegrationTestSuite, 'Integration Tests');
+          await this.runTestSuite(VideoMetadataExtractionTestSuite, 'Video Metadata Extraction Tests');
+          await this.runTestSuite(SaveWorkflowTestSuite, 'Save Workflow Integration Tests');
         }
       }
 

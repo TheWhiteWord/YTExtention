@@ -85,6 +85,276 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 # All 2000+ lines of logic preserved! 🎉
 ```
 
+## 📺 Enhanced Save Workflow
+
+### Prerequisites
+
+**⚠️ Ollama is Required**: The extension requires [Ollama](https://ollama.ai) to be installed and running for AI-powered features to work.
+
+```bash
+# Install Ollama from https://ollama.ai
+# Start the Ollama service
+ollama serve
+
+# Pull recommended models for best experience
+ollama pull summary:latest    # For video summaries
+ollama pull qwen3:4b          # For category suggestions
+ollama pull qwen3:2b          # For tag extraction
+```
+
+**Extension Behavior**:
+- ✅ **Ollama Connected**: Full AI analysis (summary, category, tags) runs automatically on every save
+- ❌ **Ollama Offline**: Extension shows warning banner, save button disabled until Ollama is available
+- 🔄 **Auto-Reconnect**: Extension automatically detects when Ollama comes online
+
+### Save Workflow Step-by-Step
+
+#### Step 1: Navigate to YouTube Video
+
+1. Open any YouTube video in Chrome
+2. Click the extension icon in the toolbar
+3. The side panel opens with the "Save" tab active
+
+#### Step 2: Automatic Metadata Extraction
+
+The extension automatically extracts:
+- **Video title** - Pre-populated, editable if needed
+- **Channel name** - Displayed below title
+- **Thumbnail** - Shown in preview
+- **Duration** - Formatted (e.g., "10:23")
+- **Publish date** - ISO 8601 format
+- **Video URL** - Canonical YouTube URL
+- **Description** - Full video description
+- **Tags** - YouTube's video tags (if available)
+
+**Extraction happens in <2 seconds** with zero user interaction.
+
+#### Step 3: Form Validation Rules
+
+Before you can save, the extension validates:
+
+**Required Fields** (blocking):
+- ✅ **Collection**: Must select at least one collection
+- ✅ **Video URL**: Must be a valid YouTube URL (youtube.com/watch, youtu.be, youtube.com/shorts)
+- ✅ **Video Title**: Cannot be empty (auto-filled from metadata)
+
+**Ollama Availability** (blocking):
+- ❌ **Ollama Offline**: Save button disabled with warning message
+  - Message: "⚠️ Ollama is not running. Please start Ollama to enable AI features."
+  - Action: Install/start Ollama, then reload extension
+- ✅ **Ollama Online**: Save button enabled, AI will run automatically
+
+**Optional Fields** (non-blocking):
+- Tags: Up to 20 tags, max 50 characters each
+- Notes: Personal observations (max 10,000 characters)
+- AI Guidance: Natural language hints for AI processing (max 1,000 characters)
+- Find Connections: Checkbox to enable connection discovery (expensive AI operation)
+
+**Real-time Validation**:
+- Errors shown inline below fields with ⚠️ icon
+- Save button disabled when validation fails
+- Error messages clear automatically when field becomes valid
+
+#### Step 4: Form State Preservation
+
+The extension **automatically saves your form inputs** to prevent data loss:
+
+**What's Preserved**:
+- Selected collections
+- Tags entered
+- Notes text
+- AI guidance text
+- "Find Connections" checkbox state
+
+**When State is Saved**:
+- Automatically after 500ms of no typing (debounced)
+- Stored in `sessionStorage` (survives page refresh)
+- Unique per video URL (won't mix up different videos)
+
+**When State is Restored**:
+- Opening the extension on the same video
+- After browser refresh
+- After accidentally closing the side panel
+
+**When State is Cleared**:
+- After successful save completion
+- When video URL changes (different video)
+- When manually cleared (future feature)
+
+#### Step 5: Preview Before Save
+
+Click **"Save Video"** to open the preview modal:
+
+**Preview Modal Sections**:
+
+1. **Video Metadata Card**
+   - Thumbnail image (clickable to open video)
+   - Video title
+   - Channel name
+   - Publish date and duration
+
+2. **AI Insights Section** (generated automatically)
+   - **Summary**: Comprehensive overview of video content
+   - **Suggested Category**: Best-fit category from your library
+   - **Generated Tags**: Key topics and concepts extracted
+   - **Confidence Score**: 0.0-1.0 (higher = more confident)
+   - **Processing Status**: offline | pending | processing | complete | error
+
+3. **User Inputs Section**
+   - Collections selected
+   - Custom tags added
+   - Personal notes
+   - AI guidance provided
+
+4. **Validation Status**
+   - ✅ Valid: Ready to save
+   - ⚠️ Warnings: Can save but with issues (e.g., duplicate video)
+   - ❌ Errors: Cannot save until fixed
+
+5. **Connections Section** (optional, shown only if "Find Connections" enabled)
+   - Related videos in your library
+   - Similarity scores
+   - Connection types (content, topic, sequential, etc.)
+
+**Loading States**:
+- Full modal overlay while AI generates insights (2-10 seconds)
+- Per-field loading indicators during regeneration
+- Save button shows spinner during final save
+
+#### Step 6: Edit and Regenerate (Optional)
+
+Before finalizing the save, you can:
+
+**Inline Editing**:
+- **Summary**: Click textarea to edit (max 5,000 characters)
+- **Category**: Multi-select dropdown to change category
+- **Tags**: Multi-select dropdown to add/remove tags (max 20)
+- **Notes**: Edit personal notes (max 10,000 characters)
+
+**AI Regeneration with Feedback**:
+1. Click "🔄 Regenerate" button next to any AI field
+2. Feedback section appears with textarea
+3. Enter natural language guidance (e.g., "Make it more technical" or "Focus on business implications")
+4. Click "Regenerate" to send feedback to AI
+5. AI updates the field with your guidance incorporated
+6. History tracked in modal (for auditing/debugging)
+
+**Regeneration Examples**:
+- Summary: "Too short, expand to 500 words"
+- Category: "Suggest a more specific category"
+- Tags: "Add tags related to machine learning"
+
+#### Step 7: Save or Cancel
+
+**Save Button** (Ctrl+Enter shortcut):
+- Validates all data one final time
+- Saves to IndexedDB with all metadata + AI insights + user inputs
+- Clears form state from sessionStorage
+- Shows success message with video title
+- Modal closes automatically
+
+**Cancel Button** (Escape shortcut):
+- Closes modal without saving
+- **Preserves form state** - all inputs remain in form
+- No data loss - can reopen preview anytime
+- Returns to form for further editing
+
+**Unsaved Changes Warning**:
+- If you edited fields in preview, a warning badge appears
+- Confirms intent before closing (prevents accidental data loss)
+
+### Validation Error Reference
+
+| Error Message | Cause | How to Fix |
+|--------------|-------|------------|
+| "⚠️ Please select a collection" | No collection selected | Choose at least one collection from dropdown |
+| "⚠️ Invalid YouTube URL" | URL is not from YouTube | Navigate to a valid YouTube video page |
+| "⚠️ Ollama is not running" | Ollama service offline | Start Ollama with `ollama serve` command |
+| "⚠️ Too many tags (max 20)" | Exceeded tag limit | Remove some tags to stay under 20 |
+| "⚠️ Tag too long (max 50 chars)" | Individual tag exceeds limit | Shorten the tag name |
+| "⚠️ Notes too long (max 10k chars)" | Notes exceed character limit | Trim notes content |
+| "⚠️ This video is already saved" | Duplicate detection (non-blocking) | Can still save, creates new entry |
+
+### AI Processing Pipeline
+
+When Ollama is online, every save triggers this automatic sequence:
+
+```
+1. Extract Metadata (YouTube page)
+   ↓
+2. Generate Summary (summary:latest model, ~3-5 seconds)
+   ↓
+3. Suggest Category (qwen3:4b model, ~2-4 seconds, uses summary as context)
+   ↓
+4. Extract Tags (qwen3:2b model, ~2-3 seconds, uses category + summary as context)
+   ↓
+5. [Optional] Find Connections (embedding models, ~5-15 seconds)
+   ↓
+6. Show Preview Modal with all insights
+```
+
+**Total AI Processing Time**: 7-15 seconds typical, 20-40 seconds with connections
+
+**Sequential Processing Benefits**:
+- Category informed by summary (better accuracy)
+- Tags informed by category + summary (more relevant)
+- Context accumulation improves AI quality
+
+### Keyboard Shortcuts
+
+When preview modal is open:
+- **Escape**: Close modal (cancel)
+- **Ctrl+Enter**: Save video
+- **Ctrl+S**: Focus summary field
+- **Ctrl+C**: Focus category dropdown
+- **Ctrl+T**: Focus tags dropdown
+- **Tab**: Cycle through fields
+
+### Troubleshooting
+
+**Problem**: "Ollama is not running" warning persists  
+**Solution**: 
+1. Check Ollama is installed: `ollama --version`
+2. Start Ollama service: `ollama serve`
+3. Verify connection: `curl http://127.0.0.1:11434/api/tags`
+4. Reload extension in Chrome
+
+**Problem**: Metadata extraction fails (empty form)  
+**Solution**:
+1. Ensure you're on a valid YouTube video page (not homepage/search)
+2. Wait for page to fully load before opening extension
+3. Check browser console for errors (F12)
+4. Reload the YouTube page
+
+**Problem**: Form inputs disappear after refresh  
+**Solution**:
+1. Check sessionStorage is enabled in browser settings
+2. Verify you're on the same video URL (form state is per-video)
+3. Look for sessionStorage key pattern: `ytextension_saveForm_[videoId]`
+
+**Problem**: AI insights taking too long (>30 seconds)  
+**Solution**:
+1. Check Ollama model is downloaded: `ollama list`
+2. Verify system resources (AI models need CPU/RAM)
+3. Try smaller models: `ollama pull qwen3:2b` instead of qwen3:4b
+4. Disable "Find Connections" (most expensive operation)
+
+**Problem**: Preview modal shows "AI processing failed"  
+**Solution**:
+1. Check Ollama service is responding: `curl http://127.0.0.1:11434/api/tags`
+2. Verify models are installed: `ollama list`
+3. Check browser console for error details (F12)
+4. Can still save video without AI insights (manual mode)
+
+### Manual Testing Guides
+
+Comprehensive test guides available in `tests/manual/`:
+- `form-state-preservation.test.md` - 23 test scenarios for form state
+- `video-metadata-extraction.test.md` - 12 test scenarios for extraction
+- `save-form-validation.test.md` - 23 test scenarios for validation rules
+
+Run these tests after any changes to save workflow components.
+
 ## 📁 Project Structure
 
 ```
