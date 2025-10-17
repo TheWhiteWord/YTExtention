@@ -436,6 +436,124 @@ const insights = await ai.processVideo({
 // insights = { summary, suggestedCategory, generatedTags, confidence }
 ```
 
+**Using MultiSelectDropdown Component:**
+```javascript
+import { MultiSelectDropdown } from './lib/MultiSelectDropdown.js';
+
+// Create dropdown for category selection
+const categoryDropdown = new MultiSelectDropdown({
+  container: document.querySelector('#category-container'),
+  options: [
+    { id: 'cat-1', name: 'Programming', icon: '💻', usageCount: 15 },
+    { id: 'cat-2', name: 'Tutorial', icon: '📚', usageCount: 8 }
+  ],
+  selected: ['cat-1'],  // Pre-selected IDs
+  maxSelections: 1,     // Single selection mode
+  allowCreate: true,    // Allow inline creation
+  searchable: true,     // Enable search/filter
+  placeholder: 'Select category...',
+  
+  // Callbacks
+  onChange: (selectedOptions) => {
+    console.log('Selected:', selectedOptions);
+  },
+  onCreate: async (newItem) => {
+    // Create category in database
+    const category = await categoryRepo.create({ name: newItem.name });
+    return {
+      id: category.categoryId,
+      name: category.name,
+      normalizedName: category.normalizedName,
+      usageCount: 0
+    };
+  },
+  onSearch: (query) => {
+    // Optional: Load async results
+  }
+});
+
+// Programmatic control
+categoryDropdown.addSelection('cat-2');
+categoryDropdown.removeSelection('cat-1');
+categoryDropdown.setOptions(newOptions);
+categoryDropdown.open();
+categoryDropdown.close();
+categoryDropdown.destroy();  // Cleanup
+```
+
+**Using PreviewModal Component:**
+```javascript
+import { PreviewModal } from './lib/PreviewModal.js';
+import { CategoryRepository } from './models/CategoryRepository.js';
+import { TagRepository } from './models/TagRepository.js';
+
+// Create modal instance (reusable)
+const previewModal = new PreviewModal({
+  title: 'Preview Video',
+  allowEditing: true,
+  allowRegeneration: true,
+  showConnections: false,  // Tier 3 feature
+  categoryRepository: new CategoryRepository(),
+  tagRepository: new TagRepository(),
+  
+  // Callbacks
+  onSave: async (editedData) => {
+    console.log('Saving with modifications:', editedData.modifications);
+    await videoRepo.update(videoId, editedData);
+  },
+  onCancel: () => {
+    console.log('User cancelled');
+  },
+  onRegenerate: async (field, feedback) => {
+    // Call AICoordinator to regenerate specific field
+    const result = await aiCoordinator.regenerateField(videoId, field, feedback);
+    return result;
+  },
+  onFieldChange: (field, oldValue, newValue) => {
+    console.log(`${field} changed: ${oldValue} → ${newValue}`);
+  }
+});
+
+// Populate and show modal
+previewModal.populate({
+  metadata: {
+    title: 'Learn JavaScript in 10 Minutes',
+    channelTitle: 'CodeMaster',
+    thumbnailUrl: 'https://...',
+    publishedAt: '2025-10-15T10:00:00Z',
+    duration: 600,
+    canonicalUrl: 'https://youtube.com/watch?v=abc123'
+  },
+  aiInsights: {
+    summary: 'Comprehensive JavaScript tutorial...',
+    suggestedCategory: 'cat-1',
+    generatedTags: ['tag-1', 'tag-2'],
+    confidence: 0.87
+  },
+  userInputs: {
+    notes: 'Watch later for project',
+    collections: ['default']
+  },
+  validation: {
+    isValid: true,
+    errors: [],
+    isDuplicate: false
+  }
+});
+
+previewModal.open();
+
+// Programmatic control
+previewModal.setSummary('Updated summary');
+previewModal.setCategory('cat-2');
+previewModal.setTags(['tag-3', 'tag-4']);
+previewModal.setLoading(true, 'Regenerating summary...');
+previewModal.showBanner('warning', 'This video is already saved');
+previewModal.validate();
+previewModal.close();
+previewModal.destroy();  // Cleanup when done
+```
+
 **Chrome Extension APIs:**
 ```javascript
 // Send message to background script

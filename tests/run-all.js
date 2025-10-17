@@ -19,6 +19,8 @@ import { ContractTestSuite } from './contract/contracts.test.js';
 import { CategoryTagContractTestSuite } from './contract/category-tag-management.test.js';
 import { IntegrationTestSuite } from './integration/integration.test.js';
 import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
+import { MultiSelectDropdownTestSuite } from './unit/lib/multiselect-dropdown.test.js';
+import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
 import { testWithRealModels } from './test-real-models.js';
 import fs from 'fs';
 import path from 'path';
@@ -368,6 +370,8 @@ class MasterTestRunner {
           await this.runTestSuite(AIServicesTestSuite, 'AI Services Tests');
           await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
           await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
+          await this.runTestSuite(MultiSelectDropdownTestSuite, 'MultiSelectDropdown Component Tests');
+          await this.runTestSuite(PreviewModalTestSuite, 'PreviewModal Component Tests');
         }
 
         if (this.options.runContract) {

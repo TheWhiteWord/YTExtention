@@ -625,8 +625,15 @@ Keep responses concise and actionable.
     
     // Emit to document for UI components to listen (browser environment)
     if (typeof document !== 'undefined' && typeof CustomEvent !== 'undefined') {
-      const event = new CustomEvent('ai-processing-update', { detail: eventData });
-      document.dispatchEvent(event);
+      try {
+        const event = new CustomEvent('ai-processing-update', { detail: eventData });
+        document.dispatchEvent(event);
+      } catch (error) {
+        // JSDOM environment may have issues with CustomEvent - log and continue
+        if (process && process.env && process.env.NODE_ENV !== 'production') {
+          console.warn('[AICoordinator] Failed to dispatch processing event:', error.message);
+        }
+      }
     }
     
     // Also store in processing queue for polling
@@ -652,8 +659,15 @@ Keep responses concise and actionable.
     };
     
     if (typeof document !== 'undefined' && typeof CustomEvent !== 'undefined') {
-      const event = new CustomEvent('ollama-status-update', { detail: eventData });
-      document.dispatchEvent(event);
+      try {
+        const event = new CustomEvent('ollama-status-update', { detail: eventData });
+        document.dispatchEvent(event);
+      } catch (error) {
+        // JSDOM environment may have issues with CustomEvent - log and continue
+        if (process && process.env && process.env.NODE_ENV !== 'production') {
+          console.warn('[AICoordinator] Failed to dispatch Ollama event:', error.message);
+        }
+      }
     }
     
     // Console output for Node.js environment

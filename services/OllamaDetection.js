@@ -747,8 +747,15 @@ class OllamaDetection {
 
     // Emit DOM event for UI integration (browser environment)
     if (typeof document !== 'undefined' && typeof CustomEvent !== 'undefined') {
-      const domEvent = new CustomEvent(`ollama-${eventType}`, { detail: event });
-      document.dispatchEvent(domEvent);
+      try {
+        const domEvent = new CustomEvent(`ollama-${eventType}`, { detail: event });
+        document.dispatchEvent(domEvent);
+      } catch (error) {
+        // JSDOM environment may have issues with CustomEvent - log and continue
+        if (process && process.env && process.env.NODE_ENV !== 'production') {
+          console.warn(`[OllamaDetection] Failed to dispatch ${eventType} event:`, error.message);
+        }
+      }
     }
 
     // Console log for Node.js environment
