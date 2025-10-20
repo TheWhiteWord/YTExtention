@@ -46,18 +46,21 @@ tests/
 ├── unit/                                   # Unit tests for isolated components
 │   ├── services/
 │   │   ├── ai-services.test.js            # AI service tests (6/6 passing)
+│   │   ├── ai-coordinator.test.js         # AICoordinator (10/10 passing) - PHASE 4
+│   │   ├── ai-model-selector.test.js      # AIModelSelector (29/29 passing) - PHASE 4
+│   │   ├── ai-prompt-templates.test.js    # AIPromptTemplates (32/32 passing) - PHASE 4
+│   │   ├── ollama-availability.test.js    # OllamaAvailabilityService (13/13 passing) - PHASE 4
 │   │   └── ollama-prerequisite.test.js    # OllamaPrerequisiteChecker (14/19 passing)
 │   ├── models/
-│   │   ├── data-models.test.js            # Repository tests (5/5 passing)
+│   │   ├── data-models.test.js            # Repository tests (20/20 passing) - enhanced in Phase 4
 │   │   ├── category.test.js               # Category entity (18/18 passing)
 │   │   ├── tag.test.js                    # Tag entity (18/18 passing)
 │   │   ├── category-repository.test.js    # CategoryRepository (20/20 passing)
 │   │   └── tag-repository.test.js         # TagRepository (22/22 passing)
 │   ├── lib/
 │   │   ├── ai-status-manager.test.js      # Status tracking (5/5 passing)
-│   │   ├── multiselect-dropdown.test.js   # MultiSelectDropdown (32/32 passing)
+│   │   ├── multiselect-dropdown.test.js   # MultiSelectDropdown (24/24 passing)
 │   │   ├── preview-modal.test.js          # PreviewModal (32/32 passing)
-│   │   ├── save-form-validation.test.js   # Form validation (50/50 passing)
 │   │   └── simple-idb.test.js             # IDB wrapper tests
 │   └── algorithms/
 │       └── similarity-matcher.test.js      # Similarity algorithms
@@ -72,7 +75,8 @@ tests/
 │
 ├── integration/                            # Multi-component workflow tests
 │   ├── integration.test.js                # End-to-end workflows (partial)
-│   ├── ai-coordination.test.js            # AI pipeline integration
+│   ├── ai-coordination.test.js            # AI pipeline integration (deprecated)
+│   ├── ai-processing.test.js              # AI processing workflow (12/12 passing) - PHASE 4
 │   ├── database-migration.test.js         # Schema v2→v3 migration (5/12)
 │   ├── save-workflow.test.js              # Save workflow (15/15 passing) - PHASE 3
 │   ├── video-metadata-extraction.test.js  # Metadata extraction (18/18 passing) - PHASE 3

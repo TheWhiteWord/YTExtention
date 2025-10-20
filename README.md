@@ -377,12 +377,17 @@ YTExtention/
 │   └── Tag.js                      # Tag entity with validation
 │
 ├── services/               # Business logic layer
-│   ├── AICoordinator.js            # Orchestrates AI processing pipeline
-│   ├── AIPromptTemplates.js        # Direction-aware prompt templates
+│   ├── AICoordinator.js            # Orchestrates AI processing pipeline (sequential)
+│   ├── AIPromptTemplates.js        # Prompt generation (v2.0.0 with category/tags)
+│   ├── AIModelSelector.js          # Task-based model routing with fallbacks
+│   ├── AIConfiguration.js          # AI configuration management
 │   ├── DynamicSummarizer.js        # Multi-direction summarization
 │   ├── ConnectionDiscovery.js      # Knowledge graph algorithms
 │   ├── OllamaDetection.js          # Ollama availability checking
-│   └── OllamaStatusCache.js        # Ollama connection state management
+│   ├── OllamaAvailabilityService.js # Auto-reconnect with exponential backoff
+│   ├── OllamaPrerequisiteChecker.js # Prerequisite checking with setup guide
+│   ├── OllamaStatusCache.js        # Ollama connection state management
+│   └── OllamaAPIClient.js          # Ollama API client wrapper
 │
 ├── lib/                    # Shared utilities
 │   ├── idb-compat.js              # IndexedDB wrapper for compatibility
@@ -390,7 +395,9 @@ YTExtention/
 │   ├── DatabaseMigration.js       # Schema v2 → v3 migration logic
 │   ├── messaging.js               # Extension message routing
 │   ├── AIStatusManager.js         # AI processing status tracking
-│   └── KeyboardShortcuts.js       # Keyboard navigation
+│   ├── KeyboardShortcuts.js       # Keyboard navigation
+│   ├── MultiSelectDropdown.js     # Reusable multi-select component (Phase 2)
+│   └── PreviewModal.js            # Preview modal with inline editing (Phase 2)
 │
 ├── algorithms/             # Standalone algorithms
 │   └── SimilarityMatcher.js       # 5 similarity matching strategies
@@ -403,13 +410,18 @@ YTExtention/
 │
 ├── tests/                  # Comprehensive test suite
 │   ├── run-all.js                 # Master test runner
-│   ├── unit/                      # Unit tests for models/services
-│   ├── contract/                  # JSON schema contract tests
-│   ├── integration/               # Workflow integration tests
+│   ├── unit/                      # Unit tests for models/services/lib
+│   │   ├── services/              # AI services (6 test files)
+│   │   ├── models/                # Repositories and entities (5 test files)
+│   │   ├── lib/                   # UI components and utilities (3 test files)
+│   │   └── algorithms/            # Similarity matcher tests
+│   ├── contract/                  # JSON schema contract tests (3 test files)
+│   ├── integration/               # Workflow integration tests (7 test files: 4 active, 2 deprecated, 1 general)
+│   ├── manual/                    # Manual testing guides (3 guides)
 │   └── mocks/                     # Mock implementations for testing
 │
 └── specs/                  # Feature specifications
-    └── 003-update-the-video/      # Current feature (Phase 1 complete)
+    └── 003-update-the-video/      # Current feature (Phase 4 complete)
         ├── plan.md
         ├── data-model.md
         ├── tasks.md               # Implementation task breakdown
@@ -863,31 +875,34 @@ Upload the zip file to Chrome Web Store or distribute directly.
 
 ## 🗺️ Roadmap
 
-### Phase 1: Foundation ✅ COMPLETE (90%)
+### Phase 1: Foundation ✅ COMPLETE
 - [x] Remove tier selection UI (cleanup)
 - [x] Category and Tag repositories with deduplication
 - [x] Database migration to v3 schema
 - [x] BaseRepository pattern (eliminated 116 lines of duplication)
 - [x] Contract tests for category/tag management (17/17 passing)
 - [x] Foundation refactoring checkpoint
-- [ ] **Task 009: Documentation update** (current task)
+- [x] Documentation update
 
-### Phase 2: UI Components (Next)
-- [ ] Multi-select dropdown component (categories/tags)
-- [ ] Preview modal with inline editing
-- [ ] Styles and design system updates
+### Phase 2: UI Components ✅ COMPLETE
+- [x] Multi-select dropdown component (categories/tags)
+- [x] Preview modal with inline editing
+- [x] Styles and design system updates
 
-### Phase 3: Enhanced Save Workflow
-- [ ] Ollama prerequisite detection
-- [ ] Form state preservation
-- [ ] Video metadata auto-extraction
-- [ ] Validation with Ollama availability check
+### Phase 3: Enhanced Save Workflow ✅ COMPLETE
+- [x] Ollama prerequisite detection
+- [x] Form state preservation
+- [x] Video metadata auto-extraction
+- [x] Validation with Ollama availability check
 
-### Phase 4: AI Enhancement
-- [ ] Always-on AI processing (no toggles)
-- [ ] Natural language feedback for regeneration
-- [ ] Sequential model processing
-- [ ] Directional summary generation
+### Phase 4: AI Enhancement ✅ COMPLETE
+- [x] Always-on AI processing (no toggles)
+- [x] Natural language feedback for regeneration
+- [x] Sequential model processing (AICoordinator)
+- [x] Directional summary generation (AIPromptTemplates v2.0.0)
+- [x] Task-based model routing (AIModelSelector)
+- [x] Ollama auto-reconnect with exponential backoff
+- [x] Comprehensive AI service test coverage (94 unit + 54 contract + 35 integration)
 
 ### Phase 5: Preview & Edit
 - [ ] Preview modal with AI insights

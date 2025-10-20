@@ -443,6 +443,11 @@ class SidePanelInterface {
           this.handleAIStatusUpdate(message.data);
           break;
           
+        case 'ai-preview-progress':
+          // Handle AI preview progress updates
+          this.handleAIPreviewProgress(message.payload);
+          break;
+          
         case 'video-captured':
           this.handleVideoCaptured(message.data);
           break;
@@ -2769,6 +2774,9 @@ class SidePanelInterface {
     console.log('🤖 Generating AI insights for preview...');
 
     try {
+      // Update loading message
+      this.previewModal.setLoading(true, 'Initializing AI processing...');
+
       // Call background script to generate AI insights
       const response = await chrome.runtime.sendMessage({
         kind: 'generate-preview-insights',
@@ -2792,12 +2800,27 @@ class SidePanelInterface {
           this.previewModal.setSummary(insights.summary);
         }
         
+        // Handle category - AI returns name, we need ID
         if (insights.suggestedCategory) {
-          this.previewModal.setCategory(insights.suggestedCategory);
+          const categoryId = await this._resolveCategoryToId(insights.suggestedCategory);
+          if (categoryId) {
+            this.previewModal.setCategory(categoryId);
+          }
         }
         
+        // Handle tags - AI returns names, we need IDs
         if (insights.generatedTags && insights.generatedTags.length > 0) {
-          this.previewModal.setTags(insights.generatedTags);
+          const tagIds = await this._resolveTagsToIds(insights.generatedTags);
+          if (tagIds.length > 0) {
+            this.previewModal.setTags(tagIds);
+          }
+        }
+
+        // Show success banner if processing was partial or had warnings
+        if (insights.processingStatus === 'error' && insights.errorMessage) {
+          this.previewModal.showBanner('warning', `⚠️ ${insights.errorMessage}`);
+        } else if (insights.processingStatus === 'complete') {
+          console.log('✅ AI insights generated successfully');
         }
 
         console.log('✅ AI insights generated for preview');
@@ -2807,6 +2830,126 @@ class SidePanelInterface {
     } catch (error) {
       console.error('Failed to generate preview AI insights:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Handle AI preview progress updates from background
+   * @param {Object} payload - Progress update payload
+   */
+  handleAIPreviewProgress(payload) {
+    const { progress, stage, data } = payload;
+    
+    // Map stage to user-friendly messages
+    const stageMessages = {
+      'initializing': 'Initializing AI processing...',
+      'generating-summary': `Generating summary... ${Math.round(progress)}%`,
+      'generating-category': `Classifying video... ${Math.round(progress)}%`,
+      'generating-tags': `Generating tags... ${Math.round(progress)}%`,
+      'complete': 'AI processing complete!'
+    };
+
+    const message = stageMessages[stage] || `Processing... ${Math.round(progress)}%`;
+    
+    if (this.previewModal && this.previewModal.isOpen) {
+      this.previewModal.setLoading(true, message);
+    }
+    
+    console.log(`🔄 AI Preview Progress: ${stage} (${Math.round(progress)}%)`);
+  }
+
+  /**
+   * Resolve category name to ID (find existing or create new)
+   * @param {string} categoryName - Category name from AI
+   * @returns {Promise<string|null>} Category ID or null
+   * @private
+   */
+  async _resolveCategoryToId(categoryName) {
+    if (!categoryName || typeof categoryName !== 'string') {
+      return null;
+    }
+
+    try {
+      const categoryRepo = this.getCategoryRepository();
+      
+      // Try to find existing category by normalized name
+      const normalizedName = categoryName.toLowerCase().trim();
+      const allCategories = await categoryRepo.getAll();
+      const existing = allCategories.find(c => c.normalizedName === normalizedName);
+      
+      if (existing) {
+        return existing.categoryId;
+      }
+      
+      // Create new category if not found
+      const newCategory = await categoryRepo.create(categoryName);
+      console.log(`✨ Created new category: ${categoryName} (${newCategory.categoryId})`);
+      
+      // Add to dropdown so it's available for selection
+      if (this.previewModal?.categoryDropdown) {
+        this.previewModal.categoryDropdown.addOption({
+          id: newCategory.categoryId,
+          name: newCategory.name,
+          normalizedName: newCategory.normalizedName
+        });
+      }
+      
+      return newCategory.categoryId;
+    } catch (error) {
+      console.error('Failed to resolve category:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Resolve tag names to IDs (find existing or create new)
+   * @param {Array<string>} tagNames - Tag names from AI
+   * @returns {Promise<Array<string>>} Tag IDs
+   * @private
+   */
+  async _resolveTagsToIds(tagNames) {
+    if (!Array.isArray(tagNames) || tagNames.length === 0) {
+      return [];
+    }
+
+    try {
+      const tagRepo = this.getTagRepository();
+      const tagIds = [];
+      
+      for (const tagName of tagNames) {
+        if (!tagName || typeof tagName !== 'string') {
+          continue;
+        }
+        
+        // Try to find existing tag by normalized name
+        const normalizedName = tagName.toLowerCase().trim();
+        const allTags = await tagRepo.getAll();
+        const existing = allTags.find(t => t.normalizedName === normalizedName);
+        
+        if (existing) {
+          tagIds.push(existing.tagId);
+        } else {
+          // Create new tag if not found
+          const newTag = await tagRepo.create(tagName);
+          console.log(`✨ Created new tag: ${tagName} (${newTag.tagId})`);
+          
+          // Add to dropdown so it's available for selection
+          if (this.previewModal?.tagsDropdown) {
+            this.previewModal.tagsDropdown.addOption({
+              id: newTag.tagId,
+              name: newTag.name,
+              normalizedName: newTag.normalizedName
+            });
+          }
+          
+          tagIds.push(newTag.tagId);
+        }
+      }
+      
+      return tagIds;
+    } catch (error) {
+      console.error('Failed to resolve tags:', error);
+      return [];
     }
   }
 

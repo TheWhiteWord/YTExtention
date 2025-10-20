@@ -5,6 +5,7 @@
 import { VideoEntryRepository } from './models/VideoEntryRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
 import { AIStatusManager } from './lib/AIStatusManager.js';
+import { AICoordinator } from './services/AICoordinator.js';
 
 class YouTubeCollectionsBackground {
   constructor() {
@@ -14,6 +15,7 @@ class YouTubeCollectionsBackground {
     this.videoRepo = null;
     this.collectionRepo = null;
     this.messaging = null;
+    this.aiCoordinator = null;
     this.aiStatusManager = new AIStatusManager({
       instanceId: 'background',
       enableDomBridge: false,
@@ -217,6 +219,82 @@ class YouTubeCollectionsBackground {
           const connections = await this.discoverConnections(message.payload?.videoId, message.payload?.options);
           sendResponse({ success: true, connections });
           break;
+
+        case 'generate-preview-insights': {
+          // Generate AI insights for preview modal before saving
+          const videoMetadata = message.payload?.videoMetadata;
+          if (!videoMetadata) {
+            throw new Error('Missing videoMetadata for generate-preview-insights');
+          }
+
+          const processingId = `preview-${videoMetadata.youtubeId}-${Date.now()}`;
+          
+          // Ensure AICoordinator is initialized
+          if (!this.aiCoordinator) {
+            this.aiCoordinator = new AICoordinator();
+          }
+
+          // Prepare video data for AICoordinator
+          const videoData = {
+            youtubeId: videoMetadata.youtubeId,
+            title: videoMetadata.title,
+            channelTitle: videoMetadata.channelTitle,
+            description: videoMetadata.description || '',
+            duration: videoMetadata.duration,
+            publishedAt: videoMetadata.publishedAt
+          };
+
+          const options = {
+            generateSummary: true,
+            generateCategory: true,
+            generateTags: true,
+            guidance: message.payload?.userContext?.naturalInput || '',
+            onProgress: (progress, stage, data) => {
+              // Send progress updates back to sidepanel via runtime message
+              chrome.runtime.sendMessage({
+                kind: 'ai-preview-progress',
+                payload: {
+                  processingId,
+                  progress,
+                  stage,
+                  data
+                }
+              }).catch(() => {
+                // Sidepanel might not be listening, that's ok
+              });
+            }
+          };
+
+          try {
+            const result = await this.aiCoordinator.processVideo(videoData, options);
+            
+            // Transform result to match expected preview insights format
+            const insights = {
+              summary: result.aiInsights.summary,
+              suggestedCategory: result.aiInsights.suggestedCategory,
+              generatedTags: result.aiInsights.generatedTags || [],
+              confidence: result.aiInsights.confidence || 0,
+              processingStatus: result.aiInsights.processingStatus,
+              ollamaModel: result.aiInsights.ollamaModel,
+              errorMessage: result.aiInsights.errorMessage
+            };
+
+            sendResponse({ 
+              success: true, 
+              insights,
+              processingId,
+              metadata: result.processingMetadata
+            });
+          } catch (error) {
+            console.error('❌ Failed to generate preview insights:', error);
+            sendResponse({ 
+              success: false, 
+              error: error.message,
+              processingId
+            });
+          }
+          break;
+        }
 
         case 'generate-insights': {
           const videoId = message.payload?.videoId;

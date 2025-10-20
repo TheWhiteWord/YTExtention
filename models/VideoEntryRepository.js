@@ -4,6 +4,8 @@
 import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
 import { CategoryRepository } from './CategoryRepository.js';
 import { TagRepository } from './TagRepository.js';
+import { AICoordinator } from '../services/AICoordinator.js';
+import { AIPromptTemplates } from '../services/AIPromptTemplates.js';
 
 class VideoEntryRepository {
   constructor() {
@@ -11,6 +13,8 @@ class VideoEntryRepository {
     this.version = 3; // Updated to v3 schema
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
+    this.aiCoordinator = new AICoordinator();
+    this.aiPromptTemplates = new AIPromptTemplates();
   }
 
   /**
@@ -565,30 +569,209 @@ class VideoEntryRepository {
   }
   
   /**
-   * Regenerate AI insights with optional user feedback (v3)
+   * Regenerate AI insights with optional field-specific feedback (v3)
+   * Calls AICoordinator to regenerate specific fields based on natural language feedback
+   * 
    * @param {string} videoEntryId - Video entry ID
-   * @param {string} feedbackText - Optional natural language feedback from user
-   * @returns {Promise<VideoEntry>} Updated video entry
+   * @param {string} fieldName - Field to regenerate: 'summary', 'category', 'tags', or 'all'
+   * @param {string} feedbackText - Natural language feedback from user
+   * @returns {Promise<VideoEntry>} Updated video entry with regenerated AI insights
    */
-  async regenerateAIInsights(videoEntryId, feedbackText = null) {
+  async regenerateAIInsights(videoEntryId, fieldName = 'all', feedbackText = null) {
     const existing = await this.findById(videoEntryId);
     if (!existing) {
       throw new Error(`Video entry ${videoEntryId} not found`);
     }
-    
-    // Mark as pending regeneration
-    await this.updateAIInsights(videoEntryId, {
-      processingStatus: 'pending',
-      errorMessage: feedbackText ? `User feedback: ${feedbackText}` : null
-    });
-    
-    console.log(`✅ Video entry ${videoEntryId} marked for AI regeneration`);
-    if (feedbackText) {
-      console.log(`   📝 Feedback: ${feedbackText}`);
+
+    // Validate fieldName
+    const validFields = ['summary', 'category', 'tags', 'all'];
+    if (!validFields.includes(fieldName)) {
+      throw new Error(`Invalid field name: ${fieldName}. Must be one of: ${validFields.join(', ')}`);
     }
     
-    // Return updated entry
-    return await this.findById(videoEntryId);
+    // Mark as processing
+    await this.updateAIInsights(videoEntryId, {
+      processingStatus: 'processing',
+      errorMessage: null
+    });
+    
+    console.log(`🔄 Regenerating AI insights for video ${videoEntryId}`);
+    console.log(`   📝 Field: ${fieldName}`);
+    if (feedbackText) {
+      console.log(`   💬 Feedback: ${feedbackText}`);
+    }
+
+    try {
+      // Check AI availability
+      const aiAvailable = await this.aiCoordinator.isAIAvailable();
+      if (!aiAvailable) {
+        await this.updateAIInsights(videoEntryId, {
+          processingStatus: 'offline',
+          errorMessage: 'Ollama not available - regeneration failed'
+        });
+        throw new Error('Ollama not available for AI processing');
+      }
+
+      let updatedInsights = {};
+
+      // Regenerate specific field or all fields
+      if (fieldName === 'all') {
+        // Regenerate all AI insights
+        const result = await this.aiCoordinator.processVideo({
+          youtubeId: existing.youtubeId,
+          title: existing.title,
+          channelTitle: existing.channelTitle || existing.channel,
+          description: existing.description,
+          durationSeconds: existing.durationSeconds || existing.duration
+        }, {
+          generateSummary: true,
+          generateCategory: true,
+          generateTags: true,
+          discoverConnections: false,
+          guidance: feedbackText,
+          existingCategories: await this._getExistingCategoryNames(),
+          existingTags: await this._getExistingTagNames()
+        });
+
+        updatedInsights = {
+          summary: result.aiInsights.summary,
+          suggestedCategory: result.aiInsights.suggestedCategory,
+          generatedTags: result.aiInsights.generatedTags,
+          confidence: result.aiInsights.confidence,
+          processingStatus: result.aiInsights.processingStatus,
+          lastProcessed: result.aiInsights.lastProcessed,
+          ollamaModel: result.aiInsights.ollamaModel,
+          promptVersion: result.aiInsights.promptVersion,
+          errorMessage: result.aiInsights.errorMessage
+        };
+      } else {
+        // Regenerate specific field with feedback
+        const regenerationContext = {
+          videoData: {
+            title: existing.title,
+            channelTitle: existing.channelTitle || existing.channel,
+            description: existing.description,
+            durationSeconds: existing.durationSeconds || existing.duration
+          },
+          currentValue: existing.aiInsights?.[fieldName],
+          feedback: feedbackText,
+          existingCategories: await this._getExistingCategoryNames(),
+          existingTags: await this._getExistingTagNames(),
+          maxTags: 10
+        };
+
+        // Generate field-specific regeneration prompt
+        const prompt = this.aiPromptTemplates.generateRegenerationPrompt(
+          fieldName,
+          regenerationContext.videoData,
+          regenerationContext.currentValue,
+          feedbackText,
+          regenerationContext
+        );
+
+        // Call Ollama directly with refinement prompt
+        const model = this.aiCoordinator.services.modelSelector.selectModel(
+          fieldName === 'summary' ? 'summary' : 
+          fieldName === 'category' ? 'category' : 'tags'
+        );
+
+        const response = await fetch('http://127.0.0.1:11434/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            prompt,
+            stream: false,
+            options: {
+              temperature: 0.3,
+              num_ctx: 4096
+            }
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`Ollama API error: ${response.statusText}`);
+        }
+
+        const data = await response.json();
+        const aiResponse = data.response;
+
+        // Parse field-specific response
+        if (fieldName === 'summary') {
+          updatedInsights.summary = aiResponse.trim();
+        } else if (fieldName === 'category') {
+          updatedInsights.suggestedCategory = this.aiPromptTemplates.parseCategoryResponse(aiResponse);
+        } else if (fieldName === 'tags') {
+          updatedInsights.generatedTags = this.aiPromptTemplates.parseTagsResponse(aiResponse);
+        }
+
+        updatedInsights.processingStatus = 'complete';
+        updatedInsights.lastProcessed = new Date().toISOString();
+        updatedInsights.ollamaModel = model;
+        updatedInsights.promptVersion = this.aiPromptTemplates.getVersion();
+
+        // Track regeneration in edit history
+        const historyEntry = {
+          timestamp: new Date().toISOString(),
+          action: 'ai-regeneration',
+          field: fieldName,
+          feedback: feedbackText,
+          oldValue: existing.aiInsights?.[fieldName],
+          newValue: updatedInsights[fieldName]
+        };
+
+        await this.updateUIMetadata(videoEntryId, {
+          editHistory: [...(existing.uiMetadata?.editHistory || []), historyEntry]
+        });
+      }
+
+      // Update AI insights with regenerated data
+      await this.updateAIInsights(videoEntryId, updatedInsights);
+
+      console.log(`✅ AI insights regenerated successfully`);
+      console.log(`   Field: ${fieldName}`);
+      console.log(`   Status: ${updatedInsights.processingStatus}`);
+
+      return await this.findById(videoEntryId);
+
+    } catch (error) {
+      console.error('❌ AI regeneration failed:', error.message);
+      
+      await this.updateAIInsights(videoEntryId, {
+        processingStatus: 'error',
+        errorMessage: `Regeneration failed: ${error.message}`
+      });
+
+      throw error;
+    }
+  }
+
+  /**
+   * Get existing category names for AI context (helper method)
+   * @private
+   */
+  async _getExistingCategoryNames() {
+    try {
+      const categories = await this.categoryRepo.getAll();
+      return categories.map(cat => cat.displayName).slice(0, 50);
+    } catch (error) {
+      console.warn('Failed to fetch existing categories:', error.message);
+      return [];
+    }
+  }
+
+  /**
+   * Get existing tag names for AI context (helper method)
+   * @private
+   */
+  async _getExistingTagNames() {
+    try {
+      const tags = await this.tagRepo.getAll();
+      return tags.map(tag => tag.displayName).slice(0, 100);
+    } catch (error) {
+      console.warn('Failed to fetch existing tags:', error.message);
+      return [];
+    }
   }
 
   /**

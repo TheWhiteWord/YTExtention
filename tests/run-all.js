@@ -14,6 +14,10 @@
  */
 
 import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
+import { AIModelSelectorTestSuite } from './unit/services/ai-model-selector.test.js';
+import { AIPromptTemplatesTestSuite } from './unit/services/ai-prompt-templates.test.js';
+import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
+import { OllamaAvailabilityTestSuite } from './unit/services/ollama-availability.test.js';
 import { DataModelsTestSuite } from './unit/models/data-models.test.js';
 import { ContractTestSuite } from './contract/contracts.test.js';
 import { CategoryTagContractTestSuite } from './contract/category-tag-management.test.js';
@@ -21,6 +25,7 @@ import { SaveVideoContractTestSuite } from './contract/save-video.test.js';
 import { IntegrationTestSuite } from './integration/integration.test.js';
 import { VideoMetadataExtractionTestSuite } from './integration/video-metadata-extraction.test.js';
 import { SaveWorkflowTestSuite } from './integration/save-workflow.test.js';
+import { AIProcessingWorkflowTestSuite } from './integration/ai-processing.test.js';
 import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
 import { MultiSelectDropdownTestSuite } from './unit/lib/multiselect-dropdown.test.js';
 import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
@@ -373,6 +378,10 @@ class MasterTestRunner {
         // Full test suite
         if (this.options.runUnit) {
           await this.runTestSuite(AIServicesTestSuite, 'AI Services Tests');
+          await this.runTestSuite(AIModelSelectorTestSuite, 'AI Model Selector Tests');
+          await this.runTestSuite(AIPromptTemplatesTestSuite, 'AI Prompt Templates Tests');
+          await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');
+          await this.runTestSuite(OllamaAvailabilityTestSuite, 'Ollama Availability Service Tests');
           await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
           await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
           await this.runTestSuite(MultiSelectDropdownTestSuite, 'MultiSelectDropdown Component Tests');
@@ -391,6 +400,7 @@ class MasterTestRunner {
           await this.runTestSuite(IntegrationTestSuite, 'Integration Tests');
           await this.runTestSuite(VideoMetadataExtractionTestSuite, 'Video Metadata Extraction Tests');
           await this.runTestSuite(SaveWorkflowTestSuite, 'Save Workflow Integration Tests');
+          await this.runTestSuite(AIProcessingWorkflowTestSuite, 'AI Processing Workflow Integration Tests');
         }
       }
 

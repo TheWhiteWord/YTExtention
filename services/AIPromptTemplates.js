@@ -3,7 +3,7 @@
 
 class AIPromptTemplates {
   constructor() {
-    this.version = '1.2.0';
+    this.version = '2.0.0';
     this.templates = this.initializeDirectionalTemplates();
     this.refinementTemplates = this.initializeRefinementTemplates();
   }
@@ -465,6 +465,243 @@ Make the insights more personally actionable and relevant.`
   }
 
   /**
+   * Generate category classification prompt
+   * Returns a single category name based on video content
+   */
+  generateCategoryPrompt(videoData, context = {}) {
+    const videoContext = this.formatVideoContext(videoData);
+    const existingCategories = context.existingCategories || [];
+    const previousSummary = context.summary || '';
+    
+    let prompt = `You are an expert content classifier. Analyze this YouTube video and select or suggest ONE most appropriate category.
+
+${videoContext}`;
+
+    if (previousSummary) {
+      prompt += `
+
+**AI Summary**: ${previousSummary}`;
+    }
+
+    if (existingCategories.length > 0) {
+      prompt += `
+
+## Existing Categories (Prefer these if applicable)
+${existingCategories.map(cat => `- ${cat}`).join('\n')}`;
+    }
+
+    prompt += `
+
+## Task
+Select ONE category that best describes this video's primary topic/domain.
+
+**Rules**:
+1. If the video clearly fits one of the existing categories, use that exact name
+2. If none fit well, suggest a NEW category name (1-3 words, capitalize first letter)
+3. Categories should be broad domains (e.g., "Programming", "Science", "Business")
+4. Avoid overly specific categories (bad: "React Hooks Tutorial", good: "Web Development")
+5. Output ONLY the category name, nothing else
+
+**Output Format**: Single category name only (e.g., "Data Science" or "Product Management")
+
+Category:`;
+
+    return prompt;
+  }
+
+  /**
+   * Generate tag generation prompt
+   * Returns JSON array of relevant tags
+   */
+  generateTagsPrompt(videoData, context = {}) {
+    const videoContext = this.formatVideoContext(videoData);
+    const previousSummary = context.summary || '';
+    const category = context.category || '';
+    const existingTags = context.existingTags || [];
+    const userTags = context.userTags || [];
+    const maxTags = context.maxTags || 10;
+    
+    let prompt = `You are an expert content tagger. Analyze this YouTube video and generate relevant, specific tags.
+
+${videoContext}`;
+
+    if (previousSummary) {
+      prompt += `
+
+**AI Summary**: ${previousSummary}`;
+    }
+
+    if (category) {
+      prompt += `
+
+**Category**: ${category}`;
+    }
+
+    if (userTags.length > 0) {
+      prompt += `
+
+**User-Provided Tags**: ${userTags.join(', ')}`;
+    }
+
+    if (existingTags.length > 0) {
+      prompt += `
+
+## Commonly Used Tags (Prefer these when relevant)
+${existingTags.slice(0, 50).join(', ')}`;
+    }
+
+    prompt += `
+
+## Task
+Generate ${maxTags} highly relevant tags for this video.
+
+**Rules**:
+1. Tags should be specific and searchable (e.g., "machine-learning", "react-hooks", "agile-methodology")
+2. Use lowercase with hyphens for multi-word tags (e.g., "data-visualization", not "Data Visualization")
+3. Prefer existing tags when they match the content
+4. Include technical terms, tools, frameworks, concepts, or methodologies mentioned
+5. Avoid generic tags (bad: "video", "content", "tutorial") unless they're domain-specific (good: "tutorial-series")
+6. Include difficulty level if clear (e.g., "beginner-friendly", "advanced-concepts")
+7. Maximum 50 characters per tag
+8. Do NOT duplicate user-provided tags
+
+**Output Format**: Valid JSON array only, no markdown, no explanation
+
+Example: ["machine-learning", "python", "scikit-learn", "classification", "beginner-friendly"]
+
+Tags:`;
+
+    return prompt;
+  }
+
+  /**
+   * Generate AI field regeneration prompt with user feedback
+   * Regenerates a specific field (summary, category, or tags) based on feedback
+   */
+  generateRegenerationPrompt(fieldName, videoData, currentValue, feedback, context = {}) {
+    const videoContext = this.formatVideoContext(videoData);
+    const summary = context.summary || '';
+    const category = context.category || '';
+    
+    let prompt = `You are an expert content analyst. The user has requested regeneration of the "${fieldName}" field with specific feedback.
+
+${videoContext}`;
+
+    if (summary && fieldName !== 'summary') {
+      prompt += `
+
+**Current Summary**: ${summary}`;
+    }
+
+    if (category && fieldName !== 'category') {
+      prompt += `
+
+**Current Category**: ${category}`;
+    }
+
+    prompt += `
+
+## Current ${fieldName.charAt(0).toUpperCase() + fieldName.slice(1)}
+${typeof currentValue === 'object' ? JSON.stringify(currentValue, null, 2) : currentValue}
+
+## User Feedback
+${feedback}
+
+## Task
+Regenerate the ${fieldName} field based on the user's feedback while maintaining accuracy to the video content.
+`;
+
+    // Field-specific instructions
+    if (fieldName === 'summary') {
+      prompt += `
+**Output Requirements**:
+- 3-5 sentences capturing the main points
+- Incorporate the user's feedback (tone, focus, detail level)
+- Maintain factual accuracy
+- Output the summary text directly, no JSON
+
+Improved Summary:`;
+    } else if (fieldName === 'category') {
+      const existingCategories = context.existingCategories || [];
+      if (existingCategories.length > 0) {
+        prompt += `
+**Existing Categories**: ${existingCategories.join(', ')}
+
+`;
+      }
+      prompt += `**Output Requirements**:
+- ONE category name that addresses the user's feedback
+- Prefer existing categories if applicable
+- Output ONLY the category name, nothing else
+
+Improved Category:`;
+    } else if (fieldName === 'tags') {
+      const existingTags = context.existingTags || [];
+      const maxTags = context.maxTags || 10;
+      if (existingTags.length > 0) {
+        prompt += `
+**Commonly Used Tags**: ${existingTags.slice(0, 50).join(', ')}
+
+`;
+      }
+      prompt += `**Output Requirements**:
+- ${maxTags} tags that address the user's feedback
+- Use lowercase with hyphens for multi-word tags
+- Output valid JSON array only: ["tag1", "tag2", ...]
+
+Improved Tags:`;
+    }
+
+    return prompt;
+  }
+
+  /**
+   * Generate batch processing prompt for multiple videos
+   * Optimized for sequential processing with context accumulation
+   */
+  generateBatchSummaryPrompt(videos, options = {}) {
+    const direction = options.direction || 'technical';
+    const maxVideos = Math.min(videos.length, options.maxVideos || 5);
+    const videosToProcess = videos.slice(0, maxVideos);
+    
+    let prompt = `You are analyzing multiple related videos to extract insights. Process these ${maxVideos} videos:
+
+`;
+
+    videosToProcess.forEach((video, index) => {
+      prompt += `## Video ${index + 1}
+**Title**: ${video.title}
+**Channel**: ${video.channelTitle || video.channel}
+**Duration**: ${this.formatDuration(video.durationSeconds || video.duration)}
+`;
+      if (video.description) {
+        prompt += `**Description**: ${video.description.slice(0, 200)}...
+`;
+      }
+      prompt += `
+`;
+    });
+
+    prompt += `## Task
+For each video, provide:
+1. Brief summary (2-3 sentences)
+2. Primary category
+3. 5-8 relevant tags
+
+Focus on ${direction} aspects. Output as JSON array with this structure:
+[{
+  "videoIndex": 0,
+  "summary": "...",
+  "category": "...",
+  "tags": ["tag1", "tag2", ...]
+}, ...]
+
+Batch Results:`;
+
+    return prompt;
+  }
+
+  /**
    * Generate refinement prompt for iterative improvement
    */
   generateRefinementPrompt(originalAnalysis, refinementType, refinementContext) {
@@ -519,6 +756,233 @@ Make the insights more personally actionable and relevant.`
       systemPrompt: template.systemPrompt.slice(0, 100) + '...',
       version: this.version
     };
+  }
+
+  /**
+   * Parse category response from AI model
+   * Extracts clean category name from potentially messy output
+   */
+  parseCategoryResponse(response) {
+    if (!response || typeof response !== 'string') {
+      throw new Error('Invalid category response: empty or non-string');
+    }
+
+    // Clean up response (remove markdown, extra whitespace, etc.)
+    let category = response
+      .trim()
+      .replace(/^Category:\s*/i, '')  // Remove "Category:" prefix
+      .replace(/^["']|["']$/g, '')     // Remove surrounding quotes
+      .replace(/\*\*/g, '')             // Remove markdown bold
+      .replace(/^-\s*/, '')             // Remove leading dash
+      .split('\n')[0]                   // Take first line only
+      .trim();
+
+    // Validate category name (check after all cleaning)
+    if (!category || category.length === 0 || /^\s+$/.test(category)) {
+      throw new Error('Invalid category response: empty or whitespace-only');
+    }
+
+    if (category.length > 100) {
+      throw new Error(`Category name too long: ${category.length} characters (max 100)`);
+    }
+
+    // Capitalize first letter of each word for consistency
+    category = category
+      .split(' ')
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ');
+
+    return category;
+  }
+
+  /**
+   * Parse tags response from AI model
+   * Handles both JSON array and comma-separated formats
+   */
+  parseTagsResponse(response, maxTags = 20) {
+    if (!response || typeof response !== 'string') {
+      throw new Error('Invalid tags response: empty or non-string');
+    }
+
+    let tags = [];
+
+    // Try parsing as JSON first
+    try {
+      // Remove markdown code blocks if present
+      let cleaned = response
+        .trim()
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/, '')
+        .replace(/```\s*$/, '')
+        .replace(/^Tags:\s*/i, '');
+
+      const parsed = JSON.parse(cleaned);
+      
+      if (Array.isArray(parsed)) {
+        tags = parsed.filter(tag => typeof tag === 'string' && tag.trim().length > 0);
+      } else {
+        throw new Error('JSON response is not an array');
+      }
+    } catch (jsonError) {
+      // Fallback: parse as comma-separated or line-separated list
+      tags = response
+        .replace(/^Tags:\s*/i, '')
+        .replace(/^\[|\]$/g, '')          // Remove square brackets
+        .replace(/["']/g, '')             // Remove quotes
+        .split(/[,\n]/)                   // Split by comma or newline
+        .map(tag => tag.trim())
+        .filter(tag => tag.length > 0);
+    }
+
+    // Normalize tags (lowercase, replace spaces with hyphens)
+    tags = tags.map(tag => {
+      return tag
+        .toLowerCase()
+        .trim()
+        .replace(/\s+/g, '-')             // Replace spaces with hyphens
+        .replace(/[^a-z0-9-]/g, '')       // Remove special characters
+        .slice(0, 50);                    // Enforce max length
+    }).filter(tag => tag.length > 0);
+
+    // Remove duplicates
+    tags = [...new Set(tags)];
+
+    // Enforce max tags limit
+    if (tags.length > maxTags) {
+      tags = tags.slice(0, maxTags);
+    }
+
+    if (tags.length === 0) {
+      throw new Error('No valid tags extracted from response');
+    }
+
+    return tags;
+  }
+
+  /**
+   * Parse batch processing response
+   * Extracts multiple video results from batch prompt
+   */
+  parseBatchResponse(response) {
+    if (!response || typeof response !== 'string') {
+      throw new Error('Invalid batch response: empty or non-string');
+    }
+
+    try {
+      // Remove markdown code blocks
+      let cleaned = response
+        .trim()
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/, '')
+        .replace(/```\s*$/, '')
+        .replace(/^Batch Results:\s*/i, '');
+
+      const results = JSON.parse(cleaned);
+
+      if (!Array.isArray(results)) {
+        throw new Error('Batch response is not an array');
+      }
+
+      if (results.length === 0) {
+        throw new Error('Batch response is empty array');
+      }
+
+      // Validate each result has required fields
+      return results.map((result, index) => {
+        if (!result.summary || !result.category || !Array.isArray(result.tags)) {
+          throw new Error(`Invalid result at index ${index}: missing required fields`);
+        }
+
+        return {
+          videoIndex: result.videoIndex ?? index,
+          summary: result.summary.trim(),
+          category: this.parseCategoryResponse(result.category),
+          tags: result.tags.map(tag => tag.toLowerCase().trim())
+        };
+      });
+    } catch (error) {
+      throw new Error(`Failed to parse batch response: ${error.message}`);
+    }
+  }
+
+  /**
+   * Validate regeneration feedback
+   * Ensures feedback is constructive and not empty
+   */
+  validateFeedback(feedback) {
+    if (!feedback || typeof feedback !== 'string') {
+      return {
+        valid: false,
+        error: 'Feedback must be a non-empty string'
+      };
+    }
+
+    const trimmed = feedback.trim();
+    
+    if (trimmed.length < 10) {
+      return {
+        valid: false,
+        error: 'Feedback too short (minimum 10 characters)'
+      };
+    }
+
+    if (trimmed.length > 2000) {
+      return {
+        valid: false,
+        error: 'Feedback too long (maximum 2000 characters)'
+      };
+    }
+
+    return {
+      valid: true,
+      feedback: trimmed
+    };
+  }
+
+  /**
+   * Get recommended models for each prompt type
+   */
+  getRecommendedModels(promptType) {
+    const recommendations = {
+      category: {
+        primary: 'qwen3:4B',
+        alternatives: ['qwen3:8B', 'qwen3:14B'],
+        minSize: '4B',
+        reason: 'Classification task requires good reasoning'
+      },
+      tags: {
+        primary: 'qwen3:2B',
+        alternatives: ['qwen3:4B'],
+        minSize: '2B',
+        reason: 'Tag generation is fast, smaller models sufficient'
+      },
+      summary: {
+        primary: 'summary:latest',
+        alternatives: ['qwen3:4B', 'qwen3:8B'],
+        minSize: '4B',
+        reason: 'Summarization benefits from fine-tuned models'
+      },
+      regeneration: {
+        primary: 'qwen3:4B',
+        alternatives: ['qwen3:8B'],
+        minSize: '4B',
+        reason: 'Feedback incorporation requires reasoning ability'
+      },
+      batch: {
+        primary: 'qwen3:8B',
+        alternatives: ['qwen3:14B'],
+        minSize: '8B',
+        reason: 'Batch processing needs larger context window'
+      },
+      directional: {
+        primary: 'qwen3:4B',
+        alternatives: ['qwen3:8B', 'summary:latest'],
+        minSize: '4B',
+        reason: 'Directional analysis requires nuanced understanding'
+      }
+    };
+
+    return recommendations[promptType] || recommendations.directional;
   }
 }
 
