@@ -31,6 +31,7 @@ import { MultiSelectDropdownTestSuite } from './unit/lib/multiselect-dropdown.te
 import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
 import { OllamaPrerequisiteTestSuite } from './unit/services/ollama-prerequisite.test.js';
 import { ValidationTestSuite } from './unit/validation/save-form-validation.test.js';
+import { E2ESaveValidationTestSuite } from './integration/e2e-save-validation.test.js';
 import { testWithRealModels } from './test-real-models.js';
 import fs from 'fs';
 import path from 'path';
@@ -401,6 +402,7 @@ class MasterTestRunner {
           await this.runTestSuite(VideoMetadataExtractionTestSuite, 'Video Metadata Extraction Tests');
           await this.runTestSuite(SaveWorkflowTestSuite, 'Save Workflow Integration Tests');
           await this.runTestSuite(AIProcessingWorkflowTestSuite, 'AI Processing Workflow Integration Tests');
+          await this.runTestSuite(E2ESaveValidationTestSuite, 'E2E Save Validation Tests');
         }
       }
 

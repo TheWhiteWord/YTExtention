@@ -44,6 +44,13 @@ class YouTubeExtractor {
     const videoId = this.getVideoId();
     if (!videoId) return null;
 
+    // If video ID changed, clear cache to force fresh extraction
+    if (this.currentVideoId && this.currentVideoId !== videoId) {
+      console.log(`🔄 Video changed from ${this.currentVideoId} to ${videoId}, clearing cache`);
+      this.extractionCache.clear();
+    }
+    this.currentVideoId = videoId;
+
     // Check cache first
     if (this.extractionCache.has(videoId)) {
       console.log('📋 Using cached metadata for video:', videoId);
@@ -81,9 +88,22 @@ class YouTubeExtractor {
 
       // Try to get data from YouTube's initial data (original algorithm)
       const initialData = this.extractFromInitialData(videoId);
+      console.log('📊 Initial data extracted:', {
+        hasDescription: !!initialData?.description,
+        descriptionLength: initialData?.description?.length || 0,
+        descriptionPreview: initialData?.description?.substring(0, 100),
+        hasThumbnail: !!initialData?.thumbnailUrl,
+        thumbnailUrl: initialData?.thumbnailUrl
+      });
       
       // Try to get data from meta tags
       const metaData = this.extractFromMetaTags(videoId);
+      console.log('📊 Meta data extracted:', {
+        hasDescription: !!metaData?.description,
+        descriptionPreview: metaData?.description?.substring(0, 100),
+        hasThumbnail: !!metaData?.thumbnailUrl,
+        thumbnailUrl: metaData?.thumbnailUrl
+      });
 
       // Get video element for duration
       const videoElement = document.querySelector('video');
@@ -166,11 +186,15 @@ class YouTubeExtractor {
 
       // Method 1: From window.ytInitialPlayerResponse
       if (window.ytInitialPlayerResponse) {
+        console.log('✅ Found ytInitialPlayerResponse on window object');
         initialPlayerResponse = window.ytInitialPlayerResponse;
+      } else {
+        console.log('⚠️ ytInitialPlayerResponse not found on window');
       }
 
       // Method 2: From script tags
       if (!initialPlayerResponse) {
+        console.log('🔍 Searching for ytInitialPlayerResponse in script tags...');
         const scripts = document.querySelectorAll('script');
         for (const script of scripts) {
           const content = script.textContent || '';
@@ -179,8 +203,10 @@ class YouTubeExtractor {
             if (match) {
               try {
                 initialPlayerResponse = JSON.parse(match[1]);
+                console.log('✅ Found and parsed ytInitialPlayerResponse from script tag');
                 break;
               } catch (parseError) {
+                console.log('⚠️ Failed to parse ytInitialPlayerResponse:', parseError.message);
                 continue;
               }
             }
@@ -188,11 +214,22 @@ class YouTubeExtractor {
         }
       }
 
-      if (!initialPlayerResponse || !initialPlayerResponse.videoDetails) {
+      if (!initialPlayerResponse) {
+        console.log('❌ ytInitialPlayerResponse not found anywhere');
+        return null;
+      }
+
+      if (!initialPlayerResponse.videoDetails) {
+        console.log('❌ ytInitialPlayerResponse missing videoDetails');
         return null;
       }
 
       const details = initialPlayerResponse.videoDetails;
+      console.log('📋 Extracted from initialPlayerResponse:', {
+        title: details.title,
+        descriptionLength: details.shortDescription?.length || 0,
+        thumbnailCount: details.thumbnail?.thumbnails?.length || 0
+      });
       
       // Extract microformat data for additional info
       const microformat = initialPlayerResponse.microformat?.playerMicroformatRenderer;
@@ -419,7 +456,8 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
       // Handle async extraction
       (async () => {
         try {
-          const extractor = window.youtubeExtractor || new YouTubeExtractor();
+          // Always create a fresh instance to ensure currentVideoId tracking works
+          const extractor = new YouTubeExtractor();
           const metadata = await extractor.extractVideoMetadata();
           
           if (metadata) {

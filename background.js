@@ -8,6 +8,14 @@ import { CategoryRepository } from './models/CategoryRepository.js';
 import { TagRepository } from './models/TagRepository.js';
 import { AIStatusManager } from './lib/AIStatusManager.js';
 import { AICoordinator } from './services/AICoordinator.js';
+import { SaveWorkflowLogger } from './lib/SaveWorkflowLogger.js';
+import { SaveDataValidator } from './lib/SaveDataValidator.js';
+import { PreviewDataTransformer } from './lib/PreviewDataTransformer.js';
+
+// Initialize save workflow utilities
+const saveLogger = new SaveWorkflowLogger('background');
+const saveValidator = new SaveDataValidator();
+const saveTransformer = new PreviewDataTransformer();
 
 class YouTubeCollectionsBackground {
   constructor() {
@@ -186,16 +194,27 @@ class YouTubeCollectionsBackground {
       request.onupgradeneeded = (event) => {
         const db = event.target.result;
         
-        // Video entries store
-        if (!db.objectStoreNames.contains('videos')) {
-          const videoStore = db.createObjectStore('videos', { keyPath: 'id' });
-          videoStore.createIndex('collection', 'collection');
-          videoStore.createIndex('savedAt', 'savedAt');
+        // Video entries store (v3 schema - matches VideoEntryRepository)
+        if (!db.objectStoreNames.contains('videoEntries')) {
+          const videoStore = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
+          videoStore.createIndex('byYoutubeId', 'youtubeId', { unique: true });
+          videoStore.createIndex('byUpdatedAt', 'updatedAt');
+          videoStore.createIndex('byWatchStatus', 'watchStatus');
+          videoStore.createIndex('byCollection', 'collections', { multiEntry: true });
+          videoStore.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
+          videoStore.createIndex('byBookmark', 'uiMetadata.bookmarked');
+          videoStore.createIndex('byLastViewed', 'uiMetadata.lastViewed');
         }
 
-        // Collections store
+        // Collections store (v3 schema - matches CollectionRepository)
         if (!db.objectStoreNames.contains('collections')) {
-          const collectionStore = db.createObjectStore('collections', { keyPath: 'id' });
+          const collectionStore = db.createObjectStore('collections', { keyPath: 'collectionId' });
+          
+          // Required indexes for CollectionRepository
+          collectionStore.createIndex('byName', 'name', { unique: true });
+          collectionStore.createIndex('byUpdatedAt', 'updatedAt');
+          collectionStore.createIndex('byParentId', 'hierarchy.parentId');
+          collectionStore.createIndex('byLevel', 'hierarchy.level');
         }
 
         // Categories store (v3 addition)
@@ -204,6 +223,7 @@ class YouTubeCollectionsBackground {
           categoryStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
           categoryStore.createIndex('byUsageCount', 'usageCount');
           categoryStore.createIndex('byCreatedAt', 'createdAt');
+          categoryStore.createIndex('byCreatedBy', 'createdBy');
         }
 
         // Tags store (v3 addition)
@@ -211,7 +231,31 @@ class YouTubeCollectionsBackground {
           const tagStore = db.createObjectStore('tags', { keyPath: 'tagId' });
           tagStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
           tagStore.createIndex('byUsageCount', 'usageCount');
-          tagStore.createIndex('byCreatedAt', 'createdAt');
+          tagStore.createIndex('byLastUsed', 'lastUsed');
+          tagStore.createIndex('byCreatedBy', 'createdBy');
+        }
+
+        // User queries store (v3)
+        if (!db.objectStoreNames.contains('userQueries')) {
+          const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
+          queryStore.createIndex('bySession', 'sessionId');
+          queryStore.createIndex('byIntent', 'intent');
+          queryStore.createIndex('byCreatedAt', 'createdAt');
+        }
+
+        // Knowledge connections store (v3)
+        if (!db.objectStoreNames.contains('knowledgeConnections')) {
+          const connectionStore = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
+          connectionStore.createIndex('bySource', 'sourceVideoId');
+          connectionStore.createIndex('byTarget', 'targetVideoId');
+          connectionStore.createIndex('byStrength', 'relationship.strength');
+          connectionStore.createIndex('byType', 'connectionType');
+        }
+
+        // UI state store (v3)
+        if (!db.objectStoreNames.contains('uiState')) {
+          const uiStore = db.createObjectStore('uiState', { keyPath: 'userId' });
+          uiStore.createIndex('byLastActive', 'lastActive');
         }
 
         // AI insights store
@@ -271,27 +315,13 @@ class YouTubeCollectionsBackground {
           break;
 
         case 'get-videos':
-          console.log('🔄 Processing get-videos request...');
           const videos = await this.getVideos(message.payload?.collectionId);
-          console.log(`✅ Got ${videos.length} videos, sending response`);
-          if (videos.length > 0) {
-            console.log('📦 First video sample:', JSON.stringify(videos[0], null, 2));
-          }
           // Deep clone to ensure serializable (Chrome structured cloning requirement)
           const videosResponse = { 
             success: true, 
             videos: JSON.parse(JSON.stringify(videos))
           };
-          console.log('📤 Sending videos response with', videosResponse.videos.length, 'videos');
-          console.log('📤 Response keys:', Object.keys(videosResponse));
-          console.log('📤 Videos array check:', Array.isArray(videosResponse.videos), videosResponse.videos?.length);
-          try {
-            sendResponse(videosResponse);
-            console.log('✅ sendResponse completed successfully');
-          } catch (error) {
-            console.error('❌ sendResponse failed:', error);
-            throw error;
-          }
+          sendResponse(videosResponse);
           break;
 
         case 'search-videos':
@@ -742,112 +772,104 @@ class YouTubeCollectionsBackground {
   }
 
   async saveVideo(data) {
-    console.log('🎬 Saving video to database...');
-    console.log('📦 Save data received:', JSON.stringify(data, null, 2));
+    saveLogger.group('📊 Save Video Workflow');
+    saveLogger.info('�', `Saving video: ${data.metadata?.title || data.video?.title || 'Unknown'}`);
+    saveLogger.debug('📊', 'Raw save data received', data);
 
     try {
-      if (!this.db) {
-        throw new Error('Database not initialized');
-      }
-
       // Wait for repositories to initialize if still in progress
       if (this.repositoryInitPromise) {
-        console.log('⏳ Waiting for repository initialization before saving...');
+        saveLogger.info('⏳', 'Waiting for repository initialization...');
         try {
           await Promise.race([
             this.repositoryInitPromise,
             new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
           ]);
-          console.log('✅ Repositories initialized, proceeding with save');
+          saveLogger.success('Repositories initialized');
         } catch (error) {
-          console.warn('⚠️ Repository init timeout, will use fallback methods');
+          saveLogger.warn('⚠️', 'Repository init timeout, attempting save anyway');
         }
       }
 
       // Check repository availability
-      console.log('🔍 Repository status:', {
-        categoryRepo: !!this.categoryRepo,
-        tagRepo: !!this.tagRepo,
-        collectionRepo: !!this.collectionRepo
-      });
-
-      // Convert AI-suggested category name to ID (create if doesn't exist)
-      let categoryId = null;
-      if (data.category) {
-        if (this.categoryRepo) {
-          console.log('🏷️ Looking up/creating category:', data.category);
-          try {
-            const category = await this.categoryRepo.getOrCreate(data.category);
-            categoryId = category.categoryId;
-            console.log('✅ Category ID:', categoryId);
-          } catch (error) {
-            console.warn('⚠️ Failed to create category, skipping:', error);
-          }
-        } else {
-          console.warn('⚠️ CategoryRepository not available, category will not be saved');
-        }
+      if (!this.videoRepo) {
+        saveLogger.error('❌', 'VideoEntryRepository not initialized');
+        throw new Error('VideoEntryRepository not available - cannot save video');
       }
 
-      // Convert AI-suggested tag names to IDs (create if don't exist)
-      const tagIds = [];
-      if (data.tags && data.tags.length > 0) {
-        if (this.tagRepo) {
-          console.log('🏷️ Looking up/creating tags:', data.tags);
-          for (const tagName of data.tags) {
-            try {
-              const tag = await this.tagRepo.getOrCreate(tagName);
-              tagIds.push(tag.tagId);
-              console.log(`✅ Tag "${tagName}" -> ID: ${tag.tagId}`);
-            } catch (error) {
-              console.warn(`⚠️ Failed to create tag "${tagName}":`, error);
-            }
-          }
-        } else {
-          console.warn('⚠️ TagRepository not available, tags will not be saved');
-        }
+      // 1. Validate input data
+      saveLogger.info('🔍', 'Validating input data...');
+      const inputValidation = saveValidator.validateInput(data);
+      if (!inputValidation.valid) {
+        saveLogger.error('❌', 'Input validation failed', inputValidation.errors);
+        return { success: false, errors: inputValidation.errors };
+      }
+      saveLogger.success('Input validation passed');
+
+      // 2. Transform to repository format
+      saveLogger.info('🔄', 'Transforming data to v3 schema...');
+      let transformed;
+      try {
+        transformed = saveTransformer.transform(data);
+        saveLogger.debug('📊', 'Transformed data', transformed);
+      } catch (error) {
+        saveLogger.error('❌', 'Transformation failed', error.message);
+        return { success: false, errors: [error.message] };
       }
 
-      // Create video entry with proper v3 schema
-      const videoEntry = {
-        id: `video_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        youtubeId: data.video.id,
-        canonicalUrl: data.video.url,
-        title: data.video.title,
-        channelTitle: data.video.channel,
-        description: data.video.description || '',
-        publishedAt: data.video.publishedAt || new Date().toISOString(),
-        durationSeconds: data.video.duration || 0,
-        thumbnailUrl: data.video.thumbnail || '',
-        category: categoryId,  // Store category ID
-        tags: tagIds,  // Store tag IDs
-        notes: data.notes || '',
-        collection: data.collection || 'watch-later',
-        savedAt: new Date().toISOString(),
-        watchStatus: 'unwatched',
-        watchPercent: 0,
-        // Store AI insights if provided
-        aiInsights: data.aiInsights || null
-      };
+      // 3. Validate transformation
+      saveLogger.info('🔍', 'Validating transformed data...');
+      const transformValidation = saveValidator.validateTransformation(transformed);
+      if (!transformValidation.valid) {
+        saveLogger.error('❌', 'Transformation validation failed', transformValidation.errors);
+        return { success: false, errors: transformValidation.errors };
+      }
+      saveLogger.success('Transformation validation passed');
 
-      console.log('💾 Saving video entry:', JSON.stringify(videoEntry, null, 2));
+      // 4. Check for duplicates
+      saveLogger.info('🔍', 'Checking for duplicate video...');
+      const existingEntry = await this.videoRepo.findByYoutubeId(transformed.youtubeId);
+      if (existingEntry) {
+        saveLogger.warn('⚠️', `Duplicate video found: ${existingEntry.title}`);
+        // For now, we'll update the existing entry
+        // TODO: In future, prompt user for update vs cancel
+        saveLogger.info('🔄', 'Updating existing entry instead of creating new one');
+        transformed.videoEntryId = existingEntry.videoEntryId;
+      }
 
-      // Save to IndexedDB
-      await this.putInStore('videos', videoEntry);
+      // 5. Save using repository (this handles category/tag name → ID conversion)
+      saveLogger.info('💾', 'Saving to database via repository...');
+      const entry = await this.videoRepo.create(transformed);
+      saveLogger.debug('📊', 'Saved entry', entry);
 
-      console.log('✅ Video saved successfully:', videoEntry.title);
-      
-      // Trigger AI processing in background (simplified for now)
-      this.processVideoWithAI(videoEntry, {
-        processingId: `auto-${videoEntry.id}-${Date.now()}`,
-        trigger: 'auto-save',
-        source: 'background'
-      }).catch(console.error);
-      
-      return videoEntry;
+      // 6. Validate post-save
+      saveLogger.info('🔍', 'Validating saved entry...');
+      const saveValidation = saveValidator.validatePostSave(entry);
+      if (!saveValidation.valid) {
+        saveLogger.warn('⚠️', 'Post-save validation found issues', saveValidation.issues);
+        // Log issues but don't fail - entry is already saved
+      } else {
+        saveLogger.success('Post-save validation passed');
+      }
+
+      saveLogger.success(`Video saved successfully: ${entry.title}`, { videoEntryId: entry.videoEntryId });
+      saveLogger.groupEnd();
+
+      // Trigger AI processing in background if needed
+      if (transformed.aiInsights?.processingStatus !== 'complete') {
+        this.processVideoWithAI(entry, {
+          processingId: `auto-${entry.videoEntryId}-${Date.now()}`,
+          trigger: 'auto-save',
+          source: 'background'
+        }).catch(err => saveLogger.error('❌', 'Background AI processing failed', err.message));
+      }
+
+      return { success: true, entry };
 
     } catch (error) {
-      console.error('❌ Error saving video:', error);
-      throw error;
+      saveLogger.error('❌', 'Save workflow failed', error.message);
+      saveLogger.groupEnd();
+      return { success: false, errors: [error.message] };
     }
   }
 
@@ -961,7 +983,7 @@ class YouTubeCollectionsBackground {
       // Try to get from 'videos' store (current implementation)
       let allVideos = [];
       try {
-        allVideos = await this.getAllFromStore('videos');
+        allVideos = await this.getAllFromStore('videoEntries');
       } catch (error) {
         console.log('Videos store not found, trying videoEntries...');
         // Fallback to videoEntries if using repository structure
@@ -1449,7 +1471,7 @@ Format your response clearly.`;
       console.log('🔍 Discovering connections (simplified version)...');
 
       // Get all videos to find connections
-      const allVideos = await this.getAllFromStore('videos');
+      const allVideos = await this.getAllFromStore('videoEntries');
       const sourceVideo = allVideos.find(v => v.id === videoId);
       
       if (!sourceVideo) {
@@ -1494,7 +1516,7 @@ Format your response clearly.`;
     try {
       console.log('� Searching videos...');
 
-      const allVideos = await this.getAllFromStore('videos');
+      const allVideos = await this.getAllFromStore('videoEntries');
       
       if (!query) return allVideos;
       
@@ -1680,7 +1702,7 @@ Format your response clearly.`;
 
   async getStatistics() {
     try {
-      const videos = await this.getAllFromStore('videos');
+      const videos = await this.getAllFromStore('videoEntries');
       const collections = await this.getAllFromStore('collections');
       const insights = await this.getAllFromStore('insights');
 
@@ -1785,7 +1807,7 @@ Format your response clearly.`;
 
   async exportData(options = {}) {
     try {
-      const videos = await this.getAllFromStore('videos');
+      const videos = await this.getAllFromStore('videoEntries');
       const collections = await this.getAllFromStore('collections');
       const insights = options.includeInsights !== false ? await this.getAllFromStore('insights') : [];
       const preferences = await this.getPreferences();

@@ -152,6 +152,12 @@ class SidePanelInterface {
       await this.checkYouTubeContext();
     }
     
+    // Restore form state AFTER YouTube context check to prevent conflicts
+    // This ensures new video data loads before old form state is applied
+    await this.restoreFormState().catch(err => {
+      console.error('Failed to restore form state:', err);
+    });
+    
     console.log('Side Panel Interface initialized');
   }
 
@@ -159,8 +165,8 @@ class SidePanelInterface {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       
-      // Always switch to Save tab first (it's the default)
-      this.switchTab('save');
+      // Don't call switchTab here - it creates infinite recursion loop
+      // switchTab('save') is already called during initialization
       
       if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
         console.log('📺 YouTube video detected, loading video data');
@@ -183,10 +189,8 @@ class SidePanelInterface {
       
       // Don't switch tabs, just update content
       if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
-        console.log('📺 YouTube video detected after URL change, loading video data');
         await this.loadCurrentVideo(tab);
       } else {
-        console.log('Not on a YouTube video page after URL change, showing friendly message');
         this.videoDataLoaded = true; // Mark as loaded to prevent repeated checks
         this.showSaveNotYoutube();
       }
@@ -227,31 +231,53 @@ class SidePanelInterface {
     });
 
     // Listen for tab URL changes to update Save tab when navigating to/from YouTube
+    // Throttle to prevent excessive logging and reloads
+    let lastUrlChangeTime = 0;
+    const URL_CHANGE_THROTTLE = 1000; // Only process URL changes once per second
+    
     if (chrome.tabs && chrome.tabs.onUpdated) {
       chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-        // Only react if we're on the Save tab and either URL changed or page is loading/complete
+        // Debug: Log all tab updates to see what's firing
+        if (changeInfo.url) {
+          console.log(`🔔 Tab ${tabId} URL changed:`, changeInfo.url);
+          console.log(`   Current tab state: currentTab=${this.currentTab}, videoDataLoaded=${this.videoDataLoaded}`);
+        }
+        
+        // Only react if we're on the Save tab and URL actually changed
         if (this.currentTab === 'save' && changeInfo.url) {
-          console.log('Tab URL changed, updating Save tab');
+          const now = Date.now();
+          if (now - lastUrlChangeTime < URL_CHANGE_THROTTLE) {
+            console.log('   ⏭️ Throttled (too soon)');
+            return; // Skip if too soon after last change
+          }
+          lastUrlChangeTime = now;
+          
+          console.log('🔄 Processing URL change, reloading video data...');
           this.videoDataLoaded = false; // Reset to allow reload
           this.videoData = null; // Clear old video data
           // Small delay to let page start loading
           setTimeout(() => {
             this.checkYouTubeContextForUrlChange();
           }, 300);
-        } else if (this.currentTab === 'save' && changeInfo.status === 'complete' && !this.videoDataLoaded) {
-          // If page finished loading and we haven't loaded video data yet, try now
-          console.log('Tab finished loading, checking for video data');
-          this.checkYouTubeContextForUrlChange();
         }
       });
     }
 
     // Listen for tab activation (user switching between tabs)
+    let lastTabActivationTime = 0;
+    const TAB_ACTIVATION_THROTTLE = 500; // Only process tab switches once per 500ms
+    
     if (chrome.tabs && chrome.tabs.onActivated) {
       chrome.tabs.onActivated.addListener(async (activeInfo) => {
         // Only react if we're on the Save tab
         if (this.currentTab === 'save') {
-          console.log('User switched to a different tab, updating Save tab');
+          const now = Date.now();
+          if (now - lastTabActivationTime < TAB_ACTIVATION_THROTTLE) {
+            return; // Skip if too soon after last activation
+          }
+          lastTabActivationTime = now;
+          
+          console.log('🔄 User switched tabs, checking for video');
           this.videoDataLoaded = false; // Reset to allow reload
           this.videoData = null; // Clear old video data
           // Small delay to ensure tab is ready
@@ -722,8 +748,11 @@ class SidePanelInterface {
     const collectionBadge = video.collection ? 
       `<span class="video-collection">📁 ${this.escapeHtml(video.collection)}</span>` : '';
 
+    // Use videoEntryId for v3 schema, fallback to id for compatibility
+    const videoId = video.videoEntryId || video.id;
+
     return `
-      <div class="${cardClass}" data-url="${video.canonicalUrl}" data-id="${video.id}">
+      <div class="${cardClass}" data-url="${video.canonicalUrl}" data-id="${videoId}">
         ${thumbnailHtml}
         <div class="video-info">
           <div class="video-title">${this.escapeHtml(video.title)}</div>
@@ -735,7 +764,7 @@ class SidePanelInterface {
           </div>
           <div class="video-actions">
             <button class="yt-shelf-btn yt-shelf-btn--ghost video-action-btn delete-video-btn" 
-                    data-video-id="${video.id}">
+                    data-video-id="${videoId}">
               🗑️
             </button>
           </div>
@@ -1766,12 +1795,23 @@ class SidePanelInterface {
   // ==================== SAVE TAB FUNCTIONALITY ====================
 
   async loadCurrentVideo(tab) {
+    // Prevent infinite loop - only load if not already loading
+    if (this._isLoadingVideo) {
+      console.warn('⚠️ Video load already in progress, skipping duplicate call');
+      return;
+    }
+    
+    this._isLoadingVideo = true;
+    
     try {
       console.log('📹 Loading current video data...');
 
       // Extract video ID from URL
       const url = new URL(tab.url);
       const videoId = url.searchParams.get('v');
+
+      console.log(`🎬 Current tab URL: ${tab.url}`);
+      console.log(`🎬 Extracted video ID from URL: ${videoId}`);
 
       if (!videoId) {
         this.showSaveNotYoutube();
@@ -1780,6 +1820,9 @@ class SidePanelInterface {
 
       // Get comprehensive video data from tab using YouTubeExtractor
       const videoData = await this.getVideoDataFromTab(tab.id);
+      
+      console.log(`📊 YouTubeExtractor returned title: "${videoData?.title}"`);
+      console.log(`📊 YouTubeExtractor returned youtubeId: ${videoData?.youtubeId}`);
 
       // Build enhanced video data object with all metadata
       this.videoData = {
@@ -1810,12 +1853,7 @@ class SidePanelInterface {
         watchTimePosition: videoData?.watchTimePosition || 0
       };
 
-      console.log('✅ Video data loaded:', {
-        title: this.videoData.title,
-        channel: this.videoData.channel,
-        youtubeId: this.videoData.youtubeId,
-        duration: this.videoData.durationSeconds || 'unknown'
-      });
+      console.log('✅ Video data loaded:', this.videoData.title);
 
       this.videoDataLoaded = true; // Mark as loaded to prevent reloading
       await this.displayVideoInSaveForm();
@@ -1825,6 +1863,8 @@ class SidePanelInterface {
       console.error('❌ Error loading current video:', error);
       this.videoDataLoaded = true; // Mark as attempted to prevent infinite retry
       this.showSaveNotYoutube();
+    } finally {
+      this._isLoadingVideo = false; // Always reset the lock
     }
   }
 
@@ -1839,11 +1879,13 @@ class SidePanelInterface {
           files: ['content-scripts/YouTubeExtractor.js']
         });
         console.log('✅ Content script injected');
-        // Small delay to let script initialize
-        await new Promise(resolve => setTimeout(resolve, 100));
+        // Wait for YouTube SPA to update DOM after navigation
+        // YouTube is slow to update, especially for title/description
+        await new Promise(resolve => setTimeout(resolve, 1000));
       } catch (injectError) {
-        // Script might already be loaded, ignore error
-        console.log('ℹ️ Content script already loaded or injection failed (proceeding with fallback)');
+        // Script might already be loaded, but still wait for page update
+        console.log('ℹ️ Content script already loaded, waiting for page update...');
+        await new Promise(resolve => setTimeout(resolve, 1000));
       }
       
       // Use the new PopupMessaging API to extract metadata
@@ -1852,11 +1894,6 @@ class SidePanelInterface {
       
       if (response.success && response.data) {
         const metadata = response.data;
-        console.log('✅ Metadata extracted successfully:', {
-          title: metadata.title,
-          channel: metadata.channelTitle,
-          duration: metadata.durationSeconds
-        });
         
         // Transform to expected format for backward compatibility
         return {
@@ -1980,15 +2017,12 @@ class SidePanelInterface {
     if (!select) return;
 
     select.innerHTML = '';
-    
-    console.log('📚 Populating save collections dropdown with:', this.collections);
 
     this.collections.forEach(collection => {
       const option = document.createElement('option');
       const collectionId = collection.id || collection.collectionId;
       option.value = collectionId;
       option.textContent = collection.name;
-      console.log(`  📁 Adding collection: "${collection.name}" with ID: "${collectionId}"`);
       select.appendChild(option);
     });
 
@@ -3008,6 +3042,13 @@ class SidePanelInterface {
    */
   async handlePreviewSave(data) {
     console.log('💾 Saving from preview modal...', data);
+    console.log('📦 Data from PreviewModal.getData():', JSON.stringify({
+      hasSummary: !!data.summary,
+      summaryLength: data.summary?.length || 0,
+      suggestedCategoryName: data.suggestedCategoryName,
+      suggestedTagNamesCount: data.suggestedTagNames?.length || 0,
+      suggestedTagNames: data.suggestedTagNames
+    }, null, 2));
 
     const saveBtn = this.elements.saveSubmitBtn;
     const saveText = this.elements.saveSubmitText;
@@ -3021,33 +3062,54 @@ class SidePanelInterface {
     }
 
     try {
-      // Prepare formData with AI-suggested names (will be converted to IDs in background)
+      // Prepare formData matching SaveDataValidator.validateInput() expectations
+      // Structure: { metadata, userInputs, aiInsights }
       const formData = {
-        video: this.videoData,
-        collection: data.collections?.[0] || this.elements.saveCollection.value,
-        tags: data.suggestedTagNames || [],  // AI-suggested tag names
-        category: data.suggestedCategoryName || null,  // AI-suggested category name
-        notes: data.notes || '',
-        savedAt: new Date().toISOString(),
-        requestAI: this.ollamaStatus.connected,
-        naturalLanguageInput: this.naturalLanguageValue,
+        metadata: {
+          youtubeId: this.videoData.youtubeId || this.videoData.id,
+          title: this.videoData.title,
+          channelTitle: this.videoData.channelTitle || this.videoData.channel,
+          description: this.videoData.description || '',
+          publishedAt: this.videoData.publishedAt,
+          duration: this.videoData.durationSeconds || this.videoData.duration,
+          thumbnailUrl: this.videoData.thumbnailUrl || this.videoData.thumbnail,
+          canonicalUrl: this.videoData.canonicalUrl || this.videoData.url
+        },
+        userInputs: {
+          collections: data.collections || [this.elements.saveCollection.value],
+          categoryNames: data.suggestedCategoryName ? [data.suggestedCategoryName] : [],
+          tagNames: data.suggestedTagNames || [],
+          notes: data.notes || '',
+          naturalLanguageInput: this.naturalLanguageValue || '',
+          findConnections: data.findConnections || false
+        },
         aiInsights: {
-          summary: data.summary,
-          suggestedCategoryName: data.suggestedCategoryName,
-          suggestedTagNames: data.suggestedTagNames || [],
+          summary: data.summary || '',
+          suggestedCategory: data.suggestedCategoryName || null,  // Map to correct field name
+          generatedTags: data.suggestedTagNames || [],           // Map to correct field name
+          suggestedCategoryName: data.suggestedCategoryName || null, // Keep for backwards compat
+          suggestedTagNames: data.suggestedTagNames || [],           // Keep for backwards compat
           modifications: data.modifications || {},
           regenerations: data.regenerations || []
         }
       };
 
-      // Add AI analysis preferences when Ollama is connected
-      if (this.ollamaStatus.connected) {
-        formData.aiPreferences = {
-          generateSummary: true,
-          generateTags: true,
-          findConnections: data.findConnections || false
-        };
-      }
+      console.log('📤 Sending formData to background:', JSON.stringify({
+        metadata: { title: formData.metadata.title, youtubeId: formData.metadata.youtubeId },
+        userInputs: {
+          collectionsCount: formData.userInputs.collections.length,
+          categoryNames: formData.userInputs.categoryNames,
+          tagNamesCount: formData.userInputs.tagNames.length,
+          tagNames: formData.userInputs.tagNames
+        },
+        aiInsights: {
+          hasSummary: !!formData.aiInsights.summary,
+          summaryLength: formData.aiInsights.summary?.length || 0,
+          suggestedCategoryName: formData.aiInsights.suggestedCategoryName,
+          suggestedTagNamesCount: formData.aiInsights.suggestedTagNames?.length || 0,
+          suggestedTagNames: formData.aiInsights.suggestedTagNames
+        }
+      }, null, 2));
 
       console.log(`🚀 Saving video with AI ${this.ollamaStatus.connected ? 'enabled' : 'disabled'}...`);
 
@@ -3199,7 +3261,7 @@ class SidePanelInterface {
   /**
    * Setup form state preservation to prevent data loss
    * Automatically saves form data to sessionStorage on input changes
-   * Restores state on page load with visual notification
+   * Note: Actual restoration happens AFTER YouTube context check to avoid conflicts
    */
   setupFormStatePreservation() {
     // List of form fields to track
@@ -3221,8 +3283,8 @@ class SidePanelInterface {
       });
     });
 
-    // Restore form state on page load
-    this.restoreFormState();
+    // NOTE: Form state restoration moved to after YouTube context check
+    // to prevent old video data from blocking new video loading
   }
 
   /**
@@ -3277,7 +3339,7 @@ class SidePanelInterface {
    * Restore form state from sessionStorage
    * Shows visual notification if state was restored
    */
-  restoreFormState() {
+  async restoreFormState() {
     try {
       const savedState = sessionStorage.getItem(this.formStateKey);
       if (!savedState) return;
@@ -3288,6 +3350,29 @@ class SidePanelInterface {
       const ageInHours = (Date.now() - formState.timestamp) / (1000 * 60 * 60);
       if (ageInHours > 24) {
         console.log('⏰ Form state expired, clearing');
+        this.clearFormState();
+        return;
+      }
+
+      // Check if we're on a different YouTube video than the saved state
+      let currentVideoId = null;
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
+          const url = new URL(tab.url);
+          currentVideoId = url.searchParams.get('v');
+        }
+      } catch (error) {
+        console.warn('Could not get current tab for video ID check:', error);
+      }
+
+      const savedVideoId = formState.videoData?.youtubeId || formState.videoData?.id;
+      const isDifferentVideo = currentVideoId && savedVideoId && currentVideoId !== savedVideoId;
+
+      console.log(`🔍 Form state check: current=${currentVideoId}, saved=${savedVideoId}, different=${isDifferentVideo}`);
+
+      if (isDifferentVideo) {
+        console.log(`🔄 Different video detected (saved: ${savedVideoId}, current: ${currentVideoId}), clearing old form state`);
         this.clearFormState();
         return;
       }
@@ -3320,8 +3405,8 @@ class SidePanelInterface {
         this.elements.saveAiConnections.checked = formState.findConnections;
       }
 
-      // Restore video data if present
-      if (formState.videoData) {
+      // Only restore video data if we're on the same video
+      if (formState.videoData && !isDifferentVideo) {
         this.videoData = formState.videoData;
         this.videoDataLoaded = true;
       }
@@ -3499,6 +3584,20 @@ class SidePanelInterface {
     const content = this.elements.detailViewContent;
     if (!content) return;
 
+    console.log('📊 Rendering video detail:', video.title);
+    console.log('📦 Video data structure:', JSON.stringify({
+      videoEntryId: video.videoEntryId || video.id,
+      hasAiInsights: !!video.aiInsights,
+      aiInsights: video.aiInsights ? {
+        suggestedCategoryId: video.aiInsights.suggestedCategoryId,
+        suggestedTagIds: video.aiInsights.suggestedTagIds,
+        hasSummary: !!video.aiInsights.summary,
+        summaryLength: video.aiInsights.summary?.length || 0
+      } : null,
+      collections: video.collections,
+      hasNotes: !!(video.userInputs?.notes || video.notes)
+    }, null, 2));
+
     const thumbnail = video.thumbnailUrl || video.thumbnail || '';
     const thumbnailHtml = thumbnail 
       ? `<img src="${thumbnail}" alt="${this.escapeHtml(video.title)}" class="detail-thumbnail">`
@@ -3514,8 +3613,8 @@ class SidePanelInterface {
     const savedDate = video.savedAt || video.createdAt
       ? new Date(video.savedAt || video.createdAt).toLocaleString()
       : 'Unknown';
-    const lastWatched = video.lastWatchedAt 
-      ? new Date(video.lastWatchedAt).toLocaleString()
+    const lastWatched = video.lastWatchedAt || video.uiMetadata?.lastViewed
+      ? new Date(video.lastWatchedAt || video.uiMetadata.lastViewed).toLocaleString()
       : 'Never';
 
     // Watch status badge
@@ -3523,6 +3622,9 @@ class SidePanelInterface {
     const watchStatusBadge = video.watchStatus 
       ? `<span class="watch-status ${watchStatusClass}">${video.watchStatus}</span>`
       : '';
+
+    // Get watch progress from v3 schema (uiMetadata.watchProgress) or fallback
+    const watchProgress = video.uiMetadata?.watchProgress || video.watchPercent || 0;
 
     // Build HTML
     let html = `
@@ -3553,7 +3655,7 @@ class SidePanelInterface {
           </div>
           <div class="detail-meta-item">
             <div class="detail-meta-label">Watch Progress</div>
-            <div class="detail-meta-value">${video.watchPercent || 0}%</div>
+            <div class="detail-meta-value">${watchProgress}%</div>
           </div>
           <div class="detail-meta-item">
             <div class="detail-meta-label">Duration</div>
@@ -3593,38 +3695,95 @@ class SidePanelInterface {
       `;
     }
 
-    // Collections
+    // Collections (v3 schema: resolve IDs to names)
     if (video.collections && video.collections.length > 0) {
-      const collectionBadges = video.collections
-        .map(coll => `<span class="detail-tag">📁 ${this.escapeHtml(coll)}</span>`)
-        .join('');
-      html += `
-        <div class="detail-section">
-          <div class="detail-section-title">📁 Collections</div>
-          <div class="detail-tags">${collectionBadges}</div>
-        </div>
-      `;
+      const collectionNames = video.collections
+        .map(collId => {
+          const collection = this.collections.find(c => c.collectionId === collId || c.id === collId);
+          return collection ? collection.name : collId;
+        })
+        .filter(Boolean);
+      
+      if (collectionNames.length > 0) {
+        const collectionBadges = collectionNames
+          .map(name => `<span class="detail-tag">📁 ${this.escapeHtml(name)}</span>`)
+          .join('');
+        html += `
+          <div class="detail-section">
+            <div class="detail-section-title">📁 Collections</div>
+            <div class="detail-tags">${collectionBadges}</div>
+          </div>
+        `;
+      }
     }
 
-    // Tags
-    if (video.tags && video.tags.length > 0) {
-      const tagBadges = video.tags
-        .map(tag => `<span class="detail-tag">${this.escapeHtml(tag)}</span>`)
-        .join('');
-      html += `
-        <div class="detail-section">
-          <div class="detail-section-title">🏷️ Tags</div>
-          <div class="detail-tags">${tagBadges}</div>
-        </div>
-      `;
+    // Category (v3 schema: resolve ID to name from aiInsights)
+    if (video.aiInsights?.suggestedCategoryId || video.categoryId) {
+      const categoryId = video.aiInsights?.suggestedCategoryId || video.categoryId;
+      // Try to get category name from repository
+      try {
+        const categoryRepo = this.getCategoryRepository();
+        if (categoryRepo) {
+          const category = await categoryRepo.findById(categoryId);
+          if (category) {
+            html += `
+              <div class="detail-section">
+                <div class="detail-section-title">📂 Category</div>
+                <div class="detail-tags"><span class="detail-tag">${this.escapeHtml(category.name)}</span></div>
+              </div>
+            `;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load category:', error);
+      }
     }
 
-    // Personal Notes
-    if (video.notes) {
+    // Tags (v3 schema: resolve IDs to names)
+    if (video.aiInsights?.suggestedTagIds && video.aiInsights.suggestedTagIds.length > 0) {
+      try {
+        const tagRepo = this.getTagRepository();
+        if (tagRepo) {
+          const tagPromises = video.aiInsights.suggestedTagIds.map(tagId => 
+            tagRepo.findById(tagId).catch(() => null)
+          );
+          const tags = await Promise.all(tagPromises);
+          const tagNames = tags.filter(Boolean).map(t => t.name);
+          
+          if (tagNames.length > 0) {
+            const tagBadges = tagNames
+              .map(name => `<span class="detail-tag">${this.escapeHtml(name)}</span>`)
+              .join('');
+            html += `
+              <div class="detail-section">
+                <div class="detail-section-title">🏷️ Tags</div>
+                <div class="detail-tags">${tagBadges}</div>
+              </div>
+            `;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load tags:', error);
+      }
+    }
+
+    // Personal Notes (v3 schema: check userInputs.notes or root level)
+    const notes = video.userInputs?.notes || video.notes;
+    if (notes) {
       html += `
         <div class="detail-section">
           <div class="detail-section-title">📋 Personal Notes</div>
-          <div class="detail-notes">${this.escapeHtml(video.notes)}</div>
+          <div class="detail-notes">${this.escapeHtml(notes)}</div>
+        </div>
+      `;
+    }
+
+    // AI Summary (v3 schema: from aiInsights.summary)
+    if (video.aiInsights?.summary) {
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">🤖 AI Summary</div>
+          <div class="detail-description">${this.escapeHtml(video.aiInsights.summary)}</div>
         </div>
       `;
     }

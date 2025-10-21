@@ -19,6 +19,7 @@ class CollectionRepository {
   /**
    * Get database connection (v2 enhanced schema with hierarchy support)
    * Uses native IndexedDB for Service Worker compatibility
+   * NOTE: Schema is initialized by background.js, not here
    */
   async getDatabase() {
     // Use mock for Node.js testing environment
@@ -26,12 +27,14 @@ class CollectionRepository {
       const self = this;
       return await globalThis.mockIDB.openDB(this.dbName, this.version, {
         upgrade(db, oldVersion, newVersion) {
+          // Only setup schema in test environment
           self._setupDatabase(db, oldVersion, newVersion);
         }
       });
     }
     
     // Use native IndexedDB for Service Worker (no dynamic import)
+    // background.js handles schema initialization, we just connect
     return new Promise((resolve, reject) => {
       const request = indexedDB.open(this.dbName, this.version);
       
@@ -41,9 +44,11 @@ class CollectionRepository {
         resolve(new IDBDatabaseWrapper(request.result));
       };
       
+      // In production, background.js creates the schema
+      // Only setup schema here if database doesn't exist yet (shouldn't happen)
       request.onupgradeneeded = (event) => {
-        const db = event.target.result;
-        this._setupDatabase(db, event.oldVersion, event.newVersion);
+        console.warn('⚠️ CollectionRepository.onupgradeneeded called - background.js should have initialized schema');
+        // Don't setup schema here - let background.js handle it
       };
     });
   }
@@ -326,6 +331,12 @@ class CollectionRepository {
           createdCollections.push(created);
         } catch (error) {
           console.error(`Error creating default collection ${defaultCollection.name}:`, error);
+          console.error('Error details:', {
+            name: error.name,
+            message: error.message,
+            code: error.code,
+            stack: error.stack
+          });
         }
       }
     }
