@@ -2872,6 +2872,22 @@ class SidePanelInterface {
           this.previewModal.setAISuggestedTags(insights.generatedTags);
         }
 
+        // Store AI metadata (confidence, model, processing status)
+        if (!this.previewModal.currentData.aiInsights) {
+          this.previewModal.currentData.aiInsights = {};
+        }
+        this.previewModal.currentData.aiInsights.confidence = insights.confidence || 0;
+        this.previewModal.currentData.aiInsights.ollamaModel = insights.ollamaModel || null;
+        this.previewModal.currentData.aiInsights.processingStatus = insights.processingStatus || 'complete';
+        this.previewModal.currentData.aiInsights.lastProcessed = insights.lastProcessed || new Date().toISOString();
+        this.previewModal.currentData.aiInsights.promptVersion = insights.promptVersion || null;
+        
+        console.log('📊 Stored AI metadata in PreviewModal:', {
+          confidence: this.previewModal.currentData.aiInsights.confidence,
+          ollamaModel: this.previewModal.currentData.aiInsights.ollamaModel,
+          processingStatus: this.previewModal.currentData.aiInsights.processingStatus
+        });
+
         // Show success banner if processing was partial or had warnings
         if (insights.processingStatus === 'error' && insights.errorMessage) {
           this.previewModal.showBanner('warning', `⚠️ ${insights.errorMessage}`);
@@ -3090,7 +3106,13 @@ class SidePanelInterface {
           suggestedCategoryName: data.suggestedCategoryName || null, // Keep for backwards compat
           suggestedTagNames: data.suggestedTagNames || [],           // Keep for backwards compat
           modifications: data.modifications || {},
-          regenerations: data.regenerations || []
+          regenerations: data.regenerations || [],
+          // Include AI metadata
+          confidence: data.confidence || 0,
+          ollamaModel: data.ollamaModel || null,
+          processingStatus: data.processingStatus || 'complete',
+          lastProcessed: data.lastProcessed || new Date().toISOString(),
+          promptVersion: data.promptVersion || null
         }
       };
 
@@ -3107,7 +3129,11 @@ class SidePanelInterface {
           summaryLength: formData.aiInsights.summary?.length || 0,
           suggestedCategoryName: formData.aiInsights.suggestedCategoryName,
           suggestedTagNamesCount: formData.aiInsights.suggestedTagNames?.length || 0,
-          suggestedTagNames: formData.aiInsights.suggestedTagNames
+          suggestedTagNames: formData.aiInsights.suggestedTagNames,
+          // Log AI metadata
+          confidence: formData.aiInsights.confidence,
+          ollamaModel: formData.aiInsights.ollamaModel,
+          processingStatus: formData.aiInsights.processingStatus
         }
       }, null, 2));
 
@@ -3949,6 +3975,8 @@ class SidePanelInterface {
   renderUIMetadataSection(uiMetadata) {
     if (!uiMetadata) return '';
 
+    // NOTE: These fields are populated by watching the video on YouTube
+    // The content script tracks watch progress and updates these values
     const viewCount = uiMetadata.viewCount || 0;
     const lastViewed = uiMetadata.lastViewed 
       ? new Date(uiMetadata.lastViewed).toLocaleString()

@@ -212,8 +212,8 @@ class VideoEntryRepository {
           ...(input.aiInsights?.directionalSummaries || {})
         },
         confidence: input.aiInsights?.confidence || 0,
-        processingStatus: input.aiInsights?.processingStatus || 'offline',
-        lastProcessed: input.aiInsights?.lastProcessed || null,
+        processingStatus: input.aiInsights?.processingStatus || (input.aiInsights?.summary ? 'complete' : 'offline'),
+        lastProcessed: input.aiInsights?.lastProcessed || (input.aiInsights?.summary ? new Date().toISOString() : null),
         ollamaModel: input.aiInsights?.ollamaModel || null,
         promptVersion: input.aiInsights?.promptVersion || null,
         errorMessage: input.aiInsights?.errorMessage || null
