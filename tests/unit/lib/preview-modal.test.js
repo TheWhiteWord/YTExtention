@@ -108,12 +108,19 @@ export class PreviewModalTestSuite {
     await this.testNotesEditing();
     await this.testCategorySelection();
     await this.testTagsSelection();
+    await this.testDiscardChanges();
+    await this.testDiscardChangesButtonVisibility();
 
     // Regeneration tests
     await this.testShowFeedbackSection();
     await this.testRegenerateWithFeedback();
     await this.testRegenerateWithoutFeedback();
     await this.testRegenerationHistory();
+    await this.testRegenerationFlow();
+    await this.testRegenerationLoading();
+    await this.testRegenerationWithoutVideoEntryId();
+    await this.testRegenerationErrorHandling();
+    await this.testRegenerationModifiesField();
 
     // Validation tests
     await this.testValidationErrors();
@@ -213,11 +220,28 @@ export class PreviewModalTestSuite {
           { tagId: 'tag1', name: 'javascript', normalizedName: 'javascript', usageCount: 20 },
           { tagId: 'tag2', name: 'tutorial', normalizedName: 'tutorial', usageCount: 15 }
         ],
+        getAll: async () => [
+          { tagId: 'tag1', name: 'javascript', normalizedName: 'javascript', usageCount: 20 },
+          { tagId: 'tag2', name: 'tutorial', normalizedName: 'tutorial', usageCount: 15 }
+        ],
         create: async ({ name }) => ({
           tagId: 'tag-new',
           name,
           normalizedName: name.toLowerCase(),
           usageCount: 0
+        })
+      },
+      collectionRepository: {
+        getAll: async () => [
+          { collectionId: 'coll1', name: 'My Collection', description: 'Test collection', videoCount: 10 },
+          { collectionId: 'coll2', name: 'Favorites', description: 'Favorite videos', videoCount: 5 }
+        ],
+        create: async ({ name, description }) => ({
+          collectionId: 'coll-new',
+          name,
+          description: description || '',
+          videoCount: 0,
+          icon: '📁'
         })
       }
     };
@@ -471,6 +495,66 @@ export class PreviewModalTestSuite {
     });
   }
 
+  async testPopulateWithEmptyAIInsights() {
+    await this.test('Modal handles empty AI insights gracefully', async () => {
+      const repos = this.createMockRepositories();
+      const modal = new PreviewModal(repos);
+      const data = this.createSampleData();
+      
+      // Remove AI insights
+      data.aiInsights = null;
+      
+      await modal.populate(data);
+      
+      // Should initialize with empty values
+      this.assertEqual(modal.summaryField.value, '', 'Summary empty');
+      this.assert(modal.summaryField.placeholder.includes('after processing'), 'Placeholder shows waiting message');
+      
+      modal.destroy();
+    });
+  }
+
+  async testPopulateWithCollections() {
+    await this.test('Modal populates collections dropdown', async () => {
+      const repos = this.createMockRepositories();
+      const modal = new PreviewModal(repos);
+      const data = this.createSampleData();
+      
+      await modal.populate(data);
+      
+      // Check that collections dropdown was initialized
+      this.assert(modal.collectionsDropdown !== null, 'Collections dropdown created');
+      
+      const collectionsData = modal.getData();
+      this.assert(collectionsData.collections.includes('coll1'), 'Collection selected');
+      
+      modal.destroy();
+    });
+  }
+
+  async testPopulateErrorHandling() {
+    await this.test('Modal handles populate errors gracefully', async () => {
+      const repos = this.createMockRepositories();
+      // Make repository throw error
+      repos.categoryRepository.getAll = async () => {
+        throw new Error('Database error');
+      };
+      
+      const modal = new PreviewModal(repos);
+      const data = this.createSampleData();
+      
+      // Should not throw, should show error banner
+      await modal.populate(data);
+      
+      const banner = modal.element.querySelector('.preview-modal__banner');
+      // Banner might be shown for error
+      // Just verify populate didn't crash
+      this.assert(modal.element !== null, 'Modal still functional after error');
+      
+      modal.destroy();
+    });
+  }
+
   // ========================================================================
   // Inline Editing Tests
   // ========================================================================
@@ -537,6 +621,74 @@ export class PreviewModalTestSuite {
       modal.setTags(['tag1', 'tag2', 'tag-new']);
       
       this.assert(modal.currentData.aiInsights.generatedTags.includes('tag-new'), 'New tag added');
+      
+      modal.destroy();
+    });
+  }
+
+  async testDiscardChanges() {
+    await this.test('Discard changes reverts to original data', async () => {
+      const repos = this.createMockRepositories();
+      const modal = new PreviewModal(repos);
+      const data = this.createSampleData();
+      
+      await modal.populate(data);
+      
+      // Make some edits
+      const originalSummary = modal.summaryField.value;
+      const originalNotes = modal.notesField.value;
+      
+      modal.setSummary('Edited summary');
+      modal.setNotes('Edited notes');
+      modal.setCategory('cat2');
+      
+      // Verify edits applied
+      this.assertEqual(modal.summaryField.value, 'Edited summary', 'Summary edited');
+      this.assertEqual(modal.notesField.value, 'Edited notes', 'Notes edited');
+      this.assertEqual(modal.currentData.aiInsights.suggestedCategory, 'cat2', 'Category changed');
+      this.assert(modal.hasUnsavedChanges(), 'Has unsaved changes');
+      
+      // Mock window.confirm to auto-accept
+      const originalConfirm = global.window.confirm;
+      global.window.confirm = () => true;
+      
+      // Discard changes
+      await modal.discardChanges();
+      
+      // Verify reverted to original
+      this.assertEqual(modal.summaryField.value, originalSummary, 'Summary reverted');
+      this.assertEqual(modal.notesField.value, originalNotes, 'Notes reverted');
+      this.assertEqual(modal.currentData.aiInsights.suggestedCategory, data.aiInsights.suggestedCategory, 'Category reverted');
+      this.assert(!modal.modifications.summaryEdited, 'Summary modification cleared');
+      this.assert(!modal.modifications.notesEdited, 'Notes modification cleared');
+      this.assert(!modal.modifications.categoryChanged, 'Category modification cleared');
+      
+      // Restore original confirm
+      global.window.confirm = originalConfirm;
+      
+      modal.destroy();
+    });
+  }
+
+  async testDiscardChangesButtonVisibility() {
+    await this.test('Discard Changes button shows when edits made', async () => {
+      const repos = this.createMockRepositories();
+      const modal = new PreviewModal(repos);
+      const data = this.createSampleData();
+      
+      await modal.populate(data);
+      
+      const discardBtn = modal.element.querySelector('[data-action="discard"]');
+      
+      // Initially hidden (no edits)
+      this.assert(discardBtn.hasAttribute('hidden'), 'Discard button initially hidden');
+      
+      // Make an edit
+      modal.summaryField.value = 'Edited summary';
+      modal.summaryField.dispatchEvent(new global.window.Event('input'));
+      
+      // Should be visible now
+      this.assert(!discardBtn.hasAttribute('hidden'), 'Discard button shown after edit');
       
       modal.destroy();
     });
@@ -877,6 +1029,260 @@ export class PreviewModalTestSuite {
       modal.setLoading(false);
       this.assert(overlay.hasAttribute('hidden'), 'Loading overlay hidden');
       
+      modal.destroy();
+    });
+  }
+
+  // ========================================================================
+  // AI Regeneration Tests
+  // ========================================================================
+
+  async testRegenerationFlow() {
+    await this.test('Regeneration flow with feedback works correctly', async () => {
+      let regenerateCalled = false;
+      let capturedField = null;
+      let capturedFeedback = null;
+      let capturedVideoEntryId = null;
+
+      const modal = new PreviewModal({
+        onRegenerate: async (field, feedback, videoEntryId) => {
+          regenerateCalled = true;
+          capturedField = field;
+          capturedFeedback = feedback;
+          capturedVideoEntryId = videoEntryId;
+          return 'New AI-generated summary with feedback incorporated';
+        }
+      });
+
+      // Populate with video entry ID (saved video scenario)
+      await modal.populate({
+        videoEntryId: 'video-123',
+        metadata: {
+          title: 'Test Video',
+          channelTitle: 'Test Channel',
+          publishedAt: '2025-01-01',
+          duration: 300,
+          thumbnailUrl: 'https://example.com/thumb.jpg',
+          canonicalUrl: 'https://youtube.com/watch?v=test'
+        },
+        aiInsights: {
+          summary: 'Original summary',
+          suggestedCategory: null,
+          generatedTags: [],
+          confidence: 0.8
+        },
+        userInputs: {
+          collections: ['col1'],
+          tags: [],
+          notes: ''
+        }
+      });
+
+      // Trigger regeneration with feedback
+      await modal.regenerateField('summary', 'Make it more technical and concise');
+
+      // Verify callback was called
+      this.assert(regenerateCalled, 'Regenerate callback called');
+      this.assertEqual(capturedField, 'summary', 'Correct field passed');
+      this.assertEqual(capturedFeedback, 'Make it more technical and concise', 'Correct feedback passed');
+      this.assertEqual(capturedVideoEntryId, 'video-123', 'Correct videoEntryId passed');
+
+      // Verify regeneration history
+      this.assertEqual(modal.regenerationHistory.length, 1, 'Regeneration tracked in history');
+      this.assertEqual(modal.regenerationHistory[0].field, 'summary', 'Field recorded');
+      this.assertEqual(modal.regenerationHistory[0].feedback, 'Make it more technical and concise', 'Feedback recorded');
+
+      modal.destroy();
+    });
+  }
+
+  async testRegenerationLoading() {
+    await this.test('Regeneration shows loading state', async () => {
+      const modal = new PreviewModal({
+        onRegenerate: async (field, feedback, videoEntryId) => {
+          // Simulate async operation
+          await new Promise(resolve => setTimeout(resolve, 10));
+          return 'New value';
+        }
+      });
+
+      await modal.populate({
+        videoEntryId: 'video-123',
+        metadata: {
+          title: 'Test Video',
+          channelTitle: 'Test Channel',
+          publishedAt: '2025-01-01',
+          duration: 300,
+          thumbnailUrl: 'https://example.com/thumb.jpg',
+          canonicalUrl: 'https://youtube.com/watch?v=test'
+        },
+        aiInsights: {
+          summary: 'Original summary',
+          suggestedCategory: null,
+          generatedTags: [],
+          confidence: 0.8
+        },
+        userInputs: {
+          collections: ['col1'],
+          tags: [],
+          notes: ''
+        }
+      });
+
+      // Start regeneration
+      const regeneratePromise = modal.regenerateField('summary', 'Test feedback');
+
+      // Check loading state immediately
+      const section = modal.element.querySelector('[data-field="summary"]');
+      const loadingDiv = section.querySelector('.preview-modal__field-loading');
+      
+      // Note: Loading state check is timing-dependent in tests
+      // In real usage, loading state would be visible during async operation
+
+      await regeneratePromise;
+
+      // Loading should be hidden after completion
+      this.assert(loadingDiv.hasAttribute('hidden'), 'Loading hidden after completion');
+
+      modal.destroy();
+    });
+  }
+
+  async testRegenerationWithoutVideoEntryId() {
+    await this.test('Regeneration works for unsaved videos (no videoEntryId)', async () => {
+      let capturedVideoEntryId = null;
+
+      const modal = new PreviewModal({
+        onRegenerate: async (field, feedback, videoEntryId) => {
+          capturedVideoEntryId = videoEntryId;
+          return 'Generated value';
+        }
+      });
+
+      // Populate WITHOUT videoEntryId (unsaved video)
+      await modal.populate({
+        metadata: {
+          title: 'Test Video',
+          channelTitle: 'Test Channel',
+          publishedAt: '2025-01-01',
+          duration: 300,
+          thumbnailUrl: 'https://example.com/thumb.jpg',
+          canonicalUrl: 'https://youtube.com/watch?v=test'
+        },
+        aiInsights: {
+          summary: '',
+          suggestedCategory: null,
+          generatedTags: [],
+          confidence: 0
+        },
+        userInputs: {
+          collections: ['col1'],
+          tags: [],
+          notes: ''
+        }
+      });
+
+      // Trigger regeneration
+      await modal.regenerateField('summary', 'Generate a technical summary');
+
+      // Verify videoEntryId was null (unsaved video)
+      this.assertEqual(capturedVideoEntryId, null, 'VideoEntryId is null for unsaved video');
+
+      modal.destroy();
+    });
+  }
+
+  async testRegenerationErrorHandling() {
+    await this.test('Regeneration handles errors gracefully', async () => {
+      const modal = new PreviewModal({
+        onRegenerate: async (field, feedback, videoEntryId) => {
+          throw new Error('Ollama connection failed');
+        }
+      });
+
+      await modal.populate({
+        videoEntryId: 'video-123',
+        metadata: {
+          title: 'Test Video',
+          channelTitle: 'Test Channel',
+          publishedAt: '2025-01-01',
+          duration: 300,
+          thumbnailUrl: 'https://example.com/thumb.jpg',
+          canonicalUrl: 'https://youtube.com/watch?v=test'
+        },
+        aiInsights: {
+          summary: 'Original summary',
+          suggestedCategory: null,
+          generatedTags: [],
+          confidence: 0.8
+        },
+        userInputs: {
+          collections: ['col1'],
+          tags: [],
+          notes: ''
+        }
+      });
+
+      // Trigger regeneration (should not throw)
+      try {
+        await modal.regenerateField('summary', 'Test feedback');
+        // Should show error banner instead of throwing
+      } catch (error) {
+        // Error handling is internal, should not propagate
+      }
+
+      // Verify error banner is shown
+      const banner = modal.element.querySelector('.preview-modal__banner');
+      const message = banner.querySelector('.preview-modal__banner-message');
+      
+      this.assert(!banner.hasAttribute('hidden'), 'Error banner shown');
+      this.assert(message.textContent.includes('Failed'), 'Error message displayed');
+
+      modal.destroy();
+    });
+  }
+
+  async testRegenerationModifiesField() {
+    await this.test('Regeneration marks field as modified', async () => {
+      const modal = new PreviewModal({
+        onRegenerate: async (field, feedback, videoEntryId) => {
+          return 'New regenerated value';
+        }
+      });
+
+      await modal.populate({
+        videoEntryId: 'video-123',
+        metadata: {
+          title: 'Test Video',
+          channelTitle: 'Test Channel',
+          publishedAt: '2025-01-01',
+          duration: 300,
+          thumbnailUrl: 'https://example.com/thumb.jpg',
+          canonicalUrl: 'https://youtube.com/watch?v=test'
+        },
+        aiInsights: {
+          summary: 'Original summary',
+          suggestedCategory: null,
+          generatedTags: [],
+          confidence: 0.8
+        },
+        userInputs: {
+          collections: ['col1'],
+          tags: [],
+          notes: ''
+        }
+      });
+
+      // Before regeneration
+      this.assert(!modal.hasUnsavedChanges(), 'No unsaved changes initially');
+
+      // Regenerate
+      await modal.regenerateField('summary', 'Test feedback');
+
+      // After regeneration
+      this.assert(modal.hasUnsavedChanges(), 'Has unsaved changes after regeneration');
+      this.assert(modal.modifications.summaryEdited, 'Summary marked as edited');
+
       modal.destroy();
     });
   }

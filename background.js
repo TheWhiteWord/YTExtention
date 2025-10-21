@@ -296,6 +296,167 @@ class YouTubeCollectionsBackground {
           break;
         }
 
+        case 'regenerate-ai-field': {
+          // Regenerate specific AI field with user feedback
+          const { videoEntryId, field, feedback } = message.payload;
+          
+          if (!videoEntryId) {
+            throw new Error('Missing videoEntryId for regenerate-ai-field');
+          }
+          
+          if (!field || !['summary', 'category', 'tags'].includes(field)) {
+            throw new Error('Invalid field for regeneration. Must be summary, category, or tags');
+          }
+
+          console.log(`🔄 Regenerating ${field} for video ${videoEntryId}`);
+          console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+          try {
+            // Call VideoEntryRepository.regenerateAIInsights
+            const updatedEntry = await this.videoRepo.regenerateAIInsights(
+              videoEntryId,
+              field,
+              feedback || null
+            );
+
+            // Extract the regenerated value
+            let newValue;
+            if (field === 'summary') {
+              newValue = updatedEntry.aiInsights.summary;
+            } else if (field === 'category') {
+              newValue = updatedEntry.aiInsights.suggestedCategory;
+            } else if (field === 'tags') {
+              newValue = updatedEntry.aiInsights.generatedTags;
+            }
+
+            console.log(`✅ ${field} regenerated successfully:`, newValue);
+
+            sendResponse({
+              success: true,
+              data: {
+                videoEntryId,
+                field,
+                newValue,
+                updatedEntry: {
+                  aiInsights: updatedEntry.aiInsights,
+                  uiMetadata: updatedEntry.uiMetadata
+                }
+              }
+            });
+          } catch (error) {
+            console.error(`❌ Failed to regenerate ${field}:`, error);
+            sendResponse({
+              success: false,
+              error: error.message
+            });
+          }
+          break;
+        }
+
+        case 'generate-ai-field': {
+          // Generate AI field for UNSAVED video (preview before save)
+          const { field, feedback, videoMetadata, currentValue } = message.payload;
+          
+          if (!field || !['summary', 'category', 'tags'].includes(field)) {
+            throw new Error('Invalid field for generation. Must be summary, category, or tags');
+          }
+
+          if (!videoMetadata) {
+            throw new Error('Missing videoMetadata for generate-ai-field');
+          }
+
+          console.log(`🎨 Generating ${field} for unsaved video`);
+          console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+          try {
+            // Ensure AICoordinator is initialized
+            if (!this.aiCoordinator) {
+              this.aiCoordinator = new AICoordinator();
+            }
+
+            // Prepare video data
+            const videoData = {
+              youtubeId: videoMetadata.youtubeId,
+              title: videoMetadata.title,
+              channelTitle: videoMetadata.channelTitle,
+              description: videoMetadata.description || '',
+              duration: videoMetadata.duration,
+              publishedAt: videoMetadata.publishedAt
+            };
+
+            // Build refinement prompt with feedback
+            const refinementContext = {
+              videoData,
+              currentValue,
+              feedback
+            };
+
+            const prompt = this.aiCoordinator.services.promptTemplates.generateRegenerationPrompt(
+              field,
+              videoData,
+              currentValue,
+              feedback,
+              refinementContext
+            );
+
+            // Select model for this task
+            const modelSelection = await this.aiCoordinator.services.modelSelector.selectModel(
+              field === 'summary' ? 'summary' : field === 'category' ? 'category' : 'tags'
+            );
+
+            // Call Ollama
+            const response = await fetch('http://127.0.0.1:11434/api/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                model: modelSelection.model,
+                prompt,
+                stream: false,
+                options: {
+                  temperature: 0.3,
+                  num_ctx: 4096
+                }
+              })
+            });
+
+            if (!response.ok) {
+              throw new Error(`Ollama API error: ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            const aiResponse = data.response;
+
+            // Parse field-specific response
+            let newValue;
+            if (field === 'summary') {
+              newValue = aiResponse.trim();
+            } else if (field === 'category') {
+              newValue = this.aiCoordinator.services.promptTemplates.parseCategoryResponse(aiResponse);
+            } else if (field === 'tags') {
+              newValue = this.aiCoordinator.services.promptTemplates.parseTagsResponse(aiResponse);
+            }
+
+            console.log(`✅ ${field} generated successfully:`, newValue);
+
+            sendResponse({
+              success: true,
+              data: {
+                field,
+                newValue,
+                model: modelSelection.model
+              }
+            });
+          } catch (error) {
+            console.error(`❌ Failed to generate ${field}:`, error);
+            sendResponse({
+              success: false,
+              error: error.message
+            });
+          }
+          break;
+        }
+        }
+
         case 'generate-insights': {
           const videoId = message.payload?.videoId;
           if (!videoId) {

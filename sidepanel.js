@@ -17,6 +17,9 @@
 // Import AIStatusManager and PreviewModal
 import { AIStatusManager } from './lib/AIStatusManager.js';
 import { PreviewModal } from './lib/PreviewModal.js';
+import { CategoryRepository } from './models/CategoryRepository.js';
+import { TagRepository } from './models/TagRepository.js';
+import { CollectionRepository } from './models/CollectionRepository.js';
 
 class SidePanelInterface {
   constructor() {
@@ -30,6 +33,11 @@ class SidePanelInterface {
     this.ollamaStatus = { connected: null, message: '' };
     this.videoData = null;
     this.currentVideoEntryId = null;
+    
+    // Initialize repositories
+    this.categoryRepository = new CategoryRepository();
+    this.tagRepository = new TagRepository();
+    this.collectionRepository = new CollectionRepository();
     this.naturalLanguageValue = '';
     this.promptSuggestions = [];
     this.aiProcessing = false;
@@ -2548,18 +2556,20 @@ class SidePanelInterface {
 
     console.log('🔧 Initializing PreviewModal...');
 
-    // Get repository instances (placeholder for now)
+    // Get repository instances
     const categoryRepository = this.getCategoryRepository();
     const tagRepository = this.getTagRepository();
+    const collectionRepository = this.getCollectionRepository();
 
     // Initialize PreviewModal with all callbacks
     this.previewModal = new PreviewModal({
       title: 'Preview Video Entry',
       categoryRepository,
       tagRepository,
+      collectionRepository,
       onSave: (data) => this.handlePreviewSave(data),
       onCancel: () => this.handlePreviewCancel(),
-      onRegenerate: (field, feedback) => this.handlePreviewRegenerate(field, feedback),
+      onRegenerate: (field, feedback, videoEntryId) => this.handlePreviewRegenerate(field, feedback, videoEntryId),
       onFieldChange: (field, value) => {
         console.log(`Field changed: ${field} = ${value}`);
       }
@@ -2569,50 +2579,17 @@ class SidePanelInterface {
   }
 
   /**
-   * Get CategoryRepository instance (placeholder)
+   * Get CategoryRepository instance
    */
   getCategoryRepository() {
-    // TODO: Replace with actual CategoryRepository when implemented (Phase 4)
-    return {
-      async getAll() {
-        return [
-          { categoryId: 1, name: 'Tutorial', normalizedName: 'tutorial', color: '#3498db' },
-          { categoryId: 2, name: 'Review', normalizedName: 'review', color: '#e74c3c' },
-          { categoryId: 3, name: 'Entertainment', normalizedName: 'entertainment', color: '#f39c12' }
-        ];
-      },
-      async create(name) {
-        const normalizedName = name.toLowerCase().replace(/\s+/g, '-');
-        return { categoryId: Date.now(), name, normalizedName, color: '#95a5a6' };
-      }
-    };
+    return this.categoryRepository;
   }
 
   /**
-   * Get TagRepository instance (placeholder)
+   * Get TagRepository instance
    */
   getTagRepository() {
-    // TODO: Replace with actual TagRepository when implemented (Phase 4)
-    return {
-      async getAll() {
-        return [
-          { tagId: 1, name: 'JavaScript', normalizedName: 'javascript' },
-          { tagId: 2, name: 'Python', normalizedName: 'python' },
-          { tagId: 3, name: 'Tutorial', normalizedName: 'tutorial' },
-          { tagId: 4, name: 'Web Development', normalizedName: 'web-development' },
-          { tagId: 5, name: 'Machine Learning', normalizedName: 'machine-learning' }
-        ];
-      },
-      async getMostUsed(limit = 50) {
-        // Return most commonly used tags (placeholder data)
-        const allTags = await this.getAll();
-        return allTags.slice(0, Math.min(limit, allTags.length));
-      },
-      async create(name) {
-        const normalizedName = name.toLowerCase().replace(/\s+/g, '-');
-        return { tagId: Date.now(), name, normalizedName };
-      }
-    };
+    return this.tagRepository;
   }
 
   /**
@@ -2650,31 +2627,64 @@ class SidePanelInterface {
 
   /**
    * Handle AI field regeneration from preview modal
+   * For UNSAVED videos (preview before save): Generates new AI content
+   * For SAVED videos (edit after save): Updates existing entry
+   * 
+   * @param {string} field - Field to regenerate ('summary', 'category', 'tags')
+   * @param {string} feedback - Natural language feedback from user
+   * @param {string} videoEntryId - Video entry ID (null for unsaved videos)
+   * @returns {Promise<any>} Regenerated field value
    */
-  async handlePreviewRegenerate(field, feedback) {
+  async handlePreviewRegenerate(field, feedback, videoEntryId) {
     console.log(`🔄 Regenerating ${field} with feedback:`, feedback);
+    console.log(`   Video entry ID: ${videoEntryId || '(unsaved)'}`);
 
     try {
-      // Send regenerate message to background
-      const response = await chrome.runtime.sendMessage({
-        kind: 'regenerate-ai-field',
-        payload: {
-          field,
-          feedback,
-          currentValue: this.previewModal.getData()[field],
-          videoData: this.videoData
-        }
-      });
+      // Case 1: Saved video - use repository regeneration
+      if (videoEntryId) {
+        const response = await chrome.runtime.sendMessage({
+          kind: 'regenerate-ai-field',
+          payload: {
+            videoEntryId,
+            field,
+            feedback
+          }
+        });
 
-      if (response.success) {
-        console.log(`✅ ${field} regenerated:`, response.data.newValue);
-        return response.data.newValue;
-      } else {
-        console.error(`❌ Regeneration failed:`, response.error);
-        throw new Error(response.error);
+        if (response.success) {
+          console.log(`✅ ${field} regenerated:`, response.data.newValue);
+          return response.data.newValue;
+        } else {
+          console.error(`❌ Regeneration failed:`, response.error);
+          throw new Error(response.error);
+        }
+      }
+
+      // Case 2: Unsaved video (preview before save) - generate fresh AI content
+      else {
+        const response = await chrome.runtime.sendMessage({
+          kind: 'generate-ai-field',
+          payload: {
+            field,
+            feedback,
+            videoMetadata: this.videoData,
+            currentValue: this.previewModal.getData()[field]
+          }
+        });
+
+        if (response.success) {
+          console.log(`✅ ${field} generated:`, response.data.newValue);
+          return response.data.newValue;
+        } else {
+          console.error(`❌ Generation failed:`, response.error);
+          throw new Error(response.error);
+        }
       }
     } catch (error) {
       console.error(`❌ Error regenerating ${field}:`, error);
+      throw error;
+    }
+  }
       throw error; // Re-throw so modal can show error banner
     }
   }

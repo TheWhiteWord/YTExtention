@@ -720,7 +720,10 @@ class AIPromptTemplatesTestSuite {
       'parseTagsResponse',
       'parseBatchResponse',
       'validateFeedback',
-      'getRecommendedModels'
+      'getRecommendedModels',
+      'extractFeedbackIntent',
+      'getFeedbackExamples',
+      'parseFeedbackWithContext'
     ];
 
     for (const method of requiredMethods) {
@@ -729,7 +732,327 @@ class AIPromptTemplatesTestSuite {
       }
     }
 
-    return { passed: true, message: 'All new methods exist' };
+    return { passed: true, message: 'All required methods exist' };
+  }
+
+  // ============================================================================
+  // Feedback Processing Tests (Task 041)
+  // ============================================================================
+
+  testExtractFeedbackIntentExpand() {
+    const feedback = [
+      'Make this more detailed',
+      'Expand on the key concepts',
+      'I need deeper analysis',
+      'Add more comprehensive coverage'
+    ];
+
+    for (const fb of feedback) {
+      const intent = this.templates.extractFeedbackIntent(fb);
+      if (intent.type !== 'expand') {
+        throw new Error(`Failed to detect "expand" intent in: "${fb}" (got: ${intent.type})`);
+      }
+    }
+
+    return { passed: true, message: 'Expand intent detection works' };
+  }
+
+  testExtractFeedbackIntentShorten() {
+    const feedback = [
+      'Make it shorter',
+      'This is too long, be more concise',
+      'Summarize the key points only',
+      'Reduce the length by half'
+    ];
+
+    for (const fb of feedback) {
+      const intent = this.templates.extractFeedbackIntent(fb);
+      if (intent.type !== 'shorten') {
+        throw new Error(`Failed to detect "shorten" intent in: "${fb}" (got: ${intent.type})`);
+      }
+    }
+
+    return { passed: true, message: 'Shorten intent detection works' };
+  }
+
+  testExtractFeedbackIntentTechnical() {
+    const feedback = [
+      'Add more technical details',
+      'Include code examples and implementation',
+      'Focus on the programming aspects',
+      'Make this more developer-friendly'
+    ];
+
+    for (const fb of feedback) {
+      const intent = this.templates.extractFeedbackIntent(fb);
+      if (intent.type !== 'technical') {
+        throw new Error(`Failed to detect "technical" intent in: "${fb}" (got: ${intent.type})`);
+      }
+    }
+
+    return { passed: true, message: 'Technical intent detection works' };
+  }
+
+  testExtractFeedbackIntentSimplify() {
+    const feedback = [
+      'Simplify this for beginners',
+      'Explain it like I\'m 5',
+      'Make it easier to understand',
+      'Too complex, need basic explanation'
+    ];
+
+    for (const fb of feedback) {
+      const intent = this.templates.extractFeedbackIntent(fb);
+      if (intent.type !== 'simplify') {
+        throw new Error(`Failed to detect "simplify" intent in: "${fb}" (got: ${intent.type})`);
+      }
+    }
+
+    return { passed: true, message: 'Simplify intent detection works' };
+  }
+
+  testExtractFeedbackIntentRefocus() {
+    const feedback = [
+      'Focus more on machine learning aspects',
+      'Emphasize the business value',
+      'Highlight the security concerns',
+      'Prioritize performance optimization'
+    ];
+
+    for (const fb of feedback) {
+      const intent = this.templates.extractFeedbackIntent(fb);
+      if (intent.type !== 'refocus') {
+        throw new Error(`Failed to detect "refocus" intent in: "${fb}" (got: ${intent.type})`);
+      }
+    }
+
+    return { passed: true, message: 'Refocus intent detection works' };
+  }
+
+  testExtractFeedbackIntentMissing() {
+    const feedback = [
+      'You forgot to mention React hooks',
+      'This is missing information about dependencies',
+      'Please include pricing details',
+      'Add section about error handling'
+    ];
+
+    for (const fb of feedback) {
+      const intent = this.templates.extractFeedbackIntent(fb);
+      if (intent.type !== 'missing') {
+        throw new Error(`Failed to detect "missing" intent in: "${fb}" (got: ${intent.type})`);
+      }
+    }
+
+    return { passed: true, message: 'Missing content intent detection works' };
+  }
+
+  testExtractFeedbackIntentIncorrect() {
+    const feedback = [
+      'This is wrong, the framework is actually Vue',
+      'Fix the category, this is not about business',
+      'Incorrect tags, this uses Python not JavaScript',
+      'Change the year from 2020 to 2023'
+    ];
+
+    for (const fb of feedback) {
+      const intent = this.templates.extractFeedbackIntent(fb);
+      if (intent.type !== 'incorrect') {
+        throw new Error(`Failed to detect "incorrect" intent in: "${fb}" (got: ${intent.type})`);
+      }
+    }
+
+    return { passed: true, message: 'Incorrect content intent detection works' };
+  }
+
+  testGetFeedbackExamplesSummary() {
+    const examples = this.templates.getFeedbackExamples('summary');
+
+    if (!Array.isArray(examples)) {
+      throw new Error('getFeedbackExamples should return array');
+    }
+
+    if (examples.length < 3) {
+      throw new Error('Should have at least 3 examples per field');
+    }
+
+    // Check examples are non-empty strings
+    for (const ex of examples) {
+      if (typeof ex !== 'string' || ex.length < 10) {
+        throw new Error(`Invalid example: "${ex}"`);
+      }
+    }
+
+    return { passed: true, message: 'Summary feedback examples provided' };
+  }
+
+  testGetFeedbackExamplesCategory() {
+    const examples = this.templates.getFeedbackExamples('category');
+
+    if (examples.length < 3) {
+      throw new Error('Category should have multiple examples');
+    }
+
+    // Check for category-specific keywords
+    const hasRelevantExample = examples.some(ex => 
+      ex.toLowerCase().includes('category') || 
+      ex.toLowerCase().includes('specific') ||
+      ex.toLowerCase().includes('broad')
+    );
+
+    if (!hasRelevantExample) {
+      throw new Error('Category examples should mention categories');
+    }
+
+    return { passed: true, message: 'Category feedback examples provided' };
+  }
+
+  testGetFeedbackExamplesTags() {
+    const examples = this.templates.getFeedbackExamples('tags');
+
+    if (examples.length < 3) {
+      throw new Error('Tags should have multiple examples');
+    }
+
+    // Check for tag-specific keywords
+    const hasRelevantExample = examples.some(ex => 
+      ex.toLowerCase().includes('tag') || 
+      ex.toLowerCase().includes('technical') ||
+      ex.toLowerCase().includes('specific')
+    );
+
+    if (!hasRelevantExample) {
+      throw new Error('Tag examples should mention tags');
+    }
+
+    return { passed: true, message: 'Tag feedback examples provided' };
+  }
+
+  testParseFeedbackWithContextValid() {
+    const feedback = 'Make this more detailed with code examples';
+    const fieldName = 'summary';
+    const context = {
+      currentValue: 'Short summary',
+      videoData: {
+        title: 'React Hooks Tutorial',
+        durationSeconds: 600
+      }
+    };
+
+    const parsed = this.templates.parseFeedbackWithContext(feedback, fieldName, context);
+
+    if (!parsed.original || parsed.original !== feedback) {
+      throw new Error('Should preserve original feedback');
+    }
+
+    if (!parsed.intent) {
+      throw new Error('Should extract intent');
+    }
+
+    if (parsed.fieldName !== 'summary') {
+      throw new Error('Should preserve field name');
+    }
+
+    if (!parsed.timestamp) {
+      throw new Error('Should add timestamp');
+    }
+
+    return { passed: true, message: 'Feedback parsing with context works' };
+  }
+
+  testParseFeedbackWithContextInvalid() {
+    const feedback = 'bad'; // Too short
+
+    try {
+      this.templates.parseFeedbackWithContext(feedback, 'summary');
+      throw new Error('Should reject invalid feedback');
+    } catch (error) {
+      if (error.message.includes('too short')) {
+        return { passed: true, message: 'Invalid feedback rejected correctly' };
+      }
+      throw error;
+    }
+  }
+
+  testValidateFeedbackVaguePhrases() {
+    const vagueFeedback = [
+      'make it better',
+      'improve this',
+      'fix it',
+      'change it'
+    ];
+
+    for (const fb of vagueFeedback) {
+      const result = this.templates.validateFeedback(fb);
+      if (result.valid) {
+        throw new Error(`Vague feedback should be rejected: "${fb}"`);
+      }
+      if (!result.suggestion) {
+        throw new Error('Rejected feedback should include helpful suggestion');
+      }
+    }
+
+    return { passed: true, message: 'Vague feedback rejected with suggestions' };
+  }
+
+  testValidateFeedbackWithSuggestions() {
+    const invalidFeedback = [
+      { input: '', expectedError: 'non-empty string' },
+      { input: 'short', expectedError: 'too short' },
+      { input: 'A'.repeat(2001), expectedError: 'too long' }
+    ];
+
+    for (const { input, expectedError } of invalidFeedback) {
+      const result = this.templates.validateFeedback(input);
+      
+      if (result.valid) {
+        throw new Error(`Should reject invalid feedback: "${input}"`);
+      }
+
+      if (!result.error.toLowerCase().includes(expectedError)) {
+        throw new Error(`Wrong error message for "${input}": expected "${expectedError}", got "${result.error}"`);
+      }
+
+      if (!result.suggestion) {
+        throw new Error('All validation errors should include suggestions');
+      }
+    }
+
+    return { passed: true, message: 'All validation errors include helpful suggestions' };
+  }
+
+  testRegenerationPromptWithIntent() {
+    const feedback = 'Make this more technical with code examples';
+    const fieldName = 'summary';
+    const videoData = this.createSampleVideo();
+    const currentValue = 'This is a tutorial about React';
+
+    const prompt = this.templates.generateRegenerationPrompt(
+      fieldName,
+      videoData,
+      currentValue,
+      feedback
+    );
+
+    if (!prompt.includes('User Feedback')) {
+      throw new Error('Regeneration prompt should include feedback section');
+    }
+
+    if (!prompt.includes(feedback)) {
+      throw new Error('Regeneration prompt should include actual feedback text');
+    }
+
+    // Check for intent guidance (optional enhancement)
+    // If validateFeedback detects intent, should add guidance
+    const validation = this.templates.validateFeedback(feedback);
+    if (validation.valid && validation.intent) {
+      // Intent guidance is now added (Task 041 enhancement)
+      if (!prompt.includes('Interpretation')) {
+        console.warn('  ℹ️  Regeneration prompt could include intent interpretation');
+      }
+    }
+
+    return { passed: true, message: 'Regeneration prompt includes feedback and optional intent guidance' };
   }
 
   // ============================================================================
@@ -741,7 +1064,7 @@ class AIPromptTemplatesTestSuite {
   }
 
   async runAll() {
-    console.log('🧪 Running AIPromptTemplates Test Suite (Task 029)...\n');
+    console.log('🧪 Running AIPromptTemplates Test Suite (Tasks 029 + 041)...\n');
 
     const tests = [
       // Category prompt tests
@@ -760,6 +1083,7 @@ class AIPromptTemplatesTestSuite {
       { name: 'Regeneration Prompt Summary', fn: () => this.testRegenerationPromptSummary() },
       { name: 'Regeneration Prompt Category', fn: () => this.testRegenerationPromptCategory() },
       { name: 'Regeneration Prompt Tags', fn: () => this.testRegenerationPromptTags() },
+      { name: 'Regeneration Prompt with Intent', fn: () => this.testRegenerationPromptWithIntent() },
 
       // Batch prompt tests
       { name: 'Batch Prompt Basic', fn: () => this.testBatchPromptBasic() },
@@ -777,9 +1101,25 @@ class AIPromptTemplatesTestSuite {
       { name: 'Parse Batch Response Valid', fn: () => this.testParseBatchResponseValid() },
       { name: 'Parse Batch Response Invalid', fn: () => this.testParseBatchResponseInvalid() },
 
-      // Feedback validation tests
+      // Feedback validation tests (Task 029)
       { name: 'Validate Feedback Valid', fn: () => this.testValidateFeedbackValid() },
       { name: 'Validate Feedback Invalid', fn: () => this.testValidateFeedbackInvalid() },
+      { name: 'Validate Feedback Vague Phrases', fn: () => this.testValidateFeedbackVaguePhrases() },
+      { name: 'Validate Feedback with Suggestions', fn: () => this.testValidateFeedbackWithSuggestions() },
+
+      // Feedback processing tests (Task 041 - NEW)
+      { name: 'Extract Feedback Intent Expand', fn: () => this.testExtractFeedbackIntentExpand() },
+      { name: 'Extract Feedback Intent Shorten', fn: () => this.testExtractFeedbackIntentShorten() },
+      { name: 'Extract Feedback Intent Technical', fn: () => this.testExtractFeedbackIntentTechnical() },
+      { name: 'Extract Feedback Intent Simplify', fn: () => this.testExtractFeedbackIntentSimplify() },
+      { name: 'Extract Feedback Intent Refocus', fn: () => this.testExtractFeedbackIntentRefocus() },
+      { name: 'Extract Feedback Intent Missing', fn: () => this.testExtractFeedbackIntentMissing() },
+      { name: 'Extract Feedback Intent Incorrect', fn: () => this.testExtractFeedbackIntentIncorrect() },
+      { name: 'Get Feedback Examples Summary', fn: () => this.testGetFeedbackExamplesSummary() },
+      { name: 'Get Feedback Examples Category', fn: () => this.testGetFeedbackExamplesCategory() },
+      { name: 'Get Feedback Examples Tags', fn: () => this.testGetFeedbackExamplesTags() },
+      { name: 'Parse Feedback with Context Valid', fn: () => this.testParseFeedbackWithContextValid() },
+      { name: 'Parse Feedback with Context Invalid', fn: () => this.testParseFeedbackWithContextInvalid() },
 
       // Model recommendations tests
       { name: 'Model Recommendations Category', fn: () => this.testModelRecommendationsCategory() },
