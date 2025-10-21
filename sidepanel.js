@@ -1980,11 +1980,15 @@ class SidePanelInterface {
     if (!select) return;
 
     select.innerHTML = '';
+    
+    console.log('📚 Populating save collections dropdown with:', this.collections);
 
     this.collections.forEach(collection => {
       const option = document.createElement('option');
-      option.value = collection.id || collection.collectionId;
+      const collectionId = collection.id || collection.collectionId;
+      option.value = collectionId;
       option.textContent = collection.name;
+      console.log(`  📁 Adding collection: "${collection.name}" with ID: "${collectionId}"`);
       select.appendChild(option);
     });
 
@@ -2593,6 +2597,13 @@ class SidePanelInterface {
   }
 
   /**
+   * Get CollectionRepository instance
+   */
+  getCollectionRepository() {
+    return this.collectionRepository;
+  }
+
+  /**
    * Generate AI insights for preview modal
    */
   async generatePreviewAIInsights(videoData, userContext) {
@@ -2685,9 +2696,6 @@ class SidePanelInterface {
       throw error;
     }
   }
-      throw error; // Re-throw so modal can show error banner
-    }
-  }
 
   /**
    * Main save handler - now opens preview modal instead of direct save
@@ -2719,11 +2727,16 @@ class SidePanelInterface {
     }
 
     // Gather form data
+    console.log('🎯 Gathering save form data...');
+    console.log('📁 Selected collection value:', this.elements.saveCollection.value);
+    console.log('📚 Available collections:', this.collections.map(c => ({id: c.id || c.collectionId, name: c.name})));
+    
     const formData = {
       metadata: {
         youtubeId: this.videoData.youtubeId || this.videoData.id,
         title: this.videoData.title,
         channelTitle: this.videoData.channelTitle || this.videoData.channel,
+        description: this.videoData.description || '',
         publishedAt: this.videoData.publishedAt,
         duration: this.videoData.durationSeconds || this.videoData.duration,
         thumbnailUrl: this.videoData.thumbnailUrl || this.videoData.thumbnail,
@@ -2806,24 +2819,23 @@ class SidePanelInterface {
         // Update modal with AI insights
         const insights = response.insights;
         
+        console.log('📊 Received AI insights:', JSON.stringify(insights, null, 2));
+        
         if (insights.summary) {
           this.previewModal.setSummary(insights.summary);
         }
         
-        // Handle category - AI returns name, we need ID
+        // Simply display AI suggestions as names - no database conversion needed
+        // The PreviewModal will show them as chips with X buttons
+        // User can remove them or keep them, and they'll be created in DB on final save
         if (insights.suggestedCategory) {
-          const categoryId = await this._resolveCategoryToId(insights.suggestedCategory);
-          if (categoryId) {
-            this.previewModal.setCategory(categoryId);
-          }
+          console.log('🏷️ AI suggested category:', insights.suggestedCategory);
+          this.previewModal.setAISuggestedCategory(insights.suggestedCategory);
         }
         
-        // Handle tags - AI returns names, we need IDs
         if (insights.generatedTags && insights.generatedTags.length > 0) {
-          const tagIds = await this._resolveTagsToIds(insights.generatedTags);
-          if (tagIds.length > 0) {
-            this.previewModal.setTags(tagIds);
-          }
+          console.log('🏷️ AI generated tags:', insights.generatedTags);
+          this.previewModal.setAISuggestedTags(insights.generatedTags);
         }
 
         // Show success banner if processing was partial or had warnings
@@ -2862,7 +2874,12 @@ class SidePanelInterface {
     const message = stageMessages[stage] || `Processing... ${Math.round(progress)}%`;
     
     if (this.previewModal && this.previewModal.isOpen) {
-      this.previewModal.setLoading(true, message);
+      // Hide loading overlay when complete
+      if (stage === 'complete') {
+        this.previewModal.setLoading(false);
+      } else {
+        this.previewModal.setLoading(true, message);
+      }
     }
     
     console.log(`🔄 AI Preview Progress: ${stage} (${Math.round(progress)}%)`);
@@ -2876,22 +2893,43 @@ class SidePanelInterface {
    */
   async _resolveCategoryToId(categoryName) {
     if (!categoryName || typeof categoryName !== 'string') {
+      console.log('⚠️ Invalid category name:', categoryName);
       return null;
     }
 
     try {
       const categoryRepo = this.getCategoryRepository();
+      if (!categoryRepo) {
+        console.error('❌ CategoryRepository not available');
+        return null;
+      }
+      
+      console.log('🔍 Resolving category:', categoryName);
       
       // Try to find existing category by normalized name
       const normalizedName = categoryName.toLowerCase().trim();
-      const allCategories = await categoryRepo.getAll();
+      console.log('🔍 Fetching all categories...');
+      
+      // Add timeout to prevent hanging
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Category fetch timeout after 5s')), 5000)
+      );
+      
+      const allCategories = await Promise.race([
+        categoryRepo.getAll(),
+        timeoutPromise
+      ]);
+      
+      console.log('📚 All categories:', allCategories.length, allCategories.map(c => c.name));
       const existing = allCategories.find(c => c.normalizedName === normalizedName);
       
       if (existing) {
+        console.log('✅ Found existing category:', existing.name, existing.categoryId);
         return existing.categoryId;
       }
       
       // Create new category if not found
+      console.log('➕ Creating new category:', categoryName);
       const newCategory = await categoryRepo.create(categoryName);
       console.log(`✨ Created new category: ${categoryName} (${newCategory.categoryId})`);
       
@@ -2906,7 +2944,8 @@ class SidePanelInterface {
       
       return newCategory.categoryId;
     } catch (error) {
-      console.error('Failed to resolve category:', error);
+      console.error('❌ Failed to resolve category:', error);
+      console.error('❌ Error stack:', error.stack);
       return null;
     }
   }
@@ -2982,18 +3021,20 @@ class SidePanelInterface {
     }
 
     try {
+      // Prepare formData with AI-suggested names (will be converted to IDs in background)
       const formData = {
         video: this.videoData,
         collection: data.collections?.[0] || this.elements.saveCollection.value,
-        tags: [...(data.generatedTags || []), ...(data.userTags || [])],
+        tags: data.suggestedTagNames || [],  // AI-suggested tag names
+        category: data.suggestedCategoryName || null,  // AI-suggested category name
         notes: data.notes || '',
         savedAt: new Date().toISOString(),
         requestAI: this.ollamaStatus.connected,
         naturalLanguageInput: this.naturalLanguageValue,
         aiInsights: {
           summary: data.summary,
-          suggestedCategory: data.suggestedCategory,
-          generatedTags: data.generatedTags || [],
+          suggestedCategoryName: data.suggestedCategoryName,
+          suggestedTagNames: data.suggestedTagNames || [],
           modifications: data.modifications || {},
           regenerations: data.regenerations || []
         }

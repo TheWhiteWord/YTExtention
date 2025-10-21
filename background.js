@@ -4,6 +4,8 @@
 // Static imports (allowed in module-type service workers)
 import { VideoEntryRepository } from './models/VideoEntryRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
+import { CategoryRepository } from './models/CategoryRepository.js';
+import { TagRepository } from './models/TagRepository.js';
 import { AIStatusManager } from './lib/AIStatusManager.js';
 import { AICoordinator } from './services/AICoordinator.js';
 
@@ -14,6 +16,8 @@ class YouTubeCollectionsBackground {
     this.connectionDiscovery = null;
     this.videoRepo = null;
     this.collectionRepo = null;
+    this.categoryRepo = null;
+    this.tagRepo = null;
     this.messaging = null;
     this.aiCoordinator = null;
     this.aiStatusManager = new AIStatusManager({
@@ -66,14 +70,9 @@ class YouTubeCollectionsBackground {
     
     console.log('✅ Message listener installed');
     
-    // SKIP repository initialization - causes version conflict
-    // Repositories try to open YouTubeCollections v2, but background already has v1
-    // This causes IndexedDB to hang waiting for upgrade
-    // Use fallback methods instead (direct database access)
-    console.log('ℹ️ Skipping repository initialization (using fallback methods)');
-    this.videoRepo = null;
-    this.collectionRepo = null;
-    this.repositoryInitPromise = Promise.resolve();
+    // Initialize repositories (now using v3 database schema)
+    console.log('🔄 Initializing repositories...');
+    this.repositoryInitPromise = this.initializeRepositories();
 
     // Set up sidepanel
     this.setupSidePanel();
@@ -87,14 +86,83 @@ class YouTubeCollectionsBackground {
     await this.bootstrapAIStatus();
   }
 
+  async initializeRepositories() {
+    try {
+      console.log('🔄 Creating repository instances...');
+      
+      // Create repository instances
+      this.videoRepo = new VideoEntryRepository();
+      this.collectionRepo = new CollectionRepository();
+      this.categoryRepo = new CategoryRepository();
+      this.tagRepo = new TagRepository();
+      
+      console.log('✅ Repositories initialized:', {
+        videoRepo: !!this.videoRepo,
+        collectionRepo: !!this.collectionRepo,
+        categoryRepo: !!this.categoryRepo,
+        tagRepo: !!this.tagRepo
+      });
+      
+    } catch (error) {
+      console.error('❌ Failed to initialize repositories:', error);
+      // Set to null on failure
+      this.videoRepo = null;
+      this.collectionRepo = null;
+      this.categoryRepo = null;
+      this.tagRepo = null;
+    }
+  }
+
   async initDatabase() {
     try {
-      // Use native IndexedDB for MV3 compatibility
-      this.db = await this.openIndexedDB('YouTubeCollections', 1);
-      console.log('Database initialized');
+      // Close any existing database connection first
+      if (this.db) {
+        console.log('🔒 Closing existing database connection...');
+        this.db.close();
+        this.db = null;
+      }
+      
+      // Simple approach: Delete old database if version mismatch detected
+      try {
+        // Try to open and check version
+        const checkDb = await this.openIndexedDB('YouTubeCollections', 3);
+        this.db = checkDb;
+        console.log('✅ Database initialized (version 3)');
+      } catch (error) {
+        if (error.message && error.message.includes('version')) {
+          // Version conflict - delete and recreate
+          console.log('�️ Version conflict detected, deleting old database...');
+          await this.deleteDatabase('YouTubeCollections');
+          console.log('✅ Old database deleted, creating fresh v3...');
+          this.db = await this.openIndexedDB('YouTubeCollections', 3);
+          console.log('✅ Database initialized (version 3)');
+        } else {
+          throw error;
+        }
+      }
     } catch (error) {
-      console.error('Failed to initialize database:', error);
+      console.error('❌ Failed to initialize database:', error);
+      console.error('Error details:', error.message, error.stack);
     }
+  }
+
+  async deleteDatabase(dbName) {
+    return new Promise((resolve, reject) => {
+      const deleteReq = indexedDB.deleteDatabase(dbName);
+      deleteReq.onsuccess = () => {
+        console.log(`✅ Database "${dbName}" deleted successfully`);
+        resolve();
+      };
+      deleteReq.onerror = () => {
+        console.error(`❌ Failed to delete database "${dbName}"`);
+        reject(new Error(`Failed to delete database "${dbName}"`));
+      };
+      deleteReq.onblocked = () => {
+        console.warn('⚠️ Database deletion blocked - close all tabs using this extension');
+        // Force resolve after warning
+        setTimeout(resolve, 1000);
+      };
+    });
   }
 
   async ensureDatabaseReady() {
@@ -128,6 +196,22 @@ class YouTubeCollectionsBackground {
         // Collections store
         if (!db.objectStoreNames.contains('collections')) {
           const collectionStore = db.createObjectStore('collections', { keyPath: 'id' });
+        }
+
+        // Categories store (v3 addition)
+        if (!db.objectStoreNames.contains('categories')) {
+          const categoryStore = db.createObjectStore('categories', { keyPath: 'categoryId' });
+          categoryStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+          categoryStore.createIndex('byUsageCount', 'usageCount');
+          categoryStore.createIndex('byCreatedAt', 'createdAt');
+        }
+
+        // Tags store (v3 addition)
+        if (!db.objectStoreNames.contains('tags')) {
+          const tagStore = db.createObjectStore('tags', { keyPath: 'tagId' });
+          tagStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+          tagStore.createIndex('byUsageCount', 'usageCount');
+          tagStore.createIndex('byCreatedAt', 'createdAt');
         }
 
         // AI insights store
@@ -455,7 +539,6 @@ class YouTubeCollectionsBackground {
           }
           break;
         }
-        }
 
         case 'generate-insights': {
           const videoId = message.payload?.videoId;
@@ -660,13 +743,71 @@ class YouTubeCollectionsBackground {
 
   async saveVideo(data) {
     console.log('🎬 Saving video to database...');
+    console.log('📦 Save data received:', JSON.stringify(data, null, 2));
 
     try {
       if (!this.db) {
         throw new Error('Database not initialized');
       }
 
-      // Create video entry
+      // Wait for repositories to initialize if still in progress
+      if (this.repositoryInitPromise) {
+        console.log('⏳ Waiting for repository initialization before saving...');
+        try {
+          await Promise.race([
+            this.repositoryInitPromise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
+          ]);
+          console.log('✅ Repositories initialized, proceeding with save');
+        } catch (error) {
+          console.warn('⚠️ Repository init timeout, will use fallback methods');
+        }
+      }
+
+      // Check repository availability
+      console.log('🔍 Repository status:', {
+        categoryRepo: !!this.categoryRepo,
+        tagRepo: !!this.tagRepo,
+        collectionRepo: !!this.collectionRepo
+      });
+
+      // Convert AI-suggested category name to ID (create if doesn't exist)
+      let categoryId = null;
+      if (data.category) {
+        if (this.categoryRepo) {
+          console.log('🏷️ Looking up/creating category:', data.category);
+          try {
+            const category = await this.categoryRepo.getOrCreate(data.category);
+            categoryId = category.categoryId;
+            console.log('✅ Category ID:', categoryId);
+          } catch (error) {
+            console.warn('⚠️ Failed to create category, skipping:', error);
+          }
+        } else {
+          console.warn('⚠️ CategoryRepository not available, category will not be saved');
+        }
+      }
+
+      // Convert AI-suggested tag names to IDs (create if don't exist)
+      const tagIds = [];
+      if (data.tags && data.tags.length > 0) {
+        if (this.tagRepo) {
+          console.log('🏷️ Looking up/creating tags:', data.tags);
+          for (const tagName of data.tags) {
+            try {
+              const tag = await this.tagRepo.getOrCreate(tagName);
+              tagIds.push(tag.tagId);
+              console.log(`✅ Tag "${tagName}" -> ID: ${tag.tagId}`);
+            } catch (error) {
+              console.warn(`⚠️ Failed to create tag "${tagName}":`, error);
+            }
+          }
+        } else {
+          console.warn('⚠️ TagRepository not available, tags will not be saved');
+        }
+      }
+
+      // Create video entry with proper v3 schema
       const videoEntry = {
         id: `video_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         youtubeId: data.video.id,
@@ -677,13 +818,18 @@ class YouTubeCollectionsBackground {
         publishedAt: data.video.publishedAt || new Date().toISOString(),
         durationSeconds: data.video.duration || 0,
         thumbnailUrl: data.video.thumbnail || '',
-        tags: data.tags || [],
+        category: categoryId,  // Store category ID
+        tags: tagIds,  // Store tag IDs
         notes: data.notes || '',
         collection: data.collection || 'watch-later',
         savedAt: new Date().toISOString(),
         watchStatus: 'unwatched',
-        watchPercent: 0
+        watchPercent: 0,
+        // Store AI insights if provided
+        aiInsights: data.aiInsights || null
       };
+
+      console.log('💾 Saving video entry:', JSON.stringify(videoEntry, null, 2));
 
       // Save to IndexedDB
       await this.putInStore('videos', videoEntry);
@@ -707,35 +853,80 @@ class YouTubeCollectionsBackground {
 
   // Helper methods for IndexedDB operations
   async putInStore(storeName, value) {
+    // Ensure database is ready before accessing
+    if (!this.db) {
+      console.log(`⏳ Database not ready for putInStore('${storeName}'), waiting...`);
+      await this.ensureDatabaseReady();
+    }
+    
+    if (!this.db) {
+      throw new Error('Database not initialized');
+    }
+    
     return new Promise((resolve, reject) => {
-      const transaction = this.db.transaction([storeName], 'readwrite');
-      const store = transaction.objectStore(storeName);
-      const request = store.put(value);
-      
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result);
+      try {
+        const transaction = this.db.transaction([storeName], 'readwrite');
+        const store = transaction.objectStore(storeName);
+        const request = store.put(value);
+        
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      } catch (error) {
+        console.error(`❌ Error creating transaction for store '${storeName}':`, error);
+        reject(error);
+      }
     });
   }
 
   async getFromStore(storeName, key) {
+    // Ensure database is ready before accessing
+    if (!this.db) {
+      console.log(`⏳ Database not ready for getFromStore('${storeName}'), waiting...`);
+      await this.ensureDatabaseReady();
+    }
+    
+    if (!this.db) {
+      throw new Error('Database not initialized');
+    }
+    
     return new Promise((resolve, reject) => {
-      const transaction = this.db.transaction([storeName], 'readonly');
-      const store = transaction.objectStore(storeName);
-      const request = store.get(key);
-      
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result);
+      try {
+        const transaction = this.db.transaction([storeName], 'readonly');
+        const store = transaction.objectStore(storeName);
+        const request = store.get(key);
+        
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      } catch (error) {
+        console.error(`❌ Error creating transaction for store '${storeName}':`, error);
+        reject(error);
+      }
     });
   }
 
   async getAllFromStore(storeName) {
+    // Ensure database is ready before accessing
+    if (!this.db) {
+      console.log(`⏳ Database not ready for getAllFromStore('${storeName}'), waiting...`);
+      await this.ensureDatabaseReady();
+    }
+    
+    if (!this.db) {
+      throw new Error('Database not initialized');
+    }
+    
     return new Promise((resolve, reject) => {
-      const transaction = this.db.transaction([storeName], 'readonly');
-      const store = transaction.objectStore(storeName);
-      const request = store.getAll();
-      
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result);
+      try {
+        const transaction = this.db.transaction([storeName], 'readonly');
+        const store = transaction.objectStore(storeName);
+        const request = store.getAll();
+        
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      } catch (error) {
+        console.error(`❌ Error creating transaction for store '${storeName}':`, error);
+        reject(error);
+      }
     });
   }
 
@@ -782,15 +973,51 @@ class YouTubeCollectionsBackground {
         }
       }
       
-      if (collectionId) {
-        return allVideos.filter(video => {
+      // Filter by collection if specified
+      let videos = collectionId ? 
+        allVideos.filter(video => {
           // Handle both old and new schema
           return video.collection === collectionId || 
                  (video.collections && video.collections.includes(collectionId));
-        });
+        }) : 
+        allVideos;
+      
+      // Populate category and tag names if repositories available
+      if (this.categoryRepo && this.tagRepo) {
+        console.log('📚 Populating category and tag names for', videos.length, 'videos');
+        videos = await Promise.all(videos.map(async (video) => {
+          const enriched = { ...video };
+          
+          // Populate category name
+          if (video.category) {
+            try {
+              const category = await this.categoryRepo.findById(video.category);
+              enriched.categoryName = category?.name || null;
+            } catch (error) {
+              console.warn('Failed to lookup category:', video.category);
+            }
+          }
+          
+          // Populate tag names
+          if (video.tags && Array.isArray(video.tags) && video.tags.length > 0) {
+            enriched.tagNames = [];
+            for (const tagId of video.tags) {
+              try {
+                const tag = await this.tagRepo.findById(tagId);
+                if (tag) {
+                  enriched.tagNames.push(tag.name);
+                }
+              } catch (error) {
+                console.warn('Failed to lookup tag:', tagId);
+              }
+            }
+          }
+          
+          return enriched;
+        }));
       }
       
-      return allVideos;
+      return videos;
     } catch (error) {
       console.error('Error getting videos:', error);
       return [];
@@ -1326,7 +1553,10 @@ Format your response clearly.`;
         try {
           collections = await this.getAllFromStore('collections');
         } catch (error) {
-          console.log('Collections store not found');
+          console.error('❌ Error accessing collections store:', error.name, error.message);
+          console.error('Error details:', error);
+          // If store doesn't exist, return empty array
+          collections = [];
         }
         
         // Add default collections if none exist
@@ -1362,7 +1592,14 @@ Format your response clearly.`;
       return collections;
 
     } catch (error) {
-      console.error('❌ Error getting collections:', error);
+      console.error('❌ Error getting collections:', error.name, '-', error.message);
+      console.error('Full error:', error);
+      console.error('Database status:', {
+        dbExists: !!this.db,
+        dbName: this.db?.name,
+        dbVersion: this.db?.version,
+        objectStoreNames: this.db ? Array.from(this.db.objectStoreNames) : []
+      });
       return [];
     }
   }

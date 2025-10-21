@@ -25,7 +25,7 @@ export const AIConfig = {
     },
     
     // Request timeouts (milliseconds)
-    timeout: 5000,           // Default timeout for API requests
+    timeout: 120000,          // Default timeout for API requests (120 seconds)
     healthCheckTimeout: 3000, // Timeout for availability checks
     
     // Generation settings

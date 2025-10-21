@@ -6,7 +6,7 @@ import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
 class CollectionRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 1;
+    this.version = 3;
   }
 
   /**

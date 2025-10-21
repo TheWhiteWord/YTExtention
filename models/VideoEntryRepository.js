@@ -10,7 +10,7 @@ import { AIPromptTemplates } from '../services/AIPromptTemplates.js';
 class VideoEntryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 3; // Updated to v3 schema
+    this.version = 3;
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.aiCoordinator = new AICoordinator();

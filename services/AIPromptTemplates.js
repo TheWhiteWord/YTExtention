@@ -813,14 +813,26 @@ Batch Results:`;
       throw new Error('Invalid category response: empty or non-string');
     }
 
-    // Clean up response (remove markdown, extra whitespace, etc.)
-    let category = response
-      .trim()
-      .replace(/^Category:\s*/i, '')  // Remove "Category:" prefix
-      .replace(/^["']|["']$/g, '')     // Remove surrounding quotes
-      .replace(/\*\*/g, '')             // Remove markdown bold
-      .replace(/^-\s*/, '')             // Remove leading dash
-      .split('\n')[0]                   // Take first line only
+    // First, try to extract content after thinking blocks
+    let cleaned = response.trim();
+    
+    // Remove <think>...</think> blocks but capture what comes after
+    const thinkRegex = /<think>[\s\S]*?<\/think>\s*/gi;
+    cleaned = cleaned.replace(thinkRegex, '');
+    
+    // If there's a "Category:" prefix, extract what follows it
+    const categoryMatch = cleaned.match(/Category:\s*([^\n]+)/i);
+    if (categoryMatch) {
+      cleaned = categoryMatch[1];
+    }
+    
+    // Clean up response (remove markdown, extra whitespace, XML tags, etc.)
+    let category = cleaned
+      .replace(/<\/?[^>]+(>|$)/g, '')     // Remove any remaining XML/HTML tags
+      .replace(/^["']|["']$/g, '')        // Remove surrounding quotes
+      .replace(/\*\*/g, '')               // Remove markdown bold
+      .replace(/^-\s*/, '')               // Remove leading dash
+      .split('\n')[0]                     // Take first line only
       .trim();
 
     // Validate category name (check after all cleaning)
@@ -851,16 +863,26 @@ Batch Results:`;
     }
 
     let tags = [];
+    
+    // First, remove thinking blocks
+    let cleaned = response.trim();
+    const thinkRegex = /<think>[\s\S]*?<\/think>\s*/gi;
+    cleaned = cleaned.replace(thinkRegex, '');
 
     // Try parsing as JSON first
     try {
       // Remove markdown code blocks if present
-      let cleaned = response
-        .trim()
+      cleaned = cleaned
         .replace(/^```json\s*/i, '')
         .replace(/^```\s*/, '')
         .replace(/```\s*$/, '')
         .replace(/^Tags:\s*/i, '');
+      
+      // Try to find JSON array in the response
+      const jsonMatch = cleaned.match(/\[\s*["'][^\]]+\]/g);
+      if (jsonMatch) {
+        cleaned = jsonMatch[0];
+      }
 
       const parsed = JSON.parse(cleaned);
       
@@ -888,7 +910,36 @@ Batch Results:`;
         .replace(/\s+/g, '-')             // Replace spaces with hyphens
         .replace(/[^a-z0-9-]/g, '')       // Remove special characters
         .slice(0, 50);                    // Enforce max length
-    }).filter(tag => tag.length > 0);
+    }).filter(tag => {
+      // Filter out empty tags, thinking tags, and common reasoning words
+      const reasoningWords = [
+        'think', 'okay', 'first', 'also', 'so', 'but', 'and', 'the', 
+        'lets', 'ill', 'i-need', 'maybe', 'which-might', 'not-sure',
+        'user-wants', 'make-sure', 'follow-that', 'see-what'
+      ];
+      
+      // Check if tag is too long (likely reasoning, not a tag)
+      if (tag.length > 40) return false;
+      
+      // Check if tag starts with or equals any reasoning word
+      for (const word of reasoningWords) {
+        if (tag === word || tag.startsWith(word + '-')) {
+          return false;
+        }
+      }
+      
+      // Check if tag contains common reasoning patterns
+      if (tag.includes('tackle-this') || 
+          tag.includes('need-to') || 
+          tag.includes('make-sure') ||
+          tag.includes('i-') ||
+          tag.includes('might-be') ||
+          tag.includes('not-sure')) {
+        return false;
+      }
+      
+      return tag.length > 2; // Minimum length of 3 characters
+    });
 
     // Remove duplicates
     tags = [...new Set(tags)];
