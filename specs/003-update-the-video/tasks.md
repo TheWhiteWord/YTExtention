@@ -14,9 +14,10 @@
 
 - [x] Phase 1: Foundation (Tasks 1-10) - 100% Complete (10/10) ✅
 - [x] Phase 2: UI Components (Tasks 11-17) - 100% Complete (7/7) ✅
-- [ ] Phase 3: Enhanced Save Workflow (Tasks 18-27)
-- [ ] Phase 4: AI Enhancement (Tasks 28-37)
-- [ ] Phase 5: Preview & Edit (Tasks 38-44)
+- [x] Phase 3: Enhanced Save Workflow (Tasks 18-27) - 100% Complete (10/10) ✅
+- [x] Phase 4: AI Enhancement (Tasks 28-37) - 100% Complete (10/10) ✅
+- [x] Phase 5: Preview & Edit (Tasks 38-44) - 100% Complete (7/7) ✅
+- [x] Architecture Realignment  --- IGNORE ---
 - [ ] Phase 6: Library Views (Tasks 45-51)
 - [ ] Phase 7: Connection Discovery (Tasks 52-56)
 - [ ] Phase 8: Error Handling & Polish (Tasks 57-66)
@@ -786,7 +787,7 @@
   - Loading states (full modal overlay + per-field spinners)
   - Footer with cancel/save actions and unsaved changes indicator
 - **CSS Classes**: Full design system integration specified
-  - Base classes: .preview-modal, __backdrop, __container, __header, __content, __footer
+  - Base classes: .preview-modal, __backdrop,__container, __header,__content, __footer
   - Section variants: --metadata, --ai, --user, --connections
   - Banner styles: --info, --warning, --error, --success
   - Field styling: editable textareas, feedback inputs, loading spinners
@@ -1577,7 +1578,7 @@
     - Valid: "Save video to your library"
     - Invalid: "Cannot save: [error messages]"
     - Ollama offline: "Save without AI (Ollama offline)"
-    
+
 - **Ollama Warning Behavior**:
   - Non-blocking validation (user can still save)
   - AI Status Notice updated with yellow/warning styling
@@ -1627,7 +1628,7 @@
     - Event listeners: Added validation triggers
     - 6 new validation methods
     - Integration with existing save workflow
-    
+
 - **Files Created**:
   - tests/manual/save-form-validation.test.md (comprehensive manual test guide)
   - test-save-form-validation.html (interactive visual test page)
@@ -1761,7 +1762,7 @@
     - Added handlePreviewSave() for final save from modal
     - Added handlePreviewCancel() for cancel handling
     - Added handlePreviewRegenerate() for field regeneration
-    
+
 - **Extension Readiness**: ✅ EXCELLENT - Preview workflow fully integrated, form state preserved, ready for AI backend implementation
 
 ---
@@ -2635,6 +2636,7 @@
   - Zero test failures, 100% code coverage of updateAIInsights()
 
 - **Method Signature**:
+
   ```javascript
   async updateAIInsights(videoEntryId, aiInsights)
   // Returns: Promise<VideoEntry> with updated data
@@ -2807,6 +2809,7 @@
   - Compatible with Task 029 (AIPromptTemplates)
 
 - **Usage Examples**:
+
   ```javascript
   // Regenerate summary with feedback
   await repo.regenerateAIInsights(
@@ -4053,6 +4056,107 @@
 - **Blockers for Phase 6**: ❌ NONE - Ready to proceed with Library Views (Tasks 045-051)
 
 - **Extension Readiness**: ✅ EXCELLENT - Preview features production-ready, zero blocking issues, all code quality metrics pass
+
+---
+
+## 🔄 Architecture Realignment (004 Merge - October 22, 2025)
+
+**Context**: Between Phase 5and Phase 6, critical issues were discovered that required immediate fixes in a separate branch (`004-fix-entry-saving`). These fixes have been merged back to ensure Phase 3+ work builds on a stable foundation.
+
+### Critical Changes Applied
+
+#### 1. Database Architecture Simplified ✅
+
+**Problem**: Three database wrapper files caused confusion and dual access patterns led to stale data.
+
+**Solution**:
+
+- **Deleted**: `lib/simple-idb.js`, `lib/DatabaseMigration.js` (unused/test-only)
+- **Kept**: `lib/idb-compat.js` as single source of truth
+- **Fixed**: `background.js` now uses repository-only access (removed ~435 lines of direct IndexedDB code)
+
+**Impact**: All database operations now use consistent repository pattern, preventing race conditions.
+
+#### 2. Metadata Validation Fixed ✅
+
+**Problem**: Video saves failing due to empty string validation errors.
+
+**Solution**: Added fallback values in `sidepanel.js` `handlePreviewSave()`:
+
+```javascript
+publishedAt: videoData.publishedAt || new Date().toISOString(),
+thumbnailUrl: videoData.thumbnailUrl || `https://img.youtube.com/vi/${id}/maxresdefault.jpg`,
+canonicalUrl: videoData.canonicalUrl || `https://www.youtube.com/watch?v=${id}`
+```
+
+**Impact**: Videos save successfully even with incomplete YouTube metadata.
+
+#### 3. Date Field Names Corrected ✅
+
+**Problem**: Library view showed "Invalid date" due to incorrect field name (`savedAt` vs `createdAt`).
+
+**Solution**: Updated all references to use v3 schema field names:
+
+- `video.createdAt` (primary) with `|| video.savedAt` fallback
+- Enhanced `formatDate()` to validate input before parsing
+
+**Impact**: Dates display correctly across all views.
+
+#### 4. New Validation Architecture ✅
+
+**Added Components**:
+
+- `lib/SaveDataValidator.js` - 3-layer validation (input, transformation, post-save)
+- `lib/PreviewDataTransformer.js` - Transform PreviewModal output to repository input
+- `lib/SaveWorkflowLogger.js` - Centralized logging for save workflow
+
+**Impact**: Robust validation prevents invalid data from entering database.
+
+### Updated Field Name Reference
+
+When working on Phase 3+ tasks, use these **correct v3 field names**:
+
+| ✅ Correct | ❌ Incorrect | Context |
+|-----------|-------------|---------|
+| `video.createdAt` | `video.savedAt` | When video was saved |
+| `video.channelTitle` | `video.channel` | Channel name |
+| `video.videoEntryId` | `video.id` | Primary key |
+| `video.publishedAt` | `video.publishDate` | YouTube publish date |
+| `video.thumbnailUrl` | `video.thumbnail` | Image URL |
+| `video.canonicalUrl` | `video.url` | YouTube watch URL |
+
+### Architecture Patterns to Follow
+
+**1. Always Use Repositories** (never direct IndexedDB):
+
+```javascript
+// ✅ CORRECT
+const repo = new VideoEntryRepository();
+const videos = await repo.findAll();
+
+// ❌ WRONG (do not use)
+const tx = db.transaction(['videoEntries'], 'readonly');
+const store = tx.objectStore('videoEntries');
+```
+
+**2. Always Validate Before Save**:
+
+```javascript
+const validator = new SaveDataValidator();
+const inputValid = validator.validateInput(data);
+if (!inputValid.valid) return { success: false, errors: inputValid.errors };
+```
+
+**3. Always Provide Fallback Values**:
+
+```javascript
+// Never leave required fields empty
+publishedAt: data.publishedAt || new Date().toISOString()
+```
+
+### Documentation Reference
+
+Full merge details: `specs/004-fix-entry-saving/004-extra-tasks-fix-entry-saving/MERGE-BACK-TO-003-GUIDE.md`
 
 ---
 
