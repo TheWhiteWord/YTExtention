@@ -74,6 +74,8 @@ class YouTubeExtractor {
       );
       
       const descriptionElement = document.querySelector(
+        '#description-inline-expander yt-attributed-string span, ' +  // NEW: 2024+ YouTube layout
+        'ytd-text-inline-expander yt-attributed-string span, ' +      // NEW: Alternative selector
         '#description-text, ' +
         '.content.style-scope.ytd-video-secondary-info-renderer, ' +
         '#description .content, ' +
@@ -104,6 +106,15 @@ class YouTubeExtractor {
         hasThumbnail: !!metaData?.thumbnailUrl,
         thumbnailUrl: metaData?.thumbnailUrl
       });
+      
+      // Try DOM element extraction
+      const domDescription = descriptionElement?.textContent?.trim() || '';
+      console.log('📊 DOM description extracted:', {
+        hasDescription: !!domDescription,
+        descriptionLength: domDescription.length,
+        descriptionPreview: domDescription.substring(0, 100),
+        selectorUsed: descriptionElement?.tagName || 'none'
+      });
 
       // Get video element for duration
       const videoElement = document.querySelector('video');
@@ -126,7 +137,7 @@ class YouTubeExtractor {
         channelId: initialData?.channelId || metaData?.channelId,
         
         description: initialData?.description || 
-                    descriptionElement?.textContent?.trim()?.slice(0, 2000) || // Limit description
+                    domDescription?.slice(0, 2000) ||  // Use DOM extraction before meta tags
                     metaData?.description || 
                     '',
         

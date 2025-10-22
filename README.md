@@ -7,6 +7,7 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 ## ✨ Key Features
 
 ### **🤖 AI-Powered Organization (Always Active)**
+
 - **Automatic Summaries**: AI generates comprehensive summaries for every saved video
 - **Smart Categorization**: Suggests relevant categories based on content analysis
 - **Tag Generation**: Extracts key topics and concepts automatically
@@ -14,6 +15,7 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 - **Natural Language Feedback**: Regenerate AI insights with natural language guidance
 
 ### **📚 Knowledge Management**
+
 - **Smart Collections**: Organize videos into custom collections
 - **Category System**: Unified category management with automatic deduplication
 - **Tag Relationships**: Related tags and synonyms for better discovery
@@ -21,11 +23,13 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 - **Full-Text Search**: Search across titles, descriptions, tags, and AI summaries
 
 ### **🔗 Connection Discovery (Optional)**
+
 - **Knowledge Graph**: Discover relationships between videos
 - **5 Similarity Strategies**: Content, topic, sequential, conceptual, and learning path matching
 - **Learning Paths**: Suggested prerequisite and next-step videos
 
 ### **🏗️ Technical Excellence**
+
 - **Zero Build Complexity**: Pure vanilla JavaScript - edit and reload instantly
 - **Local-First AI**: All processing via Ollama (127.0.0.1:11434) - your data never leaves your machine
 - **Offline Support**: Full functionality without internet (after initial video save)
@@ -37,8 +41,10 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 ### Prerequisites
 
 **Required:**
+
 - Chrome Browser (latest version)
 - [Ollama](https://ollama.ai) (local AI server)
+
   ```bash
   # Install Ollama from https://ollama.ai
   # Start the server
@@ -51,6 +57,7 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 ### Installation
 
 1. **Clone this repository**
+
    ```bash
    git clone <repository-url>
    cd YTExtention
@@ -103,6 +110,7 @@ ollama pull qwen3:2b          # For tag extraction
 ```
 
 **Extension Behavior**:
+
 - ✅ **Ollama Connected**: Full AI analysis (summary, category, tags) runs automatically on every save
 - ❌ **Ollama Offline**: Extension shows warning banner, save button disabled until Ollama is available
 - 🔄 **Auto-Reconnect**: Extension automatically detects when Ollama comes online
@@ -118,6 +126,7 @@ ollama pull qwen3:2b          # For tag extraction
 #### Step 2: Automatic Metadata Extraction
 
 The extension automatically extracts:
+
 - **Video title** - Pre-populated, editable if needed
 - **Channel name** - Displayed below title
 - **Thumbnail** - Shown in preview
@@ -134,23 +143,27 @@ The extension automatically extracts:
 Before you can save, the extension validates:
 
 **Required Fields** (blocking):
+
 - ✅ **Collection**: Must select at least one collection
 - ✅ **Video URL**: Must be a valid YouTube URL (youtube.com/watch, youtu.be, youtube.com/shorts)
 - ✅ **Video Title**: Cannot be empty (auto-filled from metadata)
 
 **Ollama Availability** (blocking):
+
 - ❌ **Ollama Offline**: Save button disabled with warning message
   - Message: "⚠️ Ollama is not running. Please start Ollama to enable AI features."
   - Action: Install/start Ollama, then reload extension
 - ✅ **Ollama Online**: Save button enabled, AI will run automatically
 
 **Optional Fields** (non-blocking):
+
 - Tags: Up to 20 tags, max 50 characters each
 - Notes: Personal observations (max 10,000 characters)
 - AI Guidance: Natural language hints for AI processing (max 1,000 characters)
 - Find Connections: Checkbox to enable connection discovery (expensive AI operation)
 
 **Real-time Validation**:
+
 - Errors shown inline below fields with ⚠️ icon
 - Save button disabled when validation fails
 - Error messages clear automatically when field becomes valid
@@ -160,6 +173,7 @@ Before you can save, the extension validates:
 The extension **automatically saves your form inputs** to prevent data loss:
 
 **What's Preserved**:
+
 - Selected collections
 - Tags entered
 - Notes text
@@ -167,16 +181,19 @@ The extension **automatically saves your form inputs** to prevent data loss:
 - "Find Connections" checkbox state
 
 **When State is Saved**:
+
 - Automatically after 500ms of no typing (debounced)
 - Stored in `sessionStorage` (survives page refresh)
 - Unique per video URL (won't mix up different videos)
 
 **When State is Restored**:
+
 - Opening the extension on the same video
 - After browser refresh
 - After accidentally closing the side panel
 
 **When State is Cleared**:
+
 - After successful save completion
 - When video URL changes (different video)
 - When manually cleared (future feature)
@@ -217,6 +234,7 @@ Click **"Save Video"** to open the preview modal:
    - Connection types (content, topic, sequential, etc.)
 
 **Loading States**:
+
 - Full modal overlay while AI generates insights (2-10 seconds)
 - Per-field loading indicators during regeneration
 - Save button shows spinner during final save
@@ -226,12 +244,14 @@ Click **"Save Video"** to open the preview modal:
 Before finalizing the save, you can:
 
 **Inline Editing**:
+
 - **Summary**: Click textarea to edit (max 5,000 characters)
 - **Category**: Multi-select dropdown to change category
 - **Tags**: Multi-select dropdown to add/remove tags (max 20)
 - **Notes**: Edit personal notes (max 10,000 characters)
 
 **AI Regeneration with Feedback**:
+
 1. Click "🔄 Regenerate" button next to any AI field
 2. Feedback section appears with textarea
 3. Enter natural language guidance (e.g., "Make it more technical" or "Focus on business implications")
@@ -240,6 +260,7 @@ Before finalizing the save, you can:
 6. History tracked in modal (for auditing/debugging)
 
 **Regeneration Examples**:
+
 - Summary: "Too short, expand to 500 words"
 - Category: "Suggest a more specific category"
 - Tags: "Add tags related to machine learning"
@@ -247,6 +268,7 @@ Before finalizing the save, you can:
 #### Step 7: Save or Cancel
 
 **Save Button** (Ctrl+Enter shortcut):
+
 - Validates all data one final time
 - Saves to IndexedDB with all metadata + AI insights + user inputs
 - Clears form state from sessionStorage
@@ -254,12 +276,14 @@ Before finalizing the save, you can:
 - Modal closes automatically
 
 **Cancel Button** (Escape shortcut):
+
 - Closes modal without saving
 - **Preserves form state** - all inputs remain in form
 - No data loss - can reopen preview anytime
 - Returns to form for further editing
 
 **Unsaved Changes Warning**:
+
 - If you edited fields in preview, a warning badge appears
 - Confirms intent before closing (prevents accidental data loss)
 
@@ -296,6 +320,7 @@ When Ollama is online, every save triggers this automatic sequence:
 **Total AI Processing Time**: 7-15 seconds typical, 20-40 seconds with connections
 
 **Sequential Processing Benefits**:
+
 - Category informed by summary (better accuracy)
 - Tags informed by category + summary (more relevant)
 - Context accumulation improves AI quality
@@ -303,6 +328,7 @@ When Ollama is online, every save triggers this automatic sequence:
 ### Keyboard Shortcuts
 
 When preview modal is open:
+
 - **Escape**: Close modal (cancel)
 - **Ctrl+Enter**: Save video
 - **Ctrl+S**: Focus summary field
@@ -313,7 +339,8 @@ When preview modal is open:
 ### Troubleshooting
 
 **Problem**: "Ollama is not running" warning persists  
-**Solution**: 
+**Solution**:
+
 1. Check Ollama is installed: `ollama --version`
 2. Start Ollama service: `ollama serve`
 3. Verify connection: `curl http://127.0.0.1:11434/api/tags`
@@ -321,6 +348,7 @@ When preview modal is open:
 
 **Problem**: Metadata extraction fails (empty form)  
 **Solution**:
+
 1. Ensure you're on a valid YouTube video page (not homepage/search)
 2. Wait for page to fully load before opening extension
 3. Check browser console for errors (F12)
@@ -328,12 +356,14 @@ When preview modal is open:
 
 **Problem**: Form inputs disappear after refresh  
 **Solution**:
+
 1. Check sessionStorage is enabled in browser settings
 2. Verify you're on the same video URL (form state is per-video)
 3. Look for sessionStorage key pattern: `ytextension_saveForm_[videoId]`
 
 **Problem**: AI insights taking too long (>30 seconds)  
 **Solution**:
+
 1. Check Ollama model is downloaded: `ollama list`
 2. Verify system resources (AI models need CPU/RAM)
 3. Try smaller models: `ollama pull qwen3:2b` instead of qwen3:4b
@@ -341,6 +371,7 @@ When preview modal is open:
 
 **Problem**: Preview modal shows "AI processing failed"  
 **Solution**:
+
 1. Check Ollama service is responding: `curl http://127.0.0.1:11434/api/tags`
 2. Verify models are installed: `ollama list`
 3. Check browser console for error details (F12)
@@ -349,6 +380,7 @@ When preview modal is open:
 ### Manual Testing Guides
 
 Comprehensive test guides available in `tests/manual/`:
+
 - `form-state-preservation.test.md` - 23 test scenarios for form state
 - `video-metadata-extraction.test.md` - 12 test scenarios for extraction
 - `save-form-validation.test.md` - 23 test scenarios for validation rules
@@ -446,6 +478,7 @@ YTExtention/
 ### AI Processing (Automatic)
 
 When Ollama is available, every save triggers:
+
 - **Summary generation** - Comprehensive overview of video content
 - **Category suggestion** - Best-fit category from your library
 - **Tag extraction** - Key topics and concepts identified
@@ -457,12 +490,14 @@ When Ollama is available, every save triggers:
 The Library tab provides powerful browsing and discovery features:
 
 #### **📚 Library Grid View**
+
 - **Responsive Grid Layout** - Thumbnail cards with key metadata
 - **Watch Status Indicators** - Visual badges for unwatched/in-progress/watched
 - **Collection Badges** - Quick visual grouping by collection
 - **Quick Actions** - Watch on YouTube, Edit, or Delete directly from cards
 
 #### **🔍 Advanced Filtering**
+
 1. **Filter by Collection** - Show only videos from specific collections
 2. **Filter by Watch Status** - Unwatched, In Progress, or Watched videos
 3. **Sort Options**:
@@ -472,32 +507,38 @@ The Library tab provides powerful browsing and discovery features:
 4. **Search** - Real-time search across titles, channels, and descriptions
 5. **Recently Added Section** - Quick access to your 5 most recent saves
 
-#### **📊 Detail View** 
+#### **📊 Detail View**
+
 Click any video card to see comprehensive information:
 
 **Metadata Display:**
+
 - Video title, channel, thumbnail, duration
 - Published date, saved date, last watched date
 - Watch status and progress percentage
 - YouTube video ID and entry ID
 
 **AI Insights Section:**
+
 - Full AI-generated summary
 - Suggested category (resolved from ID to name)
 - Generated tags (resolved from IDs to names)
 - Processing metadata (model used, confidence score)
 
 **User Content:**
+
 - Personal notes
 - Collection memberships (multiple supported)
 - Custom tags
 
 **Actions Available:**
+
 - ▶️ **Watch on YouTube** - Opens video in new tab
 - ✏️ **Edit** - Opens preview modal for editing (see below)
 - 🗑️ **Delete** - Removes video from library
 
 #### **✏️ Edit from Detail View**
+
 When you click "Edit" in detail view:
 
 1. **Preview Modal Opens** - Pre-populated with all current data
@@ -513,12 +554,15 @@ When you click "Edit" in detail view:
 6. **Cancel Option** - Discard all changes and return to detail view
 
 #### **⌨️ Keyboard Shortcuts**
+
 - `Escape` - Close detail view, return to library
 - `Ctrl+Enter` - Save changes (when editing)
 - `Backspace` - Navigate back to library (when in detail view)
 
 #### **📈 Library Statistics**
+
 Top section shows at-a-glance metrics:
+
 - Total videos saved
 - Number of collections
 - Unwatched video count
@@ -546,6 +590,7 @@ export class CategoryRepository extends BaseRepository {
 ```
 
 **Benefits:**
+
 - ✅ Zero code duplication (116 lines eliminated in Phase 1 refactoring)
 - ✅ Consistent error handling and logging
 - ✅ Easy testing with mock database
@@ -556,6 +601,7 @@ export class CategoryRepository extends BaseRepository {
 **Consolidated Database**: `YouTubeCollections` (version 3)
 
 **Object Stores:**
+
 - `videoEntries` - Main video data with AI insights
 - `categories` - Shared categories with usage tracking
 - `tags` - Shared tags with related tags and synonyms
@@ -565,6 +611,7 @@ export class CategoryRepository extends BaseRepository {
 - `uiState` - UI preferences and state
 
 **Key Indexes:**
+
 - `byNormalizedName` (unique) - Case-insensitive deduplication
 - `byUsageCount` - Popular categories/tags sorting
 - `byYoutubeId` (unique) - Prevent duplicate video saves
@@ -627,15 +674,18 @@ node tests/run-all.js --real-models
 ### Test Coverage (Phase 1 Complete)
 
 **Unit Tests**: ✅ 16/16 passing (100%)
+
 - AI Services (6 tests) - OllamaDetection, DynamicSummarizer, AICoordinator
 - Data Models (5 tests) - VideoEntry, Category, Tag repositories
 - AI Status Manager (5 tests) - Status tracking and updates
 
 **Contract Tests**: ✅ 23/23 passing (100%)
+
 - Extension Messages (6 tests) - Background/content script contracts
 - Category/Tag Management (17 tests) - CRUD operations, deduplication, merge
 
 **Integration Tests**: ⚠️ Partial
+
 - AI Coordination workflow (working)
 - Tier progression (needs update - tiers removed)
 - Database migration (schema v3 validated)
@@ -658,7 +708,7 @@ node tests/run-all.js --real-models
 - **Future-proof** - works with any Chrome version
 - **Learning friendly** - pure web technologies
 
-### 🚫 No More...
+### 🚫 No More
 
 - ❌ Build tools (Vite, Webpack, etc.)
 - ❌ TypeScript compilation
@@ -673,6 +723,7 @@ node tests/run-all.js --real-models
 ### Setup Development Environment
 
 1. **Clone and install Ollama**
+
    ```bash
    # Install Ollama from https://ollama.ai
    ollama serve  # Start server
@@ -680,6 +731,7 @@ node tests/run-all.js --real-models
    ```
 
 2. **Load extension in developer mode**
+
    ```bash
    # Chrome → chrome://extensions/
    # Enable "Developer Mode"
@@ -694,6 +746,7 @@ node tests/run-all.js --real-models
 ### Common Development Tasks
 
 **Add a new repository:**
+
 ```javascript
 // models/MyRepository.js
 import { BaseRepository } from './BaseRepository.js';
@@ -718,6 +771,7 @@ export class MyRepository extends BaseRepository {
 ```
 
 **Add a new AI prompt template:**
+
 ```javascript
 // services/AIPromptTemplates.js
 export function getMyNewPrompt(context) {
@@ -731,6 +785,7 @@ Provide analysis for: ...
 ```
 
 **Update database schema:**
+
 ```javascript
 // lib/DatabaseMigration.js
 // Increment version number in all repositories
@@ -743,6 +798,7 @@ if (oldVersion < 4) {
 ### Code Examples
 
 **Using a Repository:**
+
 ```javascript
 import { CategoryRepository } from './models/CategoryRepository.js';
 
@@ -762,6 +818,7 @@ const popular = await categoryRepo.getMostUsed(10);
 ```
 
 **Using AICoordinator:**
+
 ```javascript
 import { AICoordinator } from './services/AICoordinator.js';
 
@@ -781,6 +838,7 @@ const insights = await ai.processVideo({
 ```
 
 **Using MultiSelectDropdown Component:**
+
 ```javascript
 import { MultiSelectDropdown } from './lib/MultiSelectDropdown.js';
 
@@ -826,6 +884,7 @@ categoryDropdown.destroy();  // Cleanup
 ```
 
 **Using PreviewModal Component:**
+
 ```javascript
 import { PreviewModal } from './lib/PreviewModal.js';
 import { CategoryRepository } from './models/CategoryRepository.js';
@@ -899,6 +958,7 @@ previewModal.destroy();  // Cleanup when done
 ```
 
 **Chrome Extension APIs:**
+
 ```javascript
 // Send message to background script
 chrome.runtime.sendMessage({
@@ -938,6 +998,7 @@ Upload the zip file to Chrome Web Store or distribute directly.
 ## 🗺️ Roadmap
 
 ### Phase 1: Foundation ✅ COMPLETE
+
 - [x] Remove tier selection UI (cleanup)
 - [x] Category and Tag repositories with deduplication
 - [x] Database migration to v3 schema
@@ -947,17 +1008,20 @@ Upload the zip file to Chrome Web Store or distribute directly.
 - [x] Documentation update
 
 ### Phase 2: UI Components ✅ COMPLETE
+
 - [x] Multi-select dropdown component (categories/tags)
 - [x] Preview modal with inline editing
 - [x] Styles and design system updates
 
 ### Phase 3: Enhanced Save Workflow ✅ COMPLETE
+
 - [x] Ollama prerequisite detection
 - [x] Form state preservation
 - [x] Video metadata auto-extraction
 - [x] Validation with Ollama availability check
 
 ### Phase 4: AI Enhancement ✅ COMPLETE
+
 - [x] Always-on AI processing (no toggles)
 - [x] Natural language feedback for regeneration
 - [x] Sequential model processing (AICoordinator)
@@ -967,22 +1031,26 @@ Upload the zip file to Chrome Web Store or distribute directly.
 - [x] Comprehensive AI service test coverage (94 unit + 54 contract + 35 integration)
 
 ### Phase 5: Preview & Edit
+
 - [ ] Preview modal with AI insights
 - [ ] Inline editing (multi-select for categories/tags)
 - [ ] AI feedback regeneration flow
 
 ### Phase 6: Library Views
+
 - [ ] Enhanced grid layout with detail expansion
 - [ ] Filter by categories and AI status
 - [ ] Edit modal from detail view
 
 ### Phase 7: Connection Discovery (Optional)
+
 - [ ] Embedding-based similarity
 - [ ] Connection preview in save modal
 - [ ] Bidirectional connection updates
 - [ ] Learning path visualization
 
 ### Phase 8: Error Handling & Polish
+
 - [ ] Ollama connection monitoring
 - [ ] Setup guide for first-time users
 - [ ] Loading indicators and progress tracking
@@ -1001,9 +1069,11 @@ This extension is built for simplicity. When contributing:
 ## 📚 Documentation
 
 ### Architecture & Design Patterns
+
 - **[Category/Tag ID vs Name Data Flow](docs/T052-category-tag-id-name-flow.md)** - Critical guide on handling categories and tags through the save/edit workflow. **READ THIS** if working with PreviewModal, repositories, or AI-generated suggestions.
 
 ### Implementation Summaries
+
 - Task summaries available in `docs/T0XX-implementation-summary.md` files
 - Refactoring checkpoints in `docs/T0XX-refactoring-checkpoint.md` files
 

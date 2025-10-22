@@ -3191,7 +3191,13 @@ class SidePanelInterface {
       };
 
       console.log('📤 Sending formData to background:', JSON.stringify({
-        metadata: { title: formData.metadata.title, youtubeId: formData.metadata.youtubeId },
+        metadata: { 
+          title: formData.metadata.title, 
+          youtubeId: formData.metadata.youtubeId,
+          hasDescription: !!formData.metadata.description,
+          descriptionLength: formData.metadata.description?.length || 0,
+          descriptionPreview: formData.metadata.description?.substring(0, 100) || ''
+        },
         userInputs: {
           collectionsCount: formData.userInputs.collections.length,
           categoryNames: formData.userInputs.categoryNames,
@@ -3714,6 +3720,8 @@ class SidePanelInterface {
     console.log('📊 Rendering video detail:', video.title);
     console.log('📦 Video data structure:', JSON.stringify({
       videoEntryId: video.videoEntryId || video.id,
+      hasDescription: !!video.description,
+      descriptionLength: video.description?.length || 0,
       hasAiInsights: !!video.aiInsights,
       aiInsights: video.aiInsights ? {
         suggestedCategoryId: video.aiInsights.suggestedCategoryId,

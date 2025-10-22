@@ -4285,6 +4285,7 @@ Full merge details: `specs/004-fix-entry-saving/004-extra-tasks-fix-entry-saving
 
 - **Implementation Status**: ✅ COMPLETE - Already implemented during 004-fix-entry-saving branch
 - **Implemented Filters**: Collection filter, watch status filter, 4 sort options (Recently Added, Oldest First, Title A-Z/Z-A), real-time search
+
 ### Task 049: Integration Test - Library Browsing and Detail View
 
 **Type**: Testing | **Priority**: MEDIUM | **Estimated**: 2h | **Status**: ✅ COMPLETE

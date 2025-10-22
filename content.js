@@ -10,7 +10,7 @@ class YouTubeWatcher {
   }
 
   init() {
-    console.log('🎬 YouTube Watcher initialized!');
+    console.log('🎬 YouTube Watcher initialized! v1.0.1 - with description extraction fix');
     
     // Watch for URL changes (YouTube is a SPA)
     this.watchForVideoChanges();
@@ -48,7 +48,7 @@ class YouTubeWatcher {
     console.log('🔍 Extracting video data from YouTube page...');
     
     try {
-      const videoData = this.getVideoMetadata();
+      const videoData = await this.getVideoMetadata();
       
       if (videoData && videoData.title) {
         console.log('✅ Video data extracted:', {
@@ -65,9 +65,9 @@ class YouTubeWatcher {
         console.warn('⚠️ Could not extract video data on first attempt');
         
         // Retry after a delay (page might still be loading)
-        setTimeout(() => {
+        setTimeout(async () => {
           console.log('🔄 Retrying video data extraction...');
-          const retryData = this.getVideoMetadata();
+          const retryData = await this.getVideoMetadata();
           
           if (retryData && retryData.title) {
             console.log('✅ Video data extracted on retry:', retryData.title);
@@ -112,7 +112,7 @@ class YouTubeWatcher {
     }
   }
 
-  getVideoMetadata() {
+  async getVideoMetadata() {
     try {
       // YouTube page selectors (updated for current YouTube layout - 2024)
       const titleElement = document.querySelector(
@@ -130,13 +130,101 @@ class YouTubeWatcher {
         'ytd-channel-name a'
       );
       
-      const descElement = document.querySelector(
-        'yt-attributed-string.ytd-text-inline-expander span, ' +
-        '#description-text, ' +
-        '#meta-contents #description, ' +
-        '.content.ytd-video-secondary-info-renderer, ' +
-        'yt-formatted-string.ytd-text-inline-expander'
-      );
+      // Try multiple selectors for description
+      // CRITICAL: YouTube collapses descriptions, so we need to either:
+      // 1. Click the "Show more" button to expand it
+      // 2. Find the container that has the full text in its attributes
+      const descSelectors = [
+        // Try to get the expandable container first (has full text)
+        'ytd-expandable-video-description-body-renderer',
+        'ytd-text-inline-expander#description-inline-expander',
+        '#description-inline-expander',
+        
+        // Try the attributed string containers
+        '#description-inline-expander yt-attributed-string',
+        'ytd-text-inline-expander yt-attributed-string',
+        'yt-attributed-string.ytd-text-inline-expander',
+        
+        // Fallback to older selectors
+        '#description-inline-expander yt-attributed-string span',
+        'ytd-text-inline-expander yt-attributed-string span',
+        '#description-text',
+        '#meta-contents #description',
+        '.content.ytd-video-secondary-info-renderer',
+        'yt-formatted-string.ytd-text-inline-expander',
+        '#description.ytd-watch-metadata'
+      ];
+      
+      let descElement = null;
+      let foundSelector = '';
+      
+      // First, try to click the "Show more" button to expand description
+      try {
+        const showMoreButton = document.querySelector(
+          'tp-yt-paper-button#expand, ' +
+          '#expand.ytd-text-inline-expander, ' +
+          'ytd-text-inline-expander #expand, ' +
+          '#description-inline-expander button[aria-label*="more"], ' +
+          'tp-yt-paper-button[aria-label*="Show more"]'
+        );
+        if (showMoreButton && !showMoreButton.hidden) {
+          console.log('🔍 Clicking "Show more" button to expand description...');
+          showMoreButton.click();
+          // Wait a bit for the DOM to update
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      } catch (error) {
+        console.log('⚠️ Could not click "Show more" button:', error);
+      }
+      
+      for (const selector of descSelectors) {
+        descElement = document.querySelector(selector);
+        if (descElement && descElement.textContent?.trim()) {
+          foundSelector = selector;
+          console.log(`🔍 Found description with selector: ${selector}`, {
+            textLength: descElement.textContent.length,
+            tagName: descElement.tagName
+          });
+          break; // Found one with actual content
+        }
+      }
+      
+      // Extract description with multiple fallback methods
+      let description = '';
+      if (descElement) {
+        // Method 1: Get ALL text content recursively (this captures everything)
+        const getAllText = (element) => {
+          let text = '';
+          for (const node of element.childNodes) {
+            if (node.nodeType === Node.TEXT_NODE) {
+              text += node.textContent;
+            } else if (node.nodeType === Node.ELEMENT_NODE) {
+              // Recursively get text from child elements
+              text += getAllText(node);
+              // Add space after block-level elements
+              if (node.tagName === 'BR' || node.tagName === 'DIV' || node.tagName === 'P') {
+                text += '\n';
+              }
+            }
+          }
+          return text;
+        };
+        
+        description = getAllText(descElement).trim();
+        
+        // Fallback: If still empty, try direct textContent
+        if (!description) {
+          description = descElement.textContent?.trim() || '';
+        }
+        
+        // Fallback: If still empty, try innerText
+        if (!description) {
+          description = descElement.innerText?.trim() || '';
+        }
+      }
+      
+      // Limit to 2000 characters
+      description = description.substring(0, 2000);
       
       if (!titleElement) {
         console.log('⚠️ Video title not found - selectors:', {
@@ -157,7 +245,7 @@ class YouTubeWatcher {
             youtubeId: this.videoId,
             title: pageTitle,
             channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
-            description: descElement?.textContent?.trim()?.substring(0, 1000) || '',
+            description: description || '',
             canonicalUrl: window.location.href,
             thumbnailUrl: this.getThumbnailUrl(),
             durationSeconds: this.getVideoDuration(),
@@ -173,7 +261,7 @@ class YouTubeWatcher {
         youtubeId: this.videoId,
         title: titleElement.textContent?.trim() || document.title.replace(' - YouTube', ''),
         channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
-        description: descElement?.textContent?.trim()?.substring(0, 1000) || '',
+        description: description || '',
         canonicalUrl: window.location.href,
         thumbnailUrl: this.getThumbnailUrl(),
         durationSeconds: this.getVideoDuration(),
@@ -184,7 +272,13 @@ class YouTubeWatcher {
       console.log('✅ Metadata extracted:', {
         title: metadata.title.substring(0, 50) + '...',
         channel: metadata.channelTitle,
-        duration: metadata.durationSeconds + 's'
+        duration: metadata.durationSeconds + 's',
+        hasDescription: !!metadata.description,
+        descriptionLength: metadata.description.length,
+        descriptionPreview: metadata.description.substring(0, 100),
+        descElementFound: !!descElement,
+        descElementTag: descElement?.tagName || 'none',
+        descElementSelector: descElement?.className || descElement?.id || 'no-id-or-class'
       });
       
       return metadata;
@@ -283,9 +377,9 @@ class YouTubeWatcher {
   }
 
   // Public method to get current video data (used by popup)
-  getCurrentVideoData() {
+  async getCurrentVideoData() {
     if (!this.videoId) return null;
-    return this.getVideoMetadata();
+    return await this.getVideoMetadata();
   }
 }
 
@@ -300,31 +394,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.kind === 'extract-video-metadata') {
     console.log('📩 Received metadata extraction request');
     
-    try {
-      const metadata = youtubeWatcher.getCurrentVideoData();
-      
-      if (metadata && metadata.title) {
-        console.log('✅ Sending metadata:', metadata.title);
-        sendResponse({
-          success: true,
-          data: metadata
-        });
-      } else {
-        console.warn('⚠️ No video metadata available');
+    // Handle async with IIFE
+    (async () => {
+      try {
+        const metadata = await youtubeWatcher.getCurrentVideoData();
+        
+        if (metadata && metadata.title) {
+          console.log('✅ Sending metadata:', metadata.title);
+          sendResponse({
+            success: true,
+            data: metadata
+          });
+        } else {
+          console.warn('⚠️ No video metadata available');
+          sendResponse({
+            success: false,
+            error: 'No video data available',
+            data: null
+          });
+        }
+      } catch (error) {
+        console.error('❌ Error extracting metadata:', error);
         sendResponse({
           success: false,
-          error: 'No video data available',
+          error: error.message,
           data: null
         });
       }
-    } catch (error) {
-      console.error('❌ Error extracting metadata:', error);
-      sendResponse({
-        success: false,
-        error: error.message,
-        data: null
-      });
-    }
+    })();
     
     return true; // Keep channel open for async response
   }

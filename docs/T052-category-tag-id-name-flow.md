@@ -13,6 +13,7 @@ A critical bug in the category/tag save/edit workflow caused AI-generated catego
 ## The Problem
 
 ### Symptoms
+
 1. **New Video Save**: AI generated category/tags (e.g., "Programming", "java-8"), but database stored `null`/`[]`
 2. **Edit Mode**: Categories/tags appeared duplicated in the UI (both as chips and dropdown selections)
 3. **Detail View**: No category/tags displayed even though they were generated
@@ -21,6 +22,7 @@ A critical bug in the category/tag save/edit workflow caused AI-generated catego
 ### Root Cause Analysis
 
 The application uses an **ID-based architecture** where:
+
 - Categories and tags are stored in separate database tables with unique IDs
 - Video entries reference these via IDs, not names
 - AI generates **names** (strings like "Programming"), not IDs
@@ -100,6 +102,7 @@ The application uses an **ID-based architecture** where:
 ## What Was Wrong
 
 ### Bug #1: Empty Array Truthy Check
+
 **File**: `lib/PreviewModal.js` - `getData()`
 
 ```javascript
@@ -117,6 +120,7 @@ let generatedTags = (this.currentData.aiInsights?.generatedTags?.length > 0
 **Why it failed**: JavaScript's `||` operator treats `[]` as truthy, so `[] || ['tag1', 'tag2']` returns `[]`, not the tag names.
 
 ### Bug #2: Field Name Mismatch
+
 **File**: `lib/PreviewModal.js` - Storage vs retrieval
 
 ```javascript
@@ -135,6 +139,7 @@ let generatedTags = (this.currentData.aiInsights?.generatedTags?.length > 0
 **Why it failed**: AI-generated tags were stored in `suggestedTagNames`, but `getData()` only looked at `generatedTags` (which was `[]`).
 
 ### Bug #3: Duplicate Display in Edit Mode
+
 **File**: `lib/PreviewModal.js` - `_populateAIInsights()`
 
 ```javascript
@@ -155,6 +160,7 @@ if (tagsChipsContainer) {
 **Why it failed**: Edit mode passed IDs to dropdowns (correct) but also displayed them as AI suggestion chips (wrong). Two separate display systems showed the same data.
 
 ### Bug #4: Dropdown Selection Timing
+
 **File**: `lib/PreviewModal.js` - `_initializeCategoryDropdown()` and `_initializeTagsDropdown()`
 
 ```javascript
@@ -188,6 +194,7 @@ this.categoryRepository.getAll().then(cats => {
 ## The Correct Implementation
 
 ### 1. AI Generation (Background)
+
 ```javascript
 // AI returns NAMES
 const insights = {
@@ -197,6 +204,7 @@ const insights = {
 ```
 
 ### 2. PreviewModal Display (New Video)
+
 ```javascript
 // Display as AI suggestion chips (names)
 previewModal.setAISuggestedCategory("Programming");
@@ -208,6 +216,7 @@ currentData.aiInsights.suggestedTagNames = ["java-8", ...];
 ```
 
 ### 3. PreviewModal getData() (Save Action)
+
 ```javascript
 getData() {
   // Category: Use name if available
@@ -229,6 +238,7 @@ getData() {
 ```
 
 ### 4. VideoEntryRepository Processing (Save)
+
 ```javascript
 async create(input) {
   // Handle category: name OR ID
@@ -264,6 +274,7 @@ async create(input) {
 ```
 
 ### 5. Edit Mode Population
+
 ```javascript
 async openEditModalFromDetailView(video) {
   // Video from DB has IDs
@@ -280,6 +291,7 @@ async openEditModalFromDetailView(video) {
 ```
 
 ### 6. PreviewModal Edit Mode Display
+
 ```javascript
 async _populateAIInsights(aiInsights, userTags = []) {
   // IMPORTANT: Clear AI suggestion chips (only for new AI generations)
@@ -314,17 +326,20 @@ async _initializeCategoryDropdown(suggestedCategory) {
 ## Key Principles
 
 ### 1. **Separation of Concerns**
+
 - **AI Suggestion Chips** (`[data-ai-category-chips]`): Display-only, for NEW AI generations, show as removable chips
 - **MultiSelectDropdown**: Actual data selection, used for both new and edit modes
 - **Never show both at the same time in edit mode**
 
 ### 2. **Type Flexibility at Boundaries**
+
 - **AI → PreviewModal**: Names (strings)
 - **PreviewModal → Repository**: Names OR IDs (repository handles both)
 - **Repository → Database**: IDs ONLY (normalized data)
 - **Database → Edit Mode**: IDs (for data) + Names (for display after resolution)
 
 ### 3. **Empty Array Gotcha**
+
 ```javascript
 // ❌ WRONG
 const value = [] || ["fallback"]; // Returns []
@@ -334,6 +349,7 @@ const value = (arr?.length > 0 ? arr : fallback) || [];
 ```
 
 ### 4. **Async Dropdown Population**
+
 ```javascript
 // ❌ WRONG - Set selected before options loaded
 dropdown = new Dropdown({ options: [], selected: [id] });

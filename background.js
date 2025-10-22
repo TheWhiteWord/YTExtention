@@ -1385,24 +1385,20 @@ Format your response clearly.`;
     try {
       console.log(`⏱️ Updating watch progress: ${progressData.progress}%`);
       
-      // Find and update video
-      const video = await this.getFromStore('videos', progressData.videoId);
+      // Find video by YouTube ID using repository
+      const video = await this.videoRepo.findByYoutubeId(progressData.videoId);
       if (video) {
-        video.watchPercent = progressData.progress;
+        // Update watch progress using repository
+        await this.videoRepo.update(video.videoEntryId, {
+          watchPercent: progressData.progress,
+          watchStatus: progressData.progress < 20 ? 'unwatched' : 
+                      progressData.progress < 90 ? 'in-progress' : 'watched',
+          lastWatchedAt: new Date().toISOString()
+        });
         
-        // Update watch status based on progress
-        if (progressData.progress < 20) {
-          video.watchStatus = 'unwatched';
-        } else if (progressData.progress < 90) {
-          video.watchStatus = 'in-progress';
-        } else {
-          video.watchStatus = 'watched';
-        }
-        
-        video.lastWatchedAt = new Date().toISOString();
-        
-        await this.putInStore('videos', video);
-        console.log(`✅ Watch progress updated for: ${video.title}`);
+        console.log(`✅ Watch progress updated for: ${video.title} (${progressData.progress}%)`);
+      } else {
+        console.log(`⚠️ Video not found in library: ${progressData.videoId}`);
       }
 
     } catch (error) {
