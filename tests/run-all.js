@@ -32,6 +32,7 @@ import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
 import { OllamaPrerequisiteTestSuite } from './unit/services/ollama-prerequisite.test.js';
 import { ValidationTestSuite } from './unit/validation/save-form-validation.test.js';
 import { E2ESaveValidationTestSuite } from './integration/e2e-save-validation.test.js';
+import { LibraryViewTestSuite } from './integration/library-view.test.js';
 import { testWithRealModels } from './test-real-models.js';
 import fs from 'fs';
 import path from 'path';
@@ -403,6 +404,7 @@ class MasterTestRunner {
           await this.runTestSuite(SaveWorkflowTestSuite, 'Save Workflow Integration Tests');
           await this.runTestSuite(AIProcessingWorkflowTestSuite, 'AI Processing Workflow Integration Tests');
           await this.runTestSuite(E2ESaveValidationTestSuite, 'E2E Save Validation Tests');
+          await this.runTestSuite(LibraryViewTestSuite, 'Library View Integration Tests');
         }
       }
 

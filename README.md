@@ -454,12 +454,74 @@ When Ollama is available, every save triggers:
 
 ### Viewing Your Library
 
-1. **Open side panel** - Click extension icon
-2. **Browse collections** - Grid view with thumbnails
-3. **Search and filter** - Full-text search across all fields
-4. **View details** - Click video for expanded view with AI insights
-5. **Edit entries** - Update categories, tags, notes inline
-6. **Regenerate AI** - Provide natural language feedback to refine analysis
+The Library tab provides powerful browsing and discovery features:
+
+#### **📚 Library Grid View**
+- **Responsive Grid Layout** - Thumbnail cards with key metadata
+- **Watch Status Indicators** - Visual badges for unwatched/in-progress/watched
+- **Collection Badges** - Quick visual grouping by collection
+- **Quick Actions** - Watch on YouTube, Edit, or Delete directly from cards
+
+#### **🔍 Advanced Filtering**
+1. **Filter by Collection** - Show only videos from specific collections
+2. **Filter by Watch Status** - Unwatched, In Progress, or Watched videos
+3. **Sort Options**:
+   - Recently Added (newest first)
+   - Oldest First
+   - Title (A-Z or Z-A)
+4. **Search** - Real-time search across titles, channels, and descriptions
+5. **Recently Added Section** - Quick access to your 5 most recent saves
+
+#### **📊 Detail View** 
+Click any video card to see comprehensive information:
+
+**Metadata Display:**
+- Video title, channel, thumbnail, duration
+- Published date, saved date, last watched date
+- Watch status and progress percentage
+- YouTube video ID and entry ID
+
+**AI Insights Section:**
+- Full AI-generated summary
+- Suggested category (resolved from ID to name)
+- Generated tags (resolved from IDs to names)
+- Processing metadata (model used, confidence score)
+
+**User Content:**
+- Personal notes
+- Collection memberships (multiple supported)
+- Custom tags
+
+**Actions Available:**
+- ▶️ **Watch on YouTube** - Opens video in new tab
+- ✏️ **Edit** - Opens preview modal for editing (see below)
+- 🗑️ **Delete** - Removes video from library
+
+#### **✏️ Edit from Detail View**
+When you click "Edit" in detail view:
+
+1. **Preview Modal Opens** - Pre-populated with all current data
+2. **All Fields Editable**:
+   - Summary text (AI-generated or manual)
+   - Category selection (multi-select dropdown)
+   - Tags (multi-select dropdown with suggestions)
+   - Collections (multi-select dropdown)
+   - Personal notes
+3. **AI Regeneration Available** - Provide feedback to refine any AI field
+4. **Save Updates** - Changes persist to database
+5. **Automatic Refresh** - Detail view updates with saved changes
+6. **Cancel Option** - Discard all changes and return to detail view
+
+#### **⌨️ Keyboard Shortcuts**
+- `Escape` - Close detail view, return to library
+- `Ctrl+Enter` - Save changes (when editing)
+- `Backspace` - Navigate back to library (when in detail view)
+
+#### **📈 Library Statistics**
+Top section shows at-a-glance metrics:
+- Total videos saved
+- Number of collections
+- Unwatched video count
 
 ## 🏗️ Architecture & Design Patterns
 
@@ -935,6 +997,15 @@ This extension is built for simplicity. When contributing:
 - Use modern JavaScript (ES2020+)
 - Follow Chrome extension best practices
 - Test in latest Chrome version
+
+## 📚 Documentation
+
+### Architecture & Design Patterns
+- **[Category/Tag ID vs Name Data Flow](docs/T052-category-tag-id-name-flow.md)** - Critical guide on handling categories and tags through the save/edit workflow. **READ THIS** if working with PreviewModal, repositories, or AI-generated suggestions.
+
+### Implementation Summaries
+- Task summaries available in `docs/T0XX-implementation-summary.md` files
+- Refactoring checkpoints in `docs/T0XX-refactoring-checkpoint.md` files
 
 ## 📄 License
 

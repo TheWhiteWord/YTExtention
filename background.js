@@ -141,6 +141,42 @@ class YouTubeCollectionsBackground {
           sendResponse({ success: true, video: savedVideo });
           break;
 
+        case 'update-video': {
+          // Update existing video entry
+          const { videoEntryId, updates } = message.payload;
+          
+          if (!videoEntryId) {
+            throw new Error('Missing videoEntryId for update-video');
+          }
+
+          console.log(`🔄 Updating video entry: ${videoEntryId}`);
+          
+          try {
+            // Use VideoEntryRepository to update the entry
+            const updatedVideo = await this.videoRepo.update(videoEntryId, {
+              ...updates.metadata,
+              aiInsights: updates.aiInsights,
+              userInputs: updates.userInputs,
+              collections: updates.userInputs?.collections || [],
+              lastModified: new Date().toISOString()
+            });
+
+            console.log(`✅ Video updated successfully:`, updatedVideo.title);
+
+            sendResponse({ 
+              success: true, 
+              video: updatedVideo 
+            });
+          } catch (error) {
+            console.error(`❌ Failed to update video:`, error);
+            sendResponse({
+              success: false,
+              error: error.message
+            });
+          }
+          break;
+        }
+
         case 'create-collection':
           const collection = await this.createCollection(message.payload);
           sendResponse({ success: true, collection });
@@ -1201,8 +1237,8 @@ Format your response clearly.`;
       console.log('🔍 Discovering connections (simplified version)...');
 
       // Get all videos to find connections
-      const allVideos = await this.getAllFromStore('videoEntries');
-      const sourceVideo = allVideos.find(v => v.id === videoId);
+      const allVideos = await this.videoRepo.getAll();
+      const sourceVideo = allVideos.find(v => v.videoEntryId === videoId);
       
       if (!sourceVideo) {
         throw new Error(`Video ${videoId} not found`);
@@ -1210,7 +1246,7 @@ Format your response clearly.`;
 
       // Simple similarity matching by tags and channel
       const connections = allVideos
-        .filter(v => v.id !== videoId)
+        .filter(v => v.videoEntryId !== videoId)
         .map(video => {
           let score = 0;
           
@@ -1376,9 +1412,9 @@ Format your response clearly.`;
 
   async getStatistics() {
     try {
-      const videos = await this.getAllFromStore('videoEntries');
-      const collections = await this.getAllFromStore('collections');
-      const insights = await this.getAllFromStore('insights');
+      const videos = await this.videoRepo.getAll();
+      const collections = await this.collectionRepo.getAll();
+      const insights = []; // Insights not yet in repository pattern
 
       // Calculate connections (simplified)
       let totalConnections = 0;
@@ -1443,7 +1479,9 @@ Format your response clearly.`;
 
   async getPreferences() {
     try {
-      let preferences = await this.getFromStore('preferences', 'default');
+      // Use repository to access database
+      const db = await this.videoRepo.getDatabase();
+      let preferences = await db.get('preferences', 'default');
       if (!preferences) {
         // Create default preferences
         preferences = {
@@ -1454,7 +1492,7 @@ Format your response clearly.`;
           connectionSensitivity: 'balanced',
           createdAt: new Date().toISOString()
         };
-        await this.putInStore('preferences', preferences);
+        await db.put('preferences', preferences);
       }
       return preferences;
     } catch (error) {
@@ -1471,7 +1509,8 @@ Format your response clearly.`;
         ...newPreferences,
         updatedAt: new Date().toISOString()
       };
-      await this.putInStore('preferences', updated);
+      const db = await this.videoRepo.getDatabase();
+      await db.put('preferences', updated);
       console.log('✅ Preferences saved');
     } catch (error) {
       console.error('Error saving preferences:', error);
@@ -1481,9 +1520,9 @@ Format your response clearly.`;
 
   async exportData(options = {}) {
     try {
-      const videos = await this.getAllFromStore('videoEntries');
-      const collections = await this.getAllFromStore('collections');
-      const insights = options.includeInsights !== false ? await this.getAllFromStore('insights') : [];
+      const videos = await this.videoRepo.getAll();
+      const collections = await this.collectionRepo.getAll();
+      const insights = []; // Insights not yet in repository pattern
       const preferences = await this.getPreferences();
 
       return {
@@ -1712,7 +1751,7 @@ Format your response clearly.`;
       if (alarm.name === 'keepAlive') {
         console.log('🔄 Service worker keep-alive ping:', new Date().toISOString());
         // Perform a small operation to keep worker active
-        this.getAllFromStore('preferences').catch(() => {});
+        this.getPreferences().catch(() => {});
       }
     });
     

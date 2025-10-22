@@ -147,27 +147,36 @@ class VideoEntryRepository {
     
     // Process AI-generated category: convert name to ID, create if needed
     let suggestedCategoryId = null;
-    if (input.aiInsights?.suggestedCategory && typeof input.aiInsights.suggestedCategory === 'string') {
-      const category = await this.categoryRepo.getOrCreate(input.aiInsights.suggestedCategory);
-      suggestedCategoryId = category.categoryId;
-      await this.categoryRepo.incrementUsage(category.categoryId);
-    } else if (input.aiInsights?.suggestedCategory) {
-      // Already an ID (from edit/update)
-      suggestedCategoryId = input.aiInsights.suggestedCategory;
+    if (input.aiInsights?.suggestedCategory) {
+      if (typeof input.aiInsights.suggestedCategory === 'number') {
+        // Already a numeric ID
+        suggestedCategoryId = input.aiInsights.suggestedCategory;
+      } else if (typeof input.aiInsights.suggestedCategory === 'string' && !isNaN(input.aiInsights.suggestedCategory)) {
+        // Numeric string ID, convert to number
+        suggestedCategoryId = Number(input.aiInsights.suggestedCategory);
+      } else if (typeof input.aiInsights.suggestedCategory === 'string') {
+        // It's a name, convert to ID
+        const category = await this.categoryRepo.getOrCreate(input.aiInsights.suggestedCategory);
+        suggestedCategoryId = category.categoryId;
+        await this.categoryRepo.incrementUsage(category.categoryId);
+      }
     }
     
     // Process AI-generated tags: convert names to IDs, create if needed
     const generatedTagIds = [];
     if (input.aiInsights?.generatedTags && Array.isArray(input.aiInsights.generatedTags)) {
       for (const tagNameOrId of input.aiInsights.generatedTags) {
-        if (typeof tagNameOrId === 'string' && !tagNameOrId.match(/^[0-9a-f-]+$/)) {
+        if (typeof tagNameOrId === 'number') {
+          // Already a numeric ID
+          generatedTagIds.push(tagNameOrId);
+        } else if (typeof tagNameOrId === 'string' && !isNaN(tagNameOrId)) {
+          // Numeric string ID, convert to number
+          generatedTagIds.push(Number(tagNameOrId));
+        } else {
           // It's a name, convert to ID
           const tag = await this.tagRepo.getOrCreate(tagNameOrId);
           generatedTagIds.push(tag.tagId);
           await this.tagRepo.incrementUsage(tag.tagId);
-        } else {
-          // Already an ID
-          generatedTagIds.push(tagNameOrId);
         }
       }
     }
@@ -242,7 +251,11 @@ class VideoEntryRepository {
     };
 
     await db.put('videoEntries', videoEntry);
-    console.log('Enhanced video entry created:', videoEntry.title);
+    console.log('✅ Enhanced video entry created:', videoEntry.title);
+    console.log('📊 AI Insights stored:', JSON.stringify({
+      suggestedCategoryId: videoEntry.aiInsights.suggestedCategoryId,
+      suggestedTagIds: videoEntry.aiInsights.suggestedTagIds
+    }, null, 2));
     
     return videoEntry;
   }
@@ -318,9 +331,46 @@ class VideoEntryRepository {
       throw new Error(`Video entry ${videoEntryId} not found`);
     }
 
+    // Build updated entry carefully - preserve key fields that shouldn't change
     const updatedEntry = {
       ...existing,
-      ...updates,
+      // Preserve primary key and unique fields
+      videoEntryId: existing.videoEntryId,
+      youtubeId: existing.youtubeId,
+      // Update metadata fields (excluding youtubeId which shouldn't change)
+      title: updates.metadata?.title ?? existing.title,
+      channelTitle: updates.metadata?.channelTitle ?? existing.channelTitle,
+      channelId: updates.metadata?.channelId ?? existing.channelId,
+      description: updates.metadata?.description ?? existing.description,
+      publishedAt: updates.metadata?.publishedAt ?? existing.publishedAt,
+      durationSeconds: updates.metadata?.durationSeconds ?? existing.durationSeconds,
+      thumbnailUrl: updates.metadata?.thumbnailUrl ?? existing.thumbnailUrl,
+      canonicalUrl: updates.metadata?.canonicalUrl ?? existing.canonicalUrl,
+      // Update AI insights
+      aiInsights: {
+        ...existing.aiInsights,
+        summary: updates.aiInsights?.summary ?? existing.aiInsights?.summary,
+        confidence: updates.aiInsights?.confidence ?? existing.aiInsights?.confidence,
+        processingStatus: updates.aiInsights?.processingStatus ?? existing.aiInsights?.processingStatus,
+        ollamaModel: updates.aiInsights?.ollamaModel ?? existing.aiInsights?.ollamaModel,
+        lastProcessed: updates.aiInsights?.lastProcessed ?? existing.aiInsights?.lastProcessed,
+        promptVersion: updates.aiInsights?.promptVersion ?? existing.aiInsights?.promptVersion,
+        // Map field names: suggestedCategory (from modal) -> suggestedCategoryId (database)
+        suggestedCategoryId: updates.aiInsights?.suggestedCategory ?? existing.aiInsights?.suggestedCategoryId,
+        // Map field names: generatedTags (from modal) -> suggestedTagIds (database)
+        suggestedTagIds: updates.aiInsights?.generatedTags ?? existing.aiInsights?.suggestedTagIds
+      },
+      // Update user inputs
+      userInputs: {
+        ...existing.userInputs,
+        ...updates.userInputs,
+        tags: updates.userInputs?.tags ?? existing.userInputs?.tags ?? [],
+        notes: updates.userInputs?.notes ?? existing.userInputs?.notes ?? '',
+        watchStatus: updates.userInputs?.watchStatus ?? existing.userInputs?.watchStatus ?? 'to-watch'
+      },
+      // Update collections
+      collections: updates.collections ?? updates.userInputs?.collections ?? existing.collections ?? [],
+      // Update timestamps
       updatedAt: new Date().toISOString(),
       syncState: 'dirty' // Mark for sync
     };

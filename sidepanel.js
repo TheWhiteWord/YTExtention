@@ -2798,6 +2798,9 @@ class SidePanelInterface {
   async saveCurrentVideo() {
     if (!this.videoData) return;
     
+    // Clear edit mode - this is a NEW save, not an edit
+    this.currentVideoEntryId = null;
+    
     // Validate form before preview
     if (!this.validateSaveForm()) {
       console.warn('❌ Form validation failed, cannot preview');
@@ -3118,13 +3121,14 @@ class SidePanelInterface {
    * @param {Object} data - Edited data from modal
    */
   async handlePreviewSave(data) {
-    console.log('💾 Saving from preview modal...', data);
+    const isEditMode = !!this.currentVideoEntryId;
+    console.log(`💾 ${isEditMode ? 'Updating' : 'Saving'} from preview modal...`, data);
     console.log('📦 Data from PreviewModal.getData():', JSON.stringify({
       hasSummary: !!data.summary,
       summaryLength: data.summary?.length || 0,
-      suggestedCategoryName: data.suggestedCategoryName,
-      suggestedTagNamesCount: data.suggestedTagNames?.length || 0,
-      suggestedTagNames: data.suggestedTagNames
+      suggestedCategory: data.suggestedCategory,
+      generatedTagsCount: data.generatedTags?.length || 0,
+      generatedTags: data.generatedTags
     }, null, 2));
 
     const saveBtn = this.elements.saveSubmitBtn;
@@ -3139,35 +3143,42 @@ class SidePanelInterface {
     }
 
     try {
+      // In edit mode, videoData may be null, so use data.metadata if available
+      const sourceData = data.metadata || this.videoData;
+      
+      if (!sourceData) {
+        throw new Error('No video metadata available');
+      }
+
       // Prepare formData matching SaveDataValidator.validateInput() expectations
       // Structure: { metadata, userInputs, aiInsights }
       const formData = {
         metadata: {
-          youtubeId: this.videoData.youtubeId || this.videoData.id,
-          title: this.videoData.title,
-          channelTitle: this.videoData.channelTitle || this.videoData.channel,
-          description: this.videoData.description || '',
-          publishedAt: this.videoData.publishedAt || new Date().toISOString(), // Fallback to current time if not available
-          duration: this.videoData.durationSeconds || this.videoData.duration || 0,
-          thumbnailUrl: this.videoData.thumbnailUrl || this.videoData.thumbnail || 
-                       `https://img.youtube.com/vi/${this.videoData.youtubeId || this.videoData.id}/maxresdefault.jpg`,
-          canonicalUrl: this.videoData.canonicalUrl || this.videoData.url || 
-                       `https://www.youtube.com/watch?v=${this.videoData.youtubeId || this.videoData.id}`
+          youtubeId: sourceData.youtubeId || sourceData.id,
+          title: sourceData.title,
+          channelTitle: sourceData.channelTitle || sourceData.channel,
+          description: sourceData.description || '',
+          publishedAt: sourceData.publishedAt || new Date().toISOString(),
+          duration: sourceData.durationSeconds || sourceData.duration || 0,
+          thumbnailUrl: sourceData.thumbnailUrl || sourceData.thumbnail || 
+                       `https://img.youtube.com/vi/${sourceData.youtubeId || sourceData.id}/maxresdefault.jpg`,
+          canonicalUrl: sourceData.canonicalUrl || sourceData.url || 
+                       `https://www.youtube.com/watch?v=${sourceData.youtubeId || sourceData.id}`
         },
         userInputs: {
           collections: data.collections || [this.elements.saveCollection.value],
-          categoryNames: data.suggestedCategoryName ? [data.suggestedCategoryName] : [],
-          tagNames: data.suggestedTagNames || [],
+          // Keep these for backwards compatibility, but they're not used by repository
+          categoryNames: typeof data.suggestedCategory === 'string' ? [data.suggestedCategory] : [],
+          tagNames: Array.isArray(data.generatedTags) && typeof data.generatedTags[0] === 'string' ? data.generatedTags : [],
           notes: data.notes || '',
           naturalLanguageInput: this.naturalLanguageValue || '',
           findConnections: data.findConnections || false
         },
         aiInsights: {
           summary: data.summary || '',
-          suggestedCategory: data.suggestedCategoryName || null,  // Map to correct field name
-          generatedTags: data.suggestedTagNames || [],           // Map to correct field name
-          suggestedCategoryName: data.suggestedCategoryName || null, // Keep for backwards compat
-          suggestedTagNames: data.suggestedTagNames || [],           // Keep for backwards compat
+          // Pass category/tags as-is (can be IDs or names, repository will handle conversion)
+          suggestedCategory: data.suggestedCategory || null,
+          generatedTags: data.generatedTags || [],
           modifications: data.modifications || {},
           regenerations: data.regenerations || [],
           // Include AI metadata
@@ -3190,9 +3201,11 @@ class SidePanelInterface {
         aiInsights: {
           hasSummary: !!formData.aiInsights.summary,
           summaryLength: formData.aiInsights.summary?.length || 0,
-          suggestedCategoryName: formData.aiInsights.suggestedCategoryName,
-          suggestedTagNamesCount: formData.aiInsights.suggestedTagNames?.length || 0,
-          suggestedTagNames: formData.aiInsights.suggestedTagNames,
+          suggestedCategory: formData.aiInsights.suggestedCategory,
+          suggestedCategoryType: typeof formData.aiInsights.suggestedCategory,
+          generatedTagsCount: formData.aiInsights.generatedTags?.length || 0,
+          generatedTags: formData.aiInsights.generatedTags,
+          generatedTagsType: formData.aiInsights.generatedTags?.length > 0 ? typeof formData.aiInsights.generatedTags[0] : 'none',
           // Log AI metadata
           confidence: formData.aiInsights.confidence,
           ollamaModel: formData.aiInsights.ollamaModel,
@@ -3200,49 +3213,74 @@ class SidePanelInterface {
         }
       }, null, 2));
 
-      console.log(`🚀 Saving video with AI ${this.ollamaStatus.connected ? 'enabled' : 'disabled'}...`);
-
-      // Send to background script
-      const response = await chrome.runtime.sendMessage({
-        kind: 'save-video',
-        payload: formData,
-        requestId: `sidepanel-save-${Date.now()}`,
-        source: 'sidepanel',
-        aiEnabled: this.ollamaStatus.connected
-      });
+      let response;
+      
+      if (isEditMode) {
+        // Update existing video
+        console.log(`� Updating existing video (ID: ${this.currentVideoEntryId})...`);
+        response = await chrome.runtime.sendMessage({
+          kind: 'update-video',
+          payload: {
+            videoEntryId: this.currentVideoEntryId,
+            updates: formData
+          },
+          requestId: `sidepanel-update-${Date.now()}`,
+          source: 'sidepanel'
+        });
+      } else {
+        // Create new video
+        console.log(`�🚀 Saving new video with AI ${this.ollamaStatus.connected ? 'enabled' : 'disabled'}...`);
+        response = await chrome.runtime.sendMessage({
+          kind: 'save-video',
+          payload: formData,
+          requestId: `sidepanel-save-${Date.now()}`,
+          source: 'sidepanel',
+          aiEnabled: this.ollamaStatus.connected
+        });
+      }
 
       if (!response.success) {
         throw new Error(response.error?.message || 'Unknown error');
       }
 
       // Show appropriate success message
-      const successMessage = this.ollamaStatus.connected 
-        ? '✅ Video saved with AI insights!' 
-        : '✅ Video saved to Knowledge Shelf!';
+      const successMessage = isEditMode 
+        ? '✅ Video updated successfully!'
+        : (this.ollamaStatus.connected ? '✅ Video saved with AI insights!' : '✅ Video saved to Knowledge Shelf!');
 
       this.showSaveStatus(successMessage, 'complete');
 
-      // Show additional processing info when AI is enabled
-      if (this.ollamaStatus.connected && formData.requestAI) {
+      // Show additional processing info when AI is enabled (only for new saves)
+      if (!isEditMode && this.ollamaStatus.connected && formData.requestAI) {
         setTimeout(() => {
           this.showSaveStatus('🤖 AI analysis running in background...', 'processing');
         }, 1000);
       }
 
-      if (this.ollamaStatus.connected) {
+      if (!isEditMode && this.ollamaStatus.connected) {
         this.handleAIAfterSave(response.video, formData);
       }
 
       // Refresh library data
       await this.loadLibraryData();
 
-      // Clear form state since we saved successfully
-      this.clearFormState();
+      // If editing from detail view, close modal and refresh detail view
+      if (isEditMode) {
+        if (this.previewModal) {
+          this.previewModal.close();
+        }
+        // Refresh the detail view with updated data
+        await this.openVideoDetailView(this.currentVideoEntryId);
+        this.currentVideoEntryId = null; // Clear edit mode
+      } else {
+        // Clear form state since we saved successfully
+        this.clearFormState();
 
-      // Clear form after 2 seconds
-      setTimeout(() => {
-        this.clearSaveForm();
-      }, 2000);
+        // Clear form after 2 seconds
+        setTimeout(() => {
+          this.clearSaveForm();
+        }, 2000);
+      }
 
     } catch (error) {
       console.error('❌ Error saving video:', error);
@@ -3809,11 +3847,13 @@ class SidePanelInterface {
     // Category (v3 schema: resolve ID to name from aiInsights)
     if (video.aiInsights?.suggestedCategoryId || video.categoryId) {
       const categoryId = video.aiInsights?.suggestedCategoryId || video.categoryId;
+      console.log('📂 Resolving category ID:', categoryId);
       // Try to get category name from repository
       try {
         const categoryRepo = this.getCategoryRepository();
         if (categoryRepo) {
           const category = await categoryRepo.findById(categoryId);
+          console.log('📂 Resolved category:', category);
           if (category) {
             html += `
               <div class="detail-section">
@@ -3829,14 +3869,22 @@ class SidePanelInterface {
     }
 
     // Tags (v3 schema: resolve IDs to names)
+    console.log('🔍 Detail view - video.aiInsights:', JSON.stringify({
+      exists: !!video.aiInsights,
+      suggestedCategoryId: video.aiInsights?.suggestedCategoryId,
+      suggestedTagIds: video.aiInsights?.suggestedTagIds
+    }, null, 2));
+    
     if (video.aiInsights?.suggestedTagIds && video.aiInsights.suggestedTagIds.length > 0) {
       try {
         const tagRepo = this.getTagRepository();
         if (tagRepo) {
+          console.log('🏷️ Resolving tag IDs:', video.aiInsights.suggestedTagIds);
           const tagPromises = video.aiInsights.suggestedTagIds.map(tagId => 
             tagRepo.findById(tagId).catch(() => null)
           );
           const tags = await Promise.all(tagPromises);
+          console.log('🏷️ Resolved tags:', tags);
           const tagNames = tags.filter(Boolean).map(t => t.name);
           
           if (tagNames.length > 0) {
@@ -4081,11 +4129,12 @@ class SidePanelInterface {
       });
     }
 
-    // Edit button (placeholder for future implementation)
+    // Edit button - Open preview modal for editing
     const editBtn = document.getElementById('editVideoBtn');
     if (editBtn) {
-      editBtn.addEventListener('click', () => {
-        alert('Edit functionality coming soon!');
+      editBtn.addEventListener('click', async () => {
+        console.log('📝 Opening edit modal for video:', video.videoEntryId || video.id);
+        await this.openEditModalFromDetailView(video);
       });
     }
 
@@ -4099,6 +4148,86 @@ class SidePanelInterface {
         }
       });
     });
+  }
+
+  /**
+   * Open preview modal for editing an existing video from detail view
+   * @param {Object} video - Video entry to edit
+   */
+  async openEditModalFromDetailView(video) {
+    try {
+      console.log('🔧 Opening edit modal for video:', video.title);
+      
+      // Keep IDs as-is - PreviewModal's MultiSelectDropdown expects IDs in selected array
+      const suggestedCategoryId = video.aiInsights?.suggestedCategoryId || null;
+      const suggestedTagIds = video.aiInsights?.suggestedTagIds || [];
+      
+      console.log('📋 Passing IDs to PreviewModal:', {
+        categoryId: suggestedCategoryId,
+        tagIds: suggestedTagIds
+      });
+
+      // Prepare video data in the structure expected by PreviewModal.populate()
+      // Structure must match: { metadata: {}, aiInsights: {}, userInputs: {}, validation: {} }
+      const videoData = {
+        metadata: {
+          youtubeId: video.youtubeId,
+          title: video.title,
+          channelTitle: video.channelTitle || video.channel,
+          description: video.description || '',
+          publishedAt: video.publishedAt || video.publishDate,
+          durationSeconds: video.durationSeconds || video.duration,
+          thumbnailUrl: video.thumbnailUrl || video.thumbnail,
+          canonicalUrl: video.canonicalUrl || video.url
+        },
+        aiInsights: {
+          summary: video.aiInsights?.summary || '',
+          suggestedCategory: suggestedCategoryId, // Pass ID directly
+          generatedTags: suggestedTagIds, // Pass IDs directly
+          confidence: video.aiInsights?.confidence || 0,
+          processingStatus: video.aiInsights?.processingStatus || 'complete',
+          ollamaModel: video.aiInsights?.ollamaModel || null,
+          lastProcessed: video.aiInsights?.lastProcessed || null,
+          promptVersion: video.aiInsights?.promptVersion || null
+        },
+        userInputs: {
+          collections: video.collections || [],
+          tags: video.userInputs?.tags || video.tags || [],
+          notes: video.userInputs?.notes || video.notes || '',
+          naturalLanguageInput: video.userInputs?.naturalLanguageInput || ''
+        },
+        validation: {
+          isValid: true,
+          errors: [],
+          isDuplicate: false
+        }
+      };
+
+      console.log('📦 Prepared video data for edit:', {
+        metadata: videoData.metadata,
+        aiInsights: videoData.aiInsights,
+        userInputs: videoData.userInputs
+      });
+
+      // Initialize preview modal if not already created
+      if (!this.previewModal) {
+        await this.initPreviewModal();
+      }
+
+      // Store the video entry ID for saving updates
+      this.currentVideoEntryId = video.videoEntryId || video.id;
+      console.log('📦 Stored videoEntryId for editing:', this.currentVideoEntryId);
+
+      // Populate modal with video data
+      await this.previewModal.populate(videoData);
+      
+      // Open modal
+      this.previewModal.open();
+      
+    } catch (error) {
+      console.error('❌ Failed to open edit modal:', error);
+      this.showErrorBanner('Failed to open edit modal: ' + error.message);
+    }
   }
 
   formatDuration(seconds) {
