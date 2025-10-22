@@ -50,8 +50,8 @@ class VideoEntryRepository {
       };
       
       request.onupgradeneeded = (event) => {
-        const db = event.target.result;
-        this._setupDatabase(db, event.oldVersion, event.newVersion);
+        console.warn('⚠️ VideoEntryRepository.onupgradeneeded called - background.js should have initialized schema');
+        // Don't setup schema here - let background.js handle it
       };
     });
   }
@@ -145,6 +145,33 @@ class VideoEntryRepository {
       }
     }
     
+    // Process AI-generated category: convert name to ID, create if needed
+    let suggestedCategoryId = null;
+    if (input.aiInsights?.suggestedCategory && typeof input.aiInsights.suggestedCategory === 'string') {
+      const category = await this.categoryRepo.getOrCreate(input.aiInsights.suggestedCategory);
+      suggestedCategoryId = category.categoryId;
+      await this.categoryRepo.incrementUsage(category.categoryId);
+    } else if (input.aiInsights?.suggestedCategory) {
+      // Already an ID (from edit/update)
+      suggestedCategoryId = input.aiInsights.suggestedCategory;
+    }
+    
+    // Process AI-generated tags: convert names to IDs, create if needed
+    const generatedTagIds = [];
+    if (input.aiInsights?.generatedTags && Array.isArray(input.aiInsights.generatedTags)) {
+      for (const tagNameOrId of input.aiInsights.generatedTags) {
+        if (typeof tagNameOrId === 'string' && !tagNameOrId.match(/^[0-9a-f-]+$/)) {
+          // It's a name, convert to ID
+          const tag = await this.tagRepo.getOrCreate(tagNameOrId);
+          generatedTagIds.push(tag.tagId);
+          await this.tagRepo.incrementUsage(tag.tagId);
+        } else {
+          // Already an ID
+          generatedTagIds.push(tagNameOrId);
+        }
+      }
+    }
+    
     const videoEntry = {
       // Original v1 fields (preserved)
       videoEntryId: this.generateId(),
@@ -173,8 +200,8 @@ class VideoEntryRepository {
       // Enhanced v3 fields
       aiInsights: {
         summary: input.aiInsights?.summary || null,
-        suggestedCategory: input.aiInsights?.suggestedCategory || null, // Category ID
-        generatedTags: input.aiInsights?.generatedTags || [], // Tag IDs
+        suggestedCategoryId: suggestedCategoryId, // Category ID (converted from name)
+        suggestedTagIds: generatedTagIds, // Tag IDs (converted from names)
         directionalSummaries: {
           technical: null,
           educational: null,
@@ -185,8 +212,8 @@ class VideoEntryRepository {
           ...(input.aiInsights?.directionalSummaries || {})
         },
         confidence: input.aiInsights?.confidence || 0,
-        processingStatus: input.aiInsights?.processingStatus || 'offline',
-        lastProcessed: input.aiInsights?.lastProcessed || null,
+        processingStatus: input.aiInsights?.processingStatus || (input.aiInsights?.summary ? 'complete' : 'offline'),
+        lastProcessed: input.aiInsights?.lastProcessed || (input.aiInsights?.summary ? new Date().toISOString() : null),
         ollamaModel: input.aiInsights?.ollamaModel || null,
         promptVersion: input.aiInsights?.promptVersion || null,
         errorMessage: input.aiInsights?.errorMessage || null
@@ -213,28 +240,6 @@ class VideoEntryRepository {
       createdAt: now,
       updatedAt: now
     };
-    
-    // Handle suggestedCategory reference
-    if (videoEntry.aiInsights.suggestedCategory) {
-      // Increment category usage if category ID provided
-      try {
-        await this.categoryRepo.incrementUsage(videoEntry.aiInsights.suggestedCategory);
-      } catch (error) {
-        console.warn('Failed to increment category usage:', error.message);
-        videoEntry.aiInsights.suggestedCategory = null;
-      }
-    }
-    
-    // Handle generatedTags references
-    if (videoEntry.aiInsights.generatedTags.length > 0) {
-      for (const tagId of videoEntry.aiInsights.generatedTags) {
-        try {
-          await this.tagRepo.incrementUsage(tagId);
-        } catch (error) {
-          console.warn('Failed to increment tag usage:', error.message);
-        }
-      }
-    }
 
     await db.put('videoEntries', videoEntry);
     console.log('Enhanced video entry created:', videoEntry.title);
@@ -267,8 +272,8 @@ class VideoEntryRepository {
     }
     
     // Populate category details if present
-    if (video.aiInsights?.suggestedCategory) {
-      const category = await this.categoryRepo.findById(video.aiInsights.suggestedCategory);
+    if (video.aiInsights?.suggestedCategoryId) {
+      const category = await this.categoryRepo.findById(video.aiInsights.suggestedCategoryId);
       if (category) {
         video.aiInsights.suggestedCategoryDetails = category.toObject();
       }
@@ -287,9 +292,9 @@ class VideoEntryRepository {
     }
     
     // Populate AI-generated tag details
-    if (video.aiInsights?.generatedTags && Array.isArray(video.aiInsights.generatedTags) && video.aiInsights.generatedTags.length > 0) {
+    if (video.aiInsights?.suggestedTagIds && Array.isArray(video.aiInsights.suggestedTagIds) && video.aiInsights.suggestedTagIds.length > 0) {
       const generatedTagDetails = [];
-      for (const tagId of video.aiInsights.generatedTags) {
+      for (const tagId of video.aiInsights.suggestedTagIds) {
         const tag = await this.tagRepo.findById(tagId);
         if (tag) {
           generatedTagDetails.push(tag.toObject());

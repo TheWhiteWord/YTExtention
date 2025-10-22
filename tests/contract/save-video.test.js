@@ -11,6 +11,7 @@
  */
 
 import saveVideoSchema from '../../specs/003-update-the-video/contracts/save-video.schema.json' with { type: 'json' };
+import previewDataSchema from '../../specs/004-fix-entry-saving/contracts/preview-data.schema.json' with { type: 'json' };
 
 class SaveVideoContractTestSuite {
   constructor() {
@@ -77,6 +78,13 @@ class SaveVideoContractTestSuite {
     const parts = path.split('.');
     let current = saveVideoSchema;
     
+    // Check if path starts with 'previewData' - use preview schema instead
+    if (parts[0] === 'previewData') {
+      current = previewDataSchema;
+      parts.shift(); // Remove 'previewData' prefix
+      if (parts.length === 0) return current; // Return root schema
+    }
+    
     for (const part of parts) {
       current = current[part];
       if (!current) return null;
@@ -96,18 +104,19 @@ class SaveVideoContractTestSuite {
       }
     }
 
-    // Type validation
+    // Type validation (handle both single type and array of types)
     if (fieldSchema.type) {
-      const expectedType = fieldSchema.type;
-      const actualType = Array.isArray(value) ? 'array' : typeof value;
+      const expectedTypes = Array.isArray(fieldSchema.type) ? fieldSchema.type : [fieldSchema.type];
+      const actualType = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
       
-      // Handle nullable fields
-      if (value === null && fieldSchema.nullable) {
-        return;
+      // Check if actual type matches any of the expected types
+      if (!expectedTypes.includes(actualType)) {
+        throw new Error(`${fieldPath}: Expected ${expectedTypes.join(' or ')}, got ${actualType}`);
       }
       
-      if (actualType !== expectedType) {
-        throw new Error(`${fieldPath}: Expected ${expectedType}, got ${actualType}`);
+      // If value is null and that's allowed, we're done
+      if (value === null) {
+        return;
       }
     }
 
@@ -849,6 +858,327 @@ class SaveVideoContractTestSuite {
     console.log('     ✓ YouTube share link (youtu.be) accepted');
   }
 
+  // ===== PreviewData Schema Tests (Feature 004) =====
+
+  async testValidPreviewData() {
+    const validPreviewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'JavaScript Tutorial',
+        channelTitle: 'Code Academy',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 720, // NOTE: This is 'duration', not 'durationSeconds' yet
+        description: 'Learn JavaScript basics',
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        viewCount: 10000
+      },
+      aiInsights: {
+        summary: 'This video covers JavaScript fundamentals...',
+        suggestedCategory: 'Programming',
+        generatedTags: ['javascript', 'tutorial', 'web-dev'],
+        confidence: 0.87,
+        processingStatus: 'complete',
+        generatedAt: '2024-01-15T11:00:00Z'
+      },
+      userInputs: {
+        collections: ['javascript-tutorials'],
+        tags: ['beginner', 'javascript'],
+        notes: 'Great introduction to JS',
+        naturalLanguageInput: 'Focus on basics',
+        findConnections: true
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      }
+    };
+
+    this.validateSchema(validPreviewData, 'previewData', 'PreviewData');
+    console.log('     ✓ Valid preview data with all fields accepted');
+  }
+
+  async testMinimalPreviewData() {
+    const minimalPreviewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'Test Video',
+        channelTitle: 'Test Channel',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 300,
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      userInputs: {
+        collections: ['default'],
+        tags: [],
+        notes: ''
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      }
+    };
+
+    this.validateSchema(minimalPreviewData, 'previewData', 'PreviewData');
+    console.log('     ✓ Minimal preview data (required fields only) accepted');
+  }
+
+  async testPreviewDataOfflineMode() {
+    const offlinePreviewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'Offline Save Test',
+        channelTitle: 'Test Channel',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 180,
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      aiInsights: null, // Ollama offline
+      userInputs: {
+        collections: ['uncategorized'],
+        tags: [],
+        notes: ''
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      }
+    };
+
+    this.validateSchema(offlinePreviewData, 'previewData', 'PreviewData');
+    console.log('     ✓ Preview data with null aiInsights (offline mode) accepted');
+  }
+
+  async testPreviewDataWithDuplicate() {
+    const duplicatePreviewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'Duplicate Video',
+        channelTitle: 'Channel',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 240,
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      userInputs: {
+        collections: ['default'],
+        tags: [],
+        notes: ''
+      },
+      validation: {
+        isValid: false,
+        errors: [
+          { field: 'youtubeId', message: 'Video already exists in library' }
+        ],
+        isDuplicate: true
+      }
+    };
+
+    this.validateSchema(duplicatePreviewData, 'previewData', 'PreviewData');
+    console.log('     ✓ Preview data with duplicate detection accepted');
+  }
+
+  async testPreviewDataMissingRequired() {
+    const invalidPreviewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'Test Video'
+        // Missing: channelTitle, publishedAt, duration, thumbnailUrl, canonicalUrl
+      },
+      userInputs: {
+        collections: ['default'],
+        tags: [],
+        notes: ''
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      }
+    };
+
+    try {
+      this.validateSchema(invalidPreviewData, 'previewData', 'PreviewData');
+      throw new Error('Should have rejected missing required metadata fields');
+    } catch (error) {
+      if (!error.message.includes('Missing required field') && !error.message.includes('Missing required nested field')) {
+        throw error;
+      }
+    }
+    console.log('     ✓ Rejected preview data with missing required metadata');
+  }
+
+  async testPreviewDataEmptyCollections() {
+    const invalidPreviewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'Test Video',
+        channelTitle: 'Channel',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 120,
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      userInputs: {
+        collections: [], // Empty array (minItems: 1)
+        tags: [],
+        notes: ''
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      }
+    };
+
+    try {
+      this.validateSchema(invalidPreviewData, 'previewData', 'PreviewData');
+      throw new Error('Should have rejected empty collections array');
+    } catch (error) {
+      if (!error.message.includes('below minimum')) {
+        throw error;
+      }
+    }
+    console.log('     ✓ Rejected preview data with empty collections array');
+  }
+
+  async testPreviewDataInvalidYouTubeId() {
+    const invalidPreviewData = {
+      metadata: {
+        youtubeId: 'invalid', // Not 11 characters
+        title: 'Test Video',
+        channelTitle: 'Channel',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 120,
+        thumbnailUrl: 'https://i.ytimg.com/vi/invalid/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=invalid'
+      },
+      userInputs: {
+        collections: ['default'],
+        tags: [],
+        notes: ''
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      }
+    };
+
+    try {
+      this.validateSchema(invalidPreviewData, 'previewData', 'PreviewData');
+      throw new Error('Should have rejected invalid YouTube ID');
+    } catch (error) {
+      if (!error.message.includes('pattern')) {
+        throw error;
+      }
+    }
+    console.log('     ✓ Rejected preview data with invalid YouTube ID pattern');
+  }
+
+  async testPreviewDataCategoryAsName() {
+    const previewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'Test Video',
+        channelTitle: 'Channel',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 300,
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      aiInsights: {
+        summary: 'Test summary',
+        suggestedCategory: 'Programming', // Category NAME, not ID
+        generatedTags: ['tag1', 'tag2'], // Tag NAMES, not IDs
+        confidence: 0.8,
+        processingStatus: 'complete',
+        generatedAt: '2024-01-15T11:00:00Z'
+      },
+      userInputs: {
+        collections: ['default'],
+        tags: ['user-tag'], // Tag NAMES
+        notes: 'Test notes'
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      }
+    };
+
+    this.validateSchema(previewData, 'previewData', 'PreviewData');
+    console.log('     ✓ Preview data uses category/tag NAMES (not IDs) as expected');
+  }
+
+  async testPreviewDataWithVideoEntryId() {
+    const editingPreviewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'Editing Existing Video',
+        channelTitle: 'Channel',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 360,
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      userInputs: {
+        collections: ['default'],
+        tags: [],
+        notes: 'Updated notes'
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      },
+      videoEntryId: '550e8400-e29b-41d4-a716-446655440000' // UUID format
+    };
+
+    this.validateSchema(editingPreviewData, 'previewData', 'PreviewData');
+    console.log('     ✓ Preview data with videoEntryId (edit mode) accepted');
+  }
+
+  async testPreviewDataInvalidVideoEntryId() {
+    const invalidPreviewData = {
+      metadata: {
+        youtubeId: 'dQw4w9WgXcQ',
+        title: 'Test Video',
+        channelTitle: 'Channel',
+        publishedAt: '2024-01-15T10:30:00Z',
+        duration: 120,
+        thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+        canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      },
+      userInputs: {
+        collections: ['default'],
+        tags: [],
+        notes: ''
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: false
+      },
+      videoEntryId: 'not-a-uuid' // Invalid UUID format
+    };
+
+    try {
+      this.validateSchema(invalidPreviewData, 'previewData', 'PreviewData');
+      throw new Error('Should have rejected invalid UUID format');
+    } catch (error) {
+      if (!error.message.includes('pattern')) {
+        throw error;
+      }
+    }
+    console.log('     ✓ Rejected preview data with invalid UUID format');
+  }
+
   // ===== Test Runner =====
 
   async runAllTests() {
@@ -901,6 +1231,18 @@ class SaveVideoContractTestSuite {
     await this.runTest('Negative Duration', () => this.testNegativeDurationVideo());
     await this.runTest('YouTube Shorts URL', () => this.testYouTubeShortsUrl());
     await this.runTest('YouTube Share URL', () => this.testYouTubeShareUrl());
+
+    // PreviewData Schema Tests (Feature 004)
+    await this.runTest('Valid PreviewData', () => this.testValidPreviewData());
+    await this.runTest('Minimal PreviewData', () => this.testMinimalPreviewData());
+    await this.runTest('PreviewData Offline Mode', () => this.testPreviewDataOfflineMode());
+    await this.runTest('PreviewData With Duplicate', () => this.testPreviewDataWithDuplicate());
+    await this.runTest('PreviewData Missing Required', () => this.testPreviewDataMissingRequired());
+    await this.runTest('PreviewData Empty Collections', () => this.testPreviewDataEmptyCollections());
+    await this.runTest('PreviewData Invalid YouTube ID', () => this.testPreviewDataInvalidYouTubeId());
+    await this.runTest('PreviewData Category As Name', () => this.testPreviewDataCategoryAsName());
+    await this.runTest('PreviewData With VideoEntryId', () => this.testPreviewDataWithVideoEntryId());
+    await this.runTest('PreviewData Invalid VideoEntryId', () => this.testPreviewDataInvalidVideoEntryId());
 
     return this.getSummary();
   }

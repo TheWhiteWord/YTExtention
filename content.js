@@ -62,10 +62,28 @@ class YouTubeWatcher {
         
         console.log('📡 Video data sent to background service');
       } else {
-        console.warn('⚠️ Could not extract video data');
+        console.warn('⚠️ Could not extract video data on first attempt');
+        
+        // Retry after a delay (page might still be loading)
+        setTimeout(() => {
+          console.log('🔄 Retrying video data extraction...');
+          const retryData = this.getVideoMetadata();
+          
+          if (retryData && retryData.title) {
+            console.log('✅ Video data extracted on retry:', retryData.title);
+            this.notifyVideoDetected(retryData);
+          } else {
+            console.error('❌ Failed to extract video data after retry. Context:', {
+              url: window.location.href,
+              videoId: this.videoId,
+              documentTitle: document.title
+            });
+          }
+        }, 3000); // Wait 3 more seconds
       }
     } catch (error) {
       console.error('❌ Error in video extraction:', error);
+      console.error('Stack trace:', error.stack);
     }
   }
 
@@ -96,19 +114,64 @@ class YouTubeWatcher {
 
   getVideoMetadata() {
     try {
-      // YouTube page selectors (may change over time)
-      const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string, h1.title.ytd-video-primary-info-renderer');
-      const channelElement = document.querySelector('#owner #channel-name a, #upload-info #channel-name a, .ytd-video-owner-renderer a');
-      const descElement = document.querySelector('#description-text, #meta-contents #description, .content.ytd-video-secondary-info-renderer');
+      // YouTube page selectors (updated for current YouTube layout - 2024)
+      const titleElement = document.querySelector(
+        'h1.ytd-watch-metadata yt-formatted-string, ' +
+        'h1.title.ytd-video-primary-info-renderer, ' +
+        'h1 yt-formatted-string.style-scope.ytd-watch-metadata, ' +
+        'yt-formatted-string.style-scope.ytd-watch-metadata[slot="title"]'
+      );
+      
+      const channelElement = document.querySelector(
+        'ytd-channel-name#channel-name yt-formatted-string a, ' +
+        '#owner #channel-name a, ' +
+        '#upload-info #channel-name a, ' +
+        '.ytd-video-owner-renderer #channel-name a, ' +
+        'ytd-channel-name a'
+      );
+      
+      const descElement = document.querySelector(
+        'yt-attributed-string.ytd-text-inline-expander span, ' +
+        '#description-text, ' +
+        '#meta-contents #description, ' +
+        '.content.ytd-video-secondary-info-renderer, ' +
+        'yt-formatted-string.ytd-text-inline-expander'
+      );
       
       if (!titleElement) {
-        console.log('⚠️ Video title not found, page might still be loading');
+        console.log('⚠️ Video title not found - selectors:', {
+          checked: [
+            'h1.ytd-watch-metadata yt-formatted-string',
+            'h1.title.ytd-video-primary-info-renderer',
+            'h1 yt-formatted-string.style-scope.ytd-watch-metadata'
+          ],
+          pageTitle: document.title,
+          urlVideoId: this.videoId
+        });
+        
+        // Try fallback: extract title from page title (format: "Video Title - YouTube")
+        const pageTitle = document.title.replace(' - YouTube', '').trim();
+        if (pageTitle && pageTitle !== 'YouTube') {
+          console.log('✅ Using page title as fallback:', pageTitle);
+          return {
+            youtubeId: this.videoId,
+            title: pageTitle,
+            channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
+            description: descElement?.textContent?.trim()?.substring(0, 1000) || '',
+            canonicalUrl: window.location.href,
+            thumbnailUrl: this.getThumbnailUrl(),
+            durationSeconds: this.getVideoDuration(),
+            publishedAt: this.getPublishedDate(),
+            extractedAt: new Date().toISOString()
+          };
+        }
+        
         return null;
       }
 
-      return {
+      const metadata = {
         youtubeId: this.videoId,
-        title: titleElement.textContent?.trim() || document.title,
+        title: titleElement.textContent?.trim() || document.title.replace(' - YouTube', ''),
         channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
         description: descElement?.textContent?.trim()?.substring(0, 1000) || '',
         canonicalUrl: window.location.href,
@@ -117,6 +180,14 @@ class YouTubeWatcher {
         publishedAt: this.getPublishedDate(),
         extractedAt: new Date().toISOString()
       };
+      
+      console.log('✅ Metadata extracted:', {
+        title: metadata.title.substring(0, 50) + '...',
+        channel: metadata.channelTitle,
+        duration: metadata.durationSeconds + 's'
+      });
+      
+      return metadata;
     } catch (error) {
       console.error('Error extracting metadata:', error);
       return null;
@@ -223,3 +294,38 @@ const youtubeWatcher = new YouTubeWatcher();
 
 // Make available to injected scripts
 window.youtubeWatcher = youtubeWatcher;
+
+// Set up message listener for metadata extraction requests
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.kind === 'extract-video-metadata') {
+    console.log('📩 Received metadata extraction request');
+    
+    try {
+      const metadata = youtubeWatcher.getCurrentVideoData();
+      
+      if (metadata && metadata.title) {
+        console.log('✅ Sending metadata:', metadata.title);
+        sendResponse({
+          success: true,
+          data: metadata
+        });
+      } else {
+        console.warn('⚠️ No video metadata available');
+        sendResponse({
+          success: false,
+          error: 'No video data available',
+          data: null
+        });
+      }
+    } catch (error) {
+      console.error('❌ Error extracting metadata:', error);
+      sendResponse({
+        success: false,
+        error: error.message,
+        data: null
+      });
+    }
+    
+    return true; // Keep channel open for async response
+  }
+});
