@@ -600,9 +600,15 @@ class SidePanelInterface {
       );
     }
 
-    // Collection filter
+    // Collection filter (v3 schema uses collections array)
     if (collectionFilter) {
-      filteredVideos = filteredVideos.filter(v => v.collection === collectionFilter);
+      filteredVideos = filteredVideos.filter(v => {
+        // Support v3 collections array and legacy collection field
+        if (Array.isArray(v.collections)) {
+          return v.collections.includes(collectionFilter);
+        }
+        return v.collection === collectionFilter;
+      });
     }
 
     // Watch status filter
@@ -716,8 +722,8 @@ class SidePanelInterface {
       if (response && response.success) {
         console.log('✅ Video deleted successfully');
         
-        // Remove from local array
-        this.videos = this.videos.filter(v => v.id !== videoId);
+        // Remove from local array (use videoEntryId for v3 schema)
+        this.videos = this.videos.filter(v => (v.videoEntryId || v.id) !== videoId);
         
         // Re-render the library
         this.renderLibrary();
@@ -758,7 +764,7 @@ class SidePanelInterface {
           <div class="video-title">${this.escapeHtml(video.title)}</div>
           <div class="video-meta">
             <div>${video.channelTitle || 'Unknown Channel'}</div>
-            <div>${this.formatDate(video.savedAt)}</div>
+            <div>${this.formatDate(video.createdAt || video.savedAt)}</div>
             ${watchStatusBadge}
             ${collectionBadge}
           </div>
@@ -780,7 +786,14 @@ class SidePanelInterface {
   }
 
   formatDate(dateString) {
+    // Handle missing or invalid date strings
+    if (!dateString) return 'Unknown';
+    
     const date = new Date(dateString);
+    
+    // Check for invalid date
+    if (isNaN(date.getTime())) return 'Unknown';
+    
     const now = new Date();
     const diff = now - date;
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
@@ -1819,7 +1832,7 @@ class SidePanelInterface {
       }
 
       // Get comprehensive video data from tab using YouTubeExtractor
-      const videoData = await this.getVideoDataFromTab(tab.id);
+      const videoData = await this.getVideoDataFromTab(tab.id, videoId);
       
       console.log(`📊 YouTubeExtractor returned title: "${videoData?.title}"`);
       console.log(`📊 YouTubeExtractor returned youtubeId: ${videoData?.youtubeId}`);
@@ -1868,46 +1881,76 @@ class SidePanelInterface {
     }
   }
 
-  async getVideoDataFromTab(tabId) {
+  async getVideoDataFromTab(tabId, videoId) {
     try {
-      console.log('📋 Extracting video metadata using YouTubeExtractor...');
+      console.log('📋 Extracting video metadata from content script...');
+      console.log('📋 Target tab ID:', tabId);
+      console.log('📋 Video ID:', videoId);
       
-      // Try to inject content script if not already loaded
+      // Wait for page to stabilize (YouTube SPA takes time to update DOM)
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      
+      // Send message directly to content script (content.js is already loaded via manifest)
+      let response;
       try {
-        await chrome.scripting.executeScript({
-          target: { tabId },
-          files: ['content-scripts/YouTubeExtractor.js']
+        response = await chrome.tabs.sendMessage(tabId, {
+          kind: 'extract-video-metadata',
+          payload: { timestamp: new Date().toISOString() }
         });
-        console.log('✅ Content script injected');
-        // Wait for YouTube SPA to update DOM after navigation
-        // YouTube is slow to update, especially for title/description
-        await new Promise(resolve => setTimeout(resolve, 1000));
-      } catch (injectError) {
-        // Script might already be loaded, but still wait for page update
-        console.log('ℹ️ Content script already loaded, waiting for page update...');
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        console.log('📨 Content script response:', response);
+      } catch (error) {
+        // Content script not yet loaded on page - this is expected on extension reload
+        // We'll inject it and retry (automatic recovery)
+        if (error.message.includes('Could not establish connection') || 
+            error.message.includes('Receiving end does not exist')) {
+          console.log('🔄 Content script not loaded yet, injecting...');
+          try {
+            await chrome.scripting.executeScript({
+              target: { tabId },
+              files: ['content.js']
+            });
+            console.log('✅ Content script injected, waiting for initialization...');
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            // Retry the message
+            response = await chrome.tabs.sendMessage(tabId, {
+              kind: 'extract-video-metadata',
+              payload: { timestamp: new Date().toISOString() }
+            });
+            console.log('📨 Content script response (after injection):', response);
+          } catch (injectError) {
+            console.error('❌ Failed to inject content script:', injectError);
+            response = { success: false, error: error.message };
+          }
+        } else {
+          response = { success: false, error: error.message };
+        }
       }
       
-      // Use the new PopupMessaging API to extract metadata
-      const messaging = new PopupMessaging();
-      const response = await messaging.extractVideoMetadata(tabId);
-      
-      if (response.success && response.data) {
+      if (response && response.success && response.data) {
         const metadata = response.data;
+        console.log('✅ Got metadata from content script:', {
+          title: metadata.title?.substring(0, 50),
+          channel: metadata.channelTitle,
+          publishedAt: metadata.publishedAt,
+          thumbnail: metadata.thumbnailUrl
+        });
+        
         
         // Transform to expected format for backward compatibility
         return {
           // Core fields
-          title: metadata.title,
-          channel: metadata.channelTitle,
+          title: metadata.title || 'Unknown Video',
+          channel: metadata.channelTitle || 'Unknown Channel',
           description: metadata.description || '',
-          thumbnail: metadata.thumbnailUrl || '',
+          thumbnail: metadata.thumbnailUrl || metadata.thumbnail || '',
           
           // Additional metadata for enhanced save
           youtubeId: metadata.youtubeId,
           channelId: metadata.channelId,
-          publishedAt: metadata.publishedAt,
-          durationSeconds: metadata.durationSeconds,
+          channelTitle: metadata.channelTitle || 'Unknown Channel',
+          publishedAt: metadata.publishedAt || '',
+          durationSeconds: metadata.durationSeconds || 0,
           viewCount: metadata.viewCount,
           tags: metadata.tags || [],
           category: metadata.category,
@@ -1918,56 +1961,74 @@ class SidePanelInterface {
           watchTimePosition: metadata.watchTimePosition
         };
       } else {
-        // Only log warning if it's not the expected "content script not loaded" case
-        if (!response.contentScriptNotLoaded) {
-          console.warn('⚠️ YouTubeExtractor failed, falling back to simple extraction:', response.error);
-        } else {
-          console.log('ℹ️ Using fallback extraction (content script not available)');
-        }
+        console.warn('⚠️ Content script extraction failed, using fallback:', response?.error);
         
-        // Fallback to simple DOM extraction
+        // Fallback to inline DOM extraction as last resort
         await new Promise(resolve => setTimeout(resolve, 500));
         
         const results = await chrome.scripting.executeScript({
           target: { tabId },
           function: () => {
-            const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string');
-            const channelElement = document.querySelector('#owner #channel-name a');
-            const descElement = document.querySelector('#description-text');
-
+            // Extract video ID from URL
+            const urlParams = new URLSearchParams(window.location.search);
+            const videoId = urlParams.get('v');
+            
+            // Try multiple selectors for title
+            const titleElement = document.querySelector(
+              'h1.ytd-watch-metadata yt-formatted-string, ' +
+              'h1 yt-formatted-string.style-scope.ytd-watch-metadata'
+            );
+            
+            // Try multiple selectors for channel
+            const channelElement = document.querySelector(
+              'ytd-channel-name#channel-name yt-formatted-string a, ' +
+              '#owner #channel-name a'
+            );
+            
+            // Try multiple selectors for description
+            const descElement = document.querySelector(
+              'yt-attributed-string.ytd-text-inline-expander span, ' +
+              '#description-text'
+            );
+            
+            // Get video element for thumbnail and duration
+            const video = document.querySelector('video');
+            
             return {
-              title: titleElement?.textContent?.trim() || document.title,
-              channel: channelElement?.textContent?.trim() || 'Unknown Channel',
+              youtubeId: videoId,
+              title: titleElement?.textContent?.trim() || document.title.replace(' - YouTube', ''),
+              channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
               description: descElement?.textContent?.trim() || '',
-              thumbnail: document.querySelector('video')?.poster || ''
+              thumbnailUrl: video?.poster || `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+              durationSeconds: video?.duration ? Math.floor(video.duration) : 0,
+              publishedAt: new Date().toISOString(), // Fallback date for extraction timestamp
+              canonicalUrl: window.location.href,
+              extractedAt: new Date().toISOString()
             };
           }
         });
         
-        return results[0]?.result;
+        const fallbackData = results[0]?.result;
+        console.log('📝 Fallback extraction result:', fallbackData?.title);
+        return fallbackData;
       }
     } catch (error) {
       console.error('❌ Error getting video data from tab:', error);
       
-      // Last resort fallback
-      try {
-        const results = await chrome.scripting.executeScript({
-          target: { tabId },
-          function: () => {
-            return {
-              title: document.title,
-              channel: 'Unknown Channel',
-              description: '',
-              thumbnail: ''
-            };
-          }
-        });
-        
-        return results[0]?.result;
-      } catch (fallbackError) {
-        console.error('❌ Fallback extraction also failed:', fallbackError);
-        return null;
-      }
+      // Last resort: return minimal data with required fields
+      const fallbackVideoId = videoId || 'unknown';
+      
+      return {
+        youtubeId: fallbackVideoId,
+        title: 'Unknown Video',
+        channelTitle: 'Unknown Channel',
+        channel: 'Unknown Channel',
+        description: '',
+        thumbnailUrl: `https://img.youtube.com/vi/${fallbackVideoId}/maxresdefault.jpg`,
+        canonicalUrl: `https://www.youtube.com/watch?v=${fallbackVideoId}`,
+        publishedAt: new Date().toISOString(), // Fallback date
+        durationSeconds: 0
+      };
     }
   }
 
@@ -3086,10 +3147,12 @@ class SidePanelInterface {
           title: this.videoData.title,
           channelTitle: this.videoData.channelTitle || this.videoData.channel,
           description: this.videoData.description || '',
-          publishedAt: this.videoData.publishedAt,
-          duration: this.videoData.durationSeconds || this.videoData.duration,
-          thumbnailUrl: this.videoData.thumbnailUrl || this.videoData.thumbnail,
-          canonicalUrl: this.videoData.canonicalUrl || this.videoData.url
+          publishedAt: this.videoData.publishedAt || new Date().toISOString(), // Fallback to current time if not available
+          duration: this.videoData.durationSeconds || this.videoData.duration || 0,
+          thumbnailUrl: this.videoData.thumbnailUrl || this.videoData.thumbnail || 
+                       `https://img.youtube.com/vi/${this.videoData.youtubeId || this.videoData.id}/maxresdefault.jpg`,
+          canonicalUrl: this.videoData.canonicalUrl || this.videoData.url || 
+                       `https://www.youtube.com/watch?v=${this.videoData.youtubeId || this.videoData.id}`
         },
         userInputs: {
           collections: data.collections || [this.elements.saveCollection.value],
@@ -3636,8 +3699,8 @@ class SidePanelInterface {
     const publishedDate = video.publishedAt || video.publishDate 
       ? new Date(video.publishedAt || video.publishDate).toLocaleDateString() 
       : 'Unknown';
-    const savedDate = video.savedAt || video.createdAt
-      ? new Date(video.savedAt || video.createdAt).toLocaleString()
+    const savedDate = video.createdAt || video.savedAt
+      ? new Date(video.createdAt || video.savedAt).toLocaleString()
       : 'Unknown';
     const lastWatched = video.lastWatchedAt || video.uiMetadata?.lastViewed
       ? new Date(video.lastWatchedAt || video.uiMetadata.lastViewed).toLocaleString()

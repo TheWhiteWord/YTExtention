@@ -51,9 +51,6 @@ class YouTubeCollectionsBackground {
     console.log('YouTube Collections extension loaded');
     console.log('🎯 Using converted TypeScript backend services!');
     
-    // Initialize database
-    await this.initDatabase();
-    
     // Set up message listeners FIRST (before heavy initialization)
     // This ensures sidepanel can connect immediately
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -80,7 +77,8 @@ class YouTubeCollectionsBackground {
     
     // Initialize repositories (now using v3 database schema)
     console.log('🔄 Initializing repositories...');
-    this.repositoryInitPromise = this.initializeRepositories();
+    await this.initializeRepositories();
+    console.log('✅ All repositories initialized');
 
     // Set up sidepanel
     this.setupSidePanel();
@@ -121,155 +119,10 @@ class YouTubeCollectionsBackground {
     }
   }
 
-  async initDatabase() {
-    try {
-      // Close any existing database connection first
-      if (this.db) {
-        console.log('🔒 Closing existing database connection...');
-        this.db.close();
-        this.db = null;
-      }
-      
-      // Simple approach: Delete old database if version mismatch detected
-      try {
-        // Try to open and check version
-        const checkDb = await this.openIndexedDB('YouTubeCollections', 3);
-        this.db = checkDb;
-        console.log('✅ Database initialized (version 3)');
-      } catch (error) {
-        if (error.message && error.message.includes('version')) {
-          // Version conflict - delete and recreate
-          console.log('�️ Version conflict detected, deleting old database...');
-          await this.deleteDatabase('YouTubeCollections');
-          console.log('✅ Old database deleted, creating fresh v3...');
-          this.db = await this.openIndexedDB('YouTubeCollections', 3);
-          console.log('✅ Database initialized (version 3)');
-        } else {
-          throw error;
-        }
-      }
-    } catch (error) {
-      console.error('❌ Failed to initialize database:', error);
-      console.error('Error details:', error.message, error.stack);
-    }
-  }
-
-  async deleteDatabase(dbName) {
-    return new Promise((resolve, reject) => {
-      const deleteReq = indexedDB.deleteDatabase(dbName);
-      deleteReq.onsuccess = () => {
-        console.log(`✅ Database "${dbName}" deleted successfully`);
-        resolve();
-      };
-      deleteReq.onerror = () => {
-        console.error(`❌ Failed to delete database "${dbName}"`);
-        reject(new Error(`Failed to delete database "${dbName}"`));
-      };
-      deleteReq.onblocked = () => {
-        console.warn('⚠️ Database deletion blocked - close all tabs using this extension');
-        // Force resolve after warning
-        setTimeout(resolve, 1000);
-      };
-    });
-  }
-
-  async ensureDatabaseReady() {
-    // If database is already initialized, return immediately
-    if (this.db) return;
-
-    // Wait up to 3 seconds for database to initialize
-    const startTime = Date.now();
-    while (!this.db && (Date.now() - startTime) < 3000) {
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  }
-
-  async openIndexedDB(name, version) {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(name, version);
-      
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result);
-      
-      request.onupgradeneeded = (event) => {
-        const db = event.target.result;
-        
-        // Video entries store (v3 schema - matches VideoEntryRepository)
-        if (!db.objectStoreNames.contains('videoEntries')) {
-          const videoStore = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
-          videoStore.createIndex('byYoutubeId', 'youtubeId', { unique: true });
-          videoStore.createIndex('byUpdatedAt', 'updatedAt');
-          videoStore.createIndex('byWatchStatus', 'watchStatus');
-          videoStore.createIndex('byCollection', 'collections', { multiEntry: true });
-          videoStore.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
-          videoStore.createIndex('byBookmark', 'uiMetadata.bookmarked');
-          videoStore.createIndex('byLastViewed', 'uiMetadata.lastViewed');
-        }
-
-        // Collections store (v3 schema - matches CollectionRepository)
-        if (!db.objectStoreNames.contains('collections')) {
-          const collectionStore = db.createObjectStore('collections', { keyPath: 'collectionId' });
-          
-          // Required indexes for CollectionRepository
-          collectionStore.createIndex('byName', 'name', { unique: true });
-          collectionStore.createIndex('byUpdatedAt', 'updatedAt');
-          collectionStore.createIndex('byParentId', 'hierarchy.parentId');
-          collectionStore.createIndex('byLevel', 'hierarchy.level');
-        }
-
-        // Categories store (v3 addition)
-        if (!db.objectStoreNames.contains('categories')) {
-          const categoryStore = db.createObjectStore('categories', { keyPath: 'categoryId' });
-          categoryStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
-          categoryStore.createIndex('byUsageCount', 'usageCount');
-          categoryStore.createIndex('byCreatedAt', 'createdAt');
-          categoryStore.createIndex('byCreatedBy', 'createdBy');
-        }
-
-        // Tags store (v3 addition)
-        if (!db.objectStoreNames.contains('tags')) {
-          const tagStore = db.createObjectStore('tags', { keyPath: 'tagId' });
-          tagStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
-          tagStore.createIndex('byUsageCount', 'usageCount');
-          tagStore.createIndex('byLastUsed', 'lastUsed');
-          tagStore.createIndex('byCreatedBy', 'createdBy');
-        }
-
-        // User queries store (v3)
-        if (!db.objectStoreNames.contains('userQueries')) {
-          const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
-          queryStore.createIndex('bySession', 'sessionId');
-          queryStore.createIndex('byIntent', 'intent');
-          queryStore.createIndex('byCreatedAt', 'createdAt');
-        }
-
-        // Knowledge connections store (v3)
-        if (!db.objectStoreNames.contains('knowledgeConnections')) {
-          const connectionStore = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
-          connectionStore.createIndex('bySource', 'sourceVideoId');
-          connectionStore.createIndex('byTarget', 'targetVideoId');
-          connectionStore.createIndex('byStrength', 'relationship.strength');
-          connectionStore.createIndex('byType', 'connectionType');
-        }
-
-        // UI state store (v3)
-        if (!db.objectStoreNames.contains('uiState')) {
-          const uiStore = db.createObjectStore('uiState', { keyPath: 'userId' });
-          uiStore.createIndex('byLastActive', 'lastActive');
-        }
-
-        // AI insights store
-        if (!db.objectStoreNames.contains('insights')) {
-          const insightStore = db.createObjectStore('insights', { keyPath: 'videoId' });
-        }
-
-        // Preferences store
-        if (!db.objectStoreNames.contains('preferences')) {
-          const prefStore = db.createObjectStore('preferences', { keyPath: 'id' });
-        }
-      };
-    });
-  }
+  // OLD DATABASE METHODS REMOVED - NOW USING REPOSITORIES ONLY
+  // Removed: initDatabase(), openIndexedDB(), deleteDatabase(), ensureDatabaseReady()
+  // Removed: getAllFromStore(), getFromStore(), putInStore()
+  // All data access now goes through VideoEntryRepository, CollectionRepository, etc.
 
   async handleMessage(message, sender, sendResponse) {
     try {
@@ -654,7 +507,8 @@ class YouTubeCollectionsBackground {
 
         case 'delete-video':
           console.log('🗑️ Deleting video:', message.payload.videoId);
-          await this.deleteVideoFromDB(message.payload.videoId);
+          const videoRepo = new VideoEntryRepository();
+          await videoRepo.delete(message.payload.videoId);
           sendResponse({ success: true });
           break;
 
@@ -802,6 +656,7 @@ class YouTubeCollectionsBackground {
       const inputValidation = saveValidator.validateInput(data);
       if (!inputValidation.valid) {
         saveLogger.error('❌', 'Input validation failed', inputValidation.errors);
+        console.error('🔍 VALIDATION ERRORS:', inputValidation.errors);
         return { success: false, errors: inputValidation.errors };
       }
       saveLogger.success('Input validation passed');
@@ -873,176 +728,51 @@ class YouTubeCollectionsBackground {
     }
   }
 
-  // Helper methods for IndexedDB operations
-  async putInStore(storeName, value) {
-    // Ensure database is ready before accessing
-    if (!this.db) {
-      console.log(`⏳ Database not ready for putInStore('${storeName}'), waiting...`);
-      await this.ensureDatabaseReady();
-    }
-    
-    if (!this.db) {
-      throw new Error('Database not initialized');
-    }
-    
-    return new Promise((resolve, reject) => {
-      try {
-        const transaction = this.db.transaction([storeName], 'readwrite');
-        const store = transaction.objectStore(storeName);
-        const request = store.put(value);
-        
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => resolve(request.result);
-      } catch (error) {
-        console.error(`❌ Error creating transaction for store '${storeName}':`, error);
-        reject(error);
-      }
-    });
-  }
-
-  async getFromStore(storeName, key) {
-    // Ensure database is ready before accessing
-    if (!this.db) {
-      console.log(`⏳ Database not ready for getFromStore('${storeName}'), waiting...`);
-      await this.ensureDatabaseReady();
-    }
-    
-    if (!this.db) {
-      throw new Error('Database not initialized');
-    }
-    
-    return new Promise((resolve, reject) => {
-      try {
-        const transaction = this.db.transaction([storeName], 'readonly');
-        const store = transaction.objectStore(storeName);
-        const request = store.get(key);
-        
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => resolve(request.result);
-      } catch (error) {
-        console.error(`❌ Error creating transaction for store '${storeName}':`, error);
-        reject(error);
-      }
-    });
-  }
-
-  async getAllFromStore(storeName) {
-    // Ensure database is ready before accessing
-    if (!this.db) {
-      console.log(`⏳ Database not ready for getAllFromStore('${storeName}'), waiting...`);
-      await this.ensureDatabaseReady();
-    }
-    
-    if (!this.db) {
-      throw new Error('Database not initialized');
-    }
-    
-    return new Promise((resolve, reject) => {
-      try {
-        const transaction = this.db.transaction([storeName], 'readonly');
-        const store = transaction.objectStore(storeName);
-        const request = store.getAll();
-        
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => resolve(request.result);
-      } catch (error) {
-        console.error(`❌ Error creating transaction for store '${storeName}':`, error);
-        reject(error);
-      }
-    });
-  }
-
-
+  // OLD DATABASE HELPER METHODS REMOVED
+  // Removed: getAllFromStore(), getFromStore(), putInStore()
+  // All data access now through repositories
 
   async getVideos(collectionId = null) {
     try {
-      // Wait for repositories to finish initializing if still in progress (with timeout)
-      if (this.repositoryInitPromise) {
-        try {
-          await Promise.race([
-            this.repositoryInitPromise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
-          ]);
-        } catch (error) {
-          console.warn('⚠️ Repository init timeout, using fallback');
-          this.videoRepo = null; // Force fallback
+      // ALWAYS use repository - no fallback to direct DB access
+      if (!this.videoRepo) {
+        // Wait for repositories to finish initializing (with timeout)
+        if (this.repositoryInitPromise) {
+          try {
+            await Promise.race([
+              this.repositoryInitPromise,
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
+            ]);
+          } catch (error) {
+            console.error('❌ Repository initialization failed:', error);
+            throw new Error('VideoEntryRepository not initialized. Please reload the extension.');
+          }
         }
-      }
-      
-      // Wait for database to be ready
-      if (!this.db) {
-        console.log('⏳ Database not ready, waiting for initialization...');
-        await this.ensureDatabaseReady();
-      }
-      
-      if (!this.db) {
-        console.error('❌ Database still not available after waiting');
-        return [];
+        
+        if (!this.videoRepo) {
+          throw new Error('VideoEntryRepository not initialized. Please wait for extension to fully load.');
+        }
       }
 
-      // Try to get from 'videos' store (current implementation)
-      let allVideos = [];
-      try {
-        allVideos = await this.getAllFromStore('videoEntries');
-      } catch (error) {
-        console.log('Videos store not found, trying videoEntries...');
-        // Fallback to videoEntries if using repository structure
-        try {
-          allVideos = await this.getAllFromStore('videoEntries');
-        } catch (e) {
-          console.error('Could not access video data:', e);
-          return [];
-        }
-      }
+      console.log('📹 Getting videos using VideoEntryRepository...');
+
+      // Use repository ONLY - it handles enrichment internally
+      let videos = await this.videoRepo.getAll();
       
-      // Filter by collection if specified
-      let videos = collectionId ? 
-        allVideos.filter(video => {
-          // Handle both old and new schema
-          return video.collection === collectionId || 
-                 (video.collections && video.collections.includes(collectionId));
-        }) : 
-        allVideos;
-      
-      // Populate category and tag names if repositories available
-      if (this.categoryRepo && this.tagRepo) {
-        console.log('📚 Populating category and tag names for', videos.length, 'videos');
-        videos = await Promise.all(videos.map(async (video) => {
-          const enriched = { ...video };
-          
-          // Populate category name
-          if (video.category) {
-            try {
-              const category = await this.categoryRepo.findById(video.category);
-              enriched.categoryName = category?.name || null;
-            } catch (error) {
-              console.warn('Failed to lookup category:', video.category);
-            }
-          }
-          
-          // Populate tag names
-          if (video.tags && Array.isArray(video.tags) && video.tags.length > 0) {
-            enriched.tagNames = [];
-            for (const tagId of video.tags) {
-              try {
-                const tag = await this.tagRepo.findById(tagId);
-                if (tag) {
-                  enriched.tagNames.push(tag.name);
-                }
-              } catch (error) {
-                console.warn('Failed to lookup tag:', tagId);
-              }
-            }
-          }
-          
-          return enriched;
-        }));
+      // Filter by collection if specified (v3 schema uses collections array)
+      if (collectionId) {
+        videos = videos.filter(video => 
+          video.collections && video.collections.includes(collectionId)
+        );
+        console.log(`✅ Filtered to ${videos.length} videos in collection ${collectionId}`);
+      } else {
+        console.log(`✅ Loaded ${videos.length} total videos from repository`);
       }
       
       return videos;
     } catch (error) {
       console.error('Error getting videos:', error);
-      return [];
+      throw error; // Don't silently return empty array - force caller to handle error
     }
   }
 
@@ -1541,120 +1271,64 @@ Format your response clearly.`;
 
   async getCollections() {
     try {
-      // Wait for repositories to finish initializing if still in progress (with timeout)
-      if (this.repositoryInitPromise) {
-        console.log('⏳ Waiting for repository initialization...');
-        try {
-          await Promise.race([
-            this.repositoryInitPromise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
-          ]);
-          console.log('✅ Repository initialization complete');
-        } catch (error) {
-          console.warn('⚠️ Repository init timeout or failed, using fallback:', error.message);
-          this.collectionRepo = null; // Force fallback
-        }
-      }
-      
-      // Check if repository is available
+      // ALWAYS use repository - no fallback to direct DB access
       if (!this.collectionRepo) {
-        console.log('📁 Getting collections (fallback - repo not available)...');
-        
-        // Wait for database to be ready
-        if (!this.db) {
-          console.log('⏳ Database not ready for collections, waiting...');
-          await this.ensureDatabaseReady();
-        }
-        
-        if (!this.db) {
-          console.error('❌ Database still not available for collections');
-          return [];
-        }
-
-        let collections = [];
-        try {
-          collections = await this.getAllFromStore('collections');
-        } catch (error) {
-          console.error('❌ Error accessing collections store:', error.name, error.message);
-          console.error('Error details:', error);
-          // If store doesn't exist, return empty array
-          collections = [];
-        }
-        
-        // Add default collections if none exist
-        if (collections.length === 0) {
-          const defaults = [
-            { id: 'watch-later', name: '📺 Watch Later', description: 'Videos to watch later' },
-            { id: 'tutorials', name: '🎓 Tutorials', description: 'Educational content' },
-            { id: 'entertainment', name: '🎬 Entertainment', description: 'Fun videos' }
-          ];
-
-          for (const collection of defaults) {
-            await this.createCollection(collection);
+        // Wait for repositories to finish initializing (with timeout)
+        if (this.repositoryInitPromise) {
+          console.log('⏳ Waiting for repository initialization...');
+          try {
+            await Promise.race([
+              this.repositoryInitPromise,
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
+            ]);
+            console.log('✅ Repository initialization complete');
+          } catch (error) {
+            console.error('❌ Repository initialization failed:', error);
+            throw new Error('CollectionRepository not initialized. Please reload the extension.');
           }
-
-          collections = await this.getAllFromStore('collections');
         }
-
-        return collections;
+        
+        if (!this.collectionRepo) {
+          throw new Error('CollectionRepository not initialized. Please wait for extension to fully load.');
+        }
       }
 
-      console.log('📁 Getting collections using converted CollectionRepository...');
+      console.log('📁 Getting collections using CollectionRepository...');
 
-      // Use converted repository (260 lines of logic preserved!)
+      // Use repository ONLY - it handles all logic internally
       let collections = await this.collectionRepo.getAll();
 
       // Ensure default collections exist
       if (collections.length === 0) {
-        console.log('� Creating default collections...');
-        const defaultCollections = await this.collectionRepo.ensureDefaultCollections();
+        console.log('📦 Creating default collections...');
+        await this.collectionRepo.ensureDefaultCollections();
         collections = await this.collectionRepo.getAll();
       }
 
+      console.log(`✅ Loaded ${collections.length} collections from repository`);
       return collections;
 
     } catch (error) {
-      console.error('❌ Error getting collections:', error.name, '-', error.message);
-      console.error('Full error:', error);
-      console.error('Database status:', {
-        dbExists: !!this.db,
-        dbName: this.db?.name,
-        dbVersion: this.db?.version,
-        objectStoreNames: this.db ? Array.from(this.db.objectStoreNames) : []
-      });
-      return [];
+      console.error('❌ Error getting collections:', error);
+      throw error; // Don't silently return empty array - force caller to handle error
     }
   }
 
   async createCollection(data) {
     try {
-      // Use repository if available
-      if (this.collectionRepo) {
-        console.log('➕ Creating collection using converted repository...');
-        const collection = await this.collectionRepo.create({
-          name: data.name,
-          description: data.description || '',
-          color: data.color || '#3B82F6'
-        });
-        console.log('✅ Collection created:', collection.name);
-        return collection;
+      // ALWAYS use repository - no fallback
+      if (!this.collectionRepo) {
+        throw new Error('CollectionRepository not initialized');
       }
 
-      // Fallback to direct database access
-      console.log('➕ Creating collection (fallback method)...');
-      if (!this.db) throw new Error('Database not initialized');
-
-      const newCollection = {
-        id: data.id || `collection_${Date.now()}`,
+      console.log('➕ Creating collection using CollectionRepository...');
+      const collection = await this.collectionRepo.create({
         name: data.name,
         description: data.description || '',
-        color: data.color || '#3B82F6',
-        createdAt: new Date().toISOString()
-      };
-
-      await this.putInStore('collections', newCollection);
-      console.log('✅ Collection created:', newCollection.name);
-      return newCollection;
+        color: data.color || '#3B82F6'
+      });
+      console.log('✅ Collection created:', collection.name);
+      return collection;
 
     } catch (error) {
       console.error('❌ Error creating collection:', error);
@@ -1873,10 +1547,12 @@ Format your response clearly.`;
 
   async deleteVideoFromDB(videoId) {
     try {
-      await this.ensureDatabaseReady();
-      const tx = this.db.transaction(['videos'], 'readwrite');
-      const store = tx.objectStore('videos');
-      await store.delete(videoId);
+      // Use repository for deletion
+      if (!this.videoRepo) {
+        throw new Error('VideoEntryRepository not initialized');
+      }
+      
+      await this.videoRepo.delete(videoId);
       console.log('✅ Video deleted from database:', videoId);
     } catch (error) {
       console.error('Error deleting video:', error);
@@ -2212,35 +1888,36 @@ Format your response clearly.`;
 
   async importAllData(data) {
     try {
-      await this.ensureDatabaseReady();
-
       if (!data || !data.version) {
         throw new Error('Invalid import data format');
       }
 
+      // MUST use repositories for data integrity
+      if (!this.videoRepo || !this.collectionRepo) {
+        throw new Error('Repositories not initialized. Please reload the extension.');
+      }
+
       // Import videos
       if (data.videos && Array.isArray(data.videos)) {
-        const tx = this.db.transaction(['videos'], 'readwrite');
-        const store = tx.objectStore('videos');
-        
         for (const video of data.videos) {
-          await store.put(video);
+          try {
+            await this.videoRepo.create(video);
+          } catch (error) {
+            console.warn(`Failed to import video ${video.videoEntryId || video.id}:`, error.message);
+          }
         }
-        
-        await tx.complete;
         console.log(`Imported ${data.videos.length} videos`);
       }
 
       // Import collections
       if (data.collections && Array.isArray(data.collections)) {
-        const tx = this.db.transaction(['collections'], 'readwrite');
-        const store = tx.objectStore('collections');
-        
         for (const collection of data.collections) {
-          await store.put(collection);
+          try {
+            await this.collectionRepo.create(collection);
+          } catch (error) {
+            console.warn(`Failed to import collection ${collection.collectionId || collection.id}:`, error.message);
+          }
         }
-        
-        await tx.complete;
         console.log(`Imported ${data.collections.length} collections`);
       }
 
