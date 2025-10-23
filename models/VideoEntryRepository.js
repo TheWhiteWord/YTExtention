@@ -50,8 +50,9 @@ class VideoEntryRepository {
       };
       
       request.onupgradeneeded = (event) => {
-        console.warn('⚠️ VideoEntryRepository.onupgradeneeded called - background.js should have initialized schema');
-        // Don't setup schema here - let background.js handle it
+        console.log('🔧 VideoEntryRepository.onupgradeneeded - initializing database schema');
+        const db = event.target.result;
+        this._setupDatabase(db, event.oldVersion, event.newVersion);
       };
     });
   }
@@ -118,6 +119,12 @@ class VideoEntryRepository {
     if (!db.objectStoreNames.contains('uiState')) {
       const uiStore = db.createObjectStore('uiState', { keyPath: 'userId' });
       uiStore.createIndex('byLastActive', 'lastActive');
+    }
+    
+    // Create preferences store
+    if (!db.objectStoreNames.contains('preferences')) {
+      db.createObjectStore('preferences', { keyPath: 'id' });
+      console.log('✅ Preferences store created');
     }
   }
 

@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Debug: Database Reset Tool</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 800px;
+      margin: 40px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #1a1a1a;
+      margin-top: 0;
+    }
+    .section {
+      margin: 20px 0;
+      padding: 15px;
+      background: #f9f9f9;
+      border-radius: 4px;
+    }
+    button {
+      background: #d32f2f;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+      margin: 5px;
+    }
+    button:hover {
+      background: #b71c1c;
+    }
+    button.inspect {
+      background: #1976d2;
+    }
+    button.inspect:hover {
+      background: #0d47a1;
+    }
+    .status {
+      margin-top: 15px;
+      padding: 12px;
+      border-radius: 4px;
+      font-family: monospace;
+      white-space: pre-wrap;
+      font-size: 14px;
+    }
+    .success {
+      background: #c8e6c9;
+      color: #2e7d32;
+    }
+    .error {
+      background: #ffcdd2;
+      color: #c62828;
+    }
+    .info {
+      background: #e1f5fe;
+      color: #01579b;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔧 Database Reset & Diagnostic Tool</h1>
+    
+    <div class="section">
+      <h2>Current Issue</h2>
+      <p><strong>Error:</strong> "One of the specified object stores was not found"</p>
+      <p><strong>Cause:</strong> The IndexedDB database exists at v3 but is missing required object stores (collections, preferences, etc.)</p>
+      <p><strong>Solution:</strong> Delete the database to force schema recreation</p>
+    </div>
+
+    <div class="section">
+      <h2>Actions</h2>
+      <button class="inspect" onclick="inspectDatabase()">🔍 Inspect Database</button>
+      <button onclick="deleteDatabase()">🗑️ Delete Database</button>
+      <button onclick="recreateDatabase()">🔄 Delete & Recreate Database</button>
+    </div>
+
+    <div id="status"></div>
+  </div>
+
+  <script>
+    const DB_NAME = 'YouTubeCollections';
+    const DB_VERSION = 3;
+    const REQUIRED_STORES = [
+      'videoEntries',
+      'collections',
+      'categories',
+      'tags',
+      'userQueries',
+      'knowledgeConnections',
+      'uiState',
+      'preferences'
+    ];
+
+    function showStatus(message, type = 'info') {
+      const statusDiv = document.getElementById('status');
+      statusDiv.className = `status ${type}`;
+      statusDiv.textContent = message;
+    }
+
+    async function inspectDatabase() {
+      try {
+        showStatus('🔍 Inspecting database...', 'info');
+        
+        // Open database without version to get current version
+        const request = indexedDB.open(DB_NAME);
+        
+        request.onsuccess = (event) => {
+          const db = event.target.result;
+          const currentVersion = db.version;
+          const existingStores = Array.from(db.objectStoreNames);
+          
+          const missingStores = REQUIRED_STORES.filter(store => !existingStores.includes(store));
+          
+          let report = `📊 Database Inspection Report\n\n`;
+          report += `Database Name: ${DB_NAME}\n`;
+          report += `Current Version: ${currentVersion}\n`;
+          report += `Expected Version: ${DB_VERSION}\n\n`;
+          report += `Existing Stores (${existingStores.length}):\n`;
+          existingStores.forEach(store => {
+            const required = REQUIRED_STORES.includes(store);
+            report += `  ${required ? '✅' : '❓'} ${store}\n`;
+          });
+          
+          if (missingStores.length > 0) {
+            report += `\n❌ Missing Required Stores (${missingStores.length}):\n`;
+            missingStores.forEach(store => {
+              report += `  ❌ ${store}\n`;
+            });
+            report += `\n⚠️ Database needs to be reset!`;
+            showStatus(report, 'error');
+          } else {
+            report += `\n✅ All required stores present!`;
+            showStatus(report, 'success');
+          }
+          
+          db.close();
+        };
+        
+        request.onerror = () => {
+          showStatus(`❌ Error opening database: ${request.error}`, 'error');
+        };
+        
+      } catch (error) {
+        showStatus(`❌ Error: ${error.message}`, 'error');
+      }
+    }
+
+    async function deleteDatabase() {
+      if (!confirm(`⚠️ This will DELETE the entire "${DB_NAME}" database.\n\nAll collections, videos, categories, tags, and preferences will be lost.\n\nAre you sure?`)) {
+        return;
+      }
+      
+      try {
+        showStatus('🗑️ Deleting database...', 'info');
+        
+        const request = indexedDB.deleteDatabase(DB_NAME);
+        
+        request.onsuccess = () => {
+          showStatus(`✅ Database "${DB_NAME}" deleted successfully!\n\nNow reload the extension at chrome://extensions/ to recreate the schema.`, 'success');
+        };
+        
+        request.onerror = () => {
+          showStatus(`❌ Error deleting database: ${request.error}`, 'error');
+        };
+        
+        request.onblocked = () => {
+          showStatus(`⚠️ Database deletion blocked!\n\nClose all tabs using the database and try again.`, 'error');
+        };
+        
+      } catch (error) {
+        showStatus(`❌ Error: ${error.message}`, 'error');
+      }
+    }
+
+    async function recreateDatabase() {
+      if (!confirm(`⚠️ This will DELETE and RECREATE the "${DB_NAME}" database.\n\nAll data will be lost.\n\nAre you sure?`)) {
+        return;
+      }
+      
+      try {
+        showStatus('🔄 Deleting database...', 'info');
+        
+        const deleteRequest = indexedDB.deleteDatabase(DB_NAME);
+        
+        deleteRequest.onsuccess = () => {
+          showStatus('🔄 Database deleted. Creating new schema...', 'info');
+          
+          // Wait a moment for deletion to complete
+          setTimeout(() => {
+            createFreshDatabase();
+          }, 500);
+        };
+        
+        deleteRequest.onerror = () => {
+          showStatus(`❌ Error deleting database: ${deleteRequest.error}`, 'error');
+        };
+        
+        deleteRequest.onblocked = () => {
+          showStatus(`⚠️ Database deletion blocked!\n\nClose all tabs using the database and try again.`, 'error');
+        };
+        
+      } catch (error) {
+        showStatus(`❌ Error: ${error.message}`, 'error');
+      }
+    }
+
+    function createFreshDatabase() {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        
+        showStatus('🔧 Creating object stores...', 'info');
+        
+        try {
+          // Create all required stores
+          
+          // videoEntries store
+          if (!db.objectStoreNames.contains('videoEntries')) {
+            const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
+            store.createIndex('byYoutubeId', 'youtubeId', { unique: true });
+            store.createIndex('byUpdatedAt', 'updatedAt');
+            store.createIndex('byWatchStatus', 'watchStatus');
+            store.createIndex('byCollection', 'collections', { multiEntry: true });
+            store.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
+            store.createIndex('byBookmark', 'uiMetadata.bookmarked');
+            store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
+          }
+          
+          // collections store
+          if (!db.objectStoreNames.contains('collections')) {
+            const store = db.createObjectStore('collections', { keyPath: 'collectionId' });
+            store.createIndex('byName', 'name', { unique: true });
+            store.createIndex('byUpdatedAt', 'updatedAt');
+            store.createIndex('byParentId', 'hierarchy.parentId');
+            store.createIndex('byLevel', 'hierarchy.level');
+          }
+          
+          // categories store
+          if (!db.objectStoreNames.contains('categories')) {
+            const store = db.createObjectStore('categories', { keyPath: 'categoryId' });
+            store.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+            store.createIndex('byUsageCount', 'usageCount');
+            store.createIndex('byCreatedAt', 'createdAt');
+            store.createIndex('byCreatedBy', 'createdBy');
+          }
+          
+          // tags store
+          if (!db.objectStoreNames.contains('tags')) {
+            const store = db.createObjectStore('tags', { keyPath: 'tagId' });
+            store.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+            store.createIndex('byUsageCount', 'usageCount');
+            store.createIndex('byLastUsed', 'lastUsed');
+            store.createIndex('byCreatedBy', 'createdBy');
+          }
+          
+          // userQueries store
+          if (!db.objectStoreNames.contains('userQueries')) {
+            const store = db.createObjectStore('userQueries', { keyPath: 'queryId' });
+            store.createIndex('bySession', 'sessionId');
+            store.createIndex('byIntent', 'intent');
+            store.createIndex('byCreatedAt', 'createdAt');
+          }
+          
+          // knowledgeConnections store
+          if (!db.objectStoreNames.contains('knowledgeConnections')) {
+            const store = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
+            store.createIndex('bySource', 'sourceVideoId');
+            store.createIndex('byTarget', 'targetVideoId');
+            store.createIndex('byStrength', 'relationship.strength');
+            store.createIndex('byType', 'connectionType');
+          }
+          
+          // uiState store
+          if (!db.objectStoreNames.contains('uiState')) {
+            const store = db.createObjectStore('uiState', { keyPath: 'userId' });
+            store.createIndex('byLastActive', 'lastActive');
+          }
+          
+          // preferences store
+          if (!db.objectStoreNames.contains('preferences')) {
+            db.createObjectStore('preferences', { keyPath: 'id' });
+          }
+          
+        } catch (error) {
+          showStatus(`❌ Error creating stores: ${error.message}`, 'error');
+        }
+      };
+      
+      request.onsuccess = (event) => {
+        const db = event.target.result;
+        const stores = Array.from(db.objectStoreNames);
+        
+        let report = `✅ Database recreated successfully!\n\n`;
+        report += `Version: ${db.version}\n`;
+        report += `Stores created (${stores.length}):\n`;
+        stores.forEach(store => {
+          report += `  ✅ ${store}\n`;
+        });
+        report += `\nNow reload the extension at chrome://extensions/`;
+        
+        showStatus(report, 'success');
+        db.close();
+      };
+      
+      request.onerror = () => {
+        showStatus(`❌ Error creating database: ${request.error}`, 'error');
+      };
+    }
+
+    // Auto-inspect on load
+    window.addEventListener('load', () => {
+      setTimeout(() => inspectDatabase(), 100);
+    });
+  </script>
+</body>
+</html>

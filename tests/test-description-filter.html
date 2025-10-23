@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Test DescriptionFilter</title>
+  </head>
+  <body>
+    <h1>Test DescriptionFilter</h1>
+    <p>This is a manual test harness for the DescriptionFilter service.</p>
+    <script type="module">
+      import { descriptionFilter } from '../services/DescriptionFilter.js';
+
+      const noisy = `Welcome to my channel! Buy my course at https://buy.example.com Follow me on Twitter @me
+\n\nIn this video we cover: 1) How to refactor 2) Best practices\nResources: Clean Code by Robert C. Martin`;
+
+      console.log('Enqueuing description for filtering...');
+      descriptionFilter.filterDescription(noisy, { title: 'Refactoring Tips', channelTitle: 'DevChannel', youtubeId: 'TEST123' }, {
+        onComplete(err, result, job) {
+          if (err) {
+            console.error('Filter failed', err, job);
+            return;
+          }
+
+          console.log('Filter result:', result);
+          const pre = document.createElement('pre');
+          pre.textContent = JSON.stringify(result, null, 2);
+          document.body.appendChild(pre);
+        }
+      }).then(res => console.log('Initial response:', res));
+    </script>
+  </body>
+</html>

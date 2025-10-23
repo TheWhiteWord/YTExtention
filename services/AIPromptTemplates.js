@@ -519,6 +519,7 @@ Category:`;
     const category = context.category || '';
     const existingTags = context.existingTags || [];
     const userTags = context.userTags || [];
+    const suggestedTags = context.suggestedTags || []; // From DescriptionFilter hashtag extraction
     const maxTags = context.maxTags || 10;
     
     let prompt = `You are an expert content tagger. Analyze this YouTube video and generate relevant, specific tags.
@@ -540,7 +541,13 @@ ${videoContext}`;
     if (userTags.length > 0) {
       prompt += `
 
-**User-Provided Tags**: ${userTags.join(', ')}`;
+**User-Provided Tags** (MUST include these): ${userTags.join(', ')}`;
+    }
+
+    if (suggestedTags.length > 0) {
+      prompt += `
+
+**Hashtags from Description** (consider as hints, not required): ${suggestedTags.join(', ')}`;
     }
 
     if (existingTags.length > 0) {
@@ -564,6 +571,13 @@ Generate ${maxTags} highly relevant tags for this video.
 6. Include difficulty level if clear (e.g., "beginner-friendly", "advanced-concepts")
 7. Maximum 50 characters per tag
 8. Do NOT duplicate user-provided tags
+9. Use hashtags from description as hints but adapt based on actual content (hashtags may be promotional/irrelevant)
+
+**Tag Priority**:
+- User-provided tags: MUST include (user's explicit choice)
+- Hashtags from description: Consider as hints (may be relevant, may be promotional)
+- Content-based tags: Analyze summary, title, category to find the best tags
+- Existing tags: Reuse when they match (consistency across library)
 
 **Output Format**: Valid JSON array only, no markdown, no explanation
 

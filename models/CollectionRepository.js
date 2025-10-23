@@ -44,20 +44,22 @@ class CollectionRepository {
         resolve(new IDBDatabaseWrapper(request.result));
       };
       
-      // In production, background.js creates the schema
-      // Only setup schema here if database doesn't exist yet (shouldn't happen)
+      // Setup schema if database is being created or upgraded
       request.onupgradeneeded = (event) => {
-        console.warn('⚠️ CollectionRepository.onupgradeneeded called - background.js should have initialized schema');
-        // Don't setup schema here - let background.js handle it
+        console.log('🔧 CollectionRepository.onupgradeneeded - initializing database schema');
+        const db = event.target.result;
+        this._setupDatabase(db, event.oldVersion, event.newVersion);
       };
     });
   }
 
   /**
    * Setup database schema (extracted for reuse)
+   * IMPORTANT: This must create ALL stores since CollectionRepository and VideoEntryRepository
+   * share the same database name and version
    */
   _setupDatabase(db, oldVersion, newVersion) {
-    console.log(`📊 Setting up Collections database v${newVersion}`);
+    console.log(`📊 Setting up complete YouTubeCollections database schema v${newVersion}`);
     
     // Create collections store with enhanced v2 schema
     if (!db.objectStoreNames.contains('collections')) {
@@ -70,6 +72,70 @@ class CollectionRepository {
       // Enhanced v2 indexes for hierarchy
       store.createIndex('byParentId', 'hierarchy.parentId');
       store.createIndex('byLevel', 'hierarchy.level');
+      console.log('✅ Collections store created');
+    }
+    
+    // Create videoEntries store (shared with VideoEntryRepository)
+    if (!db.objectStoreNames.contains('videoEntries')) {
+      const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
+      store.createIndex('byYoutubeId', 'youtubeId', { unique: true });
+      store.createIndex('byUpdatedAt', 'updatedAt');
+      store.createIndex('byWatchStatus', 'watchStatus');
+      store.createIndex('byCollection', 'collections', { multiEntry: true });
+      store.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
+      store.createIndex('byBookmark', 'uiMetadata.bookmarked');
+      store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
+      console.log('✅ VideoEntries store created');
+    }
+    
+    // Create categories store
+    if (!db.objectStoreNames.contains('categories')) {
+      const categoriesStore = db.createObjectStore('categories', { keyPath: 'categoryId' });
+      categoriesStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+      categoriesStore.createIndex('byUsageCount', 'usageCount');
+      categoriesStore.createIndex('byCreatedAt', 'createdAt');
+      categoriesStore.createIndex('byCreatedBy', 'createdBy');
+      console.log('✅ Categories store created');
+    }
+    
+    // Create tags store
+    if (!db.objectStoreNames.contains('tags')) {
+      const tagsStore = db.createObjectStore('tags', { keyPath: 'tagId' });
+      tagsStore.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+      tagsStore.createIndex('byUsageCount', 'usageCount');
+      tagsStore.createIndex('byLastUsed', 'lastUsed');
+      tagsStore.createIndex('byCreatedBy', 'createdBy');
+      console.log('✅ Tags store created');
+    }
+    
+    // Create other stores
+    if (!db.objectStoreNames.contains('userQueries')) {
+      const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
+      queryStore.createIndex('bySession', 'sessionId');
+      queryStore.createIndex('byIntent', 'intent');
+      queryStore.createIndex('byCreatedAt', 'createdAt');
+      console.log('✅ UserQueries store created');
+    }
+    
+    if (!db.objectStoreNames.contains('knowledgeConnections')) {
+      const connectionStore = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
+      connectionStore.createIndex('bySource', 'sourceVideoId');
+      connectionStore.createIndex('byTarget', 'targetVideoId');
+      connectionStore.createIndex('byStrength', 'relationship.strength');
+      connectionStore.createIndex('byType', 'connectionType');
+      console.log('✅ KnowledgeConnections store created');
+    }
+    
+    if (!db.objectStoreNames.contains('uiState')) {
+      const uiStore = db.createObjectStore('uiState', { keyPath: 'userId' });
+      uiStore.createIndex('byLastActive', 'lastActive');
+      console.log('✅ UIState store created');
+    }
+    
+    // Create preferences store
+    if (!db.objectStoreNames.contains('preferences')) {
+      db.createObjectStore('preferences', { keyPath: 'id' });
+      console.log('✅ Preferences store created');
     }
   }
 

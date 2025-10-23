@@ -449,10 +449,17 @@ class AICoordinator {
       // Select appropriate model for tags task
       const modelSelection = await this.services.modelSelector.selectModel('tags');
 
-      // Generate prompt with full context from summary + category
+      // Extract suggestedTags from videoData if available (from DescriptionFilter)
+      const suggestedTags = videoData.extractedMetadata?.suggestedTags || 
+                           videoData.filteredMetadata?.suggestedTags || 
+                           [];
+
+      // Generate prompt with full context from summary + category + suggestedTags
       const prompt = this.services.promptTemplates.generateTagsPrompt(videoData, {
         summary: context.summary,
         category: context.category,
+        suggestedTags: suggestedTags, // Hashtags from description (hints, not required)
+        userTags: options.userTags || [], // User's manual tags (MUST include)
         existingTags: options.existingTags || [],
         maxTags: options.maxTags || 8,
         guidance: options.guidance

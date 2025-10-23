@@ -6,11 +6,24 @@ class YouTubeWatcher {
     this.videoId = null;
     this.watchStartTime = null;
     this.lastProgressUpdate = 0;
+    this.extractor = null; // Will hold YouTubeExtractor instance
     this.init();
   }
 
-  init() {
-    console.log('🎬 YouTube Watcher initialized! v1.0.1 - with description extraction fix');
+  async init() {
+    console.log('🎬 YouTube Watcher initialized! v1.0.2 - Task 001: Transcript & Chapters');
+    
+    // Load YouTubeExtractor module
+    try {
+      const moduleUrl = chrome.runtime.getURL('content-scripts/YouTubeExtractor.js');
+      const module = await import(moduleUrl);
+      this.extractor = new module.YouTubeExtractor();
+      console.log('✅ YouTubeExtractor loaded successfully');
+    } catch (error) {
+      console.error('❌ Failed to load YouTubeExtractor:', error);
+      console.error('   Error details:', error.message);
+      // Continue without it - will fall back to basic extraction
+    }
     
     // Watch for URL changes (YouTube is a SPA)
     this.watchForVideoChanges();
@@ -48,7 +61,27 @@ class YouTubeWatcher {
     console.log('🔍 Extracting video data from YouTube page...');
     
     try {
-      const videoData = await this.getVideoMetadata();
+      // Use YouTubeExtractor if available, otherwise fall back to basic extraction
+      let videoData;
+      
+      if (this.extractor) {
+        console.log('📝 Using YouTubeExtractor for enhanced extraction (transcript + chapters)');
+        videoData = await this.extractor.extractVideoMetadata();
+        
+        // Log what we extracted
+        if (videoData) {
+          console.log('✅ Enhanced extraction complete:', {
+            title: videoData.title,
+            hasTranscript: !!videoData.transcript,
+            transcriptSegments: videoData.transcript?.length || 0,
+            hasChapters: !!videoData.chapters,
+            chapterCount: videoData.chapters?.length || 0
+          });
+        }
+      } else {
+        console.warn('⚠️ YouTubeExtractor not available, using basic extraction');
+        videoData = await this.getVideoMetadata();
+      }
       
       if (videoData && videoData.title) {
         console.log('✅ Video data extracted:', {
