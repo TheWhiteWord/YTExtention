@@ -409,11 +409,34 @@ Provide a concise summary (3-5 sentences) capturing the main points.`;
       .map(s => s.summary)
       .join('\n\n');
     
-    const prompt = `Synthesize these section summaries into a unified video summary (4-6 sentences):
+    // Adaptive length based on number of sections
+    const sectionCount = summaries.length;
+    let lengthGuidance;
+    
+    if (sectionCount <= 3) {
+      lengthGuidance = '4-6 sentences';
+    } else if (sectionCount <= 6) {
+      lengthGuidance = '6-10 sentences';
+    } else if (sectionCount <= 10) {
+      lengthGuidance = '10-15 sentences';
+    } else {
+      lengthGuidance = '15-20 sentences';
+    }
+    
+    const prompt = `Synthesize these ${sectionCount} section summaries into a unified video summary.
 
 ${combinedText}
 
-Focus on: Core content, key concepts, target audience, and value.`;
+Create a comprehensive summary that:
+- Captures the full scope of content across all sections
+- Preserves important details and key insights
+- Maintains logical flow between topics
+- Provides sufficient depth for meaningful understanding
+
+**Target length**: ${lengthGuidance} (adjust as needed for content density)
+**Focus**: Core content, key concepts, target audience, and value.
+
+Summary:`;
     
     const response = await this._callOllama(prompt);
     return this._extractSummaryText(response);
@@ -438,11 +461,14 @@ Focus on: Core content, key concepts, target audience, and value.`;
   }
 
   /**
-   * Build unified summary prompt
+   * Build unified summary prompt with adaptive length guidance
    * @private
    */
   _buildPrompt(type, data) {
     let prompt = 'You are an expert content analyst. Create a clear, content-focused summary.\n\n';
+    
+    // Determine appropriate summary length based on content
+    let lengthGuidance = this._getAdaptiveLengthGuidance(type, data);
     
     if (type === 'chapter') {
       prompt += `**Chapter**: ${data.chapterTitle}\n`;
@@ -460,14 +486,54 @@ Focus on: Core content, key concepts, target audience, and value.`;
 Focus on:
 - **Core Content**: What is this about?
 - **Key Concepts**: Main ideas or techniques
-- **Target Audience**: Who is this for?
+- **Target Concepts**: Who is this for?
 - **Value**: What will viewers learn?
 
-Requirements: 3-5 sentences, content-focused, clear and concise.
+**Length**: ${lengthGuidance}
+**Style**: Content-focused, clear, preserve important details.
 
 Summary:`;
     
     return prompt;
+  }
+
+  /**
+   * Get adaptive length guidance based on content characteristics
+   * @private
+   */
+  _getAdaptiveLengthGuidance(type, data) {
+    if (type === 'chunk' || type === 'chapter') {
+      // For chunks/chapters: base on content length
+      const contentLength = data.content?.length || 0;
+      
+      if (contentLength < 500) {
+        return '2-3 sentences (brief segment)';
+      } else if (contentLength < 1500) {
+        return '4-6 sentences (standard segment)';
+      } else if (contentLength < 3000) {
+        return '7-9 sentences (longer segment)';
+      } else if (contentLength < 5000) {
+        return '10-12 sentences (extensive segment)';
+      } else {
+        return '10-15 sentences (very long/dense segment)';
+      }
+    } else if (type === 'final') {
+      // For final summaries: base on content complexity
+      const hasChapters = data.chapters?.length > 0;
+      const contentLength = data.transcript?.length || data.description?.length || 0;
+      
+      if (contentLength < 1000) {
+        return '2-4 sentences (brief video)';
+      } else if (contentLength < 3000) {
+        return '5-7 sentences (standard video)';
+      } else if (contentLength < 10000) {
+        return hasChapters ? '8-12 sentences (detailed video with chapters)' : '8-10 sentences (longer video)';
+      } else {
+        return hasChapters ? '12-15 sentences (extensive video with chapters)' : '10-12 sentences (very long video)';
+      }
+    }
+    
+    return '5-7 sentences'; // Default fallback
   }
 
   /**
@@ -484,7 +550,7 @@ Summary:`;
         stream: false,
         options: {
           temperature: 0.4,
-          num_predict: 500
+          num_predict: 800  // Increased to allow longer summaries when needed
         }
       })
     });
