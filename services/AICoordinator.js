@@ -1,10 +1,10 @@
 // AICoordinator.js - AI Service Orchestration for YouTube Knowledge Shelf
-// Coordinates existing AI services (DynamicSummarizer, ConnectionDiscovery, etc.) 
+// Coordinates existing AI services (Summarizer, ConnectionDiscovery, etc.) 
 // for enhanced UI integration without modifying core AI functionality
 
-import { DynamicSummarizer } from './DynamicSummarizer.js';
+import { Summarizer } from './Summarizer.js';
 import { ConnectionDiscoverySystem } from './ConnectionDiscovery.js';
-import { AIPromptTemplates } from './AIPromptTemplates.js';
+import { PromptTemplates } from './PromptTemplates.js';
 import { AIModelSelector } from './AIModelSelector.js';
 import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
 import { ollamaClient } from './OllamaAPIClient.js';
@@ -23,9 +23,9 @@ import { AIConfig } from './AIConfiguration.js';
 class AICoordinator {
   constructor() {
     this.services = {
-      summarizer: new DynamicSummarizer(),
+      summarizer: new Summarizer(),
       connectionDiscovery: new ConnectionDiscoverySystem(),
-      promptTemplates: new AIPromptTemplates(),
+      promptTemplates: new PromptTemplates(),
       modelSelector: new AIModelSelector()
     };
     
@@ -357,35 +357,20 @@ class AICoordinator {
     const startTime = Date.now();
     
     try {
-      // Select appropriate model for summary task
-      const modelSelection = await this.services.modelSelector.selectModel('summary', {
-        contentLength: videoData.description?.length || 0
-      });
-
-      // Generate prompt using directional prompt system
-      const direction = options.preferredDirection || 'technical';
-      const prompt = this.services.promptTemplates.generateDirectionalPrompt(
-        videoData,
-        direction,
-        { guidance: options.guidance }
-      );
-
-      // Call Ollama API
-      const response = await this.callOllamaGenerate(modelSelection.model, prompt);
+      // Use new unified Summarizer (T053)
+      const result = await this.services.summarizer.generateSummary(videoData, options);
       
-      // Parse and validate response
-      const summary = response.trim();
-      
-      if (!summary || summary.length < 10) {
-        throw new Error('Summary too short or empty');
-      }
-
       return {
         success: true,
-        summary,
-        model: modelSelection.model,
-        confidence: 0.85,
-        duration: Date.now() - startTime
+        summary: result.summary,
+        summaryConfidence: result.summaryConfidence,
+        summarySources: result.summarySources,
+        summaryGeneratedAt: result.summaryGeneratedAt,
+        chapterSummaries: result.chapterSummaries,
+        model: result.metadata.model,
+        confidence: result.summaryConfidence,
+        duration: Date.now() - startTime,
+        metadata: result.metadata
       };
     } catch (error) {
       console.error('Summary generation failed:', error);

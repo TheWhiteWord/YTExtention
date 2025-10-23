@@ -1,11 +1,11 @@
 // Consolidated AI Services Test Suite
 // Tests all AI-related services with real model integration
 
-import { DynamicSummarizer } from '../../../services/DynamicSummarizer.js';
+import { Summarizer } from '../../../services/Summarizer.js';
 import { ConnectionDiscoverySystem } from '../../../services/ConnectionDiscovery.js';
 import { AICoordinator } from '../../../services/AICoordinator.js';
 import { OllamaDetection } from '../../../services/OllamaDetection.js';
-import { AIPromptTemplates } from '../../../services/AIPromptTemplates.js';
+import { PromptTemplates } from '../../../services/PromptTemplates.js';
 
 class AIServicesTestSuite {
   constructor() {
@@ -88,12 +88,12 @@ class AIServicesTestSuite {
   }
 
   async testDynamicSummarizer() {
-    const summarizer = new DynamicSummarizer();
+    const summarizer = new Summarizer();
     const videoData = this.getTestVideoData();
 
     // Test instantiation
-    if (!summarizer || !summarizer.promptTemplates) {
-      throw new Error('DynamicSummarizer failed to instantiate');
+    if (!summarizer || !summarizer.model) {
+      throw new Error('Summarizer failed to instantiate');
     }
 
     // Test context configuration
@@ -231,36 +231,32 @@ class AIServicesTestSuite {
   }
 
   async testAIPromptTemplates() {
-    const templates = new AIPromptTemplates();
-
+    const templates = new PromptTemplates();
+    
     // Test instantiation
     if (!templates) {
-      throw new Error('AIPromptTemplates failed to instantiate');
+      throw new Error('PromptTemplates failed to instantiate');
     }
-
+    
     // Test version info
     const version = templates.getVersion();
     if (!version || typeof version !== 'string') {
       throw new Error('Template version missing or invalid');
     }
 
-    // Test directional prompt generation
+    // Test category prompt generation
     const videoData = this.getTestVideoData();
-    const directions = ['technical', 'educational', 'business', 'research', 'personal', 'creative'];
-    
-    for (const direction of directions) {
-      const prompt = templates.generateDirectionalPrompt(videoData, direction, {});
-      
-      if (!prompt || typeof prompt !== 'string') {
-        throw new Error(`Failed to generate ${direction} prompt`);
-      }
-
-      if (prompt.length < 50) {
-        throw new Error(`${direction} prompt too short: ${prompt.length} characters`);
-      }
+    const categoryPrompt = templates.generateCategoryPrompt(videoData, {});
+    if (!categoryPrompt || typeof categoryPrompt !== 'string') {
+      throw new Error('Category prompt generation failed');
     }
 
-    console.log(`     📊 Generated prompts for ${directions.length} directions`);
+    // Test tags prompt generation
+    const tagsPrompt = templates.generateTagsPrompt(videoData, {});
+    if (!tagsPrompt || typeof tagsPrompt !== 'string') {
+      throw new Error('Tags prompt generation failed');
+    }
+
     console.log(`     📊 Template version: ${version}`);
   }
 
@@ -305,10 +301,10 @@ class AIServicesTestSuite {
     console.log('='.repeat(50));
 
     await this.runTest('OllamaDetection Service', () => this.testOllamaDetection());
-    await this.runTest('DynamicSummarizer Service', () => this.testDynamicSummarizer());
+    await this.runTest('Summarizer Service', () => this.testDynamicSummarizer());
     await this.runTest('ConnectionDiscovery Service', () => this.testConnectionDiscovery());
     await this.runTest('AICoordinator Service', () => this.testAICoordinator());
-    await this.runTest('AIPromptTemplates Service', () => this.testAIPromptTemplates());
+    await this.runTest('PromptTemplates Service', () => this.testAIPromptTemplates());
     await this.runTest('Integrated AI Workflow', () => this.testIntegratedWorkflow());
 
     return this.getSummary();

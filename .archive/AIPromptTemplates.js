@@ -9,8 +9,68 @@ class AIPromptTemplates {
   }
 
   /**
+   * Generate unified summary prompt (T053 - content-focused, no direction)
+   * @param {Object} videoData - Video metadata
+   * @param {Object} options - { type: 'simple'|'chapter'|'chunk', title, context }
+   * @returns {string} Unified summary prompt
+   */
+  generateUnifiedSummaryPrompt(videoData, options = {}) {
+    const { type = 'simple', title, context } = options;
+    
+    let prompt = `You are an expert content analyst. Create a clear, content-focused summary of this video.
+
+`;
+
+    // Add video context
+    if (type === 'chapter' && title) {
+      prompt += `**Chapter**: ${title}
+`;
+    } else if (type === 'chunk' && context) {
+      prompt += `**Context**: ${context}
+`;
+    }
+    
+    prompt += `**Title**: ${videoData.title || 'Untitled'}
+`;
+    
+    if (videoData.channelTitle || videoData.channel) {
+      prompt += `**Channel**: ${videoData.channelTitle || videoData.channel}
+`;
+    }
+    
+    if (videoData.description) {
+      const desc = videoData.filteredDescription || videoData.description;
+      prompt += `**Description**: ${desc.slice(0, 400)}${desc.length > 400 ? '...' : ''}
+`;
+    }
+    
+    prompt += `
+## Task: Create a Unified Summary
+
+Focus on these aspects (adapt based on actual content):
+
+**Core Content**: What is this video about? What's the main topic?
+**Key Concepts**: Main ideas, techniques, or principles covered
+**Target Audience**: Who would benefit from watching this?
+**Value**: What will viewers learn or gain?
+**Details**: Specific examples, tools, frameworks, or resources mentioned
+
+**Requirements**:
+- 3-5 sentences total
+- Content-focused (no forced style or direction)
+- Clear and concise
+- Based on actual video content
+- Extract key points naturally
+
+Summary:`;
+
+    return prompt;
+  }
+
+  /**
    * Generate direction-aware prompt for video analysis
-   * All original logic from TypeScript version preserved
+   * @deprecated Use generateUnifiedSummaryPrompt for new summaries (T053)
+   * Kept for backward compatibility with old video entries
    */
   generateDirectionalPrompt(videoData, direction = 'technical', userContext = {}) {
     const template = this.templates[direction] || this.templates.technical;
@@ -29,6 +89,8 @@ class AIPromptTemplates {
 
   /**
    * All directional templates from TypeScript version (preserved exactly)
+   * @deprecated Directional templates kept for backward compatibility only
+   * Use generateUnifiedSummaryPrompt() for new summaries (T053)
    */
   initializeDirectionalTemplates() {
     return {
