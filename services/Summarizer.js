@@ -486,7 +486,6 @@ Summary:`;
 Focus on:
 - **Core Content**: What is this about?
 - **Key Concepts**: Main ideas or techniques
-- **Target Concepts**: Who is this for?
 - **Value**: What will viewers learn?
 
 **Length**: ${lengthGuidance}
