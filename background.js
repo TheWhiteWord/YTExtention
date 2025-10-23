@@ -48,37 +48,24 @@ class YouTubeCollectionsBackground {
   }
 
   async init() {
-    console.log('YouTube Collections extension loaded');
-    console.log('🎯 Using converted TypeScript backend services!');
+    console.log('🎯 YouTube Collections loaded');
     
-    // Set up message listeners FIRST (before heavy initialization)
-    // This ensures sidepanel can connect immediately
+    // Set up message listeners FIRST
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-      console.log('📬 Message received in background:', message?.kind || message?.action || 'unknown');
-      
-      // Handle async message processing INLINE to maintain proper response context
       this.handleMessage(message, sender, sendResponse)
-        .then(() => {
-          // Response already sent in handleMessage
-        })
+        .then(() => {})
         .catch(error => {
-          console.error('❌ Error in message handler:', error);
+          console.error('❌ Message handler error:', error.message);
           try {
             sendResponse({ success: false, error: error.message });
-          } catch (e) {
-            console.error('❌ Failed to send error response:', e);
-          }
+          } catch (e) {}
         });
       
-      return true; // Keep connection open for async response
+      return true;
     });
     
-    console.log('✅ Message listener installed');
-    
-    // Initialize repositories (now using v3 database schema)
-    console.log('🔄 Initializing repositories...');
+    // Initialize repositories
     await this.initializeRepositories();
-    console.log('✅ All repositories initialized');
 
     // Set up sidepanel
     this.setupSidePanel();
@@ -102,16 +89,8 @@ class YouTubeCollectionsBackground {
       this.categoryRepo = new CategoryRepository();
       this.tagRepo = new TagRepository();
       
-      console.log('✅ Repositories initialized:', {
-        videoRepo: !!this.videoRepo,
-        collectionRepo: !!this.collectionRepo,
-        categoryRepo: !!this.categoryRepo,
-        tagRepo: !!this.tagRepo
-      });
-      
     } catch (error) {
-      console.error('❌ Failed to initialize repositories:', error);
-      // Set to null on failure
+      console.error('❌ Repository initialization failed:', error);
       this.videoRepo = null;
       this.collectionRepo = null;
       this.categoryRepo = null;
@@ -127,10 +106,8 @@ class YouTubeCollectionsBackground {
   async handleMessage(message, sender, sendResponse) {
     try {
       const action = message?.kind || message?.action;
-      console.log('📨 Handling message with converted services:', action);
 
       if (!action) {
-        console.warn('⚠️ Message missing kind/action property:', message);
         sendResponse({ success: false, error: 'Message must include kind or action' });
         return;
       }
@@ -183,24 +160,12 @@ class YouTubeCollectionsBackground {
           break;
 
         case 'get-collections':
-          console.log('🔄 Processing get-collections request...');
           const collections = await this.getCollections();
-          console.log(`✅ Got ${collections.length} collections, sending response`);
-          console.log('📦 Collections data:', JSON.stringify(collections, null, 2));
-          // Deep clone to ensure serializable
           const collectionsResponse = {
             success: true,
             collections: JSON.parse(JSON.stringify(collections))
           };
-          console.log('📤 Sending collections response with', collectionsResponse.collections.length, 'collections');
-          console.log('📤 Response keys:', Object.keys(collectionsResponse));
-          try {
-            sendResponse(collectionsResponse);
-            console.log('✅ sendResponse completed successfully');
-          } catch (error) {
-            console.error('❌ sendResponse failed:', error);
-            throw error;
-          }
+          sendResponse(collectionsResponse)
           break;
 
         case 'get-videos':
@@ -244,7 +209,9 @@ class YouTubeCollectionsBackground {
             channelTitle: videoMetadata.channelTitle,
             description: videoMetadata.description || '',
             duration: videoMetadata.duration,
-            publishedAt: videoMetadata.publishedAt
+            publishedAt: videoMetadata.publishedAt,
+            transcript: videoMetadata.transcript || null,
+            chapters: videoMetadata.chapters || null
           };
 
           const options = {
@@ -1383,26 +1350,17 @@ Format your response clearly.`;
 
   async updateWatchProgress(progressData) {
     try {
-      console.log(`⏱️ Updating watch progress: ${progressData.progress}%`);
-      
-      // Find video by YouTube ID using repository
       const video = await this.videoRepo.findByYoutubeId(progressData.videoId);
       if (video) {
-        // Update watch progress using repository
         await this.videoRepo.update(video.videoEntryId, {
           watchPercent: progressData.progress,
           watchStatus: progressData.progress < 20 ? 'unwatched' : 
                       progressData.progress < 90 ? 'in-progress' : 'watched',
           lastWatchedAt: new Date().toISOString()
         });
-        
-        console.log(`✅ Watch progress updated for: ${video.title} (${progressData.progress}%)`);
-      } else {
-        console.log(`⚠️ Video not found in library: ${progressData.videoId}`);
       }
-
     } catch (error) {
-      console.error('❌ Error updating watch progress:', error);
+      console.error('❌ Watch progress update failed:', error.message);
     }
   }
 
@@ -1631,7 +1589,7 @@ Format your response clearly.`;
       
       const data = await response.json();
       const models = data.models || [];
-      console.log('📋 Available Ollama models:', JSON.stringify(data, null, 2));
+      if (!silent) console.log(`✅ Ollama: ${models.length} models available`);
 
       if (!silent) {
         this.aiStatusManager?.updateOllamaStatus({
@@ -1740,31 +1698,26 @@ Format your response clearly.`;
   }
 
   setupKeepAlive() {
-    // Create alarm to keep service worker alive (every 30 seconds)
+    // Keep service worker alive (every 30 seconds)
     chrome.alarms.create('keepAlive', { periodInMinutes: 0.5 });
     
     chrome.alarms.onAlarm.addListener((alarm) => {
       if (alarm.name === 'keepAlive') {
-        console.log('🔄 Service worker keep-alive ping:', new Date().toISOString());
-        // Perform a small operation to keep worker active
         this.getPreferences().catch(() => {});
       }
     });
     
     // Handle service worker events
     chrome.runtime.onStartup.addListener(() => {
-      console.log('🚀 Service worker started');
+      // Service worker started
     });
     
     chrome.runtime.onInstalled.addListener(() => {
-      console.log('🔧 Extension installed/updated');
+      // Extension installed/updated
     });
     
-    // Keep worker alive on message activity
-    setInterval(() => {
-      // Heartbeat to prevent idle timeout
-      console.log('💓 Background heartbeat');
-    }, 25000); // Every 25 seconds
+    // Keep worker alive (silent heartbeat)
+    setInterval(() => {}, 25000);
   }
 
   async bootstrapAIStatus() {

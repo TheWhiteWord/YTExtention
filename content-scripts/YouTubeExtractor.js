@@ -32,8 +32,14 @@ class YouTubeExtractor {
 
   /**
    * Extract comprehensive video metadata from the page (all original extraction logic)
+   * @param {Object} options - Extraction options
+   * @param {boolean} options.minimal - Only extract title, channel, thumbnail (default: true for auto-detection)
+   * @param {boolean} options.includeTranscript - Whether to extract transcript (default: false)
+   * @param {boolean} options.includeChapters - Whether to extract chapters (default: false)
    */
-  async extractVideoMetadata() {
+  async extractVideoMetadata(options = {}) {
+    const { minimal = false, includeTranscript = false, includeChapters = false } = options;
+    
     const videoId = this.getVideoId();
     if (!videoId) return null;
 
@@ -44,14 +50,51 @@ class YouTubeExtractor {
     }
     this.currentVideoId = videoId;
 
-    // Check cache first
-    if (this.extractionCache.has(videoId)) {
-      console.log('📋 Using cached metadata for video:', videoId);
-      return this.extractionCache.get(videoId);
+    // Check cache first (only use cache if extraction options match)
+    const cacheKey = `${videoId}-minimal:${minimal}-transcript:${includeTranscript}-chapters:${includeChapters}`;
+    if (this.extractionCache.has(cacheKey)) {
+      return this.extractionCache.get(cacheKey);
     }
 
     try {
-      console.log('🔍 Extracting metadata for YouTube video:', videoId);
+      // MINIMAL MODE: Only extract what's needed for save form display
+      if (minimal) {
+        const titleElement = document.querySelector(
+          'h1.ytd-video-primary-info-renderer yt-formatted-string, ' +
+          'h1.style-scope.ytd-video-primary-info-renderer, ' +
+          'h1.ytd-watch-metadata yt-formatted-string'
+        );
+        
+        const channelElement = document.querySelector(
+          '#owner-name a, #channel-name a, ' +
+          '#owner #channel-name a, ' +
+          '.ytd-video-owner-renderer a'
+        );
+        
+        // Get video element for thumbnail
+        const videoElement = document.querySelector('video');
+        const thumbnailUrl = videoElement?.poster || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+        
+        const minimalMetadata = {
+          youtubeId: videoId,
+          title: titleElement?.textContent?.trim() || document.title.replace(' - YouTube', '') || `Video ${videoId}`,
+          channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
+          thumbnailUrl: thumbnailUrl,
+          extractedAt: new Date().toISOString(),
+          url: window.location.href,
+          extractionMode: 'minimal'
+        };
+        
+        // Cache and return minimal data
+        this.extractionCache.set(cacheKey, minimalMetadata);
+        this.lastExtractedData = minimalMetadata;
+        this.currentVideoId = videoId;
+        
+        console.log('✅ Minimal:', minimalMetadata.title.substring(0, 50));
+        return minimalMetadata;
+      }
+
+      // FULL MODE: Extract comprehensive metadata
 
       // Basic metadata from page elements (all original selectors)
       const titleElement = document.querySelector(
@@ -81,44 +124,45 @@ class YouTubeExtractor {
         '.ytd-video-view-count-renderer'
       );
 
-      // Try to get data from YouTube's initial data (original algorithm)
+      // Try to get data from YouTube's initial data
       const initialData = this.extractFromInitialData(videoId);
-      console.log('📊 Initial data extracted:', {
-        hasDescription: !!initialData?.description,
-        descriptionLength: initialData?.description?.length || 0,
-        descriptionPreview: initialData?.description?.substring(0, 100),
-        hasThumbnail: !!initialData?.thumbnailUrl,
-        thumbnailUrl: initialData?.thumbnailUrl
-      });
-      
-      // Try to get data from meta tags
       const metaData = this.extractFromMetaTags(videoId);
-      console.log('📊 Meta data extracted:', {
-        hasDescription: !!metaData?.description,
-        descriptionPreview: metaData?.description?.substring(0, 100),
-        hasThumbnail: !!metaData?.thumbnailUrl,
-        thumbnailUrl: metaData?.thumbnailUrl
-      });
-      
-      // Try DOM element extraction
       const domDescription = descriptionElement?.textContent?.trim() || '';
-      console.log('📊 DOM description extracted:', {
-        hasDescription: !!domDescription,
-        descriptionLength: domDescription.length,
-        descriptionPreview: domDescription.substring(0, 100),
-        selectorUsed: descriptionElement?.tagName || 'none'
+      
+      console.log('📊 Full extraction:', {
+        title: titleElement?.textContent?.trim()?.substring(0, 40),
+        hasDescription: !!(initialData?.description || domDescription || metaData?.description),
+        descLength: (initialData?.description || domDescription || metaData?.description)?.length || 0
       });
 
       // Get video element for duration
       const videoElement = document.querySelector('video');
       const duration = videoElement ? Math.floor(videoElement.duration) : 0;
 
-      // Extract transcript and chapters asynchronously
-      console.log('🔄 Extracting transcript and chapters...');
-      const [transcriptData, chapters] = await Promise.all([
-        this.extractTranscript(videoId),
-        Promise.resolve(this.extractChapters())
-      ]);
+      // Extract transcript and chapters only if requested
+      let transcriptData = null;
+      let chapters = null;
+      
+      if (includeTranscript || includeChapters) {
+        const promises = [];
+        if (includeTranscript) {
+          promises.push(this.extractTranscript(videoId));
+        } else {
+          promises.push(Promise.resolve(null));
+        }
+        
+        if (includeChapters) {
+          promises.push(this.extractChapters());
+        } else {
+          promises.push(Promise.resolve(null));
+        }
+        
+        [transcriptData, chapters] = await Promise.all(promises);
+        console.log('✅ Additional:', { 
+          transcript: transcriptData?.length || 0, 
+          chapters: chapters?.length || 0 
+        });
+      }
 
       // Combine all sources with priority: initialData > DOM > metaData (preserved priority)
       const metadata = {
@@ -177,8 +221,8 @@ class YouTubeExtractor {
         watchTimePosition: videoElement?.currentTime || 0
       };
 
-      // Cache the extracted data
-      this.extractionCache.set(videoId, metadata);
+      // Cache the extracted data with options-aware key
+      this.extractionCache.set(cacheKey, metadata);
       this.lastExtractedData = metadata;
       this.currentVideoId = videoId;
       
@@ -448,21 +492,18 @@ class YouTubeExtractor {
       // Helper: Wait for specified time
       const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-      // Step 1: Expand description if collapsed (transcript button may be hidden)
+      // Step 1: Expand description if collapsed
       try {
         const expandButton = document.querySelector('#expand-sizer, tp-yt-paper-button[id="expand-sizer"]');
         if (expandButton && expandButton.offsetParent !== null) {
-          console.log('📂 Expanding description...');
           expandButton.click();
           await wait(1000);
         }
       } catch (e) {
-        console.log('⚠️ Description expand not needed:', e.message);
+        // Description already expanded
       }
 
       // Step 2: Find and click transcript button
-      console.log('🔎 Looking for transcript button...');
-      
       const transcriptButtonSelectors = [
         'button[aria-label*="Show transcript"]',
         'button[aria-label*="transcript"]',
@@ -478,17 +519,15 @@ class YouTubeExtractor {
         try {
           transcriptButton = document.querySelector(selector);
           if (transcriptButton && transcriptButton.offsetParent !== null) {
-            console.log(`✅ Found transcript button: ${selector}`);
             break;
           }
         } catch (e) {
-          console.log(`⚠️ Selector failed: ${selector}`);
+          // Try next selector
         }
       }
 
       // Fallback: Search by text content
       if (!transcriptButton) {
-        console.log('🔍 Searching for transcript button by text content...');
         const allButtons = document.querySelectorAll('button');
         for (const button of allButtons) {
           const text = button.textContent || button.innerText || '';
@@ -498,29 +537,25 @@ class YouTubeExtractor {
               ariaLabel.toLowerCase().includes('transcript') || 
               ariaLabel.includes('轉錄稿')) {
             transcriptButton = button;
-            console.log(`✅ Found transcript button by text: ${text || ariaLabel}`);
             break;
           }
         }
       }
 
       if (!transcriptButton) {
-        console.log('❌ Transcript button not found. Video may not have captions.');
+        console.log('⚠️ No transcript available');
         return null;
       }
 
       // Click the transcript button
-      console.log('🖱️ Clicking transcript button...');
       transcriptButton.click();
-      await wait(2000); // Wait for panel animation
+      await wait(2000);
 
       // Step 3: Wait for transcript panel to load
-      console.log('⏳ Waiting for transcript panel...');
       const transcriptContainer = await waitForElement(
         'ytd-transcript-segment-list-renderer, ytd-transcript-segment-renderer',
         15000
       );
-      console.log('✅ Transcript panel loaded');
 
       // Step 4: Extract transcript segments from DOM
       const segmentSelectors = [
@@ -533,13 +568,13 @@ class YouTubeExtractor {
       for (const selector of segmentSelectors) {
         segmentElements = document.querySelectorAll(selector);
         if (segmentElements.length > 0) {
-          console.log(`✅ Found ${segmentElements.length} segments: ${selector}`);
+          console.log(`📝 Transcript: ${segmentElements.length} segments`);
           break;
         }
       }
 
       if (segmentElements.length === 0) {
-        console.log('❌ No transcript segments found in panel');
+        console.log('❌ No transcript segments found');
         return null;
       }
 
@@ -590,9 +625,9 @@ class YouTubeExtractor {
               const parts = timestamp.split(':').map(p => parseInt(p));
               let timeSeconds = 0;
               if (parts.length === 2) {
-                timeSeconds = parts[0] * 60 + parts[1]; // MM:SS
+                timeSeconds = parts[0] * 60 + parts[1];
               } else if (parts.length === 3) {
-                timeSeconds = parts[0] * 3600 + parts[1] * 60 + parts[2]; // HH:MM:SS
+                timeSeconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
               }
               
               // Check for duplicates
@@ -600,29 +635,24 @@ class YouTubeExtractor {
               if (!seenSegments.has(segmentKey)) {
                 segments.push({
                   start: timeSeconds,
-                  end: timeSeconds + 5, // Estimate 5s duration (YouTube doesn't provide)
+                  end: timeSeconds + 5,
                   text: text
                 });
                 seenSegments.add(segmentKey);
-
-                // Log first 3 for debugging
-                if (segments.length <= 3) {
-                  console.log(`📝 Segment ${segments.length}: [${timestamp}] "${text.slice(0, 50)}..."`);
-                }
               }
             }
           }
         } catch (e) {
-          console.log(`⚠️ Error processing segment ${i}:`, e.message);
+          // Skip failed segment
         }
       }
 
       if (segments.length === 0) {
-        console.log('❌ No valid transcript segments extracted');
+        console.log('❌ No transcript segments found');
         return null;
       }
 
-      console.log(`✅ Successfully extracted ${segments.length} transcript segments via DOM`);
+      console.log(`✅ Transcript extracted: ${segments.length} segments`);
 
       // Detect language from UI
       let detectedLanguage = 'en';
@@ -635,7 +665,7 @@ class YouTubeExtractor {
           }
         }
       } catch (e) {
-        console.log('⚠️ Language detection failed, using default (en)');
+        // Use default language
       }
 
       return {
@@ -665,10 +695,8 @@ class YouTubeExtractor {
       // Method 1: Extract from YouTube's chapter UI
       const chapterElements = document.querySelectorAll('ytd-macro-markers-list-item-renderer');
       if (chapterElements.length >= 3) {
-        console.log(`✅ Found ${chapterElements.length} chapter elements in UI`);
-        
         for (const element of chapterElements) {
-          // Try multiple selectors for time element (YouTube's UI structure varies)
+          // Try multiple selectors for time element
           let timeElement = element.querySelector('[data-macro-markers-list-item-renderer-time]');
           if (!timeElement) timeElement = element.querySelector('#time');
           if (!timeElement) timeElement = element.querySelector('.macro-markers-time');
@@ -677,19 +705,17 @@ class YouTubeExtractor {
           const titleElement = element.querySelector('h4');
           
           if (timeElement && titleElement) {
-            // Try to get timestamp from attribute, fallback to textContent
             let start = 0;
             const timeAttr = timeElement.getAttribute('data-macro-markers-list-item-renderer-time');
             if (timeAttr) {
               start = parseInt(timeAttr) || 0;
             } else {
-              // Parse from text content (format: "MM:SS" or "HH:MM:SS")
               const timeText = timeElement.textContent.trim();
               const parts = timeText.split(':').map(p => parseInt(p) || 0);
               if (parts.length === 2) {
-                start = parts[0] * 60 + parts[1]; // MM:SS
+                start = parts[0] * 60 + parts[1];
               } else if (parts.length === 3) {
-                start = parts[0] * 3600 + parts[1] * 60 + parts[2]; // HH:MM:SS
+                start = parts[0] * 3600 + parts[1] * 60 + parts[2];
               }
             }
             
@@ -697,14 +723,10 @@ class YouTubeExtractor {
             chapters.push({ start, title });
           }
         }
-        
-        console.log(`📊 Successfully extracted ${chapters.length} chapters from ${chapterElements.length} UI elements`);
       }
 
       // Method 2: Parse timestamps from description
       if (chapters.length < 3) {
-        console.log('🔍 Searching for chapters in description...');
-        
         const descriptionElement = document.querySelector(
           '#description-inline-expander yt-attributed-string span, ' +
           'ytd-text-inline-expander yt-attributed-string span, ' +
@@ -714,26 +736,19 @@ class YouTubeExtractor {
         
         if (descriptionElement) {
           const description = descriptionElement.textContent || '';
-          
-          // Regex pattern: (HH:)MM:SS Title
-          // Matches: "0:00 Intro", "1:23:45 Chapter Title", "5:30 Setup"
           const timestampPattern = /(?:^|\n)\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+(.+?)(?=\n|$)/gm;
           const matches = [...description.matchAll(timestampPattern)];
           
           if (matches.length >= 3) {
-            console.log(`✅ Found ${matches.length} timestamp matches in description`);
-            
             const parsedChapters = matches.map(match => {
               const hours = parseInt(match[1]) || 0;
               const minutes = parseInt(match[2]) || 0;
               const seconds = parseInt(match[3]) || 0;
               const start = hours * 3600 + minutes * 60 + seconds;
               const title = match[4].trim();
-              
               return { start, title };
             });
             
-            // Only use if starts at 0:00 and has reasonable timestamps
             if (parsedChapters[0].start === 0) {
               chapters = parsedChapters;
             }
@@ -742,7 +757,6 @@ class YouTubeExtractor {
       }
 
       if (chapters.length < 3) {
-        console.log('⚠️ No valid chapters found (require at least 3)');
         return null;
       }
 
@@ -750,32 +764,24 @@ class YouTubeExtractor {
       const videoElement = document.querySelector('video');
       const videoDuration = videoElement ? Math.floor(videoElement.duration) : 0;
       
-      console.log(`📊 Video duration for chapter end times: ${videoDuration}s`);
-      
       for (let i = 0; i < chapters.length; i++) {
-        // End time is the start of next chapter, or video duration
         const end = (i < chapters.length - 1) ? chapters[i + 1].start : (videoDuration || 9999);
         chapters[i].end = end;
       }
 
       // Validate chapter quality: average length < 30 minutes
-      // Only validate if we have video duration, otherwise skip validation
       if (videoDuration > 0) {
         const totalDuration = chapters[chapters.length - 1].end - chapters[0].start;
         const avgChapterLength = totalDuration / chapters.length;
         const avgChapterMinutes = avgChapterLength / 60;
         
-        console.log(`📊 Chapter stats: ${chapters.length} chapters, avg ${avgChapterMinutes.toFixed(1)} minutes`);
-        
         if (avgChapterMinutes > 30) {
-          console.log('⚠️ Chapters too long (avg > 30 min), treating as poor quality');
+          console.log('⚠️ Chapters too long (poor quality)');
           return null;
         }
-      } else {
-        console.log('⚠️ Video duration not available, skipping quality validation');
       }
 
-      console.log(`✅ Extracted ${chapters.length} valid chapters`);
+      console.log(`✅ Chapters: ${chapters.length} extracted`);
       return chapters;
 
     } catch (error) {
@@ -860,43 +866,6 @@ if (document.readyState === 'loading') {
 
 // Make available globally for content script
 window.youtubeExtractor = youtubeExtractor;
-
-// Set up message listener for metadata extraction requests
-if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.kind === 'extract-video-metadata') {
-      // Handle async extraction
-      (async () => {
-        try {
-          // Always create a fresh instance to ensure currentVideoId tracking works
-          const extractor = new YouTubeExtractor();
-          const metadata = await extractor.extractVideoMetadata();
-          
-          if (metadata) {
-            sendResponse({ 
-              success: true, 
-              data: metadata,
-              timestamp: new Date().toISOString()
-            });
-          } else {
-            sendResponse({ 
-              success: false, 
-              error: 'Not a YouTube video page or unable to extract metadata'
-            });
-          }
-        } catch (error) {
-          console.error('Error in metadata extraction:', error);
-          sendResponse({ 
-            success: false, 
-            error: error.message || 'Extraction failed'
-          });
-        }
-      })();
-      
-      return true; // Keep channel open for async response
-    }
-  });
-}
 
 // Make YouTubeExtractor globally available (for non-module contexts)
 if (typeof window !== 'undefined') {

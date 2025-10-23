@@ -11,7 +11,7 @@ class YouTubeWatcher {
   }
 
   async init() {
-    console.log('🎬 YouTube Watcher initialized! v1.0.2 - Task 001: Transcript & Chapters');
+    console.log('🎬 YouTube Watcher initialized!');
     
     // Load YouTubeExtractor module
     try {
@@ -52,71 +52,33 @@ class YouTubeWatcher {
     
     if (videoId && videoId !== this.videoId) {
       this.videoId = videoId;
-      // Wait a bit for page to load, then extract
-      setTimeout(() => this.extractVideoData(), 2000);
+      console.log('📺 YouTube video detected:', videoId);
+      // Don't auto-extract - let sidepanel request data when user opens it
+      // This eliminates duplicate extraction and improves performance
     }
   }
 
-  async extractVideoData() {
-    console.log('🔍 Extracting video data from YouTube page...');
-    
+  async extractVideoData(options = {}) {
     try {
       // Use YouTubeExtractor if available, otherwise fall back to basic extraction
       let videoData;
       
       if (this.extractor) {
-        console.log('📝 Using YouTubeExtractor for enhanced extraction (transcript + chapters)');
-        videoData = await this.extractor.extractVideoMetadata();
+        videoData = await this.extractor.extractVideoMetadata(options);
         
-        // Log what we extracted
         if (videoData) {
-          console.log('✅ Enhanced extraction complete:', {
-            title: videoData.title,
-            hasTranscript: !!videoData.transcript,
-            transcriptSegments: videoData.transcript?.length || 0,
-            hasChapters: !!videoData.chapters,
-            chapterCount: videoData.chapters?.length || 0
-          });
+          const mode = options.minimal ? 'minimal' : 'full';
+          console.log(`✅ Extracted (${mode}):`, videoData.title?.substring(0, 50));
         }
       } else {
         console.warn('⚠️ YouTubeExtractor not available, using basic extraction');
         videoData = await this.getVideoMetadata();
       }
       
-      if (videoData && videoData.title) {
-        console.log('✅ Video data extracted:', {
-          title: videoData.title,
-          channel: videoData.channelTitle,
-          duration: `${videoData.durationSeconds || 0}s`
-        });
-
-        // Send data to background script
-        await this.notifyVideoDetected(videoData);
-        
-        console.log('📡 Video data sent to background service');
-      } else {
-        console.warn('⚠️ Could not extract video data on first attempt');
-        
-        // Retry after a delay (page might still be loading)
-        setTimeout(async () => {
-          console.log('🔄 Retrying video data extraction...');
-          const retryData = await this.getVideoMetadata();
-          
-          if (retryData && retryData.title) {
-            console.log('✅ Video data extracted on retry:', retryData.title);
-            this.notifyVideoDetected(retryData);
-          } else {
-            console.error('❌ Failed to extract video data after retry. Context:', {
-              url: window.location.href,
-              videoId: this.videoId,
-              documentTitle: document.title
-            });
-          }
-        }, 3000); // Wait 3 more seconds
-      }
+      return videoData || null;
     } catch (error) {
-      console.error('❌ Error in video extraction:', error);
-      console.error('Stack trace:', error.stack);
+      console.error('❌ Extraction error:', error.message);
+      throw error;
     }
   }
 
@@ -425,34 +387,29 @@ window.youtubeWatcher = youtubeWatcher;
 // Set up message listener for metadata extraction requests
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.kind === 'extract-video-metadata') {
-    console.log('📩 Received metadata extraction request');
+    const mode = message.payload?.minimal ? 'minimal' : 'full';
+    console.log(`📩 Metadata request (${mode})`);
     
     // Handle async with IIFE
     (async () => {
       try {
-        const metadata = await youtubeWatcher.getCurrentVideoData();
+        // Extract options from message payload
+        const options = {
+          minimal: message.payload?.minimal !== undefined ? message.payload.minimal : false,
+          includeTranscript: message.payload?.includeTranscript || false,
+          includeChapters: message.payload?.includeChapters || false
+        };
+        
+        const metadata = await youtubeWatcher.extractVideoData(options);
         
         if (metadata && metadata.title) {
-          console.log('✅ Sending metadata:', metadata.title);
-          sendResponse({
-            success: true,
-            data: metadata
-          });
+          sendResponse({ success: true, data: metadata });
         } else {
-          console.warn('⚠️ No video metadata available');
-          sendResponse({
-            success: false,
-            error: 'No video data available',
-            data: null
-          });
+          sendResponse({ success: false, error: 'No video data available', data: null });
         }
       } catch (error) {
-        console.error('❌ Error extracting metadata:', error);
-        sendResponse({
-          success: false,
-          error: error.message,
-          data: null
-        });
+        console.error('❌ Extraction failed:', error.message);
+        sendResponse({ success: false, error: error.message, data: null });
       }
     })();
     

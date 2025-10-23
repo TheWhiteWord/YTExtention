@@ -17,8 +17,8 @@ class Summarizer {
   constructor() {
     this.model = 'qwen3:4B'; // Standardized model
     this.maxConcurrent = 3; // Max parallel Ollama calls
-    this.maxTokensPerChunk = 4000; // ~16,000 chars
-    this.chunkOverlapTokens = 400; // 10% overlap
+    this.maxTokensPerChunk = 1000; // ~4,000 chars (4KB chunks for better granularity)
+    this.chunkOverlapTokens = 100; // 10% overlap
     this.maxChapterAvgMinutes = 30; // Quality threshold
   }
 
@@ -33,6 +33,7 @@ class Summarizer {
     
     try {
       const { source, strategy } = this._selectSourceAndStrategy(videoData);
+      console.log(`📊 Summary strategy: ${strategy} (source: ${source})`);
       
       let summary, chapterSummaries, summaryConfidence;
       const summarySources = [source];
@@ -53,6 +54,8 @@ class Summarizer {
         summary = result.summary;
         summaryConfidence = result.confidence;
       }
+      
+      console.log(`✅ Summary generated (${strategy}): ${summary?.substring(0, 100)}...`);
       
       return {
         summary,
@@ -340,7 +343,7 @@ class Summarizer {
   async _summarizeChapter(text, chapter, chapterIndex) {
     const prompt = this._buildPrompt('chapter', {
       chapterTitle: chapter.title,
-      content: text.slice(0, 500)
+      content: text.slice(0, 2000) // Increased from 500 to 2000 for more context
     });
     
     const response = await this._callOllama(prompt);
@@ -360,7 +363,7 @@ class Summarizer {
    * @private
    */
   async _synthesizeChapterSummary(combinedText, chapter, chapterIndex) {
-    const prompt = `Synthesize these chunk summaries into a coherent chapter summary for "${chapter.title}":
+    const prompt = `Synthesize these chunk summaries into a coherent chapter summary for "${chapter.title}": /no_think
 
 ${combinedText}
 
@@ -387,7 +390,7 @@ Provide a concise summary (3-5 sentences) capturing the main points.`;
     
     const prompt = this._buildPrompt('chunk', {
       context: contextInfo,
-      content: text.slice(0, 500)
+      content: text.slice(0, 2000) // Increased from 500 to 2000 for more context
     });
     
     const response = await this._callOllama(prompt);
@@ -409,37 +412,45 @@ Provide a concise summary (3-5 sentences) capturing the main points.`;
       .map(s => s.summary)
       .join('\n\n');
     
-    // Adaptive length based on number of sections
+    // Comprehensive length guidance - prioritize detail over brevity
     const sectionCount = summaries.length;
     let lengthGuidance;
     
-    if (sectionCount <= 3) {
-      lengthGuidance = '4-6 sentences';
-    } else if (sectionCount <= 6) {
-      lengthGuidance = '6-10 sentences';
-    } else if (sectionCount <= 10) {
-      lengthGuidance = '10-15 sentences';
+    if (sectionCount === 1) {
+      // Single section - keep concise
+      lengthGuidance = '8-12 sentences (cover all key points)';
+    } else if (sectionCount <= 8) {
+      // Moderate sections - detailed coverage
+      lengthGuidance = '40-60 sentences minimum (extensive, detailed coverage preserving full video content from all sections)';
     } else {
-      lengthGuidance = '15-20 sentences';
+      // Many sections (9+) - need extra length to avoid compression
+      lengthGuidance = '70-90 sentences (comprehensive coverage ensuring all sections from beginning through conclusion are fully represented)';
     }
     
-    const prompt = `Synthesize these ${sectionCount} section summaries into a unified video summary.
+    const prompt = `Synthesize these ${sectionCount} section summaries into a unified, comprehensive video summary. /no_think
 
 ${combinedText}
 
-Create a comprehensive summary that:
-- Captures the full scope of content across all sections
-- Preserves important details and key insights
-- Maintains logical flow between topics
-- Provides sufficient depth for meaningful understanding
+Create a DETAILED summary that:
+- Starts with "This video..." or "In this video..."
+- Covers ALL major topics, concepts, and key points from every section (beginning to end)
+- Preserves specific details, examples, tools, and technical information mentioned
+- Maintains logical flow and connections between topics
+- Uses complete, well-formed sentences with proper transitions
+- Does NOT over-condense or omit important content
 
-**Target length**: ${lengthGuidance} (adjust as needed for content density)
-**Focus**: Core content, key concepts, target audience, and value.
+**Target length**: ${lengthGuidance}
+**Goal**: Give readers a thorough understanding of the video's full content, not just a brief overview.
+**Format**: Start with a complete sentence introducing the video's main topic, then systematically cover all sections.
 
-Summary:`;
+Begin your response with the summary now:`;
     
+    console.log('🔧 Final synthesis prompt:', prompt.substring(0, 300) + '...');
     const response = await this._callOllama(prompt);
-    return this._extractSummaryText(response);
+    console.log('🤖 Ollama raw response:', response);
+    const extracted = this._extractSummaryText(response);
+    console.log('✅ Extracted summary:', extracted);
+    return extracted;
   }
 
   /**
@@ -465,7 +476,7 @@ Summary:`;
    * @private
    */
   _buildPrompt(type, data) {
-    let prompt = 'You are an expert content analyst. Create a clear, content-focused summary.\n\n';
+    let prompt = 'You are an expert content analyst. Create a clear, content-focused summary. /no_think\n\n';
     
     // Determine appropriate summary length based on content
     let lengthGuidance = this._getAdaptiveLengthGuidance(type, data);
@@ -481,15 +492,18 @@ Summary:`;
       prompt += `**Content**: ${data.content}\n\n`;
     }
     
-    prompt += `## Task: Create a Unified Summary
+    prompt += `## Task: Create a Detailed Summary
 
-Focus on:
-- **Core Content**: What is this about?
-- **Key Concepts**: Main ideas or techniques
-- **Value**: What will viewers learn?
+Provide a comprehensive summary that:
+- **Core Content**: What is specifically discussed and demonstrated?
+- **Key Concepts**: All main ideas, techniques, tools, and methods mentioned
+- **Important Details**: Specific examples, names, numbers, technical terms, and references
+- **Context**: Background information and connections to broader topics
+- **Value**: What viewers will learn and takeaways
 
 **Length**: ${lengthGuidance}
-**Style**: Content-focused, clear, preserve important details.
+**Style**: Detailed and informative. Preserve specific content rather than generalizing.
+**Goal**: Give readers a thorough understanding of this section's content.
 
 Summary:`;
     
@@ -502,19 +516,19 @@ Summary:`;
    */
   _getAdaptiveLengthGuidance(type, data) {
     if (type === 'chunk' || type === 'chapter') {
-      // For chunks/chapters: base on content length
+      // For chunks/chapters: base on content length - increased for more detail
       const contentLength = data.content?.length || 0;
       
       if (contentLength < 500) {
-        return '2-3 sentences (brief segment)';
+        return '4-6 sentences (cover all key points)';
       } else if (contentLength < 1500) {
-        return '4-6 sentences (standard segment)';
+        return '8-12 sentences (comprehensive coverage)';
       } else if (contentLength < 3000) {
-        return '7-9 sentences (longer segment)';
+        return '12-16 sentences (detailed coverage)';
       } else if (contentLength < 5000) {
-        return '10-12 sentences (extensive segment)';
+        return '16-22 sentences (extensive coverage)';
       } else {
-        return '10-15 sentences (very long/dense segment)';
+        return '22-30 sentences (thorough coverage of dense content)';
       }
     } else if (type === 'final') {
       // For final summaries: base on content complexity
@@ -522,17 +536,17 @@ Summary:`;
       const contentLength = data.transcript?.length || data.description?.length || 0;
       
       if (contentLength < 1000) {
-        return '2-4 sentences (brief video)';
+        return '5-8 sentences (comprehensive brief video)';
       } else if (contentLength < 3000) {
-        return '5-7 sentences (standard video)';
+        return '10-15 sentences (thorough standard video)';
       } else if (contentLength < 10000) {
-        return hasChapters ? '8-12 sentences (detailed video with chapters)' : '8-10 sentences (longer video)';
+        return hasChapters ? '20-30 sentences (detailed video with all chapter content)' : '15-20 sentences (comprehensive longer video)';
       } else {
-        return hasChapters ? '12-15 sentences (extensive video with chapters)' : '10-12 sentences (very long video)';
+        return hasChapters ? '30-45 sentences (extensive coverage of all chapters)' : '25-35 sentences (thorough very long video)';
       }
     }
     
-    return '5-7 sentences'; // Default fallback
+    return '10-15 sentences'; // Default fallback - increased from 5-7
   }
 
   /**
@@ -549,7 +563,7 @@ Summary:`;
         stream: false,
         options: {
           temperature: 0.4,
-          num_predict: 800  // Increased to allow longer summaries when needed
+          num_predict: 12000  // Increased from 6000 to 12000 for very long comprehensive summaries
         }
       })
     });
@@ -567,18 +581,38 @@ Summary:`;
    * @private
    */
   _extractSummaryText(text) {
-    // Remove thinking blocks
-    let cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    console.log('🔍 Extraction input length:', text.length);
     
-    // Try to extract summary section
-    const match = cleaned.match(/(?:summary|overview)[:\s]*(.*?)(?=\n\n|key points|$)/is);
-    if (match) {
-      return match[1].trim();
+    // With /no_think, model outputs empty <think></think> blocks - remove them
+    let cleaned = text.replace(/<think>\s*<\/think>/gi, '').trim();
+    console.log('🧹 After removing think blocks length:', cleaned.length);
+    
+    // Remove common prefixes like "Summary:", "Overview:", etc.
+    cleaned = cleaned.replace(/^(?:summary|overview|description|about)[:\s]*/i, '').trim();
+    console.log('🧹 After removing prefixes length:', cleaned.length);
+    
+    console.log('📝 Returning full cleaned text (no header extraction)');
+    // For comprehensive summaries, just return the full cleaned text
+    // Don't try to extract sections - the AI generates clean output with /no_think
+    return this._ensureProperSentence(cleaned);
+  }
+
+  /**
+   * Ensure text starts with a capital letter and is a complete sentence
+   * @private
+   */
+  _ensureProperSentence(text) {
+    if (!text) return text;
+    
+    // Capitalize first letter
+    text = text.charAt(0).toUpperCase() + text.slice(1);
+    
+    // If it starts with a lowercase word (like "highlights"), prepend "This video"
+    if (text.match(/^[a-z]/)) {
+      return `This video ${text}`;
     }
     
-    // Fallback: take first paragraph
-    const firstPara = cleaned.split('\n\n')[0];
-    return firstPara.slice(0, 500);
+    return text;
   }
 
   /**
