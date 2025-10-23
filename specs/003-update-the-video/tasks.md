@@ -19,8 +19,8 @@
 - [x] Phase 5: Preview & Edit (Tasks 38-44) - 100% Complete (7/7) ✅
 - [x] Architecture Realignment  --- IGNORE ---
 - [ ] Phase 6: Library Views (Tasks 45-51)
-- [ ] Phase 7: Connection Discovery (Tasks 52-56)
-- [ ] Phase 8: Error Handling & Polish (Tasks 57-66)
+- [ ] Phase 7: Connection Discovery Infrastructure (Tasks 52-56) - See branch `005-implement-phase-7`
+- [ ] Phase 8: Conversational RAG Chat Interface (Tasks 57-66) - Depends on Phase 7
 
 ---
 
@@ -4374,143 +4374,499 @@ Full merge details: `specs/004-fix-entry-saving/004-extra-tasks-fix-entry-saving
 
 ---
 
-## Phase 7: Connection Discovery (Optional Feature - User Checkbox)
+## Phase 7: Connection Discovery Infrastructure (Branch: 005-implement-phase-7)
 
-### Task 052: Update Connection Discovery with Embeddings
+**Overview**: Build semantic connection discovery infrastructure to enable Phase 8 conversational RAG chat. This phase focuses on creating a robust backend API for discovering and querying video relationships, not user-facing UI.
 
-**Type**: Feature | **Priority**: LOW | **Estimated**: 2h
+**Reference**: See `/media/theww/AI/Code/AI/YTExtention/specs/005-implement-phase-7/spec.md` for complete specification
 
-**Description**: Enhance connection discovery to use embedding models (nomic-embed-text) for better similarity matching.
+**Key Changes from Original Plan**:
+- **Scope**: Infrastructure only (programmatic API), not end-user feature
+- **Consumer**: Phase 8 chat system will query connections, not users browsing manually
+- **Discovery Strategies**: Three algorithms (Fast Keyword, Semantic, Cross-Domain) with AI-orchestrated selection
+- **Data Sources**: Summaries (70%), Tags/Categories (40%/40%), Notes (30% adaptive), Title (strategy-specific), Channel (same-creator connections only)
+- **Temporal Data**: Deferred to Phase 8 (publish date, save date used only for time-based queries)
 
-**Actions**:
+### Task 052: Enhance SimilarityMatcher with Fast Keyword Strategy
 
-- Update `services/ConnectionDiscovery.js`
-- Integrate nomic-embed-text model via AIModelSelector
-- Generate embeddings for video summaries
-- Store embeddings in VideoEntry
-- Use cosine similarity for connection scoring
-- Add threshold configuration
+**Type**: Algorithm | **Priority**: HIGH | **Estimated**: 3h
 
-**Success Criteria**:
-
-- [ ] Embeddings generated correctly
-- [ ] Similarity calculated accurately
-- [ ] Connections scored properly
-- [ ] Threshold configurable
-- [ ] Tests pass
-
-**Related Files**: `services/ConnectionDiscovery.js`, `services/AIModelSelector.js`
-
----
-
-### Task 053: Add Connection Preview in Save Preview Modal
-
-**Type**: Feature | **Priority**: LOW | **Estimated**: 2h
-
-**Description**: Show discovered connections in preview modal when "Find Connections" checkbox enabled.
+**Description**: Upgrade `algorithms/SimilarityMatcher.js` with TF-IDF/BM25 keyword matching for <100ms discovery.
 
 **Actions**:
 
-- Add connection section to PreviewModal
-- Display list of related videos with similarity scores
-- Show connection type (similar topic, same author, etc.)
-- Allow user to confirm/reject connections
-- Only show if "Find Connections" was checked
-- Add loading state for connection discovery
+- Add `quickFilter(sourceVideo, candidateVideos)` method for rapid pre-filtering
+- Implement TF-IDF scoring for title/tag/category similarity
+- Add BM25 ranking algorithm (better than pure TF-IDF for short documents)
+- Weight: Tags (40%), Categories (40%), Title keywords (20%)
+- Return top N candidates with confidence scores
+- Add unit tests for keyword matching accuracy
 
 **Success Criteria**:
 
-- [ ] Connections displayed when enabled
-- [ ] Scores shown clearly
-- [ ] User can confirm/reject
-- [ ] Only shown when checkbox checked
-- [ ] Loading state clear
+- [ ] quickFilter() completes in <100ms for 500 videos
+- [ ] Tag/category exact matches scored highest
+- [ ] Title keyword overlap calculated correctly
+- [ ] BM25 ranking improves relevance over TF-IDF
+- [ ] Tests pass with precision@10 > 0.7
 
-**Related Files**: `lib/PreviewModal.js`, `services/ConnectionDiscovery.js`
+**Related Files**: `algorithms/SimilarityMatcher.js`, `tests/unit/algorithms/similarity-matcher.test.js`
 
 ---
 
-### Task 054: Update Detail View to Show Connections
+### Task 053: Implement Semantic Strategy with Ollama Embeddings
 
-**Type**: Feature | **Priority**: LOW | **Estimated**: 1h
+**Type**: Service | **Priority**: HIGH | **Estimated**: 4h
 
-**Description**: Display connections in library detail view with links to related videos.
+**Description**: Enhance `services/ConnectionDiscovery.js` with on-the-fly embedding generation for semantic similarity.
 
 **Actions**:
 
-- Add connections section to detail view
-- Show list of connected videos with thumbnails
-- Make connections clickable (navigate to connected video)
-- Show connection strength/type
-- Handle bidirectional connections
+- Integrate nomic-embed-text model via AICoordinator
+- Generate embeddings for video summaries on-demand (no persistent storage)
+- Implement cosine similarity calculation between embeddings
+- Add adaptive notes weighting (if notes non-empty, use 30% weight; else 100% summary)
+- Session-only embedding cache (LRU eviction, <100MB memory)
+- Graceful fallback to Fast Keyword Strategy when Ollama offline
+- Add latency target: <500ms for semantic discovery
 
 **Success Criteria**:
 
-- [ ] Connections visible in detail view
-- [ ] Clickable navigation works
-- [ ] Bidirectional connections shown
-- [ ] Connection types clear
-- [ ] Visual design consistent
+- [ ] Embeddings generated correctly via nomic-embed-text
+- [ ] Cosine similarity accurate (verified with known similar/dissimilar pairs)
+- [ ] Notes weighting adapts based on content richness (<50 chars = sparse)
+- [ ] Memory usage stays under 100MB
+- [ ] 95th percentile latency < 500ms
+- [ ] Fallback to keyword strategy works when Ollama unavailable
 
-**Related Files**: `sidepanel.html`, `sidepanel.js`
+**Related Files**: `services/ConnectionDiscovery.js`, `services/AICoordinator.js`, `tests/integration/connection-discovery.test.js`
 
 ---
 
-### Task 055: Implement Bidirectional Connection Updates
+### Task 054: Implement Cross-Domain Strategy with Adaptive Weighting
 
-**Type**: Feature | **Priority**: LOW | **Estimated**: 2h
+**Type**: Algorithm | **Priority**: MEDIUM | **Estimated**: 3h
 
-**Description**: Ensure connections are bidirectional - if Video A connects to Video B, Video B should link back to Video A.
+**Description**: Add multi-signal fusion strategy with query-context-aware weighting for exploratory discovery.
 
 **Actions**:
 
-- Update ConnectionDiscovery to create bidirectional links
-- Update VideoEntryRepository to handle connection arrays
-- Add connection when saving video with "Find Connections"
-- Update both videos in database
-- Handle connection deletion (remove from both sides)
-- Add tests
+- Implement adaptive weighting based on query intent (passed from Phase 8):
+  - Thematic queries: Tags/Categories 50%, Summaries 30%, Notes 20%
+  - Detailed queries: Summaries 70%, Tags/Categories 20%, Notes 10%
+  - Exploratory queries: Equal weighting 33%/33%/33%
+- Add "same-creator" connection type (channel clustering)
+- Use title/channel for tie-breaking only (not primary signal)
+- Combine all available signals: keyword scores + semantic scores + metadata
+- Return connections with multiple types (thematic + same-creator, etc.)
+- Target: <2s latency for comprehensive analysis
 
 **Success Criteria**:
 
-- [ ] Connections bidirectional
-- [ ] Both videos updated
-- [ ] Deletion removes from both sides
-- [ ] No orphaned connections
-- [ ] Tests pass
+- [ ] Adaptive weighting switches correctly based on query intent
+- [ ] Same-creator connections identified accurately
+- [ ] Title/channel used only for tie-breaking (not influencing primary ranking)
+- [ ] Multi-type connections returned (e.g., "thematic + same-creator")
+- [ ] 95th percentile latency < 2s
+- [ ] Tests validate all 3 weighting patterns
 
-**Related Files**: `services/ConnectionDiscovery.js`, `models/VideoEntryRepository.js`
+**Related Files**: `services/ConnectionDiscovery.js`, `algorithms/SimilarityMatcher.js`, `tests/unit/services/connection-discovery.test.js`
 
 ---
 
-### Task 056: Integration Test - Save with Connections
+### Task 055: Create Programmatic Connection API
 
-**Type**: Testing | **Priority**: LOW | **Estimated**: 2h
+**Type**: API | **Priority**: HIGH | **Estimated**: 3h
 
-**Description**: Test complete save workflow with connection discovery enabled.
+**Description**: Build clean programmatic API for Phase 8 chat system to query connections.
 
 **Actions**:
 
-- Create `tests/integration/connections.test.js`
-- Test save with "Find Connections" checkbox enabled
-- Verify embeddings generated
-- Verify connections discovered
-- Verify bidirectional updates
-- Test connection preview in modal
+- Create `getConnections(videoId, filters)` method: Retrieve stored connections with filtering (type, minConfidence, maxResults)
+- Create `discoverConnections(videoId, options)` method: Trigger on-demand discovery with strategy selection
+- Create `expandViaConnections(videoIds, maxDepth, maxResults)` method: Multi-hop context expansion (1-hop and 2-hop)
+- Create `refreshConnections(videoId)` method: Rediscover connections after video metadata changes
+- Add connection metadata: strategy used, processing time, algorithm version, staleness indicator
+- Store connections in `knowledgeConnections` IndexedDB store with lifecycle management
+- Return JSON structure: `{ connections: [...], strategy: "semantic", reasoning: "..." }`
 
 **Success Criteria**:
 
-- [ ] Full connection flow tested
-- [ ] Embeddings validated
-- [ ] Discovery algorithm verified
-- [ ] Bidirectional links confirmed
-- [ ] Tests pass reliably
+- [ ] All 4 API methods implemented and tested
+- [ ] Filters work correctly (type, confidence, maxResults)
+- [ ] Multi-hop expansion deduplicates correctly
+- [ ] Metadata includes strategy, timing, staleness
+- [ ] Connections persisted and retrieved correctly from IndexedDB
+- [ ] API returns structured JSON with reasoning
 
-**Related Files**: `tests/integration/connections.test.js`
+**Related Files**: `services/ConnectionDiscovery.js`, `models/KnowledgeConnectionRepository.js`, `tests/unit/services/connection-api.test.js`
 
 ---
 
-## Phase 8: Error Handling & Polish (Final Phase)
+### Task 056: Add Optional Minimal Debug UI for Connection Validation
+
+**Type**: UI (Optional) | **Priority**: LOW | **Estimated**: 2h
+
+**Description**: Create simple debug view for developers to validate connection quality (not end-user feature).
+
+**Actions**:
+
+- Add "Debug Connections" button in library detail view (hidden by default, Ctrl+Shift+D to toggle)
+- Show list of connections for selected video with:
+  - Target video thumbnail + title
+  - Connection type (thematic, same-creator, etc.)
+  - Confidence score
+  - Discovery strategy used
+  - Reasoning text (why connection was made)
+- Click connection to navigate to target video
+- Add "Refresh Connections" button to trigger rediscovery
+- Style as simple list (no fancy visualization)
+
+**Success Criteria**:
+
+- [ ] Debug UI toggleable via keyboard shortcut (not visible by default)
+- [ ] Connections displayed with all metadata
+- [ ] Navigation to target video works
+- [ ] Refresh button triggers rediscovery
+- [ ] UI clearly marked as "Developer Debug Mode"
+
+**Related Files**: `sidepanel.html`, `sidepanel.js`, `styles/design-system.css`
+
+---
+
+## Phase 8: Conversational RAG Chat Interface
+
+**Overview**: Build Phase 8 chat interface that leverages Phase 7 connection infrastructure for conversational knowledge retrieval. This phase transforms connections from background infrastructure into user-facing feature via natural language interaction.
+
+**Dependencies**: Requires Phase 7 complete (connection discovery API must be functional)
+
+**Key Features**:
+- Natural language query processing ("What ancient civilizations are in my collection?")
+- Context expansion via Phase 7 connection API (`expandViaConnections()`)
+- Multi-video synthesis (combine information from connected videos)
+- Citation/sourcing (show which videos contributed to answer)
+- Query-driven strategy selection (thematic/detailed/exploratory intents)
+- Multi-turn dialogue with conversation history
+
+### Task 057: Design Chat Interface Component Spec
+
+**Type**: Design | **Priority**: HIGH | **Estimated**: 2h
+
+**Description**: Create detailed specification for conversational chat UI component.
+
+**Actions**:
+
+- Document chat component API (props, events, methods)
+- Define HTML structure: message list, input area, conversation history
+- Specify query intent extraction (how to determine thematic/detailed/exploratory)
+- Design citation/sourcing display (which videos contributed to answer)
+- Plan keyboard shortcuts (send message, clear history, focus input)
+- Create visual mockup showing:
+  - User message bubble
+  - AI response bubble with citations
+  - Video cards for sources (thumbnail, title, relevance snippet)
+  - Loading states during query processing
+
+**Success Criteria**:
+
+- [ ] Component API documented
+- [ ] HTML/CSS structure defined
+- [ ] Intent extraction strategy specified
+- [ ] Citation display designed
+- [ ] Visual mockup created
+
+**Related Files**: `docs/T057-chat-interface-spec.md`
+
+---
+
+### Task 058: Create ChatInterface Component
+
+**Type**: UI Component | **Priority**: HIGH | **Estimated**: 4h
+
+**Description**: Implement chat UI component with message display and input handling.
+
+**Actions**:
+
+- Create `lib/ChatInterface.js` class
+- Implement message list with auto-scroll to bottom
+- Add user input with Ctrl+Enter to send
+- Display user and AI messages with different styling
+- Show loading indicator during query processing
+- Add conversation history persistence (sessionStorage)
+- Implement clear history button
+- Add keyboard shortcuts (Escape to blur input)
+- Create comprehensive test suite
+
+**Success Criteria**:
+
+- [ ] Messages display correctly (user vs AI styling)
+- [ ] Auto-scroll to bottom works
+- [ ] Ctrl+Enter sends message
+- [ ] Conversation history persists across reloads
+- [ ] Clear history works
+- [ ] Tests pass (20+ test cases)
+
+**Related Files**: `lib/ChatInterface.js`, `tests/unit/lib/chat-interface.test.js`
+
+---
+
+### Task 059: Implement Query Intent Extraction Service
+
+**Type**: Service | **Priority**: HIGH | **Estimated**: 3h
+
+**Description**: Create service to analyze user queries and extract intent (thematic/detailed/exploratory) for Phase 7 strategy selection.
+
+**Actions**:
+
+- Create `services/QueryIntentAnalyzer.js`
+- Implement intent classification using Ollama (llama3.2):
+  - Thematic: Queries about topics/categories ("videos about X", "ancient civilizations")
+  - Detailed: Queries requesting explanation/depth ("explain React hooks", "how does X work")
+  - Exploratory: Queries seeking discovery ("surprise me", "unexpected connections", "related to X but different")
+- Add confidence scoring for intent classification
+- Add fallback to keyword-based heuristics when Ollama offline:
+  - Thematic keywords: "about", "on", "related to", "videos", "collection"
+  - Detailed keywords: "explain", "how", "why", "what is", "tell me about"
+  - Exploratory keywords: "surprise", "discover", "find", "unexpected", "new"
+- Cache recent intent classifications (session-only, max 50 entries)
+- Add unit tests with known queries
+
+**Success Criteria**:
+
+- [ ] Intent classification accuracy > 80% (validated with test queries)
+- [ ] Confidence scores calibrated (high confidence for clear intents)
+- [ ] Fallback heuristics work when Ollama offline
+- [ ] Cache improves performance for repeated queries
+- [ ] Tests pass with diverse query types
+
+**Related Files**: `services/QueryIntentAnalyzer.js`, `tests/unit/services/query-intent-analyzer.test.js`
+
+---
+
+### Task 060: Implement Context Expansion via Phase 7 API
+
+**Type**: Integration | **Priority**: HIGH | **Estimated**: 3h
+
+**Description**: Integrate Phase 7 connection API to expand query context with related videos.
+
+**Actions**:
+
+- Create `services/ContextExpander.js` that orchestrates:
+  1. Initial video search (semantic search across summaries/tags/categories)
+  2. Call Phase 7 `expandViaConnections(videoIds, maxDepth=1, maxResults=10)`
+  3. Deduplicate and rank expanded video set
+  4. Extract relevant snippets from summaries/notes for each video
+- Implement snippet extraction (relevant portions of summaries):
+  - Use semantic similarity between query and sentences in summary
+  - Extract top 3 sentences per video (max 500 chars total)
+- Add query-context metadata for Phase 7 strategy selection:
+  - Pass intent (thematic/detailed/exploratory)
+  - Pass performance constraints (maxLatency: 2000ms for user waiting)
+- Handle empty results gracefully ("No videos found matching your query")
+- Add integration tests
+
+**Success Criteria**:
+
+- [ ] Initial search finds relevant videos (precision > 0.7)
+- [ ] Phase 7 API called correctly with intent + constraints
+- [ ] Expanded context includes direct + connected videos
+- [ ] Snippet extraction highlights relevant content
+- [ ] Empty results handled gracefully
+- [ ] Tests pass with real Phase 7 API
+
+**Related Files**: `services/ContextExpander.js`, `services/ConnectionDiscovery.js`, `tests/integration/context-expansion.test.js`
+
+---
+
+### Task 061: Implement Answer Synthesis Service
+
+**Type**: Service | **Priority**: HIGH | **Estimated**: 4h
+
+**Description**: Create service to synthesize answers from multiple video sources using Ollama.
+
+**Actions**:
+
+- Create `services/AnswerSynthesizer.js`
+- Implement multi-video synthesis prompt:
+  - Input: User query + expanded video context (snippets, titles, notes)
+  - Output: Comprehensive answer citing specific videos
+  - Prompt engineering: "Based on these videos, answer: [query]. Cite sources."
+- Use Ollama llama3.2 model for synthesis
+- Parse citations from response (extract video IDs mentioned in answer)
+- Add confidence scoring for answer quality
+- Handle synthesis failures gracefully (fallback to listing video summaries)
+- Add streaming support (optional - for real-time token display)
+- Create unit tests with mocked Ollama responses
+
+**Success Criteria**:
+
+- [ ] Synthesis generates coherent answers from multiple videos
+- [ ] Citations correctly identify contributing videos
+- [ ] Answer quality high (human evaluation: 80% "helpful" rating)
+- [ ] Failures fallback gracefully to summary listing
+- [ ] Tests pass with diverse query types
+
+**Related Files**: `services/AnswerSynthesizer.js`, `tests/unit/services/answer-synthesizer.test.js`
+
+---
+
+### Task 062: Add Citation Display to Chat Messages
+
+**Type**: UI Feature | **Priority**: MEDIUM | **Estimated**: 2h
+
+**Description**: Enhance chat messages to display video sources/citations inline.
+
+**Actions**:
+
+- Extend ChatInterface to render citation cards within AI messages
+- Citation card design:
+  - Video thumbnail (small, 80x60px)
+  - Video title (truncated to 60 chars)
+  - Relevance snippet (why this video was used, max 100 chars)
+  - Clickable link to open video in library detail view
+- Group citations by relevance (primary sources vs supplementary)
+- Add citation count badge ("Answer synthesized from 5 videos")
+- Style citations to be visually distinct but not overwhelming
+- Add CSS to design-system.css
+
+**Success Criteria**:
+
+- [ ] Citations display clearly within AI messages
+- [ ] Thumbnails load correctly
+- [ ] Click navigation to detail view works
+- [ ] Relevance grouping improves UX
+- [ ] Design doesn't overwhelm message content
+
+**Related Files**: `lib/ChatInterface.js`, `styles/design-system.css`, `sidepanel.html`
+
+---
+
+### Task 063: Implement Multi-Turn Dialogue with History
+
+**Type**: Feature | **Priority**: MEDIUM | **Estimated**: 3h
+
+**Description**: Add conversation history tracking to enable follow-up questions.
+
+**Actions**:
+
+- Extend ChatInterface to maintain conversation history (messages array)
+- Pass previous messages as context to AnswerSynthesizer for follow-ups
+- Implement follow-up detection:
+  - "it", "that video", "the one you mentioned" → resolve references
+  - "more about X" → expand on previous answer's topic
+- Add history pruning (max 10 messages or 5000 tokens total)
+- Persist conversation across sessions (optional - sessionStorage)
+- Add "New Conversation" button to reset history
+- Create integration tests for multi-turn scenarios
+
+**Success Criteria**:
+
+- [ ] Follow-up questions work correctly (references resolved)
+- [ ] Context from previous messages improves answers
+- [ ] History pruning prevents context overflow
+- [ ] New conversation button resets state
+- [ ] Tests pass with 2-3 turn dialogues
+
+**Related Files**: `lib/ChatInterface.js`, `services/AnswerSynthesizer.js`, `tests/integration/multi-turn-dialogue.test.js`
+
+---
+
+### Task 064: Add User-Facing Connection Browsing (Optional Curiosity Feature)
+
+**Type**: Feature | **Priority**: LOW | **Estimated**: 3h
+
+**Description**: Add optional UI for users to manually explore connections (supplementary to chat).
+
+**Actions**:
+
+- Add "Explore Connections" tab to library view
+- Show connection graph visualization (simple network diagram):
+  - Nodes: Videos (thumbnail + title)
+  - Edges: Connections (line thickness = confidence score)
+- Allow filtering by connection type (thematic, same-creator)
+- Show connection metadata on hover (reasoning, strategy used)
+- Add "Why this connection?" tooltip explaining discovery reasoning
+- Make nodes clickable to navigate to video detail
+- Style as supplementary feature (not primary workflow)
+
+**Success Criteria**:
+
+- [ ] Connection graph displays correctly
+- [ ] Filtering by type works
+- [ ] Hover metadata informative
+- [ ] Navigation to detail view works
+- [ ] UI marked as "exploratory feature" (not required workflow)
+
+**Related Files**: `sidepanel.html`, `sidepanel.js`, `styles/design-system.css`
+
+---
+
+### Task 065: Integration Test - Chat Query to Answer Flow
+
+**Type**: Testing | **Priority**: HIGH | **Estimated**: 3h
+
+**Description**: Test complete chat workflow from query input to synthesized answer with citations.
+
+**Actions**:
+
+- Create `tests/integration/chat-query-flow.test.js`
+- Test scenarios:
+  1. Thematic query: "Videos about ancient civilizations" → intent extraction → Phase 7 keyword strategy → answer with citations
+  2. Detailed query: "Explain React hooks" → intent extraction → Phase 7 semantic strategy → in-depth answer
+  3. Exploratory query: "Surprise me with connections" → intent extraction → Phase 7 cross-domain strategy → unexpected insights
+  4. Follow-up query: "Tell me more about the first video" → reference resolution → context expansion → detailed answer
+  5. Empty results: "Videos about quantum physics" (none exist) → graceful handling
+- Verify Phase 7 API called with correct intent and constraints
+- Validate citation accuracy (all cited videos actually contributed)
+- Measure end-to-end latency (target: <3s for typical query)
+
+**Success Criteria**:
+
+- [ ] All 5 scenarios pass reliably
+- [ ] Phase 7 integration works correctly
+- [ ] Citations accurate (no hallucinated sources)
+- [ ] Latency acceptable (<3s p95)
+- [ ] Tests run in CI pipeline
+
+**Related Files**: `tests/integration/chat-query-flow.test.js`
+
+---
+
+### Task 066: Phase 8 Documentation and Polish
+
+**Type**: Documentation + Polish | **Priority**: MEDIUM | **Estimated**: 2h
+
+**Description**: Document chat interface usage and add final polish.
+
+**Actions**:
+
+- Update README.md with chat interface examples:
+  - How to ask queries (thematic, detailed, exploratory)
+  - How citations work
+  - How to explore connections manually (optional feature)
+  - Multi-turn dialogue tips
+- Add user guide in sidepanel (collapsible help panel):
+  - Query types and examples
+  - Keyboard shortcuts
+  - Citation navigation
+- Add loading states polish:
+  - Thinking animation for AI processing
+  - "Expanding context..." message during Phase 7 connection calls
+  - "Synthesizing answer..." during Ollama generation
+- Add error message improvements:
+  - "Ollama offline" → "Chat requires Ollama. [Setup Guide]"
+  - "No videos found" → "No videos match your query. Try different keywords or add more videos to your collection."
+- Create manual testing checklist
+
+**Success Criteria**:
+
+- [ ] README.md has comprehensive chat examples
+- [ ] In-app help panel clear and concise
+- [ ] Loading states informative
+- [ ] Error messages actionable
+- [ ] Manual testing checklist complete
+
+**Related Files**: `README.md`, `sidepanel.html`, `docs/T066-chat-testing-checklist.md`
 
 ### Task 057: Add Comprehensive Error Messages
 

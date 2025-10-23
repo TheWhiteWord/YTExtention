@@ -1290,8 +1290,8 @@ Batch Results:`;
         reason: 'Tag generation is fast, smaller models sufficient'
       },
       summary: {
-        primary: 'summary:latest',
-        alternatives: ['qwen3:4B', 'qwen3:8B'],
+        primary: 'qwen3:4B',
+        alternatives: ['qwen3:8B'],
         minSize: '4B',
         reason: 'Summarization benefits from fine-tuned models'
       },
@@ -1309,7 +1309,7 @@ Batch Results:`;
       },
       directional: {
         primary: 'qwen3:4B',
-        alternatives: ['qwen3:8B', 'summary:latest'],
+        alternatives: ['qwen3:8B'],
         minSize: '4B',
         reason: 'Directional analysis requires nuanced understanding'
       }

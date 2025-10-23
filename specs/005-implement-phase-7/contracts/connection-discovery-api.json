@@ -1,0 +1,562 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Connection Discovery API",
+  "description": "Programmatic API for discovering and managing semantic connections between videos",
+  "version": "1.0.0",
+  "methods": [
+    {
+      "name": "discoverConnections",
+      "description": "Discover new connections based on a query (text or video ID)",
+      "parameters": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search query (natural language) or video ID",
+            "minLength": 1,
+            "examples": [
+              "python decorators",
+              "video-abc123"
+            ]
+          },
+          "options": {
+            "type": "object",
+            "description": "Discovery options",
+            "properties": {
+              "strategy": {
+                "type": "string",
+                "enum": ["auto", "fast", "semantic", "cross-domain"],
+                "default": "auto",
+                "description": "Discovery strategy (auto = AI selects)"
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 20,
+                "description": "Maximum connections to return"
+              },
+              "minConfidence": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0,
+                "default": 0.5,
+                "description": "Minimum confidence threshold"
+              },
+              "connectionTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["thematic", "sequential", "complementary", "same-creator"]
+                },
+                "default": ["thematic", "sequential", "complementary", "same-creator"],
+                "description": "Filter by connection types"
+              },
+              "excludeVideos": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Video IDs to exclude from results"
+              }
+            }
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "required": ["connections", "metadata"],
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/VideoConnection"
+            },
+            "description": "Discovered connections (not saved to DB)"
+          },
+          "metadata": {
+            "type": "object",
+            "required": ["strategy", "duration", "totalScored"],
+            "properties": {
+              "strategy": {
+                "type": "string",
+                "enum": ["fast", "semantic", "cross-domain"],
+                "description": "Strategy used for discovery"
+              },
+              "duration": {
+                "type": "integer",
+                "description": "Discovery time in milliseconds"
+              },
+              "totalScored": {
+                "type": "integer",
+                "description": "Total videos scored"
+              },
+              "cacheHits": {
+                "type": "integer",
+                "description": "Embedding cache hits"
+              },
+              "cacheMisses": {
+                "type": "integer",
+                "description": "Embedding cache misses"
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "code": "INVALID_QUERY",
+          "description": "Query is empty or invalid format"
+        },
+        {
+          "code": "VIDEO_NOT_FOUND",
+          "description": "Video ID not found in collection"
+        },
+        {
+          "code": "OLLAMA_UNAVAILABLE",
+          "description": "Semantic/cross-domain strategy requires Ollama"
+        },
+        {
+          "code": "TIMEOUT",
+          "description": "Discovery exceeded timeout threshold (5s)"
+        }
+      ],
+      "performance": {
+        "target": "<500ms p95",
+        "worst_case": "<2s (cross-domain strategy)"
+      }
+    },
+    {
+      "name": "getConnections",
+      "description": "Retrieve existing connections for a video (from IndexedDB)",
+      "parameters": {
+        "type": "object",
+        "required": ["videoId"],
+        "properties": {
+          "videoId": {
+            "type": "string",
+            "description": "Source video ID",
+            "minLength": 1
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "direction": {
+                "type": "string",
+                "enum": ["outgoing", "incoming", "both"],
+                "default": "outgoing",
+                "description": "Connection direction (source → target, target ← source, or both)"
+              },
+              "connectionTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["thematic", "sequential", "complementary", "same-creator"]
+                },
+                "description": "Filter by connection types"
+              },
+              "minConfidence": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0,
+                "description": "Minimum confidence threshold"
+              },
+              "validated": {
+                "type": "boolean",
+                "description": "Filter by validation status (null = include all)"
+              }
+            }
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "required": ["connections", "metadata"],
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/VideoConnection"
+            },
+            "description": "Existing connections from IndexedDB"
+          },
+          "metadata": {
+            "type": "object",
+            "required": ["total", "filtered"],
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "Total connections before filtering"
+              },
+              "filtered": {
+                "type": "integer",
+                "description": "Connections after filtering"
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "code": "VIDEO_NOT_FOUND",
+          "description": "Video ID not found in collection"
+        },
+        {
+          "code": "DB_ERROR",
+          "description": "IndexedDB query failed"
+        }
+      ],
+      "performance": {
+        "target": "<50ms (indexed query)"
+      }
+    },
+    {
+      "name": "expandViaConnections",
+      "description": "Expand connection graph from a video (breadth-first traversal)",
+      "parameters": {
+        "type": "object",
+        "required": ["videoId"],
+        "properties": {
+          "videoId": {
+            "type": "string",
+            "description": "Starting video ID",
+            "minLength": 1
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "depth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "default": 2,
+                "description": "Traversal depth (1 = direct connections only)"
+              },
+              "maxNodes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 50,
+                "description": "Maximum nodes in expanded graph"
+              },
+              "connectionTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["thematic", "sequential", "complementary", "same-creator"]
+                },
+                "description": "Follow only these connection types"
+              },
+              "minConfidence": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0,
+                "default": 0.5,
+                "description": "Minimum confidence for traversal"
+              }
+            }
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "required": ["nodes", "edges", "metadata"],
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["videoId", "depth"],
+              "properties": {
+                "videoId": {
+                  "type": "string",
+                  "description": "Video ID"
+                },
+                "depth": {
+                  "type": "integer",
+                  "description": "Distance from source (0 = source)"
+                },
+                "incomingEdges": {
+                  "type": "integer",
+                  "description": "Number of connections pointing to this node"
+                }
+              }
+            },
+            "description": "Graph nodes (videos)"
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/VideoConnection"
+            },
+            "description": "Graph edges (connections)"
+          },
+          "metadata": {
+            "type": "object",
+            "required": ["totalNodes", "totalEdges", "depth"],
+            "properties": {
+              "totalNodes": {
+                "type": "integer",
+                "description": "Total nodes in graph"
+              },
+              "totalEdges": {
+                "type": "integer",
+                "description": "Total edges in graph"
+              },
+              "depth": {
+                "type": "integer",
+                "description": "Actual depth reached"
+              },
+              "pruned": {
+                "type": "boolean",
+                "description": "True if maxNodes limit reached"
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "code": "VIDEO_NOT_FOUND",
+          "description": "Video ID not found in collection"
+        },
+        {
+          "code": "NO_CONNECTIONS",
+          "description": "Video has no connections"
+        }
+      ],
+      "performance": {
+        "target": "<200ms for depth=2, 20 initial connections"
+      }
+    },
+    {
+      "name": "saveConnection",
+      "description": "Persist a discovered connection to IndexedDB",
+      "parameters": {
+        "type": "object",
+        "required": ["connection"],
+        "properties": {
+          "connection": {
+            "$ref": "#/definitions/VideoConnection",
+            "description": "Connection to save (id will be generated if not provided)"
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Saved connection ID"
+          }
+        }
+      },
+      "errors": [
+        {
+          "code": "VALIDATION_ERROR",
+          "description": "Connection schema validation failed"
+        },
+        {
+          "code": "DUPLICATE_CONNECTION",
+          "description": "Connection already exists (same source+target+type)"
+        },
+        {
+          "code": "DB_ERROR",
+          "description": "IndexedDB write failed"
+        }
+      ],
+      "performance": {
+        "target": "<20ms (single write)"
+      }
+    },
+    {
+      "name": "validateConnection",
+      "description": "Mark a connection as validated (user confirmed)",
+      "parameters": {
+        "type": "object",
+        "required": ["connectionId", "validated"],
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "description": "Connection ID to validate"
+          },
+          "validated": {
+            "type": "boolean",
+            "description": "True = confirmed, False = rejected"
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "required": ["success"],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "True if validation saved"
+          }
+        }
+      },
+      "errors": [
+        {
+          "code": "CONNECTION_NOT_FOUND",
+          "description": "Connection ID not found in IndexedDB"
+        },
+        {
+          "code": "DB_ERROR",
+          "description": "IndexedDB update failed"
+        }
+      ],
+      "performance": {
+        "target": "<20ms (single update)"
+      }
+    },
+    {
+      "name": "refreshConnections",
+      "description": "Re-discover connections for a video (useful after metadata updates)",
+      "parameters": {
+        "type": "object",
+        "required": ["videoId"],
+        "properties": {
+          "videoId": {
+            "type": "string",
+            "description": "Video ID to refresh connections for"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "strategy": {
+                "type": "string",
+                "enum": ["auto", "fast", "semantic", "cross-domain"],
+                "default": "auto"
+              },
+              "deleteExisting": {
+                "type": "boolean",
+                "default": false,
+                "description": "Delete existing connections before refresh"
+              }
+            }
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "required": ["connectionsAdded", "connectionsDeleted"],
+        "properties": {
+          "connectionsAdded": {
+            "type": "integer",
+            "description": "New connections created"
+          },
+          "connectionsDeleted": {
+            "type": "integer",
+            "description": "Old connections removed"
+          }
+        }
+      },
+      "errors": [
+        {
+          "code": "VIDEO_NOT_FOUND",
+          "description": "Video ID not found in collection"
+        }
+      ],
+      "performance": {
+        "target": "<1s (discovery + save operations)"
+      }
+    }
+  ],
+  "definitions": {
+    "VideoConnection": {
+      "type": "object",
+      "required": [
+        "sourceVideoId",
+        "targetVideoId",
+        "connectionType",
+        "confidence",
+        "reasoning",
+        "evidence",
+        "strategy",
+        "discoveredAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "UUID v4 (generated on save)",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "sourceVideoId": {
+          "type": "string",
+          "description": "Origin video ID",
+          "minLength": 1
+        },
+        "targetVideoId": {
+          "type": "string",
+          "description": "Related video ID",
+          "minLength": 1
+        },
+        "connectionType": {
+          "type": "string",
+          "enum": ["thematic", "sequential", "complementary", "same-creator"],
+          "description": "Connection type"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "Similarity score (0.0 = no match, 1.0 = perfect match)"
+        },
+        "reasoning": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500,
+          "description": "AI-generated explanation (1-2 sentences)"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "minItems": 0,
+          "maxItems": 3,
+          "description": "Source excerpts (quotes from summaries/notes)"
+        },
+        "strategy": {
+          "type": "string",
+          "enum": ["fast", "semantic", "cross-domain"],
+          "description": "Discovery strategy used"
+        },
+        "discoveredAt": {
+          "type": "integer",
+          "description": "Unix timestamp (milliseconds)"
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Extensible metadata",
+          "properties": {
+            "queryText": {
+              "type": "string",
+              "description": "Original query that discovered this connection"
+            },
+            "strategyWeights": {
+              "type": "object",
+              "description": "Signal weights used"
+            },
+            "signalScores": {
+              "type": "object",
+              "description": "Individual signal scores"
+            }
+          }
+        },
+        "validated": {
+          "type": ["boolean", "null"],
+          "description": "User validation status (null = not validated)"
+        },
+        "validatedAt": {
+          "type": ["integer", "null"],
+          "description": "Validation timestamp (null if not validated)"
+        }
+      }
+    }
+  }
+}

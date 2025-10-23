@@ -68,8 +68,8 @@ export const AIConfig = {
   models: {
     // Summary generation
     summary: {
-      preferred: 'summary:latest',
-      alternatives: ['qwen3:4B', 'qwen3:8B'],
+      preferred: 'qwen3:4B',
+      alternatives: ['qwen3:8B'],
       minSize: '4B',
       temperature: 0.7
     },

@@ -8,7 +8,7 @@ import { AIConfig, getModelPreferences } from './AIConfiguration.js';
  * AIModelSelector - Intelligent model selection for different AI tasks
  * 
  * Task-Specific Model Selection:
- * - Summary: summary:latest (fine-tuned) or qwen3:4B (fallback)
+ * - Summary: qwen3:4B 
  * - Category: qwen3:4B (best for classification)
  * - Tags: qwen3:2B (fast, sufficient for tag generation)
  * - Embeddings: nomic-embed-text (specialized embedding model)
