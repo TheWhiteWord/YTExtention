@@ -1,11 +1,14 @@
 // AICoordinator.js - AI Service Orchestration for YouTube Knowledge Shelf
-// Coordinates existing AI services (DynamicSummarizer, ConnectionDiscovery, etc.) 
+// Coordinates existing AI services (Summarizer, ConnectionDiscovery, etc.) 
 // for enhanced UI integration without modifying core AI functionality
 
-import { DynamicSummarizer } from './DynamicSummarizer.js';
+import { Summarizer } from './Summarizer.js';
 import { ConnectionDiscoverySystem } from './ConnectionDiscovery.js';
-import { AIPromptTemplates } from './AIPromptTemplates.js';
+import { PromptTemplates } from './PromptTemplates.js';
+import { AIModelSelector } from './AIModelSelector.js';
 import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
+import { ollamaClient } from './OllamaAPIClient.js';
+import { AIConfig } from './AIConfiguration.js';
 
 /**
  * AICoordinator - Orchestrates existing AI services for UI integration
@@ -15,35 +18,479 @@ import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.
  * - Provides simplified UI-focused interfaces 
  * - Coordinates multiple AI services for complex operations
  * - Manages AI availability detection and graceful degradation
+ * - Sequential processing pipeline: metadata → summary → category → tags
  */
 class AICoordinator {
   constructor() {
     this.services = {
-      summarizer: new DynamicSummarizer(),
+      summarizer: new Summarizer(),
       connectionDiscovery: new ConnectionDiscoverySystem(),
-      promptTemplates: new AIPromptTemplates()
+      promptTemplates: new PromptTemplates(),
+      modelSelector: new AIModelSelector()
     };
     
     this.availability = {
       ollama: null,           // null = unknown, true = available, false = unavailable
       lastChecked: null,
       models: [],
-      preferredModel: 'qwen3:4B'
+      preferredModel: AIConfig.models.general.preferred
     };
 
     this.hydrateAvailabilityFromCache();
     
     this.processingQueue = new Map();  // Track ongoing AI operations
     this.cache = new Map();            // Cache recent AI results
-    this.maxCacheSize = 100;
+    this.maxCacheSize = AIConfig.cache.maxSize;
     
     // Initialize availability check
     this.checkOllamaAvailability();
   }
 
   /**
-   * Orchestrate complete AI processing for a video entry
+   * Process video with sequential AI pipeline: metadata → summary → category → tags
+   * NEW ARCHITECTURE: Context accumulation for better results
+   * 
+   * @param {Object} videoData - Video metadata (youtubeId, title, channelTitle, description, etc.)
+   * @param {Object} options - Processing options
+   * @param {Function} options.onProgress - Progress callback (progress, stage, data)
+   * @param {boolean} options.generateSummary - Generate AI summary (default: true)
+   * @param {boolean} options.generateCategory - Generate category (default: true)
+   * @param {boolean} options.generateTags - Generate tags (default: true)
+   * @param {boolean} options.discoverConnections - Discover connections (default: false)
+   * @param {string[]} options.existingCategories - Existing categories for preference
+   * @param {string[]} options.existingTags - Existing tags for deduplication
+   * @param {string} options.guidance - User guidance for AI processing
+   * @returns {Promise<Object>} Processing results with aiInsights
+   */
+  async processVideo(videoData, options = {}) {
+    const processingId = this.generateProcessingId();
+    const startTime = Date.now();
+    
+    try {
+      // Track processing status
+      this.processingQueue.set(processingId, {
+        status: 'processing',
+        progress: 0,
+        stage: 'initializing',
+        videoId: videoData.youtubeId
+      });
+
+      // Emit processing started event
+      this.emitProcessingEvent(processingId, 'processing', {
+        videoId: videoData.youtubeId,
+        progress: 0,
+        stage: 'initializing'
+      });
+
+      if (options.onProgress) {
+        options.onProgress(0, 'initializing', { videoId: videoData.youtubeId });
+      }
+
+      const results = {
+        processingId,
+        videoId: videoData.youtubeId,
+        aiInsights: {
+          summary: null,
+          suggestedCategory: null,
+          generatedTags: [],
+          confidence: 0,
+          processingStatus: 'pending',
+          lastProcessed: null,
+          ollamaModel: null,
+          promptVersion: this.services.promptTemplates.getVersion(),
+          errorMessage: null
+        },
+        processingMetadata: {
+          startTime,
+          endTime: null,
+          duration: null,
+          stages: [],
+          errors: [],
+          modelsUsed: []
+        }
+      };
+
+      // Check AI availability first
+      if (!await this.isAIAvailable()) {
+        results.aiInsights.processingStatus = 'offline';
+        results.aiInsights.errorMessage = 'Ollama not available - AI processing skipped';
+        results.processingMetadata.endTime = Date.now();
+        results.processingMetadata.duration = results.processingMetadata.endTime - startTime;
+        
+        this.emitProcessingEvent(processingId, 'offline', results);
+        return results;
+      }
+
+      // Sequential processing pipeline with context accumulation
+      const context = {
+        summary: null,
+        category: null,
+        tags: []
+      };
+
+      let totalConfidence = 0;
+      let successfulSteps = 0;
+
+      // STEP 1: Generate Summary (20-50% progress)
+      if (options.generateSummary !== false) {
+        try {
+          this.updateProgress(processingId, 20, 'generating-summary');
+          if (options.onProgress) {
+            options.onProgress(20, 'generating-summary', {});
+          }
+
+          const summaryResult = await this.generateSummary(videoData, options, processingId);
+          
+          if (summaryResult.success) {
+            context.summary = summaryResult.summary;
+            results.aiInsights.summary = summaryResult.summary;
+            results.processingMetadata.modelsUsed.push(summaryResult.model);
+            totalConfidence += summaryResult.confidence;
+            successfulSteps++;
+            
+            results.processingMetadata.stages.push({
+              stage: 'summary',
+              success: true,
+              model: summaryResult.model,
+              duration: summaryResult.duration
+            });
+          } else {
+            results.processingMetadata.errors.push({
+              stage: 'summary',
+              error: summaryResult.error
+            });
+            
+            results.processingMetadata.stages.push({
+              stage: 'summary',
+              success: false,
+              error: summaryResult.error
+            });
+          }
+
+          this.updateProgress(processingId, 50, 'summary-complete');
+          if (options.onProgress) {
+            options.onProgress(50, 'summary-complete', { summary: context.summary });
+          }
+        } catch (error) {
+          console.error('Summary generation failed:', error);
+          results.processingMetadata.errors.push({
+            stage: 'summary',
+            error: error.message
+          });
+        }
+      }
+
+      // STEP 2: Generate Category (50-70% progress) - Uses summary context
+      if (options.generateCategory !== false) {
+        try {
+          this.updateProgress(processingId, 50, 'generating-category');
+          if (options.onProgress) {
+            options.onProgress(50, 'generating-category', {});
+          }
+
+          const categoryResult = await this.generateCategory(videoData, context, options, processingId);
+          
+          if (categoryResult.success) {
+            context.category = categoryResult.category;
+            results.aiInsights.suggestedCategory = categoryResult.category;
+            results.processingMetadata.modelsUsed.push(categoryResult.model);
+            totalConfidence += categoryResult.confidence;
+            successfulSteps++;
+            
+            results.processingMetadata.stages.push({
+              stage: 'category',
+              success: true,
+              model: categoryResult.model,
+              duration: categoryResult.duration
+            });
+          } else {
+            results.processingMetadata.errors.push({
+              stage: 'category',
+              error: categoryResult.error
+            });
+            
+            results.processingMetadata.stages.push({
+              stage: 'category',
+              success: false,
+              error: categoryResult.error
+            });
+          }
+
+          this.updateProgress(processingId, 70, 'category-complete');
+          if (options.onProgress) {
+            options.onProgress(70, 'category-complete', { category: context.category });
+          }
+        } catch (error) {
+          console.error('Category generation failed:', error);
+          results.processingMetadata.errors.push({
+            stage: 'category',
+            error: error.message
+          });
+        }
+      }
+
+      // STEP 3: Generate Tags (70-90% progress) - Uses summary + category context
+      if (options.generateTags !== false) {
+        try {
+          this.updateProgress(processingId, 70, 'generating-tags');
+          if (options.onProgress) {
+            options.onProgress(70, 'generating-tags', {});
+          }
+
+          const tagsResult = await this.generateTags(videoData, context, options, processingId);
+          
+          if (tagsResult.success) {
+            context.tags = tagsResult.tags;
+            results.aiInsights.generatedTags = tagsResult.tags;
+            results.processingMetadata.modelsUsed.push(tagsResult.model);
+            totalConfidence += tagsResult.confidence;
+            successfulSteps++;
+            
+            results.processingMetadata.stages.push({
+              stage: 'tags',
+              success: true,
+              model: tagsResult.model,
+              duration: tagsResult.duration
+            });
+          } else {
+            results.processingMetadata.errors.push({
+              stage: 'tags',
+              error: tagsResult.error
+            });
+            
+            results.processingMetadata.stages.push({
+              stage: 'tags',
+              success: false,
+              error: tagsResult.error
+            });
+          }
+
+          this.updateProgress(processingId, 90, 'tags-complete');
+          if (options.onProgress) {
+            options.onProgress(90, 'tags-complete', { tags: context.tags });
+          }
+        } catch (error) {
+          console.error('Tag generation failed:', error);
+          results.processingMetadata.errors.push({
+            stage: 'tags',
+            error: error.message
+          });
+        }
+      }
+
+      // Calculate overall confidence
+      if (successfulSteps > 0) {
+        results.aiInsights.confidence = totalConfidence / successfulSteps;
+        results.aiInsights.processingStatus = 'complete';
+      } else {
+        results.aiInsights.confidence = 0;
+        results.aiInsights.processingStatus = 'error';
+        results.aiInsights.errorMessage = 'All processing steps failed';
+      }
+
+      results.aiInsights.lastProcessed = new Date().toISOString();
+      results.aiInsights.ollamaModel = results.processingMetadata.modelsUsed.join(', ');
+
+      // Finalize processing
+      results.processingMetadata.endTime = Date.now();
+      results.processingMetadata.duration = results.processingMetadata.endTime - startTime;
+      
+      this.updateProgress(processingId, 100, 'complete');
+      if (options.onProgress) {
+        options.onProgress(100, 'complete', results);
+      }
+
+      // Cache results for future use
+      this.cacheResult(videoData.youtubeId, results);
+
+      // Emit completion event
+      this.emitProcessingEvent(processingId, 'complete', results);
+
+      return results;
+
+    } catch (error) {
+      console.error('AI processing failed:', error);
+      
+      const errorResult = {
+        processingId,
+        videoId: videoData.youtubeId,
+        aiInsights: {
+          summary: null,
+          suggestedCategory: null,
+          generatedTags: [],
+          confidence: 0,
+          processingStatus: 'error',
+          errorMessage: error.message,
+          lastProcessed: new Date().toISOString(),
+          ollamaModel: null,
+          promptVersion: this.services.promptTemplates.getVersion()
+        },
+        processingMetadata: {
+          startTime,
+          endTime: Date.now(),
+          duration: Date.now() - startTime,
+          stages: [],
+          errors: [{ stage: 'overall', error: error.message }],
+          modelsUsed: []
+        }
+      };
+      
+      // Emit error event
+      this.emitProcessingEvent(processingId, 'error', errorResult);
+      
+      if (options.onProgress) {
+        options.onProgress(0, 'error', { error: error.message });
+      }
+      
+      return errorResult;
+    } finally {
+      // Clean up processing queue
+      this.processingQueue.delete(processingId);
+    }
+  }
+
+  /**
+   * Generate summary using appropriate model
+   * @private
+   */
+  async generateSummary(videoData, options, processingId) {
+    const startTime = Date.now();
+    
+    try {
+      // Use new unified Summarizer (T053)
+      const result = await this.services.summarizer.generateSummary(videoData, options);
+      
+      return {
+        success: true,
+        summary: result.summary,
+        summaryConfidence: result.summaryConfidence,
+        summarySources: result.summarySources,
+        summaryGeneratedAt: result.summaryGeneratedAt,
+        chapterSummaries: result.chapterSummaries,
+        model: result.metadata.model,
+        confidence: result.summaryConfidence,
+        duration: Date.now() - startTime,
+        metadata: result.metadata
+      };
+    } catch (error) {
+      console.error('Summary generation failed:', error);
+      return {
+        success: false,
+        error: error.message,
+        duration: Date.now() - startTime
+      };
+    }
+  }
+
+  /**
+   * Generate category using appropriate model and context
+   * @private
+   */
+  async generateCategory(videoData, context, options, processingId) {
+    const startTime = Date.now();
+    
+    try {
+      // Select appropriate model for category task
+      const modelSelection = await this.services.modelSelector.selectModel('category');
+
+      // Generate prompt with context from summary
+      const prompt = this.services.promptTemplates.generateCategoryPrompt(videoData, {
+        summary: context.summary,
+        existingCategories: options.existingCategories || [],
+        guidance: options.guidance
+      });
+
+      // Call Ollama API
+      const response = await this.callOllamaGenerate(modelSelection.model, prompt);
+      
+      // Parse and validate category
+      const category = this.services.promptTemplates.parseCategoryResponse(response);
+
+      return {
+        success: true,
+        category,
+        model: modelSelection.model,
+        confidence: 0.85,
+        duration: Date.now() - startTime
+      };
+    } catch (error) {
+      console.error('Category generation failed:', error);
+      return {
+        success: false,
+        error: error.message,
+        duration: Date.now() - startTime
+      };
+    }
+  }
+
+  /**
+   * Generate tags using appropriate model and accumulated context
+   * @private
+   */
+  async generateTags(videoData, context, options, processingId) {
+    const startTime = Date.now();
+    
+    try {
+      // Select appropriate model for tags task
+      const modelSelection = await this.services.modelSelector.selectModel('tags');
+
+      // Extract suggestedTags from videoData if available (from DescriptionFilter)
+      const suggestedTags = videoData.extractedMetadata?.suggestedTags || 
+                           videoData.filteredMetadata?.suggestedTags || 
+                           [];
+
+      // Generate prompt with full context from summary + category + suggestedTags
+      const prompt = this.services.promptTemplates.generateTagsPrompt(videoData, {
+        summary: context.summary,
+        category: context.category,
+        suggestedTags: suggestedTags, // Hashtags from description (hints, not required)
+        userTags: options.userTags || [], // User's manual tags (MUST include)
+        existingTags: options.existingTags || [],
+        maxTags: options.maxTags || 8,
+        guidance: options.guidance
+      });
+
+      // Call Ollama API
+      const response = await this.callOllamaGenerate(modelSelection.model, prompt);
+      
+      // Parse and validate tags
+      const tags = this.services.promptTemplates.parseTagsResponse(response, options.maxTags || 20);
+
+      return {
+        success: true,
+        tags,
+        model: modelSelection.model,
+        confidence: 0.85,
+        duration: Date.now() - startTime
+      };
+    } catch (error) {
+      console.error('Tag generation failed:', error);
+      return {
+        success: false,
+        error: error.message,
+        duration: Date.now() - startTime
+      };
+    }
+  }
+
+  /**
+   * Call Ollama generate API
+   * @private
+   */
+  async callOllamaGenerate(model, prompt, options = {}) {
+    const result = await ollamaClient.generate(model, prompt, {
+      temperature: options.temperature || AIConfig.ollama.defaultTemperature,
+      maxTokens: options.maxTokens,
+      timeout: options.timeout
+    });
+    
+    return result.response;
+  }
+
+  /**
+   * LEGACY METHOD: Orchestrate complete AI processing for a video entry
    * Coordinates multiple AI services for comprehensive analysis
+   * @deprecated Use processVideo() for new sequential pipeline
    */
   async processVideoEntry(videoData, options = {}) {
     const processingId = this.generateProcessingId();
@@ -290,40 +737,33 @@ class AICoordinator {
    */
   async checkOllamaAvailability() {
     try {
-      const response = await fetch('http://127.0.0.1:11434/api/tags', {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' }
+      const data = await ollamaClient.getTags({
+        timeout: AIConfig.ollama.healthCheckTimeout
+      });
+      
+      this.availability.ollama = true;
+      this.availability.models = data.models?.map(m => m.name) || [];
+      this.availability.lastChecked = new Date().toISOString();
+      
+      // Update preferred model if needed
+      if (this.availability.models.length > 0 && 
+          !this.availability.models.includes(this.availability.preferredModel)) {
+        this.availability.preferredModel = this.availability.models[0];
+      }
+
+      setOllamaStatusCache({
+        connected: true,
+        lastChecked: Date.now(),
+        models: this.availability.models,
+        healthScore: 1,
+        recommendedModel: this.availability.preferredModel,
+        source: 'AICoordinator'
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        
-        this.availability.ollama = true;
-        this.availability.models = data.models?.map(m => m.name) || [];
-        this.availability.lastChecked = new Date().toISOString();
-        
-        // Update preferred model if needed
-        if (this.availability.models.length > 0 && 
-            !this.availability.models.includes(this.availability.preferredModel)) {
-          this.availability.preferredModel = this.availability.models[0];
-        }
-
-        setOllamaStatusCache({
-          connected: true,
-          lastChecked: Date.now(),
-          models: this.availability.models,
-          healthScore: 1,
-          recommendedModel: this.availability.preferredModel,
-          source: 'AICoordinator'
-        });
-
-        // Emit availability event
-        this.emitOllamaEvent(true, this.availability.models);
-        
-        return true;
-      } else {
-        throw new Error(`Ollama API error: ${response.status}`);
-      }
+      // Emit availability event
+      this.emitOllamaEvent(true, this.availability.models);
+      
+      return true;
     } catch (error) {
       console.error('Ollama availability check failed:', error);
       
@@ -354,7 +794,7 @@ class AICoordinator {
     // Check cached status first
     if (this.availability.ollama !== null && this.availability.lastChecked) {
       const cacheAge = Date.now() - new Date(this.availability.lastChecked).getTime();
-      if (cacheAge < 30000) { // 30 second cache
+      if (cacheAge < AIConfig.cache.ttl) {
         return this.availability.ollama;
       }
     }
@@ -363,7 +803,7 @@ class AICoordinator {
     const sharedCache = getOllamaStatusCache();
     if (sharedCache && sharedCache.lastChecked) {
       const sharedAge = Date.now() - sharedCache.lastChecked;
-      if (sharedAge < 30000) {
+      if (sharedAge < AIConfig.cache.ttl) {
         this.availability.ollama = sharedCache.connected;
         this.availability.models = sharedCache.models;
         this.availability.lastChecked = new Date(sharedCache.lastChecked).toISOString();
@@ -411,12 +851,15 @@ class AICoordinator {
     return 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
   }
 
-  updateProgress(processingId, progress) {
+  updateProgress(processingId, progress, stage = null) {
     const status = this.processingQueue.get(processingId) || {};
     status.progress = progress;
+    if (stage) {
+      status.stage = stage;
+    }
     this.processingQueue.set(processingId, status);
     
-    this.emitProcessingEvent(processingId, 'progress', { progress });
+    this.emitProcessingEvent(processingId, 'progress', { progress, stage });
   }
 
   formatConnectionsForUI(connectionResult) {
@@ -478,19 +921,12 @@ Respond with JSON: { "type": "intent", "confidence": 0.8, "parameters": {} }
 `;
 
     try {
-      const response = await fetch('http://127.0.0.1:11434/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: this.availability.preferredModel,
-          prompt: intentPrompt,
-          stream: false,
-          options: { temperature: 0.3 }
-        })
-      });
-
-      const result = await response.json();
-      return JSON.parse(result.response);
+      const response = await this.callOllamaGenerate(
+        this.availability.preferredModel,
+        intentPrompt,
+        { temperature: 0.3 }
+      );
+      return JSON.parse(response);
     } catch (error) {
       console.error('Intent analysis failed:', error);
       return { type: 'search', confidence: 0.5, parameters: {} };
@@ -515,23 +951,17 @@ Keep responses concise and actionable.
     try {
       const startTime = performance.now();
       
-      const response = await fetch('http://127.0.0.1:11434/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: this.availability.preferredModel,
-          prompt: responsePrompt,
-          stream: false,
-          options: { temperature: 0.7 }
-        })
-      });
-
-      const result = await response.json();
+      const response = await this.callOllamaGenerate(
+        this.availability.preferredModel,
+        responsePrompt,
+        { temperature: 0.7 }
+      );
+      
       const processingTime = performance.now() - startTime;
 
       return {
-        answer: result.response,
-        suggestedQueries: this.extractSuggestedQueries(result.response),
+        answer: response,
+        suggestedQueries: this.extractSuggestedQueries(response),
         confidence: 0.8,
         processingTime
       };
@@ -625,8 +1055,15 @@ Keep responses concise and actionable.
     
     // Emit to document for UI components to listen (browser environment)
     if (typeof document !== 'undefined' && typeof CustomEvent !== 'undefined') {
-      const event = new CustomEvent('ai-processing-update', { detail: eventData });
-      document.dispatchEvent(event);
+      try {
+        const event = new CustomEvent('ai-processing-update', { detail: eventData });
+        document.dispatchEvent(event);
+      } catch (error) {
+        // JSDOM environment may have issues with CustomEvent - log and continue
+        if (process && process.env && process.env.NODE_ENV !== 'production') {
+          console.warn('[AICoordinator] Failed to dispatch processing event:', error.message);
+        }
+      }
     }
     
     // Also store in processing queue for polling
@@ -652,8 +1089,15 @@ Keep responses concise and actionable.
     };
     
     if (typeof document !== 'undefined' && typeof CustomEvent !== 'undefined') {
-      const event = new CustomEvent('ollama-status-update', { detail: eventData });
-      document.dispatchEvent(event);
+      try {
+        const event = new CustomEvent('ollama-status-update', { detail: eventData });
+        document.dispatchEvent(event);
+      } catch (error) {
+        // JSDOM environment may have issues with CustomEvent - log and continue
+        if (process && process.env && process.env.NODE_ENV !== 'production') {
+          console.warn('[AICoordinator] Failed to dispatch Ollama event:', error.message);
+        }
+      }
     }
     
     // Console output for Node.js environment

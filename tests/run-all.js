@@ -14,10 +14,25 @@
  */
 
 import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
+import { AIModelSelectorTestSuite } from './unit/services/ai-model-selector.test.js';
+import { AIPromptTemplatesTestSuite } from './unit/services/ai-prompt-templates.test.js';
+import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
+import { OllamaAvailabilityTestSuite } from './unit/services/ollama-availability.test.js';
 import { DataModelsTestSuite } from './unit/models/data-models.test.js';
 import { ContractTestSuite } from './contract/contracts.test.js';
+import { CategoryTagContractTestSuite } from './contract/category-tag-management.test.js';
+import { SaveVideoContractTestSuite } from './contract/save-video.test.js';
 import { IntegrationTestSuite } from './integration/integration.test.js';
+import { VideoMetadataExtractionTestSuite } from './integration/video-metadata-extraction.test.js';
+import { SaveWorkflowTestSuite } from './integration/save-workflow.test.js';
+import { AIProcessingWorkflowTestSuite } from './integration/ai-processing.test.js';
 import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
+import { MultiSelectDropdownTestSuite } from './unit/lib/multiselect-dropdown.test.js';
+import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
+import { OllamaPrerequisiteTestSuite } from './unit/services/ollama-prerequisite.test.js';
+import { ValidationTestSuite } from './unit/validation/save-form-validation.test.js';
+import { E2ESaveValidationTestSuite } from './integration/e2e-save-validation.test.js';
+import { LibraryViewTestSuite } from './integration/library-view.test.js';
 import { testWithRealModels } from './test-real-models.js';
 import fs from 'fs';
 import path from 'path';
@@ -71,7 +86,7 @@ class MasterTestRunner {
     const requiredFiles = [
       '../manifest.json',
       '../background.js',
-      '../popup.js',
+      '../sidepanel.js',
       '../content.js',
       '../services/AICoordinator.js',
       '../services/OllamaDetection.js',
@@ -365,16 +380,31 @@ class MasterTestRunner {
         // Full test suite
         if (this.options.runUnit) {
           await this.runTestSuite(AIServicesTestSuite, 'AI Services Tests');
+          await this.runTestSuite(AIModelSelectorTestSuite, 'AI Model Selector Tests');
+          await this.runTestSuite(AIPromptTemplatesTestSuite, 'AI Prompt Templates Tests');
+          await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');
+          await this.runTestSuite(OllamaAvailabilityTestSuite, 'Ollama Availability Service Tests');
           await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
           await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
+          await this.runTestSuite(MultiSelectDropdownTestSuite, 'MultiSelectDropdown Component Tests');
+          await this.runTestSuite(PreviewModalTestSuite, 'PreviewModal Component Tests');
+          await this.runTestSuite(OllamaPrerequisiteTestSuite, 'OllamaPrerequisiteChecker Tests');
+          await this.runTestSuite(ValidationTestSuite, 'Save Form Validation Tests');
         }
 
         if (this.options.runContract) {
           await this.runTestSuite(ContractTestSuite, 'Contract Tests');
+          await this.runTestSuite(CategoryTagContractTestSuite, 'Category/Tag Management Contract Tests');
+          await this.runTestSuite(SaveVideoContractTestSuite, 'Save Video Workflow Contract Tests');
         }
 
         if (this.options.runIntegration) {
           await this.runTestSuite(IntegrationTestSuite, 'Integration Tests');
+          await this.runTestSuite(VideoMetadataExtractionTestSuite, 'Video Metadata Extraction Tests');
+          await this.runTestSuite(SaveWorkflowTestSuite, 'Save Workflow Integration Tests');
+          await this.runTestSuite(AIProcessingWorkflowTestSuite, 'AI Processing Workflow Integration Tests');
+          await this.runTestSuite(E2ESaveValidationTestSuite, 'E2E Save Validation Tests');
+          await this.runTestSuite(LibraryViewTestSuite, 'Library View Integration Tests');
         }
       }
 

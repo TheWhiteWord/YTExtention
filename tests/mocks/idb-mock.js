@@ -12,12 +12,12 @@ const mockDB = {
     const data = new Map();
     return {
       add: async (value, key) => {
-        const id = key || value.videoEntryId || value.collectionId || value.queryId || value.connectionId || Math.random().toString();
+        const id = key || value.videoEntryId || value.collectionId || value.queryId || value.connectionId || value.categoryId || value.tagId || Math.random().toString();
         data.set(id, value);
         return id;
       },
       put: async (value, key) => {
-        const id = key || value.videoEntryId || value.collectionId || value.queryId || value.connectionId || Math.random().toString();
+        const id = key || value.videoEntryId || value.collectionId || value.queryId || value.connectionId || value.categoryId || value.tagId || Math.random().toString();
         data.set(id, value);
         return id;
       },
@@ -38,18 +38,30 @@ const mockDB = {
         return data.size;
       },
       createIndex: () => {},
-      index: (name) => ({
+      index: (indexName) => ({
         getAll: async () => Array.from(data.values()),
-        get: async (key) => Array.from(data.values()).find(v => v[name] === key) || null
+        get: async (key) => {
+          // Extract the actual field name from index name (e.g., byNormalizedName -> normalizedName)
+          const fieldName = indexName.startsWith('by') ? 
+            indexName.charAt(2).toLowerCase() + indexName.slice(3) : 
+            indexName;
+          return Array.from(data.values()).find(v => v[fieldName] === key) || null;
+        }
       })
     };
   }
 };
 
 const mockIDB = {
+  // Track database versions per database name
+  versions: new Map(),
+  
   openDB: async (name, version, config) => {
-    // Run upgrade if provided
-    if (config && config.upgrade) {
+    // Get current version for this database
+    const currentVersion = mockIDB.versions.get(name) || 0;
+    
+    // Run upgrade if version increased
+    if (config && config.upgrade && version > currentVersion) {
       const upgradeDB = {
         createObjectStore: (storeName, options) => {
           mockDB.stores.set(storeName, mockDB.createMockStore());
@@ -59,12 +71,43 @@ const mockIDB = {
           contains: (name) => mockDB.stores.has(name)
         }
       };
-      config.upgrade(upgradeDB, 0, version, {
+      config.upgrade(upgradeDB, currentVersion, version, {
         objectStore: (name) => mockDB.stores.get(name) || mockDB.createMockStore()
       });
+      
+      // Update version after successful upgrade
+      mockIDB.versions.set(name, version);
     }
 
     return {
+      db: {
+        version: version,
+        objectStoreNames: {
+          contains: (name) => mockDB.stores.has(name),
+          *[Symbol.iterator]() {
+            yield* mockDB.stores.keys();
+          }
+        },
+        transaction: (stores, mode) => {
+          const storeNames = Array.isArray(stores) ? stores : [stores];
+          return {
+            objectStore: (name) => {
+              if (!mockDB.stores.has(name)) {
+                mockDB.stores.set(name, mockDB.createMockStore());
+              }
+              const store = mockDB.stores.get(name);
+              return {
+                ...store,
+                indexNames: ['byNormalizedName', 'byUsageCount', 'byCreatedAt', 'byCreatedBy', 'byLastUsed'],
+                index: store.index
+              };
+            },
+            done: Promise.resolve()
+          };
+        },
+        close: () => {}
+      },
+      close: () => {},
       transaction: (stores, mode) => {
         const storeNames = Array.isArray(stores) ? stores : [stores];
         return {
@@ -99,6 +142,22 @@ const mockIDB = {
         const store = mockDB.stores.get(storeName);
         return store ? store.getAll() : [];
       },
+      getFromIndex: async (storeName, indexName, key) => {
+        const store = mockDB.stores.get(storeName);
+        if (store) {
+          const index = store.index(indexName);
+          return index.get(key);
+        }
+        return null;
+      },
+      getAllFromIndex: async (storeName, indexName, key) => {
+        const store = mockDB.stores.get(storeName);
+        if (store) {
+          const index = store.index(indexName);
+          return index.getAll(key);
+        }
+        return [];
+      },
       delete: async (storeName, key) => {
         const store = mockDB.stores.get(storeName);
         if (store) {
@@ -115,15 +174,90 @@ const mockIDB = {
         return store;
       },
       objectStoreNames: {
-        contains: (name) => mockDB.stores.has(name)
+        contains: (name) => mockDB.stores.has(name),
+        *[Symbol.iterator]() {
+          yield* mockDB.stores.keys();
+        }
       }
     };
+  },
+  
+  // Helper to cleanup all stores (for testing)
+  cleanup: () => {
+    mockDB.stores.clear();
+    mockIDB.versions.clear();
   }
 };
 
 // For Node.js testing environment
 if (typeof globalThis !== 'undefined' && typeof globalThis.window === 'undefined') {
   globalThis.mockIDB = mockIDB;
+  
+  // Also mock the global indexedDB object for tests that reference it directly
+  globalThis.indexedDB = {
+    open: (name, version) => {
+      return mockIDB.openDB(name, version, {
+        upgrade: (db) => {
+          // Create stores on upgrade if they don't exist
+          if (!db.objectStoreNames.contains('videoEntries')) {
+            db.createObjectStore('videoEntries');
+          }
+          if (!db.objectStoreNames.contains('categories')) {
+            db.createObjectStore('categories');
+          }
+          if (!db.objectStoreNames.contains('tags')) {
+            db.createObjectStore('tags');
+          }
+          if (!db.objectStoreNames.contains('userQueries')) {
+            db.createObjectStore('userQueries');
+          }
+          if (!db.objectStoreNames.contains('knowledgeConnections')) {
+            db.createObjectStore('knowledgeConnections');
+          }
+          if (!db.objectStoreNames.contains('uiState')) {
+            db.createObjectStore('uiState');
+          }
+        }
+      });
+    }
+  };
+}
+
+// Helper function to setup mock IDB for tests
+export function setupMockIDB() {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.window === 'undefined') {
+    globalThis.mockIDB = mockIDB;
+    
+    // Also mock the global indexedDB object
+    globalThis.indexedDB = {
+      open: (name, version) => {
+        return mockIDB.openDB(name, version, {
+          upgrade: (db) => {
+            // Create stores on upgrade if they don't exist
+            if (!db.objectStoreNames.contains('videoEntries')) {
+              db.createObjectStore('videoEntries');
+            }
+            if (!db.objectStoreNames.contains('categories')) {
+              db.createObjectStore('categories');
+            }
+            if (!db.objectStoreNames.contains('tags')) {
+              db.createObjectStore('tags');
+            }
+            if (!db.objectStoreNames.contains('userQueries')) {
+              db.createObjectStore('userQueries');
+            }
+            if (!db.objectStoreNames.contains('knowledgeConnections')) {
+              db.createObjectStore('knowledgeConnections');
+            }
+            if (!db.objectStoreNames.contains('uiState')) {
+              db.createObjectStore('uiState');
+            }
+          }
+        });
+      }
+    };
+  }
+  return mockIDB;
 }
 
 export default mockIDB;

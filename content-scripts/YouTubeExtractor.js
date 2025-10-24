@@ -1,6 +1,9 @@
 // YouTubeExtractor.js - Converted from TypeScript (348 lines preserved)
 // Extracts comprehensive video metadata from YouTube pages
 
+'use strict';
+
+// Define the class (works in both module and script contexts)
 class YouTubeExtractor {
   constructor() {
     this.currentVideoId = null;
@@ -29,19 +32,69 @@ class YouTubeExtractor {
 
   /**
    * Extract comprehensive video metadata from the page (all original extraction logic)
+   * @param {Object} options - Extraction options
+   * @param {boolean} options.minimal - Only extract title, channel, thumbnail (default: true for auto-detection)
+   * @param {boolean} options.includeTranscript - Whether to extract transcript (default: false)
+   * @param {boolean} options.includeChapters - Whether to extract chapters (default: false)
    */
-  async extractVideoMetadata() {
+  async extractVideoMetadata(options = {}) {
+    const { minimal = false, includeTranscript = false, includeChapters = false } = options;
+    
     const videoId = this.getVideoId();
     if (!videoId) return null;
 
-    // Check cache first
-    if (this.extractionCache.has(videoId)) {
-      console.log('📋 Using cached metadata for video:', videoId);
-      return this.extractionCache.get(videoId);
+    // If video ID changed, clear cache to force fresh extraction
+    if (this.currentVideoId && this.currentVideoId !== videoId) {
+      console.log(`🔄 Video changed from ${this.currentVideoId} to ${videoId}, clearing cache`);
+      this.extractionCache.clear();
+    }
+    this.currentVideoId = videoId;
+
+    // Check cache first (only use cache if extraction options match)
+    const cacheKey = `${videoId}-minimal:${minimal}-transcript:${includeTranscript}-chapters:${includeChapters}`;
+    if (this.extractionCache.has(cacheKey)) {
+      return this.extractionCache.get(cacheKey);
     }
 
     try {
-      console.log('🔍 Extracting metadata for YouTube video:', videoId);
+      // MINIMAL MODE: Only extract what's needed for save form display
+      if (minimal) {
+        const titleElement = document.querySelector(
+          'h1.ytd-video-primary-info-renderer yt-formatted-string, ' +
+          'h1.style-scope.ytd-video-primary-info-renderer, ' +
+          'h1.ytd-watch-metadata yt-formatted-string'
+        );
+        
+        const channelElement = document.querySelector(
+          '#owner-name a, #channel-name a, ' +
+          '#owner #channel-name a, ' +
+          '.ytd-video-owner-renderer a'
+        );
+        
+        // Get video element for thumbnail
+        const videoElement = document.querySelector('video');
+        const thumbnailUrl = videoElement?.poster || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+        
+        const minimalMetadata = {
+          youtubeId: videoId,
+          title: titleElement?.textContent?.trim() || document.title.replace(' - YouTube', '') || `Video ${videoId}`,
+          channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
+          thumbnailUrl: thumbnailUrl,
+          extractedAt: new Date().toISOString(),
+          url: window.location.href,
+          extractionMode: 'minimal'
+        };
+        
+        // Cache and return minimal data
+        this.extractionCache.set(cacheKey, minimalMetadata);
+        this.lastExtractedData = minimalMetadata;
+        this.currentVideoId = videoId;
+        
+        console.log('✅ Minimal:', minimalMetadata.title.substring(0, 50));
+        return minimalMetadata;
+      }
+
+      // FULL MODE: Extract comprehensive metadata
 
       // Basic metadata from page elements (all original selectors)
       const titleElement = document.querySelector(
@@ -57,6 +110,8 @@ class YouTubeExtractor {
       );
       
       const descriptionElement = document.querySelector(
+        '#description-inline-expander yt-attributed-string span, ' +  // NEW: 2024+ YouTube layout
+        'ytd-text-inline-expander yt-attributed-string span, ' +      // NEW: Alternative selector
         '#description-text, ' +
         '.content.style-scope.ytd-video-secondary-info-renderer, ' +
         '#description .content, ' +
@@ -69,15 +124,45 @@ class YouTubeExtractor {
         '.ytd-video-view-count-renderer'
       );
 
-      // Try to get data from YouTube's initial data (original algorithm)
+      // Try to get data from YouTube's initial data
       const initialData = this.extractFromInitialData(videoId);
-      
-      // Try to get data from meta tags
       const metaData = this.extractFromMetaTags(videoId);
+      const domDescription = descriptionElement?.textContent?.trim() || '';
+      
+      console.log('📊 Full extraction:', {
+        title: titleElement?.textContent?.trim()?.substring(0, 40),
+        hasDescription: !!(initialData?.description || domDescription || metaData?.description),
+        descLength: (initialData?.description || domDescription || metaData?.description)?.length || 0
+      });
 
       // Get video element for duration
       const videoElement = document.querySelector('video');
       const duration = videoElement ? Math.floor(videoElement.duration) : 0;
+
+      // Extract transcript and chapters only if requested
+      let transcriptData = null;
+      let chapters = null;
+      
+      if (includeTranscript || includeChapters) {
+        const promises = [];
+        if (includeTranscript) {
+          promises.push(this.extractTranscript(videoId));
+        } else {
+          promises.push(Promise.resolve(null));
+        }
+        
+        if (includeChapters) {
+          promises.push(this.extractChapters());
+        } else {
+          promises.push(Promise.resolve(null));
+        }
+        
+        [transcriptData, chapters] = await Promise.all(promises);
+        console.log('✅ Additional:', { 
+          transcript: transcriptData?.length || 0, 
+          chapters: chapters?.length || 0 
+        });
+      }
 
       // Combine all sources with priority: initialData > DOM > metaData (preserved priority)
       const metadata = {
@@ -96,7 +181,7 @@ class YouTubeExtractor {
         channelId: initialData?.channelId || metaData?.channelId,
         
         description: initialData?.description || 
-                    descriptionElement?.textContent?.trim()?.slice(0, 2000) || // Limit description
+                    domDescription?.slice(0, 2000) ||  // Use DOM extraction before meta tags
                     metaData?.description || 
                     '',
         
@@ -121,22 +206,55 @@ class YouTubeExtractor {
         category: initialData?.category || metaData?.category,
         language: initialData?.language || metaData?.language || 'en',
         
+        // Transcript data (T053)
+        transcript: transcriptData?.segments || null,
+        transcriptLanguage: transcriptData?.language || null,
+        transcriptAutoGenerated: transcriptData?.autoGenerated || null,
+        transcriptExtractedAt: transcriptData?.extractedAt || null,
+        
+        // Chapters (T053)
+        chapters: chapters || null,
+        
         // Additional metadata
         extractedAt: new Date().toISOString(),
         url: window.location.href,
         watchTimePosition: videoElement?.currentTime || 0
       };
 
-      // Cache the extracted data
-      this.extractionCache.set(videoId, metadata);
+      // Cache the extracted data with options-aware key
+      this.extractionCache.set(cacheKey, metadata);
       this.lastExtractedData = metadata;
       this.currentVideoId = videoId;
       
       console.log('✅ Successfully extracted metadata:', {
         title: metadata.title,
         channel: metadata.channelTitle,
-        duration: metadata.durationSeconds
+        duration: metadata.durationSeconds,
+        hasTranscript: !!metadata.transcript,
+        transcriptSegments: metadata.transcript?.length || 0,
+        hasChapters: !!metadata.chapters,
+        chapterCount: metadata.chapters?.length || 0
       });
+
+      // Debug: Log actual transcript data
+      if (metadata.transcript && metadata.transcript.length > 0) {
+        console.log('📝 Transcript preview (first 3 segments):', 
+          metadata.transcript.slice(0, 3).map(seg => ({
+            time: `${seg.start.toFixed(1)}s - ${seg.end.toFixed(1)}s`,
+            text: seg.text.slice(0, 50) + (seg.text.length > 50 ? '...' : '')
+          }))
+        );
+      }
+
+      // Debug: Log chapter data
+      if (metadata.chapters && metadata.chapters.length > 0) {
+        console.log('📚 Chapters preview (first 3):', 
+          metadata.chapters.slice(0, 3).map(ch => ({
+            time: `${ch.start}s - ${ch.end}s`,
+            title: ch.title
+          }))
+        );
+      }
 
       return metadata;
 
@@ -156,11 +274,15 @@ class YouTubeExtractor {
 
       // Method 1: From window.ytInitialPlayerResponse
       if (window.ytInitialPlayerResponse) {
+        console.log('✅ Found ytInitialPlayerResponse on window object');
         initialPlayerResponse = window.ytInitialPlayerResponse;
+      } else {
+        console.log('⚠️ ytInitialPlayerResponse not found on window');
       }
 
       // Method 2: From script tags
       if (!initialPlayerResponse) {
+        console.log('🔍 Searching for ytInitialPlayerResponse in script tags...');
         const scripts = document.querySelectorAll('script');
         for (const script of scripts) {
           const content = script.textContent || '';
@@ -169,8 +291,10 @@ class YouTubeExtractor {
             if (match) {
               try {
                 initialPlayerResponse = JSON.parse(match[1]);
+                console.log('✅ Found and parsed ytInitialPlayerResponse from script tag');
                 break;
               } catch (parseError) {
+                console.log('⚠️ Failed to parse ytInitialPlayerResponse:', parseError.message);
                 continue;
               }
             }
@@ -178,11 +302,22 @@ class YouTubeExtractor {
         }
       }
 
-      if (!initialPlayerResponse || !initialPlayerResponse.videoDetails) {
+      if (!initialPlayerResponse) {
+        console.log('❌ ytInitialPlayerResponse not found anywhere');
+        return null;
+      }
+
+      if (!initialPlayerResponse.videoDetails) {
+        console.log('❌ ytInitialPlayerResponse missing videoDetails');
         return null;
       }
 
       const details = initialPlayerResponse.videoDetails;
+      console.log('📋 Extracted from initialPlayerResponse:', {
+        title: details.title,
+        descriptionLength: details.shortDescription?.length || 0,
+        thumbnailCount: details.thumbnail?.thumbnails?.length || 0
+      });
       
       // Extract microformat data for additional info
       const microformat = initialPlayerResponse.microformat?.playerMicroformatRenderer;
@@ -316,13 +451,343 @@ class YouTubeExtractor {
   }
 
   /**
-   * Extract transcript data (if available)
+   * Extract transcript data using DOM-based approach (clicks "Show transcript" button)
+   * This bypasses YouTube's timedtext API blocking by interacting with the UI
+   * @param {string} videoId - YouTube video ID
+   * @returns {Promise<Object|null>} Transcript data or null if unavailable
    */
-  async extractTranscript() {
-    // This would require more complex implementation to access YouTube's transcript API
-    // For now, return placeholder
-    console.log('📝 Transcript extraction not yet implemented');
-    return null;
+  async extractTranscript(videoId) {
+    try {
+      console.log('📝 Extracting transcript for video:', videoId);
+
+      // Helper: Wait for element to appear
+      const waitForElement = (selector, timeout = 10000) => {
+        return new Promise((resolve, reject) => {
+          const element = document.querySelector(selector);
+          if (element) {
+            resolve(element);
+            return;
+          }
+
+          const observer = new MutationObserver((mutations, obs) => {
+            const element = document.querySelector(selector);
+            if (element) {
+              obs.disconnect();
+              resolve(element);
+            }
+          });
+
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true
+          });
+
+          setTimeout(() => {
+            observer.disconnect();
+            reject(new Error(`Element ${selector} not found within ${timeout}ms`));
+          }, timeout);
+        });
+      };
+
+      // Helper: Wait for specified time
+      const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+      // Step 1: Expand description if collapsed
+      try {
+        const expandButton = document.querySelector('#expand-sizer, tp-yt-paper-button[id="expand-sizer"]');
+        if (expandButton && expandButton.offsetParent !== null) {
+          expandButton.click();
+          await wait(1000);
+        }
+      } catch (e) {
+        // Description already expanded
+      }
+
+      // Step 2: Find and click transcript button
+      const transcriptButtonSelectors = [
+        'button[aria-label*="Show transcript"]',
+        'button[aria-label*="transcript"]',
+        'button[aria-label*="顯示轉錄稿"]',
+        'button[aria-label*="轉錄稿"]',
+        'ytd-button-renderer button[aria-label*="transcript"]',
+        'ytd-video-description-transcript-section-renderer button',
+        'ytd-expandable-video-description-body-renderer button[aria-label*="transcript"]'
+      ];
+
+      let transcriptButton = null;
+      for (const selector of transcriptButtonSelectors) {
+        try {
+          transcriptButton = document.querySelector(selector);
+          if (transcriptButton && transcriptButton.offsetParent !== null) {
+            break;
+          }
+        } catch (e) {
+          // Try next selector
+        }
+      }
+
+      // Fallback: Search by text content
+      if (!transcriptButton) {
+        const allButtons = document.querySelectorAll('button');
+        for (const button of allButtons) {
+          const text = button.textContent || button.innerText || '';
+          const ariaLabel = button.getAttribute('aria-label') || '';
+          if (text.toLowerCase().includes('transcript') || 
+              text.includes('轉錄稿') || 
+              ariaLabel.toLowerCase().includes('transcript') || 
+              ariaLabel.includes('轉錄稿')) {
+            transcriptButton = button;
+            break;
+          }
+        }
+      }
+
+      if (!transcriptButton) {
+        console.log('⚠️ No transcript available');
+        return null;
+      }
+
+      // Click the transcript button
+      transcriptButton.click();
+      await wait(2000);
+
+      // Step 3: Wait for transcript panel to load
+      const transcriptContainer = await waitForElement(
+        'ytd-transcript-segment-list-renderer, ytd-transcript-segment-renderer',
+        15000
+      );
+
+      // Step 4: Extract transcript segments from DOM
+      const segmentSelectors = [
+        'ytd-transcript-segment-renderer',
+        '.segment.style-scope.ytd-transcript-segment-renderer',
+        '[class*="transcript-segment"]'
+      ];
+
+      let segmentElements = [];
+      for (const selector of segmentSelectors) {
+        segmentElements = document.querySelectorAll(selector);
+        if (segmentElements.length > 0) {
+          console.log(`📝 Transcript: ${segmentElements.length} segments`);
+          break;
+        }
+      }
+
+      if (segmentElements.length === 0) {
+        console.log('❌ No transcript segments found');
+        return null;
+      }
+
+      // Extract segments with timestamps
+      const segments = [];
+      const seenSegments = new Set(); // Prevent duplicates
+
+      for (let i = 0; i < segmentElements.length; i++) {
+        const segment = segmentElements[i];
+        try {
+          // Extract timestamp
+          const timestampSelectors = [
+            '.segment-timestamp',
+            '.segment-start-offset .segment-timestamp',
+            '[class*="timestamp"]',
+            '.ytd-transcript-segment-renderer .segment-start-offset div'
+          ];
+          
+          let timestampElement = null;
+          for (const timestampSelector of timestampSelectors) {
+            timestampElement = segment.querySelector(timestampSelector);
+            if (timestampElement && timestampElement.textContent.trim()) {
+              break;
+            }
+          }
+          
+          // Extract text
+          const textSelectors = [
+            '.segment-text',
+            'yt-formatted-string.segment-text',
+            'yt-formatted-string[class*="segment-text"]'
+          ];
+          
+          let textElement = null;
+          for (const textSelector of textSelectors) {
+            textElement = segment.querySelector(textSelector);
+            if (textElement && textElement.textContent.trim()) {
+              break;
+            }
+          }
+
+          if (timestampElement && textElement) {
+            const timestamp = timestampElement.textContent.trim();
+            const text = textElement.textContent.trim();
+            
+            if (timestamp && text) {
+              // Convert timestamp (MM:SS or HH:MM:SS) to seconds
+              const parts = timestamp.split(':').map(p => parseInt(p));
+              let timeSeconds = 0;
+              if (parts.length === 2) {
+                timeSeconds = parts[0] * 60 + parts[1];
+              } else if (parts.length === 3) {
+                timeSeconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
+              }
+              
+              // Check for duplicates
+              const segmentKey = `${timestamp}-${text}`;
+              if (!seenSegments.has(segmentKey)) {
+                segments.push({
+                  start: timeSeconds,
+                  end: timeSeconds + 5,
+                  text: text
+                });
+                seenSegments.add(segmentKey);
+              }
+            }
+          }
+        } catch (e) {
+          // Skip failed segment
+        }
+      }
+
+      if (segments.length === 0) {
+        console.log('❌ No transcript segments found');
+        return null;
+      }
+
+      console.log(`✅ Transcript extracted: ${segments.length} segments`);
+
+      // Detect language from UI
+      let detectedLanguage = 'en';
+      try {
+        const headerElement = document.querySelector('ytd-transcript-section-header-renderer h2');
+        if (headerElement) {
+          const headerText = headerElement.textContent;
+          if (headerText.includes('轉錄稿') || document.documentElement.lang === 'zh') {
+            detectedLanguage = 'zh';
+          }
+        }
+      } catch (e) {
+        // Use default language
+      }
+
+      return {
+        segments,
+        language: detectedLanguage,
+        autoGenerated: true, // Usually auto-generated from UI
+        extractedAt: Date.now(),
+        extractionMethod: 'dom' // Track that we used DOM method
+      };
+
+    } catch (error) {
+      console.error('❌ Error extracting transcript:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Extract chapters from video description or YouTube UI
+   * @returns {Array<Object>|null} Array of chapters or null if not found
+   */
+  extractChapters() {
+    try {
+      console.log('📑 Extracting chapters...');
+
+      let chapters = [];
+
+      // Method 1: Extract from YouTube's chapter UI
+      const chapterElements = document.querySelectorAll('ytd-macro-markers-list-item-renderer');
+      if (chapterElements.length >= 3) {
+        for (const element of chapterElements) {
+          // Try multiple selectors for time element
+          let timeElement = element.querySelector('[data-macro-markers-list-item-renderer-time]');
+          if (!timeElement) timeElement = element.querySelector('#time');
+          if (!timeElement) timeElement = element.querySelector('.macro-markers-time');
+          if (!timeElement) timeElement = element.querySelector('span[id*="time"]');
+          
+          const titleElement = element.querySelector('h4');
+          
+          if (timeElement && titleElement) {
+            let start = 0;
+            const timeAttr = timeElement.getAttribute('data-macro-markers-list-item-renderer-time');
+            if (timeAttr) {
+              start = parseInt(timeAttr) || 0;
+            } else {
+              const timeText = timeElement.textContent.trim();
+              const parts = timeText.split(':').map(p => parseInt(p) || 0);
+              if (parts.length === 2) {
+                start = parts[0] * 60 + parts[1];
+              } else if (parts.length === 3) {
+                start = parts[0] * 3600 + parts[1] * 60 + parts[2];
+              }
+            }
+            
+            const title = titleElement.textContent.trim();
+            chapters.push({ start, title });
+          }
+        }
+      }
+
+      // Method 2: Parse timestamps from description
+      if (chapters.length < 3) {
+        const descriptionElement = document.querySelector(
+          '#description-inline-expander yt-attributed-string span, ' +
+          'ytd-text-inline-expander yt-attributed-string span, ' +
+          '#description-text, ' +
+          '.content.style-scope.ytd-video-secondary-info-renderer'
+        );
+        
+        if (descriptionElement) {
+          const description = descriptionElement.textContent || '';
+          const timestampPattern = /(?:^|\n)\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+(.+?)(?=\n|$)/gm;
+          const matches = [...description.matchAll(timestampPattern)];
+          
+          if (matches.length >= 3) {
+            const parsedChapters = matches.map(match => {
+              const hours = parseInt(match[1]) || 0;
+              const minutes = parseInt(match[2]) || 0;
+              const seconds = parseInt(match[3]) || 0;
+              const start = hours * 3600 + minutes * 60 + seconds;
+              const title = match[4].trim();
+              return { start, title };
+            });
+            
+            if (parsedChapters[0].start === 0) {
+              chapters = parsedChapters;
+            }
+          }
+        }
+      }
+
+      if (chapters.length < 3) {
+        return null;
+      }
+
+      // Calculate end times and validate chapter quality
+      const videoElement = document.querySelector('video');
+      const videoDuration = videoElement ? Math.floor(videoElement.duration) : 0;
+      
+      for (let i = 0; i < chapters.length; i++) {
+        const end = (i < chapters.length - 1) ? chapters[i + 1].start : (videoDuration || 9999);
+        chapters[i].end = end;
+      }
+
+      // Validate chapter quality: average length < 30 minutes
+      if (videoDuration > 0) {
+        const totalDuration = chapters[chapters.length - 1].end - chapters[0].start;
+        const avgChapterLength = totalDuration / chapters.length;
+        const avgChapterMinutes = avgChapterLength / 60;
+        
+        if (avgChapterMinutes > 30) {
+          console.log('⚠️ Chapters too long (poor quality)');
+          return null;
+        }
+      }
+
+      console.log(`✅ Chapters: ${chapters.length} extracted`);
+      return chapters;
+
+    } catch (error) {
+      console.error('❌ Error extracting chapters:', error);
+      return null;
+    }
   }
 
   /**
@@ -402,4 +867,10 @@ if (document.readyState === 'loading') {
 // Make available globally for content script
 window.youtubeExtractor = youtubeExtractor;
 
+// Make YouTubeExtractor globally available (for non-module contexts)
+if (typeof window !== 'undefined') {
+  window.YouTubeExtractor = YouTubeExtractor;
+}
+
+// Export for ES6 module contexts (for content.js dynamic import)
 export { YouTubeExtractor };

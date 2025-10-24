@@ -3,34 +3,65 @@
  * =======================================================================
  * 
  * Side panel implementation for Chrome extension side panel API integration
- * Provides comprehensive video management interface with three-tier functionality
+ * Provides comprehensive video management interface with AI-powered features
  * 
  * Features:
- * - Tier 1: Basic search and video capture
- * - Tier 2: AI-enhanced search and insights 
- * - Tier 3: Conversational AI interface
+ * - Video capture and organization
+ * - AI-enhanced search and insights (when Ollama connected)
+ * - Conversational AI interface (when Ollama connected)
  * 
  * Version: 1.0.0 - New Interface Development (Phase 3.5)
  * Compatible: Chrome Extension MV3, Vanilla JavaScript
  */
 
+// Import AIStatusManager and PreviewModal
+import { AIStatusManager } from './lib/AIStatusManager.js';
+import { PreviewModal } from './lib/PreviewModal.js';
+import { CategoryRepository } from './models/CategoryRepository.js';
+import { TagRepository } from './models/TagRepository.js';
+import { CollectionRepository } from './models/CollectionRepository.js';
+
 class SidePanelInterface {
   constructor() {
-    this.currentTier = 1;
     this.searchResults = [];
     this.collections = [];
     this.videos = [];
     this.chatSession = null;
-    this.currentTab = 'library';
+    this.currentTab = 'save';
     this.statusManager = null;
     this.statusUnsubscribe = null;
     this.ollamaStatus = { connected: null, message: '' };
+    this.videoData = null;
+    this.currentVideoEntryId = null;
+    
+    // Initialize repositories
+    this.categoryRepository = new CategoryRepository();
+    this.tagRepository = new TagRepository();
+    this.collectionRepository = new CollectionRepository();
+    this.naturalLanguageValue = '';
+    this.promptSuggestions = [];
+    this.aiProcessing = false;
+    this.videoDataLoaded = false; // Track if we've already loaded video data
+    this.formStateKey = 'yt-shelf-save-form-state';
+    this.formStateSaveTimeout = null;
+    this.stopWords = new Set([
+      'the', 'and', 'that', 'this', 'with', 'from', 'have', 'about', 'into', 'while',
+      'there', 'which', 'video', 'your', 'using', 'been', 'will', 'also', 'when', 'where',
+      'what', 'does', 'like', 'into', 'over', 'then', 'than', 'some', 'very', 'much'
+    ]);
+    
+    // Validation state
+    this.validationErrors = new Map();
+    this.isFormValid = false;
+    
+    // Preview modal instance
+    this.previewModal = null;
     
     // UI Elements
     this.elements = {
-      tierStatus: document.getElementById('tierStatus'),
-      tierIndicator: document.getElementById('tierIndicator'),
-      tierText: document.getElementById('tierText'),
+      aiConnectionStatus: document.getElementById('aiConnectionStatus'),
+      aiStatusIndicator: document.getElementById('aiStatusIndicator'),
+      aiStatusText: document.getElementById('aiStatusText'),
       aiStatusBanner: document.getElementById('aiStatusBanner'),
       searchInput: document.getElementById('searchInput'),
       searchResults: document.getElementById('searchResults'),
@@ -39,11 +70,39 @@ class SidePanelInterface {
       chatMessages: document.getElementById('chatMessages'),
       chatStatus: document.getElementById('chatStatus'),
       sendChatBtn: document.getElementById('sendChatBtn'),
-  chatTab: document.querySelector('.sidepanel-tab[data-tab="chat"]'),
+      chatTab: document.querySelector('.sidepanel-tab[data-tab="chat"]'),
       captureCurrentVideo: document.getElementById('captureCurrentVideo'),
       createCollectionBtn: document.getElementById('createCollectionBtn'),
       watchStatusFilter: document.getElementById('watchStatusFilter'),
       collectionFilter: document.getElementById('collectionFilter'),
+      // Save tab elements
+      saveTab: document.querySelector('.sidepanel-tab[data-tab="save"]'),
+      saveNotYoutube: document.getElementById('save-not-youtube'),
+      saveVideoForm: document.getElementById('save-video-form'),
+      saveVideoTitle: document.getElementById('save-video-title'),
+      saveVideoChannel: document.getElementById('save-video-channel'),
+      saveCollection: document.getElementById('save-collection'),
+      saveTags: document.getElementById('save-tags'),
+      saveNotes: document.getElementById('save-notes'),
+      saveSubmitBtn: document.getElementById('save-submit-btn'),
+      saveCancelBtn: document.getElementById('save-cancel-btn'),
+      saveSubmitText: document.getElementById('save-submit-text'),
+      saveSubmitLoading: document.getElementById('save-submit-loading'),
+      saveStatus: document.getElementById('save-status'),
+      saveAiEnhancements: document.getElementById('save-ai-enhancements'),
+      saveAiSummary: document.getElementById('save-ai-summary'),
+      saveAiTags: document.getElementById('save-ai-tags'),
+      saveAiConnections: document.getElementById('save-ai-connections'),
+      saveAiInsightsSection: document.getElementById('save-ai-insights-section'),
+      saveAiInsightsList: document.getElementById('save-ai-insights-list'),
+      saveAiInsightsStatus: document.getElementById('save-ai-insights-status'),
+      saveAiInsightsMeta: document.getElementById('save-ai-insights-meta'),
+      saveAiGenerateButton: document.getElementById('save-ai-generate-button'),
+      saveNaturalLanguageGroup: document.getElementById('save-natural-language-group'),
+      saveNaturalLanguageInput: document.getElementById('save-natural-language-input'),
+      saveNaturalLanguageSuggestions: document.getElementById('save-natural-language-suggestions'),
+      saveApplyNaturalLanguage: document.getElementById('save-apply-natural-language'),
+      saveAiProcessingStatus: document.getElementById('save-ai-processing-status'),
       // Library elements
       libraryVideosGrid: document.getElementById('libraryVideosGrid'),
       libraryEmptyState: document.getElementById('libraryEmptyState'),
@@ -58,7 +117,11 @@ class SidePanelInterface {
       recentVideosGrid: document.getElementById('recentVideosGrid'),
       recentVideosSection: document.getElementById('recentVideosSection'),
       videoCountBadge: document.getElementById('videoCountBadge'),
-      captureCurrentVideoLib: document.getElementById('captureCurrentVideoLib')
+      captureCurrentVideoLib: document.getElementById('captureCurrentVideoLib'),
+      // Detail view elements
+      detailViewPane: document.getElementById('detailViewPane'),
+      detailViewContent: document.getElementById('detailViewContent'),
+      backToLibraryBtn: document.getElementById('backToLibraryBtn')
     };
     
     this.init();
@@ -76,15 +139,66 @@ class SidePanelInterface {
     await this.initAIStatusManager();
     
     // Check if popup requested a specific tab
-    await this.checkTargetTab();
+    const hasTargetTab = await this.checkTargetTab();
     
     // Load initial data
     await this.loadInitialData();
     
-    // Check tier status
-    await this.updateTierStatus();
+    // Check Ollama connection status
+    await this.updateOllamaStatus();
+    
+    // Check if we're on a YouTube video page - only if no target tab was set
+    if (!hasTargetTab) {
+      await this.checkYouTubeContext();
+    }
+    
+    // Restore form state AFTER YouTube context check to prevent conflicts
+    // This ensures new video data loads before old form state is applied
+    await this.restoreFormState().catch(err => {
+      console.error('Failed to restore form state:', err);
+    });
     
     console.log('Side Panel Interface initialized');
+  }
+
+  async checkYouTubeContext() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      // Don't call switchTab here - it creates infinite recursion loop
+      // switchTab('save') is already called during initialization
+      
+      if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
+        console.log('📺 YouTube video detected, loading video data');
+        await this.loadCurrentVideo(tab);
+      } else {
+        console.log('Not on a YouTube video page, showing friendly message');
+        this.videoDataLoaded = true; // Mark as loaded to prevent repeated checks
+        this.showSaveNotYoutube();
+      }
+    } catch (error) {
+      console.error('Error checking YouTube context:', error);
+      this.videoDataLoaded = true;
+      this.showSaveNotYoutube();
+    }
+  }
+
+  async checkYouTubeContextForUrlChange() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      // Don't switch tabs, just update content
+      if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
+        await this.loadCurrentVideo(tab);
+      } else {
+        this.videoDataLoaded = true; // Mark as loaded to prevent repeated checks
+        this.showSaveNotYoutube();
+      }
+    } catch (error) {
+      console.error('Error checking YouTube context after URL change:', error);
+      this.videoDataLoaded = true;
+      this.showSaveNotYoutube();
+    }
   }
 
   async checkTargetTab() {
@@ -99,9 +213,12 @@ class SidePanelInterface {
         
         // Switch to the requested tab
         this.switchTab(targetTab);
+        return true; // Indicate that we switched to a specific tab
       }
+      return false; // No target tab was set
     } catch (error) {
       console.error('Error checking target tab:', error);
+      return false;
     }
   }
 
@@ -112,6 +229,64 @@ class SidePanelInterface {
         this.switchTab(e.target.dataset.tab);
       });
     });
+
+    // Listen for tab URL changes to update Save tab when navigating to/from YouTube
+    // Throttle to prevent excessive logging and reloads
+    let lastUrlChangeTime = 0;
+    const URL_CHANGE_THROTTLE = 1000; // Only process URL changes once per second
+    
+    if (chrome.tabs && chrome.tabs.onUpdated) {
+      chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+        // Debug: Log all tab updates to see what's firing
+        if (changeInfo.url) {
+          console.log(`🔔 Tab ${tabId} URL changed:`, changeInfo.url);
+          console.log(`   Current tab state: currentTab=${this.currentTab}, videoDataLoaded=${this.videoDataLoaded}`);
+        }
+        
+        // Only react if we're on the Save tab and URL actually changed
+        if (this.currentTab === 'save' && changeInfo.url) {
+          const now = Date.now();
+          if (now - lastUrlChangeTime < URL_CHANGE_THROTTLE) {
+            console.log('   ⏭️ Throttled (too soon)');
+            return; // Skip if too soon after last change
+          }
+          lastUrlChangeTime = now;
+          
+          console.log('🔄 Processing URL change, reloading video data...');
+          this.videoDataLoaded = false; // Reset to allow reload
+          this.videoData = null; // Clear old video data
+          // Small delay to let page start loading
+          setTimeout(() => {
+            this.checkYouTubeContextForUrlChange();
+          }, 300);
+        }
+      });
+    }
+
+    // Listen for tab activation (user switching between tabs)
+    let lastTabActivationTime = 0;
+    const TAB_ACTIVATION_THROTTLE = 500; // Only process tab switches once per 500ms
+    
+    if (chrome.tabs && chrome.tabs.onActivated) {
+      chrome.tabs.onActivated.addListener(async (activeInfo) => {
+        // Only react if we're on the Save tab
+        if (this.currentTab === 'save') {
+          const now = Date.now();
+          if (now - lastTabActivationTime < TAB_ACTIVATION_THROTTLE) {
+            return; // Skip if too soon after last activation
+          }
+          lastTabActivationTime = now;
+          
+          console.log('🔄 User switched tabs, checking for video');
+          this.videoDataLoaded = false; // Reset to allow reload
+          this.videoData = null; // Clear old video data
+          // Small delay to ensure tab is ready
+          setTimeout(() => {
+            this.checkYouTubeContextForUrlChange();
+          }, 300);
+        }
+      });
+    }
 
     // Search functionality
     this.elements.searchInput.addEventListener('input', 
@@ -167,7 +342,14 @@ class SidePanelInterface {
       settingsBtn.addEventListener('click', () => this.openSettings());
     }
 
-    // Chat functionality (Tier 3)
+    // Back to library button
+    if (this.elements.backToLibraryBtn) {
+      this.elements.backToLibraryBtn.addEventListener('click', () => {
+        this.switchTab('library');
+      });
+    }
+
+    // Chat functionality (requires Ollama)
     this.elements.chatInput.addEventListener('keypress', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -182,6 +364,49 @@ class SidePanelInterface {
     document.getElementById('settingsBtn').addEventListener('click', 
       () => this.openSettings()
     );
+
+    // Save tab event listeners
+    if (this.elements.saveSubmitBtn) {
+      this.elements.saveSubmitBtn.addEventListener('click', () => this.saveCurrentVideo());
+    }
+    if (this.elements.saveCancelBtn) {
+      this.elements.saveCancelBtn.addEventListener('click', () => this.clearSaveForm());
+    }
+
+    // Setup form state preservation
+    this.setupFormStatePreservation();
+    if (this.elements.saveCollection) {
+      this.elements.saveCollection.addEventListener('change', (e) => {
+        if (e.target.value === 'new') {
+          this.createCollectionFromSave();
+        } else {
+          // Validate on collection change
+          this.validateSaveForm();
+        }
+      });
+    }
+    
+    // Add real-time validation on form field changes
+    if (this.elements.saveVideoTitle) {
+      // Title is read-only, but validate when set
+      const titleObserver = new MutationObserver(() => this.validateSaveForm());
+      titleObserver.observe(this.elements.saveVideoTitle, { childList: true, characterData: true, subtree: true });
+    }
+    if (this.elements.saveTags) {
+      this.elements.saveTags.addEventListener('input', () => this.validateSaveForm());
+    }
+    if (this.elements.saveNotes) {
+      this.elements.saveNotes.addEventListener('input', () => this.validateSaveForm());
+    }
+    if (this.elements.saveAiGenerateButton) {
+      this.elements.saveAiGenerateButton.addEventListener('click', () => this.handleGenerateInsightsClick());
+    }
+    if (this.elements.saveNaturalLanguageInput) {
+      this.elements.saveNaturalLanguageInput.addEventListener('input', () => this.handleNaturalLanguageInput());
+    }
+    if (this.elements.saveApplyNaturalLanguage) {
+      this.elements.saveApplyNaturalLanguage.addEventListener('click', () => this.applyPromptSuggestions());
+    }
   }
 
   setupMessaging() {
@@ -248,12 +473,13 @@ class SidePanelInterface {
       const action = message.action || message.kind;
       
       switch (action) {
-        case 'tier-status-update':
-          this.updateTierDisplay(message.data);
-          break;
-          
         case 'ai-status-update':
           this.handleAIStatusUpdate(message.data);
+          break;
+          
+        case 'ai-preview-progress':
+          // Handle AI preview progress updates
+          this.handleAIPreviewProgress(message.payload);
           break;
           
         case 'video-captured':
@@ -374,9 +600,15 @@ class SidePanelInterface {
       );
     }
 
-    // Collection filter
+    // Collection filter (v3 schema uses collections array)
     if (collectionFilter) {
-      filteredVideos = filteredVideos.filter(v => v.collection === collectionFilter);
+      filteredVideos = filteredVideos.filter(v => {
+        // Support v3 collections array and legacy collection field
+        if (Array.isArray(v.collections)) {
+          return v.collections.includes(collectionFilter);
+        }
+        return v.collection === collectionFilter;
+      });
     }
 
     // Watch status filter
@@ -455,10 +687,11 @@ class SidePanelInterface {
 
   addVideoCardHandlers(container) {
     container.querySelectorAll('.video-card').forEach(card => {
-      // Click to open video
+      // Click to open detail view
       card.addEventListener('click', (e) => {
         if (!e.target.closest('.video-action-btn')) {
-          window.open(card.dataset.url, '_blank');
+          const videoId = card.dataset.id;
+          this.openVideoDetailView(videoId);
         }
       });
     });
@@ -489,8 +722,8 @@ class SidePanelInterface {
       if (response && response.success) {
         console.log('✅ Video deleted successfully');
         
-        // Remove from local array
-        this.videos = this.videos.filter(v => v.id !== videoId);
+        // Remove from local array (use videoEntryId for v3 schema)
+        this.videos = this.videos.filter(v => (v.videoEntryId || v.id) !== videoId);
         
         // Re-render the library
         this.renderLibrary();
@@ -521,20 +754,23 @@ class SidePanelInterface {
     const collectionBadge = video.collection ? 
       `<span class="video-collection">📁 ${this.escapeHtml(video.collection)}</span>` : '';
 
+    // Use videoEntryId for v3 schema, fallback to id for compatibility
+    const videoId = video.videoEntryId || video.id;
+
     return `
-      <div class="${cardClass}" data-url="${video.canonicalUrl}" data-id="${video.id}">
+      <div class="${cardClass}" data-url="${video.canonicalUrl}" data-id="${videoId}">
         ${thumbnailHtml}
         <div class="video-info">
           <div class="video-title">${this.escapeHtml(video.title)}</div>
           <div class="video-meta">
             <div>${video.channelTitle || 'Unknown Channel'}</div>
-            <div>${this.formatDate(video.savedAt)}</div>
+            <div>${this.formatDate(video.createdAt || video.savedAt)}</div>
             ${watchStatusBadge}
             ${collectionBadge}
           </div>
           <div class="video-actions">
             <button class="yt-shelf-btn yt-shelf-btn--ghost video-action-btn delete-video-btn" 
-                    data-video-id="${video.id}">
+                    data-video-id="${videoId}">
               🗑️
             </button>
           </div>
@@ -550,7 +786,14 @@ class SidePanelInterface {
   }
 
   formatDate(dateString) {
+    // Handle missing or invalid date strings
+    if (!dateString) return 'Unknown';
+    
     const date = new Date(dateString);
+    
+    // Check for invalid date
+    if (isNaN(date.getTime())) return 'Unknown';
+    
     const now = new Date();
     const diff = now - date;
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
@@ -648,56 +891,48 @@ class SidePanelInterface {
     });
   }
 
-  async updateTierStatus() {
+  async updateOllamaStatus() {
     try {
       const response = await this.sendMessage({
-        kind: 'get-tier-status',
+        kind: 'check-ollama-status',
         source: 'sidepanel'
       });
       
       if (response.success) {
-        this.updateTierDisplay(response.data);
+        this.updateOllamaStatusDisplay(response.data);
       }
     } catch (error) {
-      console.error('Error updating tier status:', error);
-      // Default to Tier 1
-      this.updateTierDisplay({ currentTier: 1, ollamaAvailable: false });
+      console.error('Error checking Ollama status:', error);
+      // Default to disconnected
+      this.updateOllamaStatusDisplay({ connected: false });
     }
   }
 
-  updateTierDisplay(tierData) {
-    this.currentTier = tierData.currentTier || 1;
-    if (tierData.ollamaAvailable !== undefined) {
-      this.ollamaStatus.connected = !!tierData.ollamaAvailable;
-    }
-    const indicator = this.elements.tierIndicator;
-    const text = this.elements.tierText;
+  updateOllamaStatusDisplay(statusData) {
+    const connected = statusData.connected || statusData.ollamaAvailable || false;
+    this.ollamaStatus.connected = connected;
+    
+    const indicator = this.elements.aiStatusIndicator;
+    const text = this.elements.aiStatusText;
     
     // Update visual indicator
-    indicator.className = 'tier-indicator';
+    indicator.className = 'ai-status-indicator';
     
-    switch (this.currentTier) {
-      case 1:
-        text.textContent = 'Tier 1 - Basic Features';
-        break;
-      case 2:
-        indicator.classList.add('tier-indicator--tier2');
-        text.textContent = 'Tier 2 - AI Enhanced';
-        break;
-      case 3:
-        indicator.classList.add('tier-indicator--tier3');
-        text.textContent = 'Tier 3 - Conversational AI';
-        this.enableChatInterface();
-        break;
-      default:
-        indicator.classList.add('tier-indicator--offline');
-        text.textContent = 'Tier 1 - Basic Features';
+    if (connected) {
+      indicator.classList.add('ai-status-indicator--connected');
+      text.textContent = 'AI Features: Active';
+      // Enable chat interface if AI is available
+      this.enableChatInterface();
+    } else {
+      indicator.classList.add('ai-status-indicator--disconnected');
+      text.textContent = 'AI Features: Ollama Not Connected';
     }
     
-    // Update chat tab visibility and functionality
+    // Update chat tab visibility and functionality based on Ollama connection
     const chatTabButton = this.elements.chatTab;
+    const ollamaConnected = this.ollamaStatus.connected;
 
-    if (this.currentTier >= 3) {
+    if (ollamaConnected) {
       if (chatTabButton) {
         chatTabButton.style.display = '';
       }
@@ -712,11 +947,15 @@ class SidePanelInterface {
       this.elements.chatInput.disabled = true;
       this.elements.sendChatBtn.disabled = true;
       this.elements.chatStatus.className = 'yt-shelf-status yt-shelf-status--offline';
-      this.elements.chatStatus.textContent = 
-        `Chat requires Tier 3 (Current: Tier ${this.currentTier})`;
+      this.elements.chatStatus.textContent = 'Chat requires Ollama connection';
     }
 
     this.updateAIStatusBanner(null, { connected: this.ollamaStatus.connected });
+    
+    // Trigger validation when Ollama status changes (affects form validity)
+    if (this.currentTab === 'save' && this.videoData) {
+      this.validateSaveForm();
+    }
   }
 
   switchTab(tabName) {
@@ -733,6 +972,12 @@ class SidePanelInterface {
       pane.classList.remove('active');
     });
     
+    // Hide detail view pane explicitly
+    if (this.elements.detailViewPane) {
+      this.elements.detailViewPane.style.display = 'none';
+      this.elements.detailViewPane.classList.remove('active');
+    }
+    
     const targetPane = document.getElementById(`${tabName}Tab`) || 
                       document.getElementById(`${tabName}TabPane`);
     if (targetPane) {
@@ -743,6 +988,12 @@ class SidePanelInterface {
 
     // Load tab-specific data
     switch (tabName) {
+      case 'save':
+        // Only check/load if we haven't already loaded video data
+        if (!this.videoDataLoaded) {
+          this.checkYouTubeContext();
+        }
+        break;
       case 'library':
         this.loadLibraryData();
         break;
@@ -767,7 +1018,7 @@ class SidePanelInterface {
     this.showProcessing('searchProcessing');
 
     try {
-      const searchType = this.currentTier >= 2 ? 'ai-enhanced' : 'basic';
+      const searchType = this.ollamaStatus.connected ? 'ai-enhanced' : 'basic';
       
       const response = await this.sendMessage({
         kind: 'search-videos',
@@ -778,7 +1029,7 @@ class SidePanelInterface {
           pagination: { page: 1, limit: 20 }
         },
         source: 'sidepanel',
-        tier: this.currentTier
+        aiEnabled: this.ollamaStatus.connected
       });
 
       if (response.success) {
@@ -846,34 +1097,27 @@ class SidePanelInterface {
   }
 
   async loadCollections() {
-    console.log('🔄 loadCollections() called');
     this.showProcessing('collectionsProcessing');
 
     try {
-      console.log('📤 Sending get-collections message...');
       const response = await this.sendMessage({
         kind: 'get-collections',
         source: 'sidepanel'
       });
 
-      console.log('📥 Received response:', response);
-
       if (response && response.success) {
-        console.log(`✅ Got ${response.collections?.length || 0} collections`);
         this.collections = response.collections || [];
         this.displayCollections();
         this.updateCollectionFilter();
       } else {
-        console.warn('⚠️ Response missing success or failed:', response);
         this.collections = [];
         this.displayCollections();
       }
     } catch (error) {
-      console.error('❌ Error loading collections:', error);
+      console.error('❌ Collection loading failed:', error.message);
       this.collections = [];
       this.displayCollections();
     } finally {
-      console.log('🏁 loadCollections() complete, hiding spinner');
       this.hideProcessing('collectionsProcessing');
     }
   }
@@ -978,8 +1222,7 @@ class SidePanelInterface {
         tags: [],
         notes: '',
         savedAt: new Date().toISOString(),
-        tier: this.currentTier,
-        requestAI: this.currentTier >= 2
+        requestAI: this.ollamaStatus.connected
       };
       
       const response = await chrome.runtime.sendMessage({
@@ -1062,7 +1305,7 @@ class SidePanelInterface {
           }
         },
         source: 'sidepanel',
-        tier: this.currentTier
+        aiEnabled: this.ollamaStatus.connected
       });
 
       if (response.success) {
@@ -1099,7 +1342,7 @@ class SidePanelInterface {
   }
 
   initChatSession() {
-    if (this.currentTier < 3) return;
+    if (!this.ollamaStatus.connected) return;
     
     // Initialize chat with welcome message if empty
     if (this.elements.chatMessages.children.length === 0) {
@@ -1229,16 +1472,12 @@ class SidePanelInterface {
     const ollama = data.ollama || {};
     const record = data.record || this.pickActiveProcessing(data.processing);
 
-    let tierChanged = false;
-    if (typeof summary.tier === 'number' && summary.tier !== this.currentTier) {
-      this.currentTier = summary.tier;
-      tierChanged = true;
-    }
+    let statusChanged = false;
 
     if (ollama.connected !== undefined) {
       if (this.ollamaStatus.connected !== !!ollama.connected) {
         this.ollamaStatus.connected = !!ollama.connected;
-        tierChanged = true;
+        statusChanged = true;
       }
       if (ollama.message) {
         this.ollamaStatus.message = ollama.message;
@@ -1247,10 +1486,9 @@ class SidePanelInterface {
       this.ollamaStatus.message = ollama.message;
     }
 
-    if (tierChanged) {
-      this.updateTierDisplay({
-        currentTier: this.currentTier,
-        ollamaAvailable: this.ollamaStatus.connected
+    if (statusChanged) {
+      this.updateOllamaStatusDisplay({
+        connected: this.ollamaStatus.connected
       });
     }
 
@@ -1559,6 +1797,2544 @@ class SidePanelInterface {
     console.error('❌', message);
     // TODO: Add visual notification
   }
+
+  // ==================== SAVE TAB FUNCTIONALITY ====================
+
+  async loadCurrentVideo(tab) {
+    // Prevent infinite loop - only load if not already loading
+    if (this._isLoadingVideo) {
+      console.warn('⚠️ Video load already in progress, skipping duplicate call');
+      return;
+    }
+    
+    this._isLoadingVideo = true;
+    
+    try {
+      // Extract video ID from URL
+      const url = new URL(tab.url);
+      const videoId = url.searchParams.get('v');
+
+      if (!videoId) {
+        this.showSaveNotYoutube();
+        return;
+      }
+
+      // Get video data from tab
+      const videoData = await this.getVideoDataFromTab(tab.id, videoId);
+
+      // Build enhanced video data object with all metadata
+      this.videoData = {
+        // Core fields (backward compatible)
+        id: videoId,
+        url: tab.url,
+        title: videoData?.title || tab.title,
+        channel: videoData?.channel || 'Unknown Channel',
+        description: videoData?.description || '',
+        thumbnail: videoData?.thumbnail || '',
+        
+        // Enhanced metadata (if available from YouTubeExtractor)
+        youtubeId: videoData?.youtubeId || videoId,
+        channelTitle: videoData?.channel || 'Unknown Channel',
+        channelId: videoData?.channelId,
+        publishedAt: videoData?.publishedAt,
+        durationSeconds: videoData?.durationSeconds,
+        duration: videoData?.durationSeconds, // Alias
+        thumbnailUrl: videoData?.thumbnail || '',
+        canonicalUrl: tab.url,
+        viewCount: videoData?.viewCount,
+        tags: videoData?.tags || [],
+        category: videoData?.category,
+        language: videoData?.language,
+        
+        // Extraction metadata
+        extractedAt: videoData?.extractedAt || new Date().toISOString(),
+        watchTimePosition: videoData?.watchTimePosition || 0
+      };
+
+      console.log('✅ Video data loaded:', this.videoData.title?.substring(0, 50));
+
+      this.videoDataLoaded = true;
+      await this.displayVideoInSaveForm();
+      this.showSaveForm();
+
+    } catch (error) {
+      console.error('❌ Video loading failed:', error.message);
+      this.videoDataLoaded = true;
+      this.showSaveNotYoutube();
+    } finally {
+      this._isLoadingVideo = false;
+    }
+  }
+
+  async getVideoDataFromTab(tabId, videoId) {
+    try {
+      // Wait for page to stabilize
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      
+      // Request minimal data for save form
+      let response;
+      try {
+        response = await chrome.tabs.sendMessage(tabId, {
+          kind: 'extract-video-metadata',
+          payload: { 
+            timestamp: new Date().toISOString(),
+            minimal: true,
+            includeTranscript: false,
+            includeChapters: false
+          }
+        });
+      } catch (error) {
+        // Content script not yet loaded on page - this is expected on extension reload
+        // We'll inject it and retry (automatic recovery)
+        if (error.message.includes('Could not establish connection') || 
+            error.message.includes('Receiving end does not exist')) {
+          console.log('🔄 Content script not loaded yet, injecting...');
+          try {
+            await chrome.scripting.executeScript({
+              target: { tabId },
+              files: ['content.js']
+            });
+            console.log('✅ Content script injected, waiting for initialization...');
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            // Retry the message
+            response = await chrome.tabs.sendMessage(tabId, {
+              kind: 'extract-video-metadata',
+              payload: { 
+                timestamp: new Date().toISOString(),
+                minimal: true,            // Only title, channel, thumbnail for form display
+                includeTranscript: false,
+                includeChapters: false
+              }
+            });
+            console.log('📨 Content script response (after injection):', response);
+          } catch (injectError) {
+            console.error('❌ Failed to inject content script:', injectError);
+            response = { success: false, error: error.message };
+          }
+        } else {
+          response = { success: false, error: error.message };
+        }
+      }
+      
+      if (response && response.success && response.data) {
+        const metadata = response.data;
+        console.log('✅ Got metadata from content script:', {
+          title: metadata.title?.substring(0, 50),
+          channel: metadata.channelTitle,
+          publishedAt: metadata.publishedAt,
+          thumbnail: metadata.thumbnailUrl
+        });
+        
+        
+        // Transform to expected format for backward compatibility
+        return {
+          // Core fields
+          title: metadata.title || 'Unknown Video',
+          channel: metadata.channelTitle || 'Unknown Channel',
+          description: metadata.description || '',
+          thumbnail: metadata.thumbnailUrl || metadata.thumbnail || '',
+          
+          // Additional metadata for enhanced save
+          youtubeId: metadata.youtubeId,
+          channelId: metadata.channelId,
+          channelTitle: metadata.channelTitle || 'Unknown Channel',
+          publishedAt: metadata.publishedAt || '',
+          durationSeconds: metadata.durationSeconds || 0,
+          viewCount: metadata.viewCount,
+          tags: metadata.tags || [],
+          category: metadata.category,
+          language: metadata.language,
+          
+          // Extraction metadata
+          extractedAt: metadata.extractedAt,
+          watchTimePosition: metadata.watchTimePosition
+        };
+      } else {
+        console.warn('⚠️ Content script extraction failed, using fallback:', response?.error);
+        
+        // Fallback to inline DOM extraction as last resort
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        const results = await chrome.scripting.executeScript({
+          target: { tabId },
+          function: () => {
+            // Extract video ID from URL
+            const urlParams = new URLSearchParams(window.location.search);
+            const videoId = urlParams.get('v');
+            
+            // Try multiple selectors for title
+            const titleElement = document.querySelector(
+              'h1.ytd-watch-metadata yt-formatted-string, ' +
+              'h1 yt-formatted-string.style-scope.ytd-watch-metadata'
+            );
+            
+            // Try multiple selectors for channel
+            const channelElement = document.querySelector(
+              'ytd-channel-name#channel-name yt-formatted-string a, ' +
+              '#owner #channel-name a'
+            );
+            
+            // Try multiple selectors for description
+            const descElement = document.querySelector(
+              'yt-attributed-string.ytd-text-inline-expander span, ' +
+              '#description-text'
+            );
+            
+            // Get video element for thumbnail and duration
+            const video = document.querySelector('video');
+            
+            return {
+              youtubeId: videoId,
+              title: titleElement?.textContent?.trim() || document.title.replace(' - YouTube', ''),
+              channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
+              description: descElement?.textContent?.trim() || '',
+              thumbnailUrl: video?.poster || `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+              durationSeconds: video?.duration ? Math.floor(video.duration) : 0,
+              publishedAt: new Date().toISOString(), // Fallback date for extraction timestamp
+              canonicalUrl: window.location.href,
+              extractedAt: new Date().toISOString()
+            };
+          }
+        });
+        
+        const fallbackData = results[0]?.result;
+        console.log('📝 Fallback extraction result:', fallbackData?.title);
+        return fallbackData;
+      }
+    } catch (error) {
+      console.error('❌ Error getting video data from tab:', error);
+      
+      // Last resort: return minimal data with required fields
+      const fallbackVideoId = videoId || 'unknown';
+      
+      return {
+        youtubeId: fallbackVideoId,
+        title: 'Unknown Video',
+        channelTitle: 'Unknown Channel',
+        channel: 'Unknown Channel',
+        description: '',
+        thumbnailUrl: `https://img.youtube.com/vi/${fallbackVideoId}/maxresdefault.jpg`,
+        canonicalUrl: `https://www.youtube.com/watch?v=${fallbackVideoId}`,
+        publishedAt: new Date().toISOString(), // Fallback date
+        durationSeconds: 0
+      };
+    }
+  }
+
+  showSaveNotYoutube() {
+    if (this.elements.saveNotYoutube) {
+      this.elements.saveNotYoutube.style.display = 'block';
+    }
+    if (this.elements.saveVideoForm) {
+      this.elements.saveVideoForm.style.display = 'none';
+    }
+  }
+
+  showSaveForm() {
+    if (this.elements.saveNotYoutube) {
+      this.elements.saveNotYoutube.style.display = 'none';
+    }
+    if (this.elements.saveVideoForm) {
+      this.elements.saveVideoForm.style.display = 'block';
+    }
+  }
+
+  async displayVideoInSaveForm() {
+    if (!this.videoData) return;
+
+    if (this.elements.saveVideoTitle) {
+      this.elements.saveVideoTitle.textContent = this.videoData.title;
+    }
+    if (this.elements.saveVideoChannel) {
+      this.elements.saveVideoChannel.textContent = this.videoData.channel;
+    }
+
+    // Update AI features based on Ollama connection
+    this.setupAIEnhancementsForSave();
+
+    // Populate collections dropdown
+    await this.populateSaveCollections();
+
+    // Load existing AI insights if video was already saved (this will set appropriate status)
+    await this.loadExistingAIInsights();
+    
+    // Trigger initial validation after form is populated
+    this.validateSaveForm();
+  }
+
+  async populateSaveCollections() {
+    const select = this.elements.saveCollection;
+    if (!select) return;
+
+    select.innerHTML = '';
+
+    this.collections.forEach(collection => {
+      const option = document.createElement('option');
+      const collectionId = collection.id || collection.collectionId;
+      option.value = collectionId;
+      option.textContent = collection.name;
+      select.appendChild(option);
+    });
+
+    // Add "Create New" option
+    const newOption = document.createElement('option');
+    newOption.value = 'new';
+    newOption.textContent = '➕ Create New Collection...';
+    select.appendChild(newOption);
+  }
+
+  setupAIEnhancementsForSave() {
+    const aiReady = this.ollamaStatus.connected;
+
+    // Show/hide AI sections
+    const aiSections = [
+      this.elements.saveAiEnhancements,
+      this.elements.saveAiInsightsSection,
+      this.elements.saveNaturalLanguageGroup
+    ];
+
+    aiSections.forEach(section => {
+      if (section) {
+        if (aiReady) {
+          section.classList.remove('yt-shelf-hidden');
+        } else {
+          section.classList.add('yt-shelf-hidden');
+        }
+      }
+    });
+
+    // Update button states only (no status messages)
+    if (aiReady) {
+      this.updateAIControlsStateForSave();
+    }
+  }
+
+  updateAIControlsStateForSave() {
+    const aiReady = this.ollamaStatus.connected;
+
+    if (this.elements.saveAiGenerateButton) {
+      const disabled = this.aiProcessing || !this.ollamaStatus.connected;
+      this.elements.saveAiGenerateButton.disabled = disabled;
+      this.elements.saveAiGenerateButton.title = disabled && !this.ollamaStatus.connected
+        ? 'AI offline. Start Ollama to enable insights.'
+        : 'Generate AI insights';
+    }
+
+    // Don't update status messages here - they're managed by loadExistingAIInsights
+    // This prevents flickering when AI status updates come in
+  }
+
+  handleGenerateInsightsClick() {
+    if (!this.ollamaStatus.connected) {
+      this.showAIProcessingStateForSave('offline', 'AI offline. Start Ollama to enable insights.');
+      return;
+    }
+
+    if (!this.currentVideoEntryId) {
+      this.showAIProcessingStateForSave('error', 'Save this video first to generate insights.');
+      return;
+    }
+
+    const preferences = this.getSelectedAIPreferences();
+    this.triggerAIProcessing(this.currentVideoEntryId, preferences, this.naturalLanguageValue);
+  }
+
+  getSelectedAIPreferences() {
+    return {
+      generateSummary: this.elements.saveAiSummary?.checked !== false,
+      generateTags: this.elements.saveAiTags?.checked || false,
+      findConnections: this.elements.saveAiConnections?.checked || false
+    };
+  }
+
+  async triggerAIProcessing(videoEntryId, aiPreferences = {}, naturalInput = '') {
+    if (!videoEntryId) return;
+    if (!this.ollamaStatus.connected) {
+      this.showAIProcessingStateForSave('offline', 'AI offline. Insights will generate once Ollama is running.');
+      return;
+    }
+
+    if (this.aiProcessing) return;
+    this.aiProcessing = true;
+    this.setGenerateButtonStateForSave(true);
+    this.showAIProcessingStateForSave('processing', 'Analyzing video with AI...');
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'generate-insights',
+        payload: {
+          videoId: videoEntryId,
+          options: {
+            generateInsights: aiPreferences.generateSummary !== false,
+            discoverConnections: !!aiPreferences.findConnections,
+            userContext: {
+              naturalInput: naturalInput || this.naturalLanguageValue,
+              requestedTags: !!aiPreferences.generateTags
+            }
+          }
+        },
+        requestId: `sidepanel-ai-${Date.now()}`,
+        source: 'sidepanel',
+        aiEnabled: this.ollamaStatus.connected
+      });
+
+      if (response?.success && response.insights) {
+        this.showAIInsightsForSave(response.insights);
+      } else {
+        throw new Error(response?.error || 'AI insights unavailable');
+      }
+    } catch (error) {
+      console.error('AI processing failed:', error);
+      const offline = /unavailable|offline|connect/i.test(error.message || '');
+      this.showAIProcessingStateForSave(
+        offline ? 'offline' : 'error',
+        offline ? 'AI offline. Insights will generate once Ollama is running.' : 'AI processing failed. Try again later.'
+      );
+    } finally {
+      this.aiProcessing = false;
+      this.setGenerateButtonStateForSave(false);
+    }
+  }
+
+  setGenerateButtonStateForSave(forceDisabled) {
+    if (!this.elements.saveAiGenerateButton) return;
+    const disabled = forceDisabled || !this.ollamaStatus.connected;
+    this.elements.saveAiGenerateButton.disabled = disabled;
+    this.elements.saveAiGenerateButton.title = disabled && !this.ollamaStatus.connected
+      ? 'AI offline. Start Ollama to enable insights.'
+      : 'Generate AI insights';
+  }
+
+  showAIProcessingStateForSave(state, message) {
+    const activeStates = ['processing', 'queued', 'pending'];
+    this.aiProcessing = activeStates.includes(state);
+
+    if (this.elements.saveAiInsightsStatus) {
+      this.elements.saveAiInsightsStatus.textContent = message;
+    }
+
+    this.updateAIIndicatorForSave(state, message);
+    this.setGenerateButtonStateForSave(this.aiProcessing);
+  }
+
+  updateAIIndicatorForSave(state, message) {
+    const container = this.elements.saveAiProcessingStatus;
+    if (!container) return;
+
+    let stateClass = 'processing';
+    let prefix = '';
+
+    switch (state) {
+      case 'complete':
+        stateClass = 'complete';
+        prefix = '✅';
+        break;
+      case 'error':
+        stateClass = 'error';
+        prefix = '⚠️';
+        break;
+      case 'offline':
+        stateClass = 'offline';
+        prefix = '🛑';
+        break;
+      case 'degraded':
+        stateClass = 'processing';
+        prefix = '⚠️';
+        break;
+      case 'queued':
+      case 'pending':
+        stateClass = 'processing';
+        prefix = '⏳';
+        break;
+      case 'processing':
+        stateClass = 'processing';
+        prefix = '<span class="yt-shelf-processing-pulse">●</span>';
+        break;
+      default:
+        stateClass = 'processing';
+        prefix = '🤖';
+    }
+
+    const safeMessage = this.escapeHtml(message);
+    container.classList.remove('yt-shelf-hidden');
+    container.innerHTML = `
+      <div class="yt-shelf-status yt-shelf-status--${stateClass}">
+        ${prefix} ${safeMessage}
+      </div>
+    `;
+  }
+
+  async loadExistingAIInsights() {
+    if (!this.videoData?.id) {
+      this.clearAIInsightsForSave();
+      return;
+    }
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        kind: 'get-videos',
+        payload: {},
+        requestId: `sidepanel-videos-${Date.now()}`,
+        source: 'sidepanel',
+        aiEnabled: this.ollamaStatus.connected
+      });
+
+      if (response?.success && Array.isArray(response.videos) && this.videoData?.id) {
+        const existing = response.videos.find(video => video.youtubeId === this.videoData.id);
+        if (existing) {
+          this.currentVideoEntryId = existing.id || existing.videoEntryId || null;
+
+          if (existing.aiInsights && existing.aiInsights.directionalSummaries) {
+            this.showAIInsightsForSave(existing.aiInsights);
+          } else if (existing.summary) {
+            this.showAIInsightsForSave({
+              directionalSummaries: { overview: existing.summary },
+              confidence: 0.6,
+              lastProcessed: existing.generatedAt
+            });
+          } else {
+            this.clearAIInsightsForSave();
+            // Only show status message once, not multiple times
+            if (this.elements.saveAiInsightsStatus) {
+              const message = this.ollamaStatus.connected
+                ? 'Click Generate Insights to run AI analysis for this saved video.'
+                : 'AI offline. Insights will generate once Ollama is running.';
+              // Only update if text is different to prevent flickering
+              if (this.elements.saveAiInsightsStatus.textContent !== message) {
+                this.elements.saveAiInsightsStatus.textContent = message;
+              }
+            }
+          }
+        } else {
+          this.currentVideoEntryId = null;
+          this.clearAIInsightsForSave();
+          // Only update status text, don't trigger full state update
+          if (this.elements.saveAiInsightsStatus) {
+            const message = this.ollamaStatus.connected
+              ? 'Save this video to generate AI insights.'
+              : 'AI offline. Save now and insights will generate later.';
+            // Only update if text is different to prevent flickering
+            if (this.elements.saveAiInsightsStatus.textContent !== message) {
+              this.elements.saveAiInsightsStatus.textContent = message;
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load AI insights:', error);
+      if (this.elements.saveAiInsightsStatus) {
+        this.elements.saveAiInsightsStatus.textContent = 'Unable to load AI insights. Try again later.';
+      }
+    }
+  }
+
+  showAIInsightsForSave(result) {
+    const aiData = result?.aiInsights || result;
+    if (!aiData) {
+      this.clearAIInsightsForSave();
+      return;
+    }
+
+    if (this.elements.saveAiInsightsList) {
+      this.elements.saveAiInsightsList.innerHTML = this.renderDirectionalSummaries(aiData);
+    }
+
+    if (this.elements.saveAiInsightsMeta) {
+      const confidence = typeof aiData.confidence === 'number'
+        ? `${Math.round(aiData.confidence * 100)}% confidence`
+        : 'Confidence pending';
+      const model = aiData.ollamaModel ? `Model: ${aiData.ollamaModel}` : '';
+      const lastProcessed = aiData.lastProcessed
+        ? `Processed: ${new Date(aiData.lastProcessed).toLocaleTimeString()}`
+        : '';
+      this.elements.saveAiInsightsMeta.textContent = [confidence, model, lastProcessed].filter(Boolean).join(' • ');
+    }
+
+    this.showAIProcessingStateForSave('complete', 'AI insights ready.');
+  }
+
+  renderDirectionalSummaries(aiInsights) {
+    const summaries = aiInsights.directionalSummaries || {};
+    const entries = Object.entries(summaries).filter(([, text]) => text && text.trim());
+
+    if (entries.length === 0) {
+      return '<div class="yt-shelf-text-sm yt-shelf-text-gray-600">AI insights will appear after analysis completes.</div>';
+    }
+
+    return entries.map(([direction, summary]) => {
+      const label = direction.charAt(0).toUpperCase() + direction.slice(1);
+      const safeLabel = this.escapeHtml(label);
+      const safeSummary = this.escapeHtml(summary);
+      return `
+        <div class="yt-shelf-mb-3">
+          <div class="yt-shelf-font-medium yt-shelf-text-primary">${safeLabel}</div>
+          <div class="yt-shelf-text-sm yt-shelf-text-gray-700">${safeSummary}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  clearAIInsightsForSave() {
+    if (this.elements.saveAiInsightsList) {
+      this.elements.saveAiInsightsList.innerHTML = '<div class="yt-shelf-text-sm yt-shelf-text-gray-600">AI insights will appear once analysis finishes.</div>';
+    }
+    if (this.elements.saveAiInsightsMeta) {
+      this.elements.saveAiInsightsMeta.textContent = '';
+    }
+  }
+
+  handleNaturalLanguageInput() {
+    const value = this.elements.saveNaturalLanguageInput?.value?.trim() || '';
+    this.naturalLanguageValue = value;
+
+    if (!this.elements.saveNaturalLanguageSuggestions) return;
+
+    if (!value) {
+      this.promptSuggestions = [];
+      this.elements.saveNaturalLanguageSuggestions.innerHTML = '';
+      this.elements.saveNaturalLanguageSuggestions.classList.add('yt-shelf-hidden');
+      return;
+    }
+
+    this.promptSuggestions = this.generateTagSuggestions(value);
+    if (this.promptSuggestions.length === 0) {
+      this.elements.saveNaturalLanguageSuggestions.innerHTML = '';
+      this.elements.saveNaturalLanguageSuggestions.classList.add('yt-shelf-hidden');
+      return;
+    }
+
+    this.elements.saveNaturalLanguageSuggestions.innerHTML = this.promptSuggestions
+      .map(tag => `<span class="yt-shelf-badge yt-shelf-badge--info" data-suggestion="${tag}">${tag}</span>`)
+      .join(' ');
+    this.elements.saveNaturalLanguageSuggestions.classList.remove('yt-shelf-hidden');
+  }
+
+  generateTagSuggestions(text) {
+    return Array.from(new Set(
+      text
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(word => word.length > 3 && !this.stopWords.has(word))
+    )).slice(0, 6);
+  }
+
+  applyPromptSuggestions() {
+    if (!this.promptSuggestions.length) return;
+    const tagsInput = this.elements.saveTags;
+    if (!tagsInput) return;
+
+    const existing = tagsInput.value
+      .split(',')
+      .map(tag => tag.trim())
+      .filter(Boolean);
+
+    const merged = Array.from(new Set([...existing, ...this.promptSuggestions]));
+    tagsInput.value = merged.join(', ');
+    this.showSaveStatus('Added AI tag suggestions to tags field.', 'complete');
+  }
+
+  /**
+   * Validate the save form before allowing save or preview
+   * Returns: boolean - true if form is valid
+   */
+  validateSaveForm() {
+    this.validationErrors.clear();
+    
+    // 1. Validate video title (required)
+    const title = this.videoData?.title || this.elements.saveVideoTitle?.textContent;
+    if (!title || title.trim() === '' || title === 'Loading video info...') {
+      this.validationErrors.set('title', 'Video title is required');
+    }
+    
+    // 2. Validate URL (required, must be YouTube)
+    const url = this.videoData?.url || this.videoData?.canonicalUrl;
+    if (!url || !this.isValidYouTubeUrl(url)) {
+      this.validationErrors.set('url', 'Invalid YouTube URL');
+    }
+    
+    // 3. Validate collection (required)
+    const collection = this.elements.saveCollection?.value;
+    if (!collection || collection === '' || collection === 'new') {
+      this.validationErrors.set('collection', 'Please select a collection');
+    }
+    
+    // 4. Check Ollama availability (blocking validation)
+    // Note: We don't block save if Ollama is offline, but we show a warning
+    if (!this.ollamaStatus.connected) {
+      this.validationErrors.set('ollama', 'AI features unavailable - Ollama is offline');
+    }
+    
+    // Update form validity state
+    this.isFormValid = this.validationErrors.size === 0 || 
+                       (this.validationErrors.size === 1 && this.validationErrors.has('ollama'));
+    
+    // Update UI to show validation state
+    this.updateValidationUI();
+    
+    return this.isFormValid;
+  }
+  
+  /**
+   * Validate YouTube URL format
+   * Accepts: youtube.com/watch?v=, youtu.be/, youtube.com/shorts/
+   */
+  isValidYouTubeUrl(url) {
+    if (!url) return false;
+    
+    try {
+      const urlObj = new URL(url);
+      const hostname = urlObj.hostname.toLowerCase();
+      
+      // Check for valid YouTube domains
+      const validDomains = ['www.youtube.com', 'youtube.com', 'youtu.be', 'm.youtube.com'];
+      if (!validDomains.includes(hostname)) {
+        return false;
+      }
+      
+      // Check for valid YouTube URL patterns
+      if (hostname === 'youtu.be') {
+        // youtu.be/VIDEO_ID format
+        return urlObj.pathname.length > 1;
+      } else {
+        // youtube.com/watch?v= or /shorts/ format
+        const hasWatchParam = urlObj.searchParams.has('v');
+        const isShortsUrl = urlObj.pathname.includes('/shorts/');
+        return hasWatchParam || isShortsUrl;
+      }
+    } catch (error) {
+      return false;
+    }
+  }
+  
+  /**
+   * Update UI to show validation errors and disable/enable buttons
+   */
+  updateValidationUI() {
+    // Remove all existing error messages
+    document.querySelectorAll('.yt-shelf-validation-error').forEach(el => el.remove());
+    
+    // Show inline error messages for each field
+    this.validationErrors.forEach((message, field) => {
+      this.showFieldError(field, message);
+    });
+    
+    // Update button states
+    const saveButton = this.elements.saveSubmitBtn;
+    if (saveButton) {
+      // Only disable if there are blocking errors (not Ollama warning)
+      const hasBlockingErrors = Array.from(this.validationErrors.keys())
+        .some(key => key !== 'ollama');
+      
+      saveButton.disabled = hasBlockingErrors;
+      
+      // Update button title/tooltip
+      if (hasBlockingErrors) {
+        const errorMessages = Array.from(this.validationErrors.values())
+          .filter((_, index) => Array.from(this.validationErrors.keys())[index] !== 'ollama')
+          .join(', ');
+        saveButton.title = `Cannot save: ${errorMessages}`;
+      } else if (this.validationErrors.has('ollama')) {
+        saveButton.title = 'Save without AI (Ollama offline)';
+      } else {
+        saveButton.title = 'Save video to your library';
+      }
+    }
+  }
+  
+  /**
+   * Show inline validation error for a specific field
+   */
+  showFieldError(field, message) {
+    let targetElement = null;
+    let insertPosition = 'afterend';
+    
+    switch (field) {
+      case 'title':
+        targetElement = this.elements.saveVideoTitle?.parentElement;
+        break;
+      case 'url':
+        // Show URL error near the title (since URL isn't visible)
+        targetElement = this.elements.saveVideoTitle?.parentElement;
+        break;
+      case 'collection':
+        targetElement = this.elements.saveCollection;
+        break;
+      case 'ollama':
+        // Show Ollama warning in AI status notice
+        this.showOllamaWarning(message);
+        return;
+      default:
+        return;
+    }
+    
+    if (!targetElement) return;
+    
+    // Create error message element
+    const errorEl = document.createElement('div');
+    errorEl.className = 'yt-shelf-validation-error';
+    errorEl.style.cssText = `
+      color: var(--yt-shelf-error);
+      font-size: var(--yt-shelf-font-size-xs);
+      margin-top: var(--yt-shelf-space-1);
+      padding: var(--yt-shelf-space-1) var(--yt-shelf-space-2);
+      background: var(--yt-shelf-error-light, #FEE);
+      border-radius: var(--yt-shelf-radius-sm);
+      border-left: 3px solid var(--yt-shelf-error);
+    `;
+    errorEl.textContent = `⚠️ ${message}`;
+    
+    // Insert error message
+    if (insertPosition === 'afterend') {
+      targetElement.insertAdjacentElement('afterend', errorEl);
+    } else {
+      targetElement.appendChild(errorEl);
+    }
+  }
+  
+  /**
+   * Show Ollama warning in the AI status notice
+   */
+  showOllamaWarning(message) {
+    const statusNotice = document.getElementById('save-ai-status-notice');
+    if (!statusNotice) return;
+    
+    // Update status notice to warning state
+    statusNotice.style.borderLeft = '3px solid var(--yt-shelf-warning)';
+    statusNotice.style.background = 'var(--yt-shelf-warning-light, #FFF4E5)';
+    
+    const statusText = document.getElementById('save-ai-status-text');
+    if (statusText) {
+      statusText.textContent = 'AI features are currently unavailable. You can still save the video, but AI analysis won\'t run until Ollama is connected.';
+    }
+    
+    const statusDetails = document.getElementById('save-ai-status-details');
+    if (statusDetails) {
+      statusDetails.innerHTML = `
+        <span style="color: var(--yt-shelf-warning);">⚠️ ${message}</span> • 
+        <a href="#" onclick="chrome.tabs.create({url: 'https://ollama.ai/download'}); return false;" 
+           style="color: var(--yt-shelf-primary); text-decoration: underline;">
+          Install Ollama
+        </a>
+      `;
+    }
+  }
+  
+  /**
+   * Clear validation errors and reset UI to normal state
+   */
+  clearValidationErrors() {
+    this.validationErrors.clear();
+    this.isFormValid = false;
+    document.querySelectorAll('.yt-shelf-validation-error').forEach(el => el.remove());
+    
+    // Reset AI status notice to normal
+    const statusNotice = document.getElementById('save-ai-status-notice');
+    if (statusNotice) {
+      statusNotice.style.borderLeft = '';
+      statusNotice.style.background = '';
+    }
+  }
+
+  /**
+   * Initialize PreviewModal with repositories and callbacks
+   */
+  async initPreviewModal() {
+    if (this.previewModal) return; // Already initialized
+
+    console.log('🔧 Initializing PreviewModal...');
+
+    // Get repository instances
+    const categoryRepository = this.getCategoryRepository();
+    const tagRepository = this.getTagRepository();
+    const collectionRepository = this.getCollectionRepository();
+
+    // Initialize PreviewModal with all callbacks
+    this.previewModal = new PreviewModal({
+      title: 'Preview Video Entry',
+      categoryRepository,
+      tagRepository,
+      collectionRepository,
+      onSave: (data) => this.handlePreviewSave(data),
+      onCancel: () => this.handlePreviewCancel(),
+      onRegenerate: (field, feedback, videoEntryId) => this.handlePreviewRegenerate(field, feedback, videoEntryId),
+      onFieldChange: (field, value) => {
+        console.log(`Field changed: ${field} = ${value}`);
+      }
+    });
+
+    console.log('✅ PreviewModal initialized');
+  }
+
+  /**
+   * Get CategoryRepository instance
+   */
+  getCategoryRepository() {
+    return this.categoryRepository;
+  }
+
+  /**
+   * Get TagRepository instance
+   */
+  getTagRepository() {
+    return this.tagRepository;
+  }
+
+  /**
+   * Get CollectionRepository instance
+   */
+  getCollectionRepository() {
+    return this.collectionRepository;
+  }
+
+  /**
+   * Generate AI insights for preview modal
+   */
+  async generatePreviewAIInsights(videoData, userContext) {
+    console.log('🤖 Generating AI insights for preview...');
+
+    try {
+      // Send message to background for AI processing
+      const response = await chrome.runtime.sendMessage({
+        kind: 'generate-preview-insights',
+        payload: {
+          videoData,
+          userContext
+        }
+      });
+
+      if (response.success) {
+        console.log('✅ AI insights generated:', response.data);
+        return response.data;
+      } else {
+        console.error('❌ AI generation failed:', response.error);
+        return null;
+      }
+    } catch (error) {
+      console.error('❌ Error generating AI insights:', error);
+      return null;
+    }
+  }
+
+  // REMOVED: Duplicate handlePreviewSave() method (was lines 2645-2692)
+  // The complete implementation is at line 2871
+  // This duplicate was identified during Task 027 refactoring checkpoint
+
+  /**
+   * Handle AI field regeneration from preview modal
+   * For UNSAVED videos (preview before save): Generates new AI content
+   * For SAVED videos (edit after save): Updates existing entry
+   * 
+   * @param {string} field - Field to regenerate ('summary', 'category', 'tags')
+   * @param {string} feedback - Natural language feedback from user
+   * @param {string} videoEntryId - Video entry ID (null for unsaved videos)
+   * @returns {Promise<any>} Regenerated field value
+   */
+  async handlePreviewRegenerate(field, feedback, videoEntryId) {
+    console.log(`🔄 Regenerating ${field} with feedback:`, feedback);
+    console.log(`   Video entry ID: ${videoEntryId || '(unsaved)'}`);
+
+    try {
+      // Case 1: Saved video - use repository regeneration
+      if (videoEntryId) {
+        const response = await chrome.runtime.sendMessage({
+          kind: 'regenerate-ai-field',
+          payload: {
+            videoEntryId,
+            field,
+            feedback
+          }
+        });
+
+        if (response.success) {
+          console.log(`✅ ${field} regenerated:`, response.data.newValue);
+          return response.data.newValue;
+        } else {
+          console.error(`❌ Regeneration failed:`, response.error);
+          throw new Error(response.error);
+        }
+      }
+
+      // Case 2: Unsaved video (preview before save) - generate fresh AI content
+      else {
+        const response = await chrome.runtime.sendMessage({
+          kind: 'generate-ai-field',
+          payload: {
+            field,
+            feedback,
+            videoMetadata: this.videoData,
+            currentValue: this.previewModal.getData()[field]
+          }
+        });
+
+        if (response.success) {
+          console.log(`✅ ${field} generated:`, response.data.newValue);
+          return response.data.newValue;
+        } else {
+          console.error(`❌ Generation failed:`, response.error);
+          throw new Error(response.error);
+        }
+      }
+    } catch (error) {
+      console.error(`❌ Error regenerating ${field}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Extract FULL metadata on-demand from current YouTube video
+   * Called when user clicks Save - extracts everything: description, duration, transcript, chapters, etc.
+   * @returns {Promise<Object>} Complete video metadata
+   */
+  async extractFullMetadataOnDemand() {
+    console.log('� Extracting FULL metadata on-demand (user clicked Save)...');
+    
+    try {
+      // Get current tab
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab || !tab.id) {
+        console.warn('⚠️ No active tab found');
+        return null;
+      }
+      
+      // Request FULL extraction with ALL metadata
+      const response = await chrome.tabs.sendMessage(tab.id, {
+        kind: 'extract-video-metadata',
+        payload: {
+          timestamp: new Date().toISOString(),
+          minimal: false,           // FULL extraction mode
+          includeTranscript: true,  // Extract transcript
+          includeChapters: true     // Extract chapters
+        }
+      });
+      
+      if (response?.success && response.data) {
+        console.log('✅ Full metadata extraction complete:', {
+          hasDescription: !!response.data.description,
+          descriptionLength: response.data.description?.length || 0,
+          hasDuration: !!response.data.durationSeconds,
+          hasTranscript: !!response.data.transcript,
+          transcriptSegments: response.data.transcript?.length || 0,
+          hasChapters: !!response.data.chapters,
+          chaptersCount: response.data.chapters?.length || 0
+        });
+        
+        return response.data;
+      } else {
+        console.warn('⚠️ Full metadata extraction failed:', response?.error);
+        return null;
+      }
+    } catch (error) {
+      console.error('❌ Error extracting full metadata on-demand:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Main save handler - now opens preview modal instead of direct save
+   */
+  async saveCurrentVideo() {
+    if (!this.videoData) return;
+    
+    // Clear edit mode - this is a NEW save, not an edit
+    this.currentVideoEntryId = null;
+    
+    // Validate form before preview
+    if (!this.validateSaveForm()) {
+      console.warn('❌ Form validation failed, cannot preview');
+      
+      // Show validation error status
+      const errorMessages = Array.from(this.validationErrors.values())
+        .filter((_, index) => Array.from(this.validationErrors.keys())[index] !== 'ollama')
+        .join(', ');
+      
+      if (errorMessages) {
+        this.showSaveStatus(`Validation failed: ${errorMessages}`, 'error');
+      }
+      
+      return;
+    }
+
+    console.log('👁️ Opening preview modal...');
+
+    // Initialize preview modal if not already done
+    if (!this.previewModal) {
+      await this.initPreviewModal();
+    }
+
+    // Show "Preparing data" loading state
+    this.previewModal.setLoading(true, '⏳ Preparing video data...');
+    this.previewModal.open(); // Open modal early to show loading state
+
+    // EXTRACT FULL METADATA NOW (on-demand when user clicks save)
+    console.log('🔍 Extracting full metadata (description, duration, transcript, chapters)...');
+    const fullMetadata = await this.extractFullMetadataOnDemand();
+    
+    // Merge full metadata into videoData if extraction succeeded
+    if (fullMetadata) {
+      console.log('� Merging full metadata into videoData');
+      
+      // Merge ONLY the full metadata fields (description, duration, transcript, chapters)
+      // DON'T overwrite core video identity (title, channel, thumbnail, youtubeId)
+      this.videoData = {
+        ...this.videoData,
+        // Only add the fields that come from full extraction
+        description: fullMetadata.description,
+        durationSeconds: fullMetadata.durationSeconds,
+        transcript: fullMetadata.transcript,
+        chapters: fullMetadata.chapters
+      };
+      
+      console.log('✅ Full metadata merged:', {
+        hasDescription: !!this.videoData.description,
+        hasDuration: !!this.videoData.durationSeconds,
+        hasTranscript: !!this.videoData.transcript,
+        hasChapters: !!this.videoData.chapters
+      });
+    } else {
+      console.warn('⚠️ Full metadata extraction failed, using minimal data only');
+      // Continue with minimal data - better than nothing
+    }
+
+    // Update loading message - data preparation complete
+    this.previewModal.setLoading(true, '📝 Data ready. Preparing preview...');
+
+    // Gather form data
+    console.log('🎯 Gathering save form data...');
+    console.log('📁 Selected collection value:', this.elements.saveCollection.value);
+    console.log('📚 Available collections:', this.collections.map(c => ({id: c.id || c.collectionId, name: c.name})));
+    
+    const formData = {
+      metadata: {
+        youtubeId: this.videoData.youtubeId || this.videoData.id,
+        title: this.videoData.title,
+        channelTitle: this.videoData.channelTitle || this.videoData.channel,
+        description: this.videoData.description || '',
+        publishedAt: this.videoData.publishedAt,
+        duration: this.videoData.durationSeconds || this.videoData.duration,
+        thumbnailUrl: this.videoData.thumbnailUrl || this.videoData.thumbnail,
+        canonicalUrl: this.videoData.canonicalUrl || this.videoData.url,
+        // Include transcript and chapters for AI processing
+        transcript: this.videoData.transcript || null,
+        chapters: this.videoData.chapters || null
+      },
+      aiInsights: {
+        summary: '',
+        suggestedCategory: null,
+        generatedTags: [],
+        confidence: 0
+      },
+      userInputs: {
+        collections: [this.elements.saveCollection.value],
+        tags: this.elements.saveTags.value.split(',').map(t => t.trim()).filter(t => t),
+        notes: this.elements.saveNotes.value,
+        naturalLanguageInput: this.naturalLanguageValue,
+        findConnections: this.elements.saveAiConnections?.checked || false
+      },
+      validation: {
+        isValid: this.isFormValid,
+        errors: Array.from(this.validationErrors.entries()).map(([field, message]) => ({
+          field,
+          message
+        })),
+        isDuplicate: false
+      }
+    };
+
+    // Debug: Check what we're passing to AI
+    console.log('📊 FormData for AI:', {
+      hasTranscript: !!formData.metadata.transcript,
+      transcriptLength: formData.metadata.transcript?.length || 0,
+      hasChapters: !!formData.metadata.chapters,
+      chaptersLength: formData.metadata.chapters?.length || 0,
+      hasDescription: !!formData.metadata.description
+    });
+
+    // Populate modal with data (this will hide the loading overlay)
+    this.previewModal.populate(formData);
+
+    // Generate AI insights if Ollama is connected
+    if (this.ollamaStatus.connected) {
+      // Show AI processing loading state
+      this.previewModal.setLoading(true, '🤖 Generating AI insights...');
+      try {
+        await this.generatePreviewAIInsights(formData);
+      } catch (error) {
+        console.error('Failed to generate preview AI insights:', error);
+        this.previewModal.showBanner('warning', '⚠️ AI insights generation failed. You can still save without AI.');
+      } finally {
+        this.previewModal.setLoading(false);
+      }
+    }
+  }
+
+  /**
+   * Generate AI insights for preview modal
+   * @param {Object} formData - Form data with video metadata
+   */
+  async generatePreviewAIInsights(formData) {
+    console.log('🤖 Generating AI insights for preview...');
+
+    try {
+      // Update loading message
+      this.previewModal.setLoading(true, 'Initializing AI processing...');
+
+      // Call background script to generate AI insights
+      const response = await chrome.runtime.sendMessage({
+        kind: 'generate-preview-insights',
+        payload: {
+          videoMetadata: formData.metadata,
+          userContext: {
+            naturalInput: formData.userInputs.naturalLanguageInput,
+            requestedTags: true
+          }
+        },
+        requestId: `sidepanel-preview-${Date.now()}`,
+        source: 'sidepanel',
+        aiEnabled: true
+      });
+
+      if (response?.success && response.insights) {
+        // Update modal with AI insights
+        const insights = response.insights;
+        
+        console.log('📊 Received AI insights:', JSON.stringify(insights, null, 2));
+        
+        if (insights.summary) {
+          this.previewModal.setSummary(insights.summary);
+        }
+        
+        // Simply display AI suggestions as names - no database conversion needed
+        // The PreviewModal will show them as chips with X buttons
+        // User can remove them or keep them, and they'll be created in DB on final save
+        if (insights.suggestedCategory) {
+          console.log('🏷️ AI suggested category:', insights.suggestedCategory);
+          this.previewModal.setAISuggestedCategory(insights.suggestedCategory);
+        }
+        
+        if (insights.generatedTags && insights.generatedTags.length > 0) {
+          console.log('🏷️ AI generated tags:', insights.generatedTags);
+          this.previewModal.setAISuggestedTags(insights.generatedTags);
+        }
+
+        // Store AI metadata (confidence, model, processing status)
+        if (!this.previewModal.currentData.aiInsights) {
+          this.previewModal.currentData.aiInsights = {};
+        }
+        this.previewModal.currentData.aiInsights.confidence = insights.confidence || 0;
+        this.previewModal.currentData.aiInsights.ollamaModel = insights.ollamaModel || null;
+        this.previewModal.currentData.aiInsights.processingStatus = insights.processingStatus || 'complete';
+        this.previewModal.currentData.aiInsights.lastProcessed = insights.lastProcessed || new Date().toISOString();
+        this.previewModal.currentData.aiInsights.promptVersion = insights.promptVersion || null;
+        
+        console.log('📊 Stored AI metadata in PreviewModal:', {
+          confidence: this.previewModal.currentData.aiInsights.confidence,
+          ollamaModel: this.previewModal.currentData.aiInsights.ollamaModel,
+          processingStatus: this.previewModal.currentData.aiInsights.processingStatus
+        });
+
+        // Show success banner if processing was partial or had warnings
+        if (insights.processingStatus === 'error' && insights.errorMessage) {
+          this.previewModal.showBanner('warning', `⚠️ ${insights.errorMessage}`);
+        } else if (insights.processingStatus === 'complete') {
+          console.log('✅ AI insights generated successfully');
+        }
+
+        console.log('✅ AI insights generated for preview');
+      } else {
+        throw new Error(response?.error || 'Failed to generate insights');
+      }
+    } catch (error) {
+      console.error('Failed to generate preview AI insights:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Handle AI preview progress updates from background
+   * @param {Object} payload - Progress update payload
+   */
+  handleAIPreviewProgress(payload) {
+    const { progress, stage, data } = payload;
+    
+    // Map stage to user-friendly messages
+    const stageMessages = {
+      'initializing': 'Initializing AI processing...',
+      'generating-summary': `Generating summary... ${Math.round(progress)}%`,
+      'generating-category': `Classifying video... ${Math.round(progress)}%`,
+      'generating-tags': `Generating tags... ${Math.round(progress)}%`,
+      'complete': 'AI processing complete!'
+    };
+
+    const message = stageMessages[stage] || `Processing... ${Math.round(progress)}%`;
+    
+    if (this.previewModal && this.previewModal.isOpen) {
+      // Hide loading overlay when complete
+      if (stage === 'complete') {
+        this.previewModal.setLoading(false);
+      } else {
+        this.previewModal.setLoading(true, message);
+      }
+    }
+    
+    console.log(`🔄 AI Preview Progress: ${stage} (${Math.round(progress)}%)`);
+  }
+
+  /**
+   * Resolve category name to ID (find existing or create new)
+   * @param {string} categoryName - Category name from AI
+   * @returns {Promise<string|null>} Category ID or null
+   * @private
+   */
+  async _resolveCategoryToId(categoryName) {
+    if (!categoryName || typeof categoryName !== 'string') {
+      console.log('⚠️ Invalid category name:', categoryName);
+      return null;
+    }
+
+    try {
+      const categoryRepo = this.getCategoryRepository();
+      if (!categoryRepo) {
+        console.error('❌ CategoryRepository not available');
+        return null;
+      }
+      
+      console.log('🔍 Resolving category:', categoryName);
+      
+      // Try to find existing category by normalized name
+      const normalizedName = categoryName.toLowerCase().trim();
+      console.log('🔍 Fetching all categories...');
+      
+      // Add timeout to prevent hanging
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Category fetch timeout after 5s')), 5000)
+      );
+      
+      const allCategories = await Promise.race([
+        categoryRepo.getAll(),
+        timeoutPromise
+      ]);
+      
+      console.log('📚 All categories:', allCategories.length, allCategories.map(c => c.name));
+      const existing = allCategories.find(c => c.normalizedName === normalizedName);
+      
+      if (existing) {
+        console.log('✅ Found existing category:', existing.name, existing.categoryId);
+        return existing.categoryId;
+      }
+      
+      // Create new category if not found
+      console.log('➕ Creating new category:', categoryName);
+      const newCategory = await categoryRepo.create(categoryName);
+      console.log(`✨ Created new category: ${categoryName} (${newCategory.categoryId})`);
+      
+      // Add to dropdown so it's available for selection
+      if (this.previewModal?.categoryDropdown) {
+        this.previewModal.categoryDropdown.addOption({
+          id: newCategory.categoryId,
+          name: newCategory.name,
+          normalizedName: newCategory.normalizedName
+        });
+      }
+      
+      return newCategory.categoryId;
+    } catch (error) {
+      console.error('❌ Failed to resolve category:', error);
+      console.error('❌ Error stack:', error.stack);
+      return null;
+    }
+  }
+
+  /**
+   * Resolve tag names to IDs (find existing or create new)
+   * @param {Array<string>} tagNames - Tag names from AI
+   * @returns {Promise<Array<string>>} Tag IDs
+   * @private
+   */
+  async _resolveTagsToIds(tagNames) {
+    if (!Array.isArray(tagNames) || tagNames.length === 0) {
+      return [];
+    }
+
+    try {
+      const tagRepo = this.getTagRepository();
+      const tagIds = [];
+      
+      for (const tagName of tagNames) {
+        if (!tagName || typeof tagName !== 'string') {
+          continue;
+        }
+        
+        // Try to find existing tag by normalized name
+        const normalizedName = tagName.toLowerCase().trim();
+        const allTags = await tagRepo.getAll();
+        const existing = allTags.find(t => t.normalizedName === normalizedName);
+        
+        if (existing) {
+          tagIds.push(existing.tagId);
+        } else {
+          // Create new tag if not found
+          const newTag = await tagRepo.create(tagName);
+          console.log(`✨ Created new tag: ${tagName} (${newTag.tagId})`);
+          
+          // Add to dropdown so it's available for selection
+          if (this.previewModal?.tagsDropdown) {
+            this.previewModal.tagsDropdown.addOption({
+              id: newTag.tagId,
+              name: newTag.name,
+              normalizedName: newTag.normalizedName
+            });
+          }
+          
+          tagIds.push(newTag.tagId);
+        }
+      }
+      
+      return tagIds;
+    } catch (error) {
+      console.error('Failed to resolve tags:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Handle save action from preview modal
+   * @param {Object} data - Edited data from modal
+   */
+  async handlePreviewSave(data) {
+    const isEditMode = !!this.currentVideoEntryId;
+    console.log(`💾 ${isEditMode ? 'Updating' : 'Saving'} from preview modal...`, data);
+    console.log('📦 Data from PreviewModal.getData():', JSON.stringify({
+      hasSummary: !!data.summary,
+      summaryLength: data.summary?.length || 0,
+      suggestedCategory: data.suggestedCategory,
+      generatedTagsCount: data.generatedTags?.length || 0,
+      generatedTags: data.generatedTags
+    }, null, 2));
+
+    const saveBtn = this.elements.saveSubmitBtn;
+    const saveText = this.elements.saveSubmitText;
+    const saveLoading = this.elements.saveSubmitLoading;
+
+    // Show loading state
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveText?.classList.add('yt-shelf-hidden');
+      saveLoading?.classList.remove('yt-shelf-hidden');
+    }
+
+    try {
+      // In edit mode, videoData may be null, so use data.metadata if available
+      const sourceData = data.metadata || this.videoData;
+      
+      if (!sourceData) {
+        throw new Error('No video metadata available');
+      }
+
+      // Prepare formData matching SaveDataValidator.validateInput() expectations
+      // Structure: { metadata, userInputs, aiInsights }
+      const formData = {
+        metadata: {
+          youtubeId: sourceData.youtubeId || sourceData.id,
+          title: sourceData.title,
+          channelTitle: sourceData.channelTitle || sourceData.channel,
+          description: sourceData.description || '',
+          publishedAt: sourceData.publishedAt || new Date().toISOString(),
+          duration: sourceData.durationSeconds || sourceData.duration || 0,
+          thumbnailUrl: sourceData.thumbnailUrl || sourceData.thumbnail || 
+                       `https://img.youtube.com/vi/${sourceData.youtubeId || sourceData.id}/maxresdefault.jpg`,
+          canonicalUrl: sourceData.canonicalUrl || sourceData.url || 
+                       `https://www.youtube.com/watch?v=${sourceData.youtubeId || sourceData.id}`
+        },
+        userInputs: {
+          collections: data.collections || [this.elements.saveCollection.value],
+          // Keep these for backwards compatibility, but they're not used by repository
+          categoryNames: typeof data.suggestedCategory === 'string' ? [data.suggestedCategory] : [],
+          tagNames: Array.isArray(data.generatedTags) && typeof data.generatedTags[0] === 'string' ? data.generatedTags : [],
+          notes: data.notes || '',
+          naturalLanguageInput: this.naturalLanguageValue || '',
+          findConnections: data.findConnections || false
+        },
+        aiInsights: {
+          summary: data.summary || '',
+          // Pass category/tags as-is (can be IDs or names, repository will handle conversion)
+          suggestedCategory: data.suggestedCategory || null,
+          generatedTags: data.generatedTags || [],
+          modifications: data.modifications || {},
+          regenerations: data.regenerations || [],
+          // Include AI metadata
+          confidence: data.confidence || 0,
+          ollamaModel: data.ollamaModel || null,
+          processingStatus: data.processingStatus || 'complete',
+          lastProcessed: data.lastProcessed || new Date().toISOString(),
+          promptVersion: data.promptVersion || null
+        }
+      };
+
+      console.log('📤 Sending formData to background:', JSON.stringify({
+        metadata: { 
+          title: formData.metadata.title, 
+          youtubeId: formData.metadata.youtubeId,
+          hasDescription: !!formData.metadata.description,
+          descriptionLength: formData.metadata.description?.length || 0,
+          descriptionPreview: formData.metadata.description?.substring(0, 100) || ''
+        },
+        userInputs: {
+          collectionsCount: formData.userInputs.collections.length,
+          categoryNames: formData.userInputs.categoryNames,
+          tagNamesCount: formData.userInputs.tagNames.length,
+          tagNames: formData.userInputs.tagNames
+        },
+        aiInsights: {
+          hasSummary: !!formData.aiInsights.summary,
+          summaryLength: formData.aiInsights.summary?.length || 0,
+          suggestedCategory: formData.aiInsights.suggestedCategory,
+          suggestedCategoryType: typeof formData.aiInsights.suggestedCategory,
+          generatedTagsCount: formData.aiInsights.generatedTags?.length || 0,
+          generatedTags: formData.aiInsights.generatedTags,
+          generatedTagsType: formData.aiInsights.generatedTags?.length > 0 ? typeof formData.aiInsights.generatedTags[0] : 'none',
+          // Log AI metadata
+          confidence: formData.aiInsights.confidence,
+          ollamaModel: formData.aiInsights.ollamaModel,
+          processingStatus: formData.aiInsights.processingStatus
+        }
+      }, null, 2));
+
+      let response;
+      
+      if (isEditMode) {
+        // Update existing video
+        console.log(`� Updating existing video (ID: ${this.currentVideoEntryId})...`);
+        response = await chrome.runtime.sendMessage({
+          kind: 'update-video',
+          payload: {
+            videoEntryId: this.currentVideoEntryId,
+            updates: formData
+          },
+          requestId: `sidepanel-update-${Date.now()}`,
+          source: 'sidepanel'
+        });
+      } else {
+        // Create new video
+        console.log(`�🚀 Saving new video with AI ${this.ollamaStatus.connected ? 'enabled' : 'disabled'}...`);
+        response = await chrome.runtime.sendMessage({
+          kind: 'save-video',
+          payload: formData,
+          requestId: `sidepanel-save-${Date.now()}`,
+          source: 'sidepanel',
+          aiEnabled: this.ollamaStatus.connected
+        });
+      }
+
+      if (!response.success) {
+        throw new Error(response.error?.message || 'Unknown error');
+      }
+
+      // Show appropriate success message
+      const successMessage = isEditMode 
+        ? '✅ Video updated successfully!'
+        : (this.ollamaStatus.connected ? '✅ Video saved with AI insights!' : '✅ Video saved to Knowledge Shelf!');
+
+      this.showSaveStatus(successMessage, 'complete');
+
+      // Show additional processing info when AI is enabled (only for new saves)
+      if (!isEditMode && this.ollamaStatus.connected && formData.requestAI) {
+        setTimeout(() => {
+          this.showSaveStatus('🤖 AI analysis running in background...', 'processing');
+        }, 1000);
+      }
+
+      if (!isEditMode && this.ollamaStatus.connected) {
+        this.handleAIAfterSave(response.video, formData);
+      }
+
+      // Refresh library data
+      await this.loadLibraryData();
+
+      // If editing from detail view, close modal and refresh detail view
+      if (isEditMode) {
+        if (this.previewModal) {
+          this.previewModal.close();
+        }
+        // Refresh the detail view with updated data
+        await this.openVideoDetailView(this.currentVideoEntryId);
+        this.currentVideoEntryId = null; // Clear edit mode
+      } else {
+        // Clear form state since we saved successfully
+        this.clearFormState();
+
+        // Clear form after 2 seconds
+        setTimeout(() => {
+          this.clearSaveForm();
+        }, 2000);
+      }
+
+    } catch (error) {
+      console.error('❌ Error saving video:', error);
+      this.showSaveStatus('Error saving video. Please try again.', 'error');
+      throw error; // Re-throw so modal can show error
+    } finally {
+      // Reset button state
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveText?.classList.remove('yt-shelf-hidden');
+        saveLoading?.classList.add('yt-shelf-hidden');
+      }
+    }
+  }
+
+  /**
+   * Handle cancel action from preview modal
+   * Form state is preserved automatically via setupFormStatePreservation
+   */
+  handlePreviewCancel() {
+    console.log('❌ Preview cancelled, form state preserved');
+    // Form state is already preserved via sessionStorage
+    // Close the modal
+    if (this.previewModal) {
+      this.previewModal.close();
+    }
+  }
+
+  /**
+   * Handle field regeneration from preview modal
+   * @param {string} field - Field name to regenerate
+   * @param {string} feedback - User feedback for regeneration
+   * @returns {Promise<any>} - New value for field
+   */
+  async handlePreviewRegenerate(field, feedback) {
+    console.log(`🔄 Regenerating ${field} with feedback:`, feedback);
+
+    try {
+      // Call background script to regenerate specific field
+      const response = await chrome.runtime.sendMessage({
+        kind: 'regenerate-ai-field',
+        payload: {
+          field,
+          feedback,
+          videoMetadata: {
+            youtubeId: this.videoData.youtubeId || this.videoData.id,
+            title: this.videoData.title,
+            description: this.videoData.description
+          },
+          currentValue: this.previewModal.getData()[field]
+        },
+        requestId: `sidepanel-regen-${Date.now()}`,
+        source: 'sidepanel',
+        aiEnabled: true
+      });
+
+      if (response?.success && response.newValue !== undefined) {
+        console.log(`✅ Regenerated ${field}:`, response.newValue);
+        return response.newValue;
+      } else {
+        throw new Error(response?.error || `Failed to regenerate ${field}`);
+      }
+    } catch (error) {
+      console.error(`Failed to regenerate ${field}:`, error);
+      throw error;
+    }
+  }
+
+  handleAIAfterSave(video, formData) {
+    if (!this.ollamaStatus.connected) return;
+
+    this.currentVideoEntryId = video?.id || video?.videoEntryId || this.currentVideoEntryId;
+
+    if (!this.ollamaStatus.connected) {
+      this.showAIProcessingStateForSave('offline', 'AI offline. Insights will generate once Ollama is running.');
+      return;
+    }
+
+    if (formData.requestAI && this.currentVideoEntryId) {
+      this.triggerAIProcessing(this.currentVideoEntryId, formData.aiPreferences || {}, formData.naturalLanguageInput);
+    } else if (this.currentVideoEntryId) {
+      this.showAIProcessingStateForSave('idle', 'AI ready. Click Generate Insights to analyze this saved video.');
+    }
+  }
+
+  clearSaveForm() {
+    if (this.elements.saveTags) this.elements.saveTags.value = '';
+    if (this.elements.saveNotes) this.elements.saveNotes.value = '';
+    if (this.elements.saveNaturalLanguageInput) this.elements.saveNaturalLanguageInput.value = '';
+    if (this.elements.saveCollection) this.elements.saveCollection.selectedIndex = 0;
+    this.naturalLanguageValue = '';
+    this.promptSuggestions = [];
+    this.videoDataLoaded = false; // Reset so we reload on next YouTube video
+    this.hideSaveStatus();
+    
+    // Clear preserved form state
+    this.clearFormState();
+    
+    // Clear validation errors
+    this.clearValidationErrors();
+  }
+
+  // ==================== FORM STATE PRESERVATION ====================
+
+  /**
+   * Setup form state preservation to prevent data loss
+   * Automatically saves form data to sessionStorage on input changes
+   * Note: Actual restoration happens AFTER YouTube context check to avoid conflicts
+   */
+  setupFormStatePreservation() {
+    // List of form fields to track
+    const formFields = [
+      { element: this.elements.saveCollection, property: 'value' },
+      { element: this.elements.saveTags, property: 'value' },
+      { element: this.elements.saveNotes, property: 'value' },
+      { element: this.elements.saveNaturalLanguageInput, property: 'value' },
+      { element: this.elements.saveAiConnections, property: 'checked' }
+    ];
+
+    // Add input listeners to save state on change (debounced)
+    formFields.forEach(({ element }) => {
+      if (!element) return;
+
+      const eventType = element.tagName === 'SELECT' ? 'change' : 'input';
+      element.addEventListener(eventType, () => {
+        this.debounceSaveFormState();
+      });
+    });
+
+    // NOTE: Form state restoration moved to after YouTube context check
+    // to prevent old video data from blocking new video loading
+  }
+
+  /**
+   * Debounce form state saving to avoid excessive writes
+   * Waits 500ms after last input before saving
+   */
+  debounceSaveFormState() {
+    // Clear existing timeout
+    if (this.formStateSaveTimeout) {
+      clearTimeout(this.formStateSaveTimeout);
+    }
+
+    // Set new timeout
+    this.formStateSaveTimeout = setTimeout(() => {
+      this.saveFormState();
+    }, 500);
+  }
+
+  /**
+   * Save current form state to sessionStorage
+   * Only saves if form has meaningful data (not empty)
+   */
+  saveFormState() {
+    try {
+      const formState = {
+        collection: this.elements.saveCollection?.value || '',
+        tags: this.elements.saveTags?.value || '',
+        notes: this.elements.saveNotes?.value || '',
+        naturalLanguage: this.elements.saveNaturalLanguageInput?.value || '',
+        findConnections: this.elements.saveAiConnections?.checked || false,
+        videoData: this.videoData || null,
+        naturalLanguageValue: this.naturalLanguageValue || '',
+        promptSuggestions: this.promptSuggestions || [],
+        timestamp: Date.now()
+      };
+
+      // Only save if form has meaningful data (not all empty)
+      const hasData = formState.tags || formState.notes || 
+                      formState.naturalLanguage || 
+                      (formState.collection && formState.collection !== '');
+
+      if (hasData) {
+        sessionStorage.setItem(this.formStateKey, JSON.stringify(formState));
+        console.log('💾 Form state preserved');
+      }
+    } catch (error) {
+      console.error('Failed to save form state:', error);
+    }
+  }
+
+  /**
+   * Restore form state from sessionStorage
+   * Shows visual notification if state was restored
+   */
+  async restoreFormState() {
+    try {
+      const savedState = sessionStorage.getItem(this.formStateKey);
+      if (!savedState) return;
+
+      const formState = JSON.parse(savedState);
+
+      // Check if state is recent (within last 24 hours)
+      const ageInHours = (Date.now() - formState.timestamp) / (1000 * 60 * 60);
+      if (ageInHours > 24) {
+        console.log('⏰ Form state expired, clearing');
+        this.clearFormState();
+        return;
+      }
+
+      // Check if we're on a different YouTube video than the saved state
+      let currentVideoId = null;
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
+          const url = new URL(tab.url);
+          currentVideoId = url.searchParams.get('v');
+        }
+      } catch (error) {
+        console.warn('Could not get current tab for video ID check:', error);
+      }
+
+      const savedVideoId = formState.videoData?.youtubeId || formState.videoData?.id;
+      const isDifferentVideo = currentVideoId && savedVideoId && currentVideoId !== savedVideoId;
+
+      console.log(`🔍 Form state check: current=${currentVideoId}, saved=${savedVideoId}, different=${isDifferentVideo}`);
+
+      if (isDifferentVideo) {
+        console.log(`🔄 Different video detected (saved: ${savedVideoId}, current: ${currentVideoId}), clearing old form state`);
+        this.clearFormState();
+        return;
+      }
+
+      // Restore form fields
+      let fieldsRestored = false;
+
+      if (formState.collection && this.elements.saveCollection) {
+        this.elements.saveCollection.value = formState.collection;
+        fieldsRestored = true;
+      }
+
+      if (formState.tags && this.elements.saveTags) {
+        this.elements.saveTags.value = formState.tags;
+        fieldsRestored = true;
+      }
+
+      if (formState.notes && this.elements.saveNotes) {
+        this.elements.saveNotes.value = formState.notes;
+        fieldsRestored = true;
+      }
+
+      if (formState.naturalLanguage && this.elements.saveNaturalLanguageInput) {
+        this.elements.saveNaturalLanguageInput.value = formState.naturalLanguage;
+        this.naturalLanguageValue = formState.naturalLanguage;
+        fieldsRestored = true;
+      }
+
+      if (this.elements.saveAiConnections) {
+        this.elements.saveAiConnections.checked = formState.findConnections;
+      }
+
+      // Only restore video data if we're on the same video
+      if (formState.videoData && !isDifferentVideo) {
+        this.videoData = formState.videoData;
+        this.videoDataLoaded = true;
+      }
+
+      // Restore internal state
+      if (formState.naturalLanguageValue) {
+        this.naturalLanguageValue = formState.naturalLanguageValue;
+      }
+
+      if (formState.promptSuggestions && formState.promptSuggestions.length > 0) {
+        this.promptSuggestions = formState.promptSuggestions;
+      }
+
+      // Show notification if any fields were restored
+      if (fieldsRestored) {
+        const ageText = ageInHours < 1 
+          ? 'a few minutes ago'
+          : `${Math.round(ageInHours)} hour${Math.round(ageInHours) > 1 ? 's' : ''} ago`;
+        
+        this.showFormRestoredNotification(ageText);
+        console.log(`📥 Form state restored (saved ${ageText})`);
+      }
+    } catch (error) {
+      console.error('Failed to restore form state:', error);
+      // Clear corrupted state
+      this.clearFormState();
+    }
+  }
+
+  /**
+   * Show visual notification that form state was restored
+   * Auto-dismisses after 5 seconds
+   */
+  showFormRestoredNotification(ageText) {
+    const statusEl = this.elements.saveStatus;
+    if (!statusEl) return;
+
+    statusEl.innerHTML = `
+      <span style="display: inline-flex; align-items: center; gap: 8px;">
+        <span>💾</span>
+        <span>Draft restored from ${ageText}</span>
+        <button 
+          id="clear-draft-btn" 
+          style="margin-left: 8px; padding: 2px 8px; font-size: 12px; cursor: pointer; background: var(--yt-shelf-surface-secondary); border: 1px solid var(--yt-shelf-border); border-radius: 4px;"
+        >
+          Clear Draft
+        </button>
+      </span>
+    `;
+    statusEl.className = 'yt-shelf-status yt-shelf-status--info';
+    statusEl.classList.remove('yt-shelf-hidden');
+
+    // Add click handler for clear draft button
+    const clearBtn = document.getElementById('clear-draft-btn');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.clearSaveForm();
+        this.hideSaveStatus();
+      });
+    }
+
+    // Auto-hide after 5 seconds
+    setTimeout(() => {
+      this.hideSaveStatus();
+    }, 5000);
+  }
+
+  /**
+   * Clear saved form state from sessionStorage
+   */
+  clearFormState() {
+    try {
+      sessionStorage.removeItem(this.formStateKey);
+      console.log('🗑️ Form state cleared');
+    } catch (error) {
+      console.error('Failed to clear form state:', error);
+    }
+  }
+
+  // ==================== END FORM STATE PRESERVATION ====================
+
+  showSaveStatus(message, type = 'complete') {
+    const statusEl = this.elements.saveStatus;
+    if (!statusEl) return;
+
+    statusEl.textContent = message;
+    statusEl.className = `yt-shelf-status yt-shelf-status--${type}`;
+    statusEl.classList.remove('yt-shelf-hidden');
+
+    // Auto-hide after 3 seconds
+    setTimeout(() => {
+      this.hideSaveStatus();
+    }, 3000);
+  }
+
+  hideSaveStatus() {
+    if (this.elements.saveStatus) {
+      this.elements.saveStatus.classList.add('yt-shelf-hidden');
+    }
+  }
+
+  async createCollectionFromSave() {
+    const name = prompt('Enter collection name:');
+    if (!name) {
+      // Reset select to previous value
+      if (this.elements.saveCollection) {
+        this.elements.saveCollection.value = this.collections[0]?.id || 'watch-later';
+      }
+      return;
+    }
+
+    const id = name.trim().toLowerCase().replace(/\s+/g, '-');
+    const newCollection = {
+      id,
+      name: name.trim()
+    };
+
+    this.collections.push(newCollection);
+    await this.populateSaveCollections();
+    if (this.elements.saveCollection) {
+      this.elements.saveCollection.value = newCollection.id;
+    }
+
+    // Save to storage
+    try {
+      await chrome.runtime.sendMessage({
+        kind: 'create-collection',
+        payload: newCollection
+      });
+    } catch (error) {
+      console.error('Error creating collection:', error);
+    }
+  }
+
+  // ==================== END SAVE TAB FUNCTIONALITY ====================
+
+  // ==================== DETAIL VIEW FUNCTIONALITY ====================
+
+  async openVideoDetailView(videoId) {
+    console.log('📖 Opening detail view for video:', videoId);
+    
+    // Find video in loaded videos
+    const video = this.videos.find(v => v.id === videoId || v.videoEntryId === videoId);
+    
+    if (!video) {
+      console.error('Video not found:', videoId);
+      return;
+    }
+
+    // Render detail view
+    await this.renderVideoDetail(video);
+    
+    // Show detail view pane
+    this.showDetailView();
+  }
+
+  showDetailView() {
+    // Hide all other tab panes
+    document.querySelectorAll('.tab-pane').forEach(pane => {
+      pane.classList.remove('active');
+    });
+    
+    // Show detail view pane
+    if (this.elements.detailViewPane) {
+      this.elements.detailViewPane.style.display = 'block';
+      this.elements.detailViewPane.classList.add('active');
+    }
+
+    // Update current tab tracker
+    this.currentTab = 'detailView';
+  }
+
+  async renderVideoDetail(video) {
+    const content = this.elements.detailViewContent;
+    if (!content) return;
+
+    console.log('📊 Rendering video detail:', video.title);
+    console.log('📦 Video data structure:', JSON.stringify({
+      videoEntryId: video.videoEntryId || video.id,
+      hasDescription: !!video.description,
+      descriptionLength: video.description?.length || 0,
+      hasAiInsights: !!video.aiInsights,
+      aiInsights: video.aiInsights ? {
+        suggestedCategoryId: video.aiInsights.suggestedCategoryId,
+        suggestedTagIds: video.aiInsights.suggestedTagIds,
+        hasSummary: !!video.aiInsights.summary,
+        summaryLength: video.aiInsights.summary?.length || 0
+      } : null,
+      collections: video.collections,
+      hasNotes: !!(video.userInputs?.notes || video.notes)
+    }, null, 2));
+
+    const thumbnail = video.thumbnailUrl || video.thumbnail || '';
+    const thumbnailHtml = thumbnail 
+      ? `<img src="${thumbnail}" alt="${this.escapeHtml(video.title)}" class="detail-thumbnail">`
+      : `<div class="detail-thumbnail" style="display: flex; align-items: center; justify-content: center; font-size: 64px;">📹</div>`;
+
+    // Format duration
+    const duration = this.formatDuration(video.durationSeconds || video.duration);
+
+    // Format dates
+    const publishedDate = video.publishedAt || video.publishDate 
+      ? new Date(video.publishedAt || video.publishDate).toLocaleDateString() 
+      : 'Unknown';
+    const savedDate = video.createdAt || video.savedAt
+      ? new Date(video.createdAt || video.savedAt).toLocaleString()
+      : 'Unknown';
+    const lastWatched = video.lastWatchedAt || video.uiMetadata?.lastViewed
+      ? new Date(video.lastWatchedAt || video.uiMetadata.lastViewed).toLocaleString()
+      : 'Never';
+
+    // Watch status badge
+    const watchStatusClass = video.watchStatus ? `status-${video.watchStatus}` : '';
+    const watchStatusBadge = video.watchStatus 
+      ? `<span class="watch-status ${watchStatusClass}">${video.watchStatus}</span>`
+      : '';
+
+    // Get watch progress from v3 schema (uiMetadata.watchProgress) or fallback
+    const watchProgress = video.uiMetadata?.watchProgress || video.watchPercent || 0;
+
+    // Build HTML
+    let html = `
+      <div class="detail-hero">
+        ${thumbnailHtml}
+        <div class="detail-title">${this.escapeHtml(video.title)}</div>
+        <div class="detail-channel">${this.escapeHtml(video.channelTitle || video.channel || 'Unknown Channel')}</div>
+      </div>
+
+      <div class="detail-actions">
+        <button class="yt-shelf-btn yt-shelf-btn--primary" onclick="window.open('${video.canonicalUrl || video.url}', '_blank')">
+          ▶️ Watch on YouTube
+        </button>
+        <button class="yt-shelf-btn yt-shelf-btn--secondary" id="editVideoBtn">
+          ✏️ Edit
+        </button>
+        <button class="yt-shelf-btn yt-shelf-btn--secondary" id="deleteVideoDetailBtn">
+          🗑️ Delete
+        </button>
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-section-title">📊 Metadata</div>
+        <div class="detail-meta-grid">
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Watch Status</div>
+            <div class="detail-meta-value">${watchStatusBadge || 'Unwatched'}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Watch Progress</div>
+            <div class="detail-meta-value">${watchProgress}%</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Duration</div>
+            <div class="detail-meta-value">${duration}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Published</div>
+            <div class="detail-meta-value">${publishedDate}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Saved</div>
+            <div class="detail-meta-value">${savedDate}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Last Watched</div>
+            <div class="detail-meta-value">${lastWatched}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Video ID</div>
+            <div class="detail-meta-value" style="font-family: monospace; font-size: 11px;">${this.escapeHtml(video.youtubeId || 'N/A')}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Entry ID</div>
+            <div class="detail-meta-value" style="font-family: monospace; font-size: 11px;">${this.escapeHtml(video.id || video.videoEntryId || 'N/A')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Description
+    if (video.description) {
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">📝 Description</div>
+          <div class="detail-description">${this.escapeHtml(video.description)}</div>
+        </div>
+      `;
+    }
+
+    // Collections (v3 schema: resolve IDs to names)
+    if (video.collections && video.collections.length > 0) {
+      const collectionNames = video.collections
+        .map(collId => {
+          const collection = this.collections.find(c => c.collectionId === collId || c.id === collId);
+          return collection ? collection.name : collId;
+        })
+        .filter(Boolean);
+      
+      if (collectionNames.length > 0) {
+        const collectionBadges = collectionNames
+          .map(name => `<span class="detail-tag">📁 ${this.escapeHtml(name)}</span>`)
+          .join('');
+        html += `
+          <div class="detail-section">
+            <div class="detail-section-title">📁 Collections</div>
+            <div class="detail-tags">${collectionBadges}</div>
+          </div>
+        `;
+      }
+    }
+
+    // Category (v3 schema: resolve ID to name from aiInsights)
+    if (video.aiInsights?.suggestedCategoryId || video.categoryId) {
+      const categoryId = video.aiInsights?.suggestedCategoryId || video.categoryId;
+      console.log('📂 Resolving category ID:', categoryId);
+      // Try to get category name from repository
+      try {
+        const categoryRepo = this.getCategoryRepository();
+        if (categoryRepo) {
+          const category = await categoryRepo.findById(categoryId);
+          console.log('📂 Resolved category:', category);
+          if (category) {
+            html += `
+              <div class="detail-section">
+                <div class="detail-section-title">📂 Category</div>
+                <div class="detail-tags"><span class="detail-tag">${this.escapeHtml(category.name)}</span></div>
+              </div>
+            `;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load category:', error);
+      }
+    }
+
+    // Tags (v3 schema: resolve IDs to names)
+    console.log('🔍 Detail view - video.aiInsights:', JSON.stringify({
+      exists: !!video.aiInsights,
+      suggestedCategoryId: video.aiInsights?.suggestedCategoryId,
+      suggestedTagIds: video.aiInsights?.suggestedTagIds
+    }, null, 2));
+    
+    if (video.aiInsights?.suggestedTagIds && video.aiInsights.suggestedTagIds.length > 0) {
+      try {
+        const tagRepo = this.getTagRepository();
+        if (tagRepo) {
+          console.log('🏷️ Resolving tag IDs:', video.aiInsights.suggestedTagIds);
+          const tagPromises = video.aiInsights.suggestedTagIds.map(tagId => 
+            tagRepo.findById(tagId).catch(() => null)
+          );
+          const tags = await Promise.all(tagPromises);
+          console.log('🏷️ Resolved tags:', tags);
+          const tagNames = tags.filter(Boolean).map(t => t.name);
+          
+          if (tagNames.length > 0) {
+            const tagBadges = tagNames
+              .map(name => `<span class="detail-tag">${this.escapeHtml(name)}</span>`)
+              .join('');
+            html += `
+              <div class="detail-section">
+                <div class="detail-section-title">🏷️ Tags</div>
+                <div class="detail-tags">${tagBadges}</div>
+              </div>
+            `;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load tags:', error);
+      }
+    }
+
+    // Personal Notes (v3 schema: check userInputs.notes or root level)
+    const notes = video.userInputs?.notes || video.notes;
+    if (notes) {
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">📋 Personal Notes</div>
+          <div class="detail-notes">${this.escapeHtml(notes)}</div>
+        </div>
+      `;
+    }
+
+    // AI Summary (v3 schema: from aiInsights.summary)
+    if (video.aiInsights?.summary) {
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">🤖 AI Summary</div>
+          <div class="detail-description">${this.escapeHtml(video.aiInsights.summary)}</div>
+        </div>
+      `;
+    }
+
+    // AI Insights (when available)
+    if (video.aiInsights) {
+      html += this.renderAIInsightsSection(video.aiInsights);
+    }
+
+    // Knowledge Connections (when available)
+    if (video.connections) {
+      html += this.renderConnectionsSection(video.connections);
+    }
+
+    // UI Metadata (view count, bookmarks, etc.)
+    if (video.uiMetadata) {
+      html += this.renderUIMetadataSection(video.uiMetadata);
+    }
+
+    content.innerHTML = html;
+
+    // Attach event handlers
+    this.attachDetailViewHandlers(video);
+  }
+
+  renderAIInsightsSection(aiInsights) {
+    if (!aiInsights) return '';
+
+    let html = `
+      <div class="detail-section">
+        <div class="detail-section-title">🤖 AI Insights</div>
+    `;
+
+    const status = aiInsights.processingStatus || 'offline';
+    const confidence = typeof aiInsights.confidence === 'number' 
+      ? `${Math.round(aiInsights.confidence * 100)}%` 
+      : 'N/A';
+    const lastProcessed = aiInsights.lastProcessed 
+      ? new Date(aiInsights.lastProcessed).toLocaleString()
+      : 'Never';
+    const model = aiInsights.ollamaModel || 'N/A';
+
+    html += `
+      <div class="detail-meta-grid" style="margin-bottom: var(--yt-shelf-space-3);">
+        <div class="detail-meta-item">
+          <div class="detail-meta-label">Status</div>
+          <div class="detail-meta-value">${this.escapeHtml(status)}</div>
+        </div>
+        <div class="detail-meta-item">
+          <div class="detail-meta-label">Confidence</div>
+          <div class="detail-meta-value">${confidence}</div>
+        </div>
+        <div class="detail-meta-item">
+          <div class="detail-meta-label">Last Processed</div>
+          <div class="detail-meta-value">${lastProcessed}</div>
+        </div>
+        <div class="detail-meta-item">
+          <div class="detail-meta-label">Model</div>
+          <div class="detail-meta-value">${this.escapeHtml(model)}</div>
+        </div>
+      </div>
+    `;
+
+    // Directional summaries
+    if (aiInsights.directionalSummaries) {
+      html += '<div class="detail-insights">';
+      
+      for (const [direction, summary] of Object.entries(aiInsights.directionalSummaries)) {
+        if (summary && summary.trim()) {
+          const label = direction.charAt(0).toUpperCase() + direction.slice(1);
+          html += `
+            <div class="detail-insight">
+              <div class="detail-insight-label">${this.escapeHtml(label)} Perspective</div>
+              <div class="detail-insight-text">${this.escapeHtml(summary)}</div>
+            </div>
+          `;
+        }
+      }
+      
+      html += '</div>';
+    } else {
+      html += '<div class="detail-empty">No AI insights generated yet.</div>';
+    }
+
+    html += '</div>';
+    return html;
+  }
+
+  renderConnectionsSection(connections) {
+    if (!connections) return '';
+
+    let html = `
+      <div class="detail-section">
+        <div class="detail-section-title">🔗 Knowledge Connections</div>
+    `;
+
+    const hasConnections = connections.relatedVideos && connections.relatedVideos.length > 0;
+    const hasPrereqs = connections.learningPath?.prerequisites?.length > 0;
+    const hasNextSteps = connections.learningPath?.nextSteps?.length > 0;
+
+    if (!hasConnections && !hasPrereqs && !hasNextSteps) {
+      html += '<div class="detail-empty">No connections discovered yet.</div>';
+    } else {
+      // Related videos
+      if (hasConnections) {
+        html += `
+          <div style="margin-bottom: var(--yt-shelf-space-3);">
+            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Related Videos</div>
+            <div class="detail-connections">
+        `;
+        connections.relatedVideos.slice(0, 5).forEach(relatedId => {
+          html += `
+            <div class="detail-connection-item" data-video-id="${this.escapeHtml(relatedId)}">
+              📹 ${this.escapeHtml(relatedId)}
+            </div>
+          `;
+        });
+        html += '</div></div>';
+      }
+
+      // Learning path
+      if (hasPrereqs || hasNextSteps) {
+        html += '<div style="margin-top: var(--yt-shelf-space-3);">';
+        
+        if (hasPrereqs) {
+          html += `
+            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Prerequisites</div>
+            <div class="detail-connections" style="margin-bottom: var(--yt-shelf-space-3);">
+          `;
+          connections.learningPath.prerequisites.forEach(prereqId => {
+            html += `
+              <div class="detail-connection-item" data-video-id="${this.escapeHtml(prereqId)}">
+                ⬅️ ${this.escapeHtml(prereqId)}
+              </div>
+            `;
+          });
+          html += '</div>';
+        }
+
+        if (hasNextSteps) {
+          html += `
+            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Next Steps</div>
+            <div class="detail-connections">
+          `;
+          connections.learningPath.nextSteps.forEach(nextId => {
+            html += `
+              <div class="detail-connection-item" data-video-id="${this.escapeHtml(nextId)}">
+                ➡️ ${this.escapeHtml(nextId)}
+              </div>
+            `;
+          });
+          html += '</div>';
+        }
+        
+        html += '</div>';
+      }
+    }
+
+    html += '</div>';
+    return html;
+  }
+
+  renderUIMetadataSection(uiMetadata) {
+    if (!uiMetadata) return '';
+
+    // NOTE: These fields are populated by watching the video on YouTube
+    // The content script tracks watch progress and updates these values
+    const viewCount = uiMetadata.viewCount || 0;
+    const lastViewed = uiMetadata.lastViewed 
+      ? new Date(uiMetadata.lastViewed).toLocaleString()
+      : 'Never';
+    const bookmarked = uiMetadata.bookmarked ? '⭐ Yes' : 'No';
+
+    return `
+      <div class="detail-section">
+        <div class="detail-section-title">📈 Usage Statistics</div>
+        <div class="detail-meta-grid">
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">View Count</div>
+            <div class="detail-meta-value">${viewCount}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Last Viewed</div>
+            <div class="detail-meta-value">${lastViewed}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Bookmarked</div>
+            <div class="detail-meta-value">${bookmarked}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Search Keywords</div>
+            <div class="detail-meta-value">${uiMetadata.searchKeywords?.length || 0} keywords</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  attachDetailViewHandlers(video) {
+    // Delete button
+    const deleteBtn = document.getElementById('deleteVideoDetailBtn');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', async () => {
+        await this.deleteVideo(video.id || video.videoEntryId);
+        this.switchTab('library'); // Go back to library after delete
+      });
+    }
+
+    // Edit button - Open preview modal for editing
+    const editBtn = document.getElementById('editVideoBtn');
+    if (editBtn) {
+      editBtn.addEventListener('click', async () => {
+        console.log('📝 Opening edit modal for video:', video.videoEntryId || video.id);
+        await this.openEditModalFromDetailView(video);
+      });
+    }
+
+    // Connection item clicks
+    document.querySelectorAll('.detail-connection-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const videoId = item.dataset.videoId;
+        if (videoId) {
+          // Open detail view for the connected video
+          this.openVideoDetailView(videoId);
+        }
+      });
+    });
+  }
+
+  /**
+   * Open preview modal for editing an existing video from detail view
+   * @param {Object} video - Video entry to edit
+   */
+  async openEditModalFromDetailView(video) {
+    try {
+      console.log('🔧 Opening edit modal for video:', video.title);
+      
+      // Keep IDs as-is - PreviewModal's MultiSelectDropdown expects IDs in selected array
+      const suggestedCategoryId = video.aiInsights?.suggestedCategoryId || null;
+      const suggestedTagIds = video.aiInsights?.suggestedTagIds || [];
+      
+      console.log('📋 Passing IDs to PreviewModal:', {
+        categoryId: suggestedCategoryId,
+        tagIds: suggestedTagIds
+      });
+
+      // Prepare video data in the structure expected by PreviewModal.populate()
+      // Structure must match: { metadata: {}, aiInsights: {}, userInputs: {}, validation: {} }
+      const videoData = {
+        metadata: {
+          youtubeId: video.youtubeId,
+          title: video.title,
+          channelTitle: video.channelTitle || video.channel,
+          description: video.description || '',
+          publishedAt: video.publishedAt || video.publishDate,
+          durationSeconds: video.durationSeconds || video.duration,
+          thumbnailUrl: video.thumbnailUrl || video.thumbnail,
+          canonicalUrl: video.canonicalUrl || video.url
+        },
+        aiInsights: {
+          summary: video.aiInsights?.summary || '',
+          suggestedCategory: suggestedCategoryId, // Pass ID directly
+          generatedTags: suggestedTagIds, // Pass IDs directly
+          confidence: video.aiInsights?.confidence || 0,
+          processingStatus: video.aiInsights?.processingStatus || 'complete',
+          ollamaModel: video.aiInsights?.ollamaModel || null,
+          lastProcessed: video.aiInsights?.lastProcessed || null,
+          promptVersion: video.aiInsights?.promptVersion || null
+        },
+        userInputs: {
+          collections: video.collections || [],
+          tags: video.userInputs?.tags || video.tags || [],
+          notes: video.userInputs?.notes || video.notes || '',
+          naturalLanguageInput: video.userInputs?.naturalLanguageInput || ''
+        },
+        validation: {
+          isValid: true,
+          errors: [],
+          isDuplicate: false
+        }
+      };
+
+      console.log('📦 Prepared video data for edit:', {
+        metadata: videoData.metadata,
+        aiInsights: videoData.aiInsights,
+        userInputs: videoData.userInputs
+      });
+
+      // Initialize preview modal if not already created
+      if (!this.previewModal) {
+        await this.initPreviewModal();
+      }
+
+      // Store the video entry ID for saving updates
+      this.currentVideoEntryId = video.videoEntryId || video.id;
+      console.log('📦 Stored videoEntryId for editing:', this.currentVideoEntryId);
+
+      // Populate modal with video data
+      await this.previewModal.populate(videoData);
+      
+      // Open modal
+      this.previewModal.open();
+      
+    } catch (error) {
+      console.error('❌ Failed to open edit modal:', error);
+      this.showErrorBanner('Failed to open edit modal: ' + error.message);
+    }
+  }
+
+  formatDuration(seconds) {
+    if (!seconds) return 'Unknown';
+    
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+
+    if (hours > 0) {
+      return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    } else {
+      return `${minutes}:${String(secs).padStart(2, '0')}`;
+    }
+  }
+
+  // ==================== END DETAIL VIEW FUNCTIONALITY ====================
 }
 
 // Initialize when DOM is loaded
