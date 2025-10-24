@@ -2,7 +2,7 @@
 
 � **A Chrome extension for curating YouTube videos with AI-powered insights using local Ollama**
 
-Build your personal knowledge library from YouTube content with automatic AI-powered organization, smart categorization, and connection discovery. **All TypeScript services successfully converted to vanilla JavaScript** - preserving 2000+ lines of sophisticated functionality while eliminating build complexity!
+Build your personal knowledge library from YouTube content with automatic AI-powered organization, smart categorization, and connection discovery.
 
 ## ✨ Key Features
 
@@ -11,7 +11,6 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 - **Automatic Summaries**: AI generates comprehensive summaries for every saved video
 - **Smart Categorization**: Suggests relevant categories based on content analysis
 - **Tag Generation**: Extracts key topics and concepts automatically
-- **6 Directional Summaries**: Technical, educational, business, research, personal, creative perspectives
 - **Natural Language Feedback**: Regenerate AI insights with natural language guidance
 
 ### **📚 Knowledge Management**
@@ -20,13 +19,14 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 - **Category System**: Unified category management with automatic deduplication
 - **Tag Relationships**: Related tags and synonyms for better discovery
 - **Watch Progress Tracking**: Automatically tracks unwatched, in-progress, watched status
-- **Full-Text Search**: Search across titles, descriptions, tags, and AI summaries
+- **Full-Text Search**: Search across titles, descriptions, tags, AI summaries and notes
 
-### **🔗 Connection Discovery (Optional)**
+### **� Conversational Chat (Coming Soon)**
 
-- **Knowledge Graph**: Discover relationships between videos
-- **5 Similarity Strategies**: Content, topic, sequential, conceptual, and learning path matching
-- **Learning Paths**: Suggested prerequisite and next-step videos
+- **Natural Language Search**: Ask questions, get answers from your video collection
+- **Semantic Search**: Find relevant videos based on meaning, not just keywords
+- **RAG Architecture**: AI synthesizes answers from multiple video summaries
+- **Source Attribution**: See which videos contributed to each answer
 
 ### **🏗️ Technical Excellence**
 
@@ -1042,14 +1042,27 @@ Upload the zip file to Chrome Web Store or distribute directly.
 - [ ] Filter by categories and AI status
 - [ ] Edit modal from detail view
 
-### Phase 7: Connection Discovery (Optional)
+### Phase 7: Semantic Search Foundation
 
-- [ ] Embedding-based similarity
-- [ ] Connection preview in save modal
-- [ ] Bidirectional connection updates
-- [ ] Learning path visualization
+- [ ] EmbeddingService - Generate embeddings via nomic-embed-text
+- [ ] EmbeddingStore - Query-time similarity search (cosine similarity)
+- [ ] AICoordinator Integration - Auto-generate embeddings at save time
+- [ ] Service Worker embedding cache (session-only)
+- [ ] Backfill script for existing videos
+- [ ] Integration tests (save→embed, query→search, performance)
 
-### Phase 8: Error Handling & Polish
+**Architecture**: Chat-first design with query-time retrieval (no pre-computed connection graphs)
+
+### Phase 8: Conversational Chat RAG
+
+- [ ] Chat UI component (streaming responses)
+- [ ] Query-time semantic search (find top-K relevant videos per question)
+- [ ] Context-aware responses (RAG with video summaries)
+- [ ] Source attribution (show which videos answered the question)
+- [ ] Conversation history and branching
+- [ ] Natural language video management ("save this video about React")
+
+### Phase 9: Polish & Advanced Features
 
 - [ ] Ollama connection monitoring
 - [ ] Setup guide for first-time users
