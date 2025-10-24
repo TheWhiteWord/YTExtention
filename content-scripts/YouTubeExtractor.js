@@ -692,8 +692,15 @@ class YouTubeExtractor {
 
       let chapters = [];
 
-      // Method 1: Extract from YouTube's chapter UI
-      const chapterElements = document.querySelectorAll('ytd-macro-markers-list-item-renderer');
+      // Method 1: Extract from YouTube's chapter UI (only from visible chapter list)
+      // Target the specific chapter list container to avoid duplicates
+      const chapterContainer = document.querySelector('ytd-macro-markers-list-renderer, ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-macro-markers-description-chapters"]');
+      const chapterElements = chapterContainer 
+        ? chapterContainer.querySelectorAll('ytd-macro-markers-list-item-renderer')
+        : document.querySelectorAll('ytd-macro-markers-list-item-renderer');
+      
+      console.log(`🔍 Found ${chapterElements.length} chapter elements`);
+      
       if (chapterElements.length >= 3) {
         for (const element of chapterElements) {
           // Try multiple selectors for time element
@@ -781,8 +788,22 @@ class YouTubeExtractor {
         }
       }
 
-      console.log(`✅ Chapters: ${chapters.length} extracted`);
-      return chapters;
+      // Deduplicate chapters by start time (defensive - container selector should prevent this)
+      const uniqueChapters = [];
+      const seenStarts = new Set();
+      for (const chapter of chapters) {
+        if (!seenStarts.has(chapter.start)) {
+          uniqueChapters.push(chapter);
+          seenStarts.add(chapter.start);
+        }
+      }
+      
+      if (uniqueChapters.length !== chapters.length) {
+        console.log(`⚠️ Deduplicated ${chapters.length} → ${uniqueChapters.length} chapters (removed duplicates)`);
+      }
+
+      console.log(`✅ Chapters: ${uniqueChapters.length} extracted`);
+      return uniqueChapters;
 
     } catch (error) {
       console.error('❌ Error extracting chapters:', error);

@@ -121,11 +121,12 @@ class EmbeddingStoreContractTests {
       
       const created = await this.repository.create(video);
       
-      // Add embedding directly to database (bypass repository validation)
+      // Add chunk embeddings directly to database (multi-chunk pattern)
       if (embedding) {
         const db = await this.repository.getDatabase();
         const entry = await db.get('videoEntries', created.videoEntryId);
-        entry.embedding = embedding;
+        entry.chunkEmbeddings = [embedding]; // Single chunk for test
+        entry.chunkTexts = [video.aiInsights.summary];
         await db.put('videoEntries', entry);
       }
       

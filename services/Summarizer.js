@@ -84,6 +84,9 @@ class Summarizer {
    * @returns {Promise<Object>} Chapter summaries and final summary
    */
   async summarizeByChapters(chapters, transcript) {
+    console.log(`📊 Chapter-aware: Processing ${chapters.length} chapters`);
+    console.log(`📊 Chapters:`, chapters.map(c => c.title));
+    
     // Validate chapter quality
     const avgChapterLength = this._calculateAvgChapterLength(chapters);
     if (avgChapterLength > this.maxChapterAvgMinutes) {
@@ -93,6 +96,7 @@ class Summarizer {
     
     // Split transcript by chapters
     const chapterSegments = this._splitTranscriptByChapters(chapters, transcript);
+    console.log(`📊 Chapter segments created: ${chapterSegments.length}`);
     
     // Parallel summarization with concurrency control
     const chapterTasks = chapterSegments.map((segment, index) => ({
@@ -120,6 +124,7 @@ class Summarizer {
     });
     
     const chapterSummaries = chapterResults.filter(r => r !== null);
+    console.log(`📊 Chapter summaries generated: ${chapterSummaries.length} (expected ${chapters.length})`);
     
     // Synthesize final summary from chapter summaries
     const finalSummary = await this._synthesizeFinalSummary(chapterSummaries);
@@ -412,20 +417,30 @@ Provide a concise summary (3-5 sentences) capturing the main points.`;
       .map(s => s.summary)
       .join('\n\n');
     
-    // Comprehensive length guidance - prioritize detail over brevity
+    // Use same content-density ratio as individual chunk/chapter summaries
+    // Calibrated ratio: ~1 sentence per 150-200 chars (fine-tuned for quality)
+    const totalChars = combinedText.length;
     const sectionCount = summaries.length;
     let lengthGuidance;
     
-    if (sectionCount === 1) {
-      // Single section - keep concise
-      lengthGuidance = '8-12 sentences (cover all key points)';
-    } else if (sectionCount <= 8) {
-      // Moderate sections - detailed coverage
-      lengthGuidance = '40-60 sentences minimum (extensive, detailed coverage preserving full video content from all sections)';
+    if (totalChars < 2000) {
+      // ~10-13 sentences (same ratio as 1500 chars → 8-12 sentences per chunk)
+      lengthGuidance = '10-15 sentences (comprehensive coverage)';
+    } else if (totalChars < 4000) {
+      // ~20-26 sentences
+      lengthGuidance = '20-25 sentences (detailed coverage)';
+    } else if (totalChars < 8000) {
+      // ~40-53 sentences
+      lengthGuidance = '35-45 sentences (thorough coverage)';
+    } else if (totalChars < 12000) {
+      // ~60-80 sentences
+      lengthGuidance = '50-65 sentences (extensive coverage)';
     } else {
-      // Many sections (9+) - need extra length to avoid compression
-      lengthGuidance = '70-90 sentences (comprehensive coverage ensuring all sections from beginning through conclusion are fully represented)';
+      // ~80+ sentences for very long content
+      lengthGuidance = '65-85 sentences (comprehensive coverage of dense content)';
     }
+    
+    console.log(`📏 Final synthesis: ${sectionCount} sections, ${totalChars} chars → "${lengthGuidance}"`);
     
     const prompt = `Synthesize these ${sectionCount} section summaries into a unified, comprehensive video summary. /no_think
 

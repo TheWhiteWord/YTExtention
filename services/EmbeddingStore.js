@@ -76,8 +76,12 @@ export class EmbeddingStore {
     const repository = new VideoEntryRepository();
     const allVideos = await repository.getAll();
     
-    // Filter videos with embeddings
-    let videosWithEmbeddings = allVideos.filter(v => v.embedding && v.embedding instanceof Float32Array);
+    // Filter videos with chunk embeddings (multi-chunk strategy)
+    let videosWithEmbeddings = allVideos.filter(v => 
+      v.chunkEmbeddings && 
+      Array.isArray(v.chunkEmbeddings) && 
+      v.chunkEmbeddings.length > 0
+    );
     
     // Try to use cache for embeddings if available (Service Worker context only)
     // background.js exports getEmbeddingsWithCache to globalThis
@@ -89,46 +93,58 @@ export class EmbeddingStore {
         if (cachedEmbeddings.size > 0) {
           // Use cached embeddings (faster than re-reading from IndexedDB)
           videosWithEmbeddings = videosWithEmbeddings.map(video => {
-            const cachedEmbedding = cachedEmbeddings.get(video.videoEntryId);
-            if (cachedEmbedding) {
-              return { ...video, embedding: cachedEmbedding };
+            const cached = cachedEmbeddings.get(video.videoEntryId);
+            if (cached && cached.chunkEmbeddings) {
+              return { ...video, chunkEmbeddings: cached.chunkEmbeddings };
             }
             return video;
           });
-          console.log(`🚀 Using cached embeddings for ${cachedEmbeddings.size} videos`);
         }
       } catch (cacheError) {
-        // Degrade gracefully if cache fails
-        console.warn('⚠️  Cache access failed, using database embeddings:', cacheError.message);
+        // Degrade gracefully if cache fails (silent - not critical)
       }
     }
     
     if (videosWithEmbeddings.length === 0) {
-      console.log('No embeddings found in database - returning empty results');
       return []; // No embeddings to search
     }
     
-    // Compute similarities (assume normalized vectors for dot product)
-    const results = videosWithEmbeddings.map(video => ({
-      video,
-      similarityScore: this.computeSimilarity(queryEmbedding, video.embedding, true)
-    }));
+    // Compute similarities: For each video, find best-matching chunk
+    const results = videosWithEmbeddings.map(video => {
+      // Find chunk with highest similarity to query
+      let bestSimilarity = -1;
+      let bestChunkIndex = 0;
+      
+      for (let i = 0; i < video.chunkEmbeddings.length; i++) {
+        const chunkEmbedding = video.chunkEmbeddings[i];
+        if (!(chunkEmbedding instanceof Float32Array)) continue;
+        
+        const similarity = this._dotProduct(queryEmbedding, chunkEmbedding);
+        if (similarity > bestSimilarity) {
+          bestSimilarity = similarity;
+          bestChunkIndex = i;
+        }
+      }
+      
+      return {
+        video,
+        similarityScore: bestSimilarity,
+        matchedChunkIndex: bestChunkIndex,
+        matchedChunk: video.chunkTexts?.[bestChunkIndex] || '',
+        totalChunks: video.chunkEmbeddings.length
+      };
+    }).filter(result => result.similarityScore >= minSimilarity);
     
-    // Filter by threshold
-    const filtered = results.filter(r => r.similarityScore >= minSimilarity);
-    
-    // Sort descending
-    filtered.sort((a, b) => b.similarityScore - a.similarityScore);
-    
-    // Take top-K
-    const topResults = filtered.slice(0, topK);
+    // Sort by similarity (descending) and take top K
+    results.sort((a, b) => b.similarityScore - a.similarityScore);
+    const topResults = results.slice(0, topK);
     
     const duration = performance.now() - startTime;
+    const totalChunks = videosWithEmbeddings.reduce((sum, v) => sum + v.chunkEmbeddings.length, 0);
     if (duration > 100) {
-      console.warn(`⚠️  Search took ${duration.toFixed(1)}ms (target: <100ms for 1000 videos)`);
-    } else {
-      console.log(`✅ Search completed in ${duration.toFixed(1)}ms (${videosWithEmbeddings.length} videos)`);
+      console.warn(`🔢 Embedding search: ${duration.toFixed(0)}ms for ${totalChunks} chunks across ${videosWithEmbeddings.length} videos (slow - target <100ms)`);
     }
+    // Success case: silent (no log clutter)
     
     return topResults;
   }

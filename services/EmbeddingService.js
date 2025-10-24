@@ -41,7 +41,7 @@ export class EmbeddingService {
     
     // Truncate if needed
     if (text.length > MAX_TEXT_LENGTH) {
-      console.warn(`Text truncated from ${text.length} to ${MAX_TEXT_LENGTH} chars`);
+      console.warn(`🔢 Embedding: Text truncated from ${text.length} to ${MAX_TEXT_LENGTH} chars`);
       text = text.slice(0, MAX_TEXT_LENGTH);
     }
     
@@ -73,9 +73,113 @@ export class EmbeddingService {
       return embedding;
       
     } catch (error) {
-      console.warn('Embedding generation failed (Ollama unavailable?):', error.message);
+      console.warn(`❌ Embedding: Generation failed - ${error.message}`);
       return null; // Graceful degradation
     }
+  }
+  
+  /**
+   * Generate embeddings with automatic chunking (one-call convenience method)
+   * 
+   * @param {string} text - Full text to chunk and embed
+   * @param {number} maxChunkSize - Maximum characters per chunk (default: 2500)
+   * @returns {Promise<{embeddings: Float32Array[], chunks: string[]}>}
+   * 
+   * @example
+   * const {embeddings, chunks} = await EmbeddingService.generateEmbeddingsWithChunking(summary);
+   */
+  static async generateEmbeddingsWithChunking(text, maxChunkSize = 2500) {
+    const chunks = this.chunkText(text, maxChunkSize);
+    const embeddings = await this.generateEmbeddingsForChunks(chunks);
+    return { embeddings, chunks };
+  }
+  
+  /**
+   * Split text into chunks at sentence boundaries (Google RAG pattern)
+   * 
+   * @param {string} text - Full text to chunk
+   * @param {number} maxChunkSize - Maximum characters per chunk (default: 2500)
+   * @returns {string[]} Array of text chunks
+   * 
+   * @example
+   * const chunks = EmbeddingService.chunkText("Long text...", 2500);
+   */
+  static chunkText(text, maxChunkSize = 2500) {
+    if (!text || typeof text !== 'string') {
+      throw new Error('Text must be a non-empty string');
+    }
+
+    if (text.length <= maxChunkSize) {
+      return [text]; // Already fits in one chunk
+    }
+
+    // Split into sentences using simple regex (period/exclamation/question + space)
+    const sentences = text.match(/[^.!?]+[.!?]+(?=\s|$)/g) || [text];
+    
+    const chunks = [];
+    let currentChunk = '';
+
+    for (const sentence of sentences) {
+      const trimmed = sentence.trim();
+      
+      // If adding this sentence would exceed limit, start new chunk
+      if (currentChunk && (currentChunk.length + trimmed.length + 1 > maxChunkSize)) {
+        chunks.push(currentChunk.trim());
+        currentChunk = trimmed;
+      } else {
+        currentChunk += (currentChunk ? ' ' : '') + trimmed;
+      }
+    }
+
+    // Add final chunk
+    if (currentChunk.trim()) {
+      chunks.push(currentChunk.trim());
+    }
+
+    const avgChunkSize = Math.round(text.length / chunks.length);
+    console.log(`🔢 Embedding: Split ${text.length} chars → ${chunks.length} chunks (avg ${avgChunkSize} chars/chunk)`);
+    
+    return chunks.length > 0 ? chunks : [text];
+  }
+  
+  /**
+   * Generate embeddings for multiple text chunks (multi-embedding strategy)
+   * 
+   * @param {string[]} chunks - Array of text chunks
+   * @returns {Promise<Float32Array[]>} Array of embeddings (null for failures)
+   * 
+   * @example
+   * const chunks = ["First chunk", "Second chunk"];
+   * const embeddings = await generateEmbeddingsForChunks(chunks);
+   * // Returns: [Float32Array(768), Float32Array(768)]
+   */
+  static async generateEmbeddingsForChunks(chunks) {
+    if (!Array.isArray(chunks) || chunks.length === 0) {
+      console.error('🔢 Embedding: Invalid input - chunks must be non-empty array');
+      return [];
+    }
+
+    console.log(`🔢 Embedding: Generating ${chunks.length} chunk embeddings...`);
+    const startTime = Date.now();
+
+    const embeddings = [];
+    let successCount = 0;
+    
+    for (let i = 0; i < chunks.length; i++) {
+      const embedding = await this.generateEmbedding(chunks[i]);
+      embeddings.push(embedding);
+      
+      if (embedding !== null) {
+        successCount++;
+      } else {
+        console.warn(`🔢 Embedding: Failed chunk ${i + 1}/${chunks.length}`);
+      }
+    }
+
+    const elapsed = Date.now() - startTime;
+    console.log(`🔢 Embedding: Generated ${successCount}/${chunks.length} embeddings in ${elapsed}ms (${Math.round(elapsed / chunks.length)}ms/chunk)`);
+
+    return embeddings;
   }
   
   /**
@@ -102,7 +206,7 @@ export class EmbeddingService {
     const magnitude = Math.sqrt(sumSquares);
     
     const isNormalized = Math.abs(magnitude - 1.0) < 0.01;
-    console.log(`Embedding magnitude: ${magnitude.toFixed(4)} (normalized: ${isNormalized})`);
+    console.log(`🔢 Embedding: magnitude=${magnitude.toFixed(4)}, normalized=${isNormalized}`);
     
     return isNormalized;
   }

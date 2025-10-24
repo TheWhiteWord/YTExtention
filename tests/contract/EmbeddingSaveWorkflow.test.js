@@ -187,12 +187,15 @@ describe('Embedding Save Workflow Integration Tests', () => {
     };
     
     try {
-      // Step 1: Generate embedding (simulate save workflow)
-      console.log('   📝 Generating embedding...');
-      const embedding = await EmbeddingService.generateEmbedding(testEntry.summary);
-      testEntry.embedding = embedding;
+      // Step 1: Generate chunk embeddings (simulate multi-chunk save workflow)
+      console.log('   📝 Generating chunk embeddings...');
+      const chunks = [testEntry.summary]; // Single chunk for test
+      const embeddings = await EmbeddingService.generateEmbeddingsForChunks(chunks);
+      testEntry.chunkEmbeddings = embeddings;
+      testEntry.chunkTexts = chunks;
       
-      assert.ok(embedding instanceof Float32Array, 'Generated embedding should be Float32Array');
+      assert.ok(Array.isArray(embeddings), 'Generated embeddings should be array');
+      assert.ok(embeddings[0] instanceof Float32Array, 'First embedding should be Float32Array');
       
       // Step 2: Save to repository
       console.log('   💾 Saving to IndexedDB...');
@@ -203,13 +206,14 @@ describe('Embedding Save Workflow Integration Tests', () => {
       const saved = await VideoEntryRepository.getById(testEntry.id);
       
       assert.ok(saved, 'Video entry should be saved');
-      assert.ok(saved.embedding, 'Saved entry should have embedding');
-      assert.ok(saved.embedding instanceof Float32Array, 'Saved embedding should be Float32Array');
-      assert.strictEqual(saved.embedding.length, 768, 'Saved embedding should be 768 dimensions');
+      assert.ok(saved.chunkEmbeddings, 'Saved entry should have chunkEmbeddings');
+      assert.ok(Array.isArray(saved.chunkEmbeddings), 'Saved chunkEmbeddings should be array');
+      assert.ok(saved.chunkEmbeddings[0] instanceof Float32Array, 'First chunk embedding should be Float32Array');
+      assert.strictEqual(saved.chunkEmbeddings[0].length, 768, 'Chunk embedding should be 768 dimensions');
       
       // Verify embedding values match
       for (let i = 0; i < 10; i++) { // Check first 10 values
-        assert.strictEqual(saved.embedding[i], embedding[i], 
+        assert.strictEqual(saved.chunkEmbeddings[0][i], embeddings[0][i], 
           `Embedding value at index ${i} should match`);
       }
       

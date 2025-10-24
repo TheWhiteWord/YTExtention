@@ -21,6 +21,7 @@ import { CategoryRepository } from './models/CategoryRepository.js';
 import { TagRepository } from './models/TagRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
+import { Summarizer } from './services/Summarizer.js';
 
 class SidePanelInterface {
   constructor() {
@@ -238,18 +239,11 @@ class SidePanelInterface {
     
     if (chrome.tabs && chrome.tabs.onUpdated) {
       chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-        // Debug: Log all tab updates to see what's firing
-        if (changeInfo.url) {
-          console.log(`🔔 Tab ${tabId} URL changed:`, changeInfo.url);
-          console.log(`   Current tab state: currentTab=${this.currentTab}, videoDataLoaded=${this.videoDataLoaded}`);
-        }
-        
         // Only react if we're on the Save tab and URL actually changed
         if (this.currentTab === 'save' && changeInfo.url) {
           const now = Date.now();
           if (now - lastUrlChangeTime < URL_CHANGE_THROTTLE) {
-            console.log('   ⏭️ Throttled (too soon)');
-            return; // Skip if too soon after last change
+            return; // Throttled - skip if too soon after last change
           }
           lastUrlChangeTime = now;
           
@@ -533,7 +527,6 @@ class SidePanelInterface {
   }
 
   async loadLibraryData() {
-    console.log('📚 Loading library data...');
     try {
       this.showProcessing('libraryProcessing');
 
@@ -545,7 +538,6 @@ class SidePanelInterface {
 
       if (videosResponse && videosResponse.success) {
         this.videos = videosResponse.videos || [];
-        console.log(`📹 Loaded ${this.videos.length} videos`);
       }
 
       // Update stats
@@ -575,7 +567,6 @@ class SidePanelInterface {
   }
 
   renderLibrary() {
-    console.log('🎨 Rendering library...');
     const grid = this.elements.libraryVideosGrid;
     const emptyState = this.elements.libraryEmptyState;
     const recentGrid = this.elements.recentVideosGrid;
@@ -619,8 +610,6 @@ class SidePanelInterface {
 
     // Sort videos
     filteredVideos = this.sortVideos(filteredVideos, sortFilter);
-
-    console.log(`📋 Displaying ${filteredVideos.length} videos`);
 
     // Update count badge
     if (countBadge) {
@@ -2644,8 +2633,6 @@ class SidePanelInterface {
   async initPreviewModal() {
     if (this.previewModal) return; // Already initialized
 
-    console.log('🔧 Initializing PreviewModal...');
-
     // Get repository instances
     const categoryRepository = this.getCategoryRepository();
     const tagRepository = this.getTagRepository();
@@ -2661,11 +2648,9 @@ class SidePanelInterface {
       onCancel: () => this.handlePreviewCancel(),
       onRegenerate: (field, feedback, videoEntryId) => this.handlePreviewRegenerate(field, feedback, videoEntryId),
       onFieldChange: (field, value) => {
-        console.log(`Field changed: ${field} = ${value}`);
+        // Field changed - can be logged if debugging needed
       }
     });
-
-    console.log('✅ PreviewModal initialized');
   }
 
   /**
@@ -2857,8 +2842,6 @@ class SidePanelInterface {
       return;
     }
 
-    console.log('👁️ Opening preview modal...');
-
     // Initialize preview modal if not already done
     if (!this.previewModal) {
       await this.initPreviewModal();
@@ -2869,12 +2852,10 @@ class SidePanelInterface {
     this.previewModal.open(); // Open modal early to show loading state
 
     // EXTRACT FULL METADATA NOW (on-demand when user clicks save)
-    console.log('🔍 Extracting full metadata (description, duration, transcript, chapters)...');
     const fullMetadata = await this.extractFullMetadataOnDemand();
     
     // Merge full metadata into videoData if extraction succeeded
     if (fullMetadata) {
-      console.log('� Merging full metadata into videoData');
       
       // Merge ONLY the full metadata fields (description, duration, transcript, chapters)
       // DON'T overwrite core video identity (title, channel, thumbnail, youtubeId)
@@ -2886,13 +2867,6 @@ class SidePanelInterface {
         transcript: fullMetadata.transcript,
         chapters: fullMetadata.chapters
       };
-      
-      console.log('✅ Full metadata merged:', {
-        hasDescription: !!this.videoData.description,
-        hasDuration: !!this.videoData.durationSeconds,
-        hasTranscript: !!this.videoData.transcript,
-        hasChapters: !!this.videoData.chapters
-      });
     } else {
       console.warn('⚠️ Full metadata extraction failed, using minimal data only');
       // Continue with minimal data - better than nothing
@@ -2902,10 +2876,6 @@ class SidePanelInterface {
     this.previewModal.setLoading(true, '📝 Data ready. Preparing preview...');
 
     // Gather form data
-    console.log('🎯 Gathering save form data...');
-    console.log('📁 Selected collection value:', this.elements.saveCollection.value);
-    console.log('📚 Available collections:', this.collections.map(c => ({id: c.id || c.collectionId, name: c.name})));
-    
     const formData = {
       metadata: {
         youtubeId: this.videoData.youtubeId || this.videoData.id,
@@ -2943,15 +2913,6 @@ class SidePanelInterface {
       }
     };
 
-    // Debug: Check what we're passing to AI
-    console.log('📊 FormData for AI:', {
-      hasTranscript: !!formData.metadata.transcript,
-      transcriptLength: formData.metadata.transcript?.length || 0,
-      hasChapters: !!formData.metadata.chapters,
-      chaptersLength: formData.metadata.chapters?.length || 0,
-      hasDescription: !!formData.metadata.description
-    });
-
     // Populate modal with data (this will hide the loading overlay)
     this.previewModal.populate(formData);
 
@@ -2975,8 +2936,6 @@ class SidePanelInterface {
    * @param {Object} formData - Form data with video metadata
    */
   async generatePreviewAIInsights(formData) {
-    console.log('🤖 Generating AI insights for preview...');
-
     try {
       // Update loading message
       this.previewModal.setLoading(true, 'Initializing AI processing...');
@@ -3000,8 +2959,6 @@ class SidePanelInterface {
         // Update modal with AI insights
         const insights = response.insights;
         
-        console.log('📊 Received AI insights:', JSON.stringify(insights, null, 2));
-        
         if (insights.summary) {
           this.previewModal.setSummary(insights.summary);
         }
@@ -3010,12 +2967,10 @@ class SidePanelInterface {
         // The PreviewModal will show them as chips with X buttons
         // User can remove them or keep them, and they'll be created in DB on final save
         if (insights.suggestedCategory) {
-          console.log('🏷️ AI suggested category:', insights.suggestedCategory);
           this.previewModal.setAISuggestedCategory(insights.suggestedCategory);
         }
         
         if (insights.generatedTags && insights.generatedTags.length > 0) {
-          console.log('🏷️ AI generated tags:', insights.generatedTags);
           this.previewModal.setAISuggestedTags(insights.generatedTags);
         }
 
@@ -3028,21 +2983,11 @@ class SidePanelInterface {
         this.previewModal.currentData.aiInsights.processingStatus = insights.processingStatus || 'complete';
         this.previewModal.currentData.aiInsights.lastProcessed = insights.lastProcessed || new Date().toISOString();
         this.previewModal.currentData.aiInsights.promptVersion = insights.promptVersion || null;
-        
-        console.log('📊 Stored AI metadata in PreviewModal:', {
-          confidence: this.previewModal.currentData.aiInsights.confidence,
-          ollamaModel: this.previewModal.currentData.aiInsights.ollamaModel,
-          processingStatus: this.previewModal.currentData.aiInsights.processingStatus
-        });
 
         // Show success banner if processing was partial or had warnings
         if (insights.processingStatus === 'error' && insights.errorMessage) {
           this.previewModal.showBanner('warning', `⚠️ ${insights.errorMessage}`);
-        } else if (insights.processingStatus === 'complete') {
-          console.log('✅ AI insights generated successfully');
         }
-
-        console.log('✅ AI insights generated for preview');
       } else {
         throw new Error(response?.error || 'Failed to generate insights');
       }
@@ -3273,143 +3218,139 @@ class SidePanelInterface {
         }
       };
 
-      // T007: Generate embedding from final summary (after user edits)
-      // Non-blocking: If embedding fails, save continues without embedding
-      let embedding = null;
+      // T007: Generate multi-chunk embeddings for semantic search (Google RAG pattern)
+      // Non-blocking: If embedding fails, save continues without embeddings
+      let chunkEmbeddings = null;
+      let chunkTexts = null;
+      
       if (formData.aiInsights.summary && formData.aiInsights.summary.trim().length > 0) {
         try {
-          console.log('🔢 Generating embedding from final summary...');
-          const embeddingService = new EmbeddingService();
-          embedding = await embeddingService.generateEmbedding(formData.aiInsights.summary);
+          // Generate embeddings with automatic chunking (one service call)
+          const { embeddings, chunks } = await EmbeddingService.generateEmbeddingsWithChunking(
+            formData.aiInsights.summary,
+            2500 // Balanced chunk size (~625 tokens, 31% of 2K limit)
+          );
           
-          if (embedding) {
-            console.log(`✅ Embedding generated (${embedding.length} dimensions)`);
+          // Filter out failed embeddings
+          const validEmbeddings = [];
+          const validChunks = [];
+          for (let i = 0; i < embeddings.length; i++) {
+            if (embeddings[i] !== null) {
+              validEmbeddings.push(embeddings[i]);
+              validChunks.push(chunks[i]);
+            }
+          }
+          
+          if (validEmbeddings.length > 0) {
+            chunkEmbeddings = validEmbeddings;
+            chunkTexts = validChunks;
+            console.log(`✅ Generated ${validEmbeddings.length}/${chunks.length} chunk embeddings for semantic search`);
           } else {
-            console.warn('⚠️ Embedding generation returned null (Ollama may be unavailable)');
+            console.warn('⚠️ Embedding: All chunks failed (Ollama unavailable)');
           }
         } catch (error) {
-          console.error('❌ Embedding generation failed (non-blocking):', error);
-          // embedding stays null, save continues
+          console.error('❌ Embedding: Generation failed (non-blocking):', error.message);
+          // embeddings stay null, save continues
         }
-      } else {
-        console.log('⏭️ No summary available, skipping embedding generation');
       }
 
-      // Add embedding to formData if generated
-      if (embedding) {
-        formData.embedding = embedding;
+      // Add chunk embeddings to formData if generated
+      if (chunkEmbeddings && chunkTexts) {
+        formData.chunkEmbeddings = chunkEmbeddings;
+        formData.chunkTexts = chunkTexts;
+        console.log(`� Embedding: Added to save payload for video "${formData.metadata.title}"`);
       }
 
-      console.log('📤 Sending formData to background:', JSON.stringify({
-        metadata: { 
-          title: formData.metadata.title, 
-          youtubeId: formData.metadata.youtubeId,
-          hasDescription: !!formData.metadata.description,
-          descriptionLength: formData.metadata.description?.length || 0,
-          descriptionPreview: formData.metadata.description?.substring(0, 100) || ''
-        },
-        userInputs: {
-          collectionsCount: formData.userInputs.collections.length,
-          categoryNames: formData.userInputs.categoryNames,
-          tagNamesCount: formData.userInputs.tagNames.length,
-          tagNames: formData.userInputs.tagNames
-        },
-        aiInsights: {
-          hasSummary: !!formData.aiInsights.summary,
-          summaryLength: formData.aiInsights.summary?.length || 0,
-          suggestedCategory: formData.aiInsights.suggestedCategory,
-          suggestedCategoryType: typeof formData.aiInsights.suggestedCategory,
-          generatedTagsCount: formData.aiInsights.generatedTags?.length || 0,
-          generatedTags: formData.aiInsights.generatedTags,
-          generatedTagsType: formData.aiInsights.generatedTags?.length > 0 ? typeof formData.aiInsights.generatedTags[0] : 'none',
-          // Log AI metadata
-          confidence: formData.aiInsights.confidence,
-          ollamaModel: formData.aiInsights.ollamaModel,
-          processingStatus: formData.aiInsights.processingStatus
-        },
-        embedding: embedding ? `Float32Array[${embedding.length}]` : null
-      }, null, 2));
+      console.log('💾 Saving video:', formData.metadata.title);
 
-      let response;
-      
-      if (isEditMode) {
-        // Update existing video
-        console.log(`� Updating existing video (ID: ${this.currentVideoEntryId})...`);
-        response = await chrome.runtime.sendMessage({
-          kind: 'update-video',
-          payload: {
-            videoEntryId: this.currentVideoEntryId,
-            updates: formData
-          },
-          requestId: `sidepanel-update-${Date.now()}`,
-          source: 'sidepanel'
-        });
-      } else {
-        // Create new video
-        console.log(`�🚀 Saving new video with AI ${this.ollamaStatus.connected ? 'enabled' : 'disabled'}...`);
-        response = await chrome.runtime.sendMessage({
-          kind: 'save-video',
-          payload: formData,
-          requestId: `sidepanel-save-${Date.now()}`,
-          source: 'sidepanel',
-          aiEnabled: this.ollamaStatus.connected
-        });
-      }
+      // Send to background for save
+      const response = await chrome.runtime.sendMessage({
+        kind: 'save-video',
+        payload: formData,
+        requestId: `sidepanel-save-${Date.now()}`,
+        source: 'sidepanel'
+      });
 
-      if (!response.success) {
-        throw new Error(response.error?.message || 'Unknown error');
-      }
-
-      // Show appropriate success message
-      const successMessage = isEditMode 
-        ? '✅ Video updated successfully!'
-        : (this.ollamaStatus.connected ? '✅ Video saved with AI insights!' : '✅ Video saved to Knowledge Shelf!');
-
-      this.showSaveStatus(successMessage, 'complete');
-
-      // Show additional processing info when AI is enabled (only for new saves)
-      if (!isEditMode && this.ollamaStatus.connected && formData.requestAI) {
-        setTimeout(() => {
-          this.showSaveStatus('🤖 AI analysis running in background...', 'processing');
-        }, 1000);
-      }
-
-      if (!isEditMode && this.ollamaStatus.connected) {
-        this.handleAIAfterSave(response.video, formData);
-      }
-
-      // Refresh library data
-      await this.loadLibraryData();
-
-      // If editing from detail view, close modal and refresh detail view
-      if (isEditMode) {
-        if (this.previewModal) {
-          this.previewModal.close();
-        }
-        // Refresh the detail view with updated data
-        await this.openVideoDetailView(this.currentVideoEntryId);
-        this.currentVideoEntryId = null; // Clear edit mode
-      } else {
-        // Clear form state since we saved successfully
+      if (response?.success) {
+        console.log('✅ Video saved:', formData.metadata.title);
+        this.previewModal.showBanner('success', '✅ Video saved successfully!');
+        
+        // Wait briefly to show success message
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        // Close modal
+        this.previewModal.close();
+        
+        // Reload library
+        await this.loadLibraryData();
+        
+        // Clear form state
         this.clearFormState();
-
-        // Clear form after 2 seconds
-        setTimeout(() => {
-          this.clearSaveForm();
-        }, 2000);
+      } else {
+        throw new Error(response?.error || 'Save failed');
       }
+    } catch (error) {
+      console.error('❌ Save failed:', error.message);
+      this.previewModal.showBanner('error', `❌ Failed to save: ${error.message}`);
+    } finally {
+      this.previewModal.setLoading(false);
+    }
+  }
+
+  /**
+   * Validate category (either name string or ID)
+   * Returns category object or null if invalid
+   */
+  async validateAndResolveCategory(categoryValue) {
+    if (!categoryValue) return null;
+    
+    // If it's a valid name string, return it
+    if (typeof categoryValue === 'string' && categoryValue.trim().length > 0) {
+      return categoryValue.trim();
+    }
+    
+    return null;
+  }
+
+  /**
+   * Resolve category name to ID (or create if it doesn't exist)
+   * This is called during save workflow
+   */
+  async resolveCategoryNameToId(categoryName) {
+    if (!categoryName || typeof categoryName !== 'string') {
+      return null;
+    }
+
+    try {
+      if (!this.categoryRepository) {
+        console.error('❌ CategoryRepository not available');
+        return null;
+      }
+
+      // Fetch all categories
+      const allCategories = await this.categoryRepository.getAll();
+      
+      if (!allCategories || !Array.isArray(allCategories)) {
+        console.error('❌ Failed to fetch categories');
+        return null;
+      }
+
+      // Find existing category by name (case-insensitive)
+      const existing = allCategories.find(cat => 
+        cat.name.toLowerCase() === categoryName.toLowerCase()
+      );
+
+      if (existing) {
+        return existing.id || existing.categoryId;
+      }
+
+      // Category doesn't exist, create it
+      const newCategory = await this.categoryRepository.create({ name: categoryName });
+      return newCategory.id || newCategory.categoryId;
 
     } catch (error) {
-      console.error('❌ Error saving video:', error);
-      this.showSaveStatus('Error saving video. Please try again.', 'error');
-      throw error; // Re-throw so modal can show error
-    } finally {
-      // Reset button state
-      if (saveBtn) {
-        saveBtn.disabled = false;
-        saveText?.classList.remove('yt-shelf-hidden');
-        saveLoading?.classList.add('yt-shelf-hidden');
-      }
+      console.error('❌ Error resolving category:', error);
+      return null;
     }
   }
 

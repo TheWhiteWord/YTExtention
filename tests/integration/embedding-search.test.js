@@ -177,8 +177,9 @@ describe('Embedding Search Integration Tests', () => {
     assert.ok(embedding instanceof Float32Array, 'Embedding should be Float32Array');
     assert.strictEqual(embedding.length, 768, 'Embedding should have 768 dimensions');
     
-    // Add embedding to video data at root level (not in aiInsights)
-    videoData.embedding = embedding;
+    // Add chunk embeddings to video data (multi-chunk pattern)
+    videoData.chunkEmbeddings = [embedding];
+    videoData.chunkTexts = [videoData.aiInsights.summary];
     
     // Save video to database
     await videoRepo.create(videoData);
@@ -186,8 +187,10 @@ describe('Embedding Search Integration Tests', () => {
     // Retrieve and validate
     const saved = await videoRepo.findById('test-video-1');
     assert.ok(saved, 'Video should be saved');
-    assert.ok(saved.embedding instanceof Float32Array, 'Saved video should have embedding at root level');
-    assert.strictEqual(saved.embedding.length, 768, 'Saved embedding should have 768 dimensions');
+    assert.ok(saved.chunkEmbeddings, 'Saved video should have chunkEmbeddings');
+    assert.ok(Array.isArray(saved.chunkEmbeddings), 'chunkEmbeddings should be array');
+    assert.ok(saved.chunkEmbeddings[0] instanceof Float32Array, 'First chunk should be Float32Array');
+    assert.strictEqual(saved.chunkEmbeddings[0].length, 768, 'Chunk embedding should have 768 dimensions');
   });
 
   /**
@@ -238,7 +241,8 @@ describe('Embedding Search Integration Tests', () => {
     // Generate embeddings and save videos
     for (const video of videos) {
       const embedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
-      video.embedding = embedding; // Embedding at root level
+      video.chunkEmbeddings = [embedding]; // Multi-chunk pattern (single chunk for test)
+      video.chunkTexts = [video.aiInsights.summary];
       await videoRepo.create(video);
     }
 
@@ -295,7 +299,8 @@ describe('Embedding Search Integration Tests', () => {
       };
       
       const embedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
-      video.embedding = embedding;
+      video.chunkEmbeddings = [embedding];
+      video.chunkTexts = [video.aiInsights.summary];
       videos.push(video);
     }
 
@@ -389,7 +394,8 @@ describe('Embedding Search Integration Tests', () => {
       };
       
       const embedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
-      video.embedding = embedding;
+      video.chunkEmbeddings = [embedding];
+      video.chunkTexts = [video.aiInsights.summary];
       videos.push(video);
       await videoRepo.create(video);
     }
@@ -496,7 +502,8 @@ describe('Embedding Search Integration Tests', () => {
     // Generate embeddings and save
     for (const video of videos) {
       const embedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
-      video.embedding = embedding;
+      video.chunkEmbeddings = [embedding];
+      video.chunkTexts = [video.aiInsights.summary];
       await videoRepo.create(video);
     }
 

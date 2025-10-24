@@ -61,10 +61,14 @@ export async function getEmbeddingsWithCache(videoIds) {
       const videos = await repository.getAll();
       
       for (const video of videos) {
-        if (toLoad.includes(video.videoEntryId) && video.embedding) {
-          // Populate cache
-          embeddingCache.set(video.videoEntryId, video.embedding);
-          result.set(video.videoEntryId, video.embedding);
+        if (toLoad.includes(video.videoEntryId) && video.chunkEmbeddings) {
+          // Populate cache with chunk embeddings
+          const cacheData = {
+            chunkEmbeddings: video.chunkEmbeddings,
+            chunkTexts: video.chunkTexts
+          };
+          embeddingCache.set(video.videoEntryId, cacheData);
+          result.set(video.videoEntryId, cacheData);
         }
       }
       
