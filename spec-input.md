@@ -23,7 +23,7 @@ Build a semantic search system that enables users to query their video collectio
 
 **Acceptance Criteria**:
 - When I save a video with AI-generated summary, embedding is created automatically
-- Embedding is 768-dimensional vector from Ollama nomic-embed-text model
+- Embedding is 768-dimensional vector from Ollama embeddinggemma:latest  model
 - Embedding stored in `videoEntries.embedding` field (IndexedDB)
 - Process takes <200ms per video (non-blocking)
 - Works offline (fails gracefully if Ollama unavailable)
@@ -58,14 +58,14 @@ Build a semantic search system that enables users to query their video collectio
 
 ### FR1: Embedding Generation Service
 **Priority**: P0 (Core)  
-**Description**: Service to generate 768-dimensional embeddings via Ollama nomic-embed-text
+**Description**: Service to generate 768-dimensional embeddings via Ollama embeddinggemma:latest 
 
 **Requirements**:
 - `EmbeddingService.generateEmbedding(text)` method
 - Calls Ollama API at http://127.0.0.1:11434/api/embeddings
 - Truncates long text to fit 8192 token limit (safe: 8000 chars)
 - Returns Float32Array of 768 dimensions
-- Verifies nomic-embed-text returns normalized vectors (magnitude ≈ 1.0 ± 0.01)
+- Verifies embeddinggemma:latest  returns normalized vectors (magnitude ≈ 1.0 ± 0.01)
 - Documents whether cosine similarity or dot product should be used
 - Throws descriptive errors for invalid responses
 
@@ -288,7 +288,7 @@ Where:
 ## Technology Stack
 
 **Language**: Vanilla JavaScript ES6+ (no build tools, no TypeScript)  
-**AI Model**: Ollama nomic-embed-text (768 dimensions, local)  
+**AI Model**: Ollama embeddinggemma:latest  (768 dimensions, local)  
 **Storage**: IndexedDB v3 (existing schema, add embedding field)  
 **Cache**: Service Worker global Map (session-only)  
 **Testing**: Node.js test runner (import assert from 'node:assert/strict')  
@@ -304,7 +304,7 @@ Phase 7 is complete when:
 
 1. ✅ Embeddings automatically generated when saving videos
 2. ✅ `EmbeddingStore.findSimilar()` returns top-K semantically similar videos
-3. ✅ Normalization verified: nomic-embed-text returns normalized vectors (magnitude ≈ 1.0)
+3. ✅ Normalization verified: embeddinggemma:latest  returns normalized vectors (magnitude ≈ 1.0)
 4. ✅ Performance: <50ms query time for 1000 videos (dot product optimization)
 5. ✅ Integration tests pass (save→embed, query→search, normalization check)
 6. ✅ Backfill script works for existing videos
@@ -368,7 +368,7 @@ Phase 7 is complete when:
 
 ## Appendix: Dot Product vs Cosine Similarity
 
-**Key Insight**: Most modern embedding models (including nomic-embed-text) return **normalized vectors** (magnitude = 1.0).
+**Key Insight**: Most modern embedding models (including embeddinggemma:latest ) return **normalized vectors** (magnitude = 1.0).
 
 **Mathematical Equivalence**:
 ```
@@ -386,7 +386,7 @@ Result: Dot product = Cosine similarity (when normalized)
 - Speed gain: ~20-30% faster (50ms → 35ms for 1000 videos)
 
 **Implementation Strategy**:
-1. Check nomic-embed-text vector magnitude on first embedding (Task 001)
+1. Check embeddinggemma:latest  vector magnitude on first embedding (Task 001)
 2. If magnitude ≈ 1.0 (± 0.01), use dot product (faster)
 3. If magnitude varies, use cosine similarity (safer)
 4. Document choice in code comments
@@ -398,7 +398,7 @@ Result: Dot product = Cosine similarity (when normalized)
 ## References
 
 - Ollama API: https://github.com/ollama/ollama/blob/main/docs/api.md
-- nomic-embed-text model: https://ollama.com/library/nomic-embed-text
+- embeddinggemma:latest  model: https://ollama.com/library/embeddinggemma:latest 
 - LangChain RAG: https://python.langchain.com/docs/tutorials/rag/
 - LlamaIndex concepts: https://docs.llamaindex.ai/en/stable/understanding/
 - Cosine similarity: https://en.wikipedia.org/wiki/Cosine_similarity

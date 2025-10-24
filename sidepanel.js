@@ -20,6 +20,7 @@ import { PreviewModal } from './lib/PreviewModal.js';
 import { CategoryRepository } from './models/CategoryRepository.js';
 import { TagRepository } from './models/TagRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
+import { EmbeddingService } from './services/EmbeddingService.js';
 
 class SidePanelInterface {
   constructor() {
@@ -3272,6 +3273,33 @@ class SidePanelInterface {
         }
       };
 
+      // T007: Generate embedding from final summary (after user edits)
+      // Non-blocking: If embedding fails, save continues without embedding
+      let embedding = null;
+      if (formData.aiInsights.summary && formData.aiInsights.summary.trim().length > 0) {
+        try {
+          console.log('🔢 Generating embedding from final summary...');
+          const embeddingService = new EmbeddingService();
+          embedding = await embeddingService.generateEmbedding(formData.aiInsights.summary);
+          
+          if (embedding) {
+            console.log(`✅ Embedding generated (${embedding.length} dimensions)`);
+          } else {
+            console.warn('⚠️ Embedding generation returned null (Ollama may be unavailable)');
+          }
+        } catch (error) {
+          console.error('❌ Embedding generation failed (non-blocking):', error);
+          // embedding stays null, save continues
+        }
+      } else {
+        console.log('⏭️ No summary available, skipping embedding generation');
+      }
+
+      // Add embedding to formData if generated
+      if (embedding) {
+        formData.embedding = embedding;
+      }
+
       console.log('📤 Sending formData to background:', JSON.stringify({
         metadata: { 
           title: formData.metadata.title, 
@@ -3298,7 +3326,8 @@ class SidePanelInterface {
           confidence: formData.aiInsights.confidence,
           ollamaModel: formData.aiInsights.ollamaModel,
           processingStatus: formData.aiInsights.processingStatus
-        }
+        },
+        embedding: embedding ? `Float32Array[${embedding.length}]` : null
       }, null, 2));
 
       let response;

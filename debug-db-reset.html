@@ -81,8 +81,10 @@
     <div class="section">
       <h2>Actions</h2>
       <button class="inspect" onclick="inspectDatabase()">🔍 Inspect Database</button>
+      <button class="inspect" onclick="listAllDatabases()">📋 List All Databases</button>
       <button onclick="deleteDatabase()">🗑️ Delete Database</button>
       <button onclick="recreateDatabase()">🔄 Delete & Recreate Database</button>
+      <button onclick="thoroughReset()">🔥 THOROUGH RESET (Recommended)</button>
     </div>
 
     <div id="status"></div>
@@ -108,6 +110,36 @@
       statusDiv.textContent = message;
     }
 
+    async function listAllDatabases() {
+      try {
+        showStatus('📋 Listing all IndexedDB databases...', 'info');
+        
+        if (!indexedDB.databases) {
+          showStatus('⚠️ Browser does not support indexedDB.databases() API\n\nTry Chrome 119+ or Edge 119+', 'error');
+          return;
+        }
+        
+        const databases = await indexedDB.databases();
+        
+        let report = `📋 All IndexedDB Databases (${databases.length}):\n\n`;
+        
+        if (databases.length === 0) {
+          report += 'No databases found.\n';
+        } else {
+          for (const db of databases) {
+            report += `📦 ${db.name} (version ${db.version || 'unknown'})\n`;
+            if (db.name === DB_NAME) {
+              report += `   👉 THIS IS OUR DATABASE\n`;
+            }
+          }
+        }
+        
+        showStatus(report, 'info');
+      } catch (error) {
+        showStatus(`❌ Error: ${error.message}`, 'error');
+      }
+    }
+
     async function inspectDatabase() {
       try {
         showStatus('🔍 Inspecting database...', 'info');
@@ -126,22 +158,45 @@
           report += `Database Name: ${DB_NAME}\n`;
           report += `Current Version: ${currentVersion}\n`;
           report += `Expected Version: ${DB_VERSION}\n\n`;
-          report += `Existing Stores (${existingStores.length}):\n`;
-          existingStores.forEach(store => {
-            const required = REQUIRED_STORES.includes(store);
-            report += `  ${required ? '✅' : '❓'} ${store}\n`;
-          });
           
-          if (missingStores.length > 0) {
-            report += `\n❌ Missing Required Stores (${missingStores.length}):\n`;
-            missingStores.forEach(store => {
-              report += `  ❌ ${store}\n`;
+          // Count entries in videoEntries store
+          let entryCount = 0;
+          try {
+            const tx = db.transaction(['videoEntries'], 'readonly');
+            const store = tx.objectStore('videoEntries');
+            const countRequest = store.count();
+            countRequest.onsuccess = () => {
+              entryCount = countRequest.result;
+              
+              report += `📹 Video Entries: ${entryCount} videos found\n\n`;
+              report += `Existing Stores (${existingStores.length}):\n`;
+              existingStores.forEach(store => {
+                const required = REQUIRED_STORES.includes(store);
+                report += `  ${required ? '✅' : '❓'} ${store}\n`;
+              });
+              
+              if (missingStores.length > 0) {
+                report += `\n❌ Missing Required Stores (${missingStores.length}):\n`;
+                missingStores.forEach(store => {
+                  report += `  ❌ ${store}\n`;
+                });
+                report += `\n⚠️ Database needs to be reset!`;
+                showStatus(report, 'error');
+              } else {
+                report += `\n✅ All required stores present!`;
+                if (entryCount > 0) {
+                  report += `\n\n💡 Database has ${entryCount} entries. Use THOROUGH RESET to clear all data.`;
+                }
+                showStatus(report, 'success');
+              }
+            };
+          } catch (error) {
+            report += `Existing Stores (${existingStores.length}):\n`;
+            existingStores.forEach(store => {
+              const required = REQUIRED_STORES.includes(store);
+              report += `  ${required ? '✅' : '❓'} ${store}\n`;
             });
-            report += `\n⚠️ Database needs to be reset!`;
-            showStatus(report, 'error');
-          } else {
-            report += `\n✅ All required stores present!`;
-            showStatus(report, 'success');
+            showStatus(report, 'info');
           }
           
           db.close();
@@ -317,6 +372,59 @@
       request.onerror = () => {
         showStatus(`❌ Error creating database: ${request.error}`, 'error');
       };
+    }
+
+    async function thoroughReset() {
+      if (!confirm(`🔥 THOROUGH RESET\n\nThis will:\n1. Close all connections to the database\n2. Delete the entire database\n3. Clear browser cache (if possible)\n4. Wait for cleanup\n5. Recreate fresh schema\n\nAll data will be permanently lost.\n\nContinue?`)) {
+        return;
+      }
+      
+      try {
+        showStatus('🔥 Starting thorough reset...\n\nStep 1/5: Closing all database connections...', 'info');
+        
+        // Step 1: Try to close any open connections
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        showStatus('🔥 Step 2/5: Deleting database...', 'info');
+        
+        // Step 2: Delete database
+        const deleteRequest = indexedDB.deleteDatabase(DB_NAME);
+        
+        deleteRequest.onsuccess = async () => {
+          showStatus('🔥 Step 3/5: Database deleted. Clearing caches...', 'info');
+          
+          // Step 3: Clear caches if available
+          if ('caches' in window) {
+            try {
+              const cacheNames = await caches.keys();
+              await Promise.all(cacheNames.map(name => caches.delete(name)));
+            } catch (e) {
+              console.warn('Could not clear caches:', e);
+            }
+          }
+          
+          showStatus('🔥 Step 4/5: Waiting for cleanup (2 seconds)...', 'info');
+          
+          // Step 4: Wait for cleanup
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          
+          showStatus('🔥 Step 5/5: Creating fresh database...', 'info');
+          
+          // Step 5: Recreate
+          createFreshDatabase();
+        };
+        
+        deleteRequest.onerror = () => {
+          showStatus(`❌ Error deleting database: ${deleteRequest.error}\n\nTry:\n1. Close all extension tabs/sidepanels\n2. Disable extension at chrome://extensions/\n3. Re-enable extension\n4. Try again`, 'error');
+        };
+        
+        deleteRequest.onblocked = () => {
+          showStatus(`⚠️ Database deletion BLOCKED!\n\nThe database is being used by another tab or process.\n\nTo fix:\n1. Close ALL tabs with the sidepanel open\n2. Close ALL extension popups\n3. Close DevTools for this extension\n4. Wait 5 seconds\n5. Try again\n\nIf still blocked, restart Chrome.`, 'error');
+        };
+        
+      } catch (error) {
+        showStatus(`❌ Error: ${error.message}`, 'error');
+      }
     }
 
     // Auto-inspect on load

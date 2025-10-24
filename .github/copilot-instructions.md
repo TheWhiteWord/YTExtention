@@ -9,6 +9,8 @@ Auto-generated from all feature plans. Last updated: 2025-10-16
 - IndexedDB with v3 schema (YouTubeCollections database, version 3) (004-fix-entry-saving)
 - Vanilla JavaScript ES6+ (no build tools, instant edit-reload cycles) + Ollama API (nomic-embed-text model for 768-dim embeddings), idb-compat.js (IndexedDB wrapper) (005-implement-phase-7)
 - IndexedDB v3 schema (videoEntries extended with embedding field for 768-dim vectors, session-only cache in Service Worker) (005-implement-phase-7)
+- Vanilla JavaScript ES6+ (no TypeScript, no build tools) + Ollama (local AI, embeddinggemma:latest  model), idb-compat.js (IndexedDB wrapper), Chrome Extension Manifest V3 (005-semantic-search-foundation)
+- IndexedDB v3 (videoEntries store extended with embedding field: Float32Array[768]) (005-semantic-search-foundation)
 
 ## Project Structure
 ```
@@ -23,6 +25,7 @@ npm test [ONLY COMMANDS FOR ACTIVE TECHNOLOGIES][ONLY COMMANDS FOR ACTIVE TECHNO
 Vanilla JavaScript (ES6+), Chrome Extension Manifest V3: Follow standard conventions
 
 ## Recent Changes
+- 005-semantic-search-foundation: Added Vanilla JavaScript ES6+ (no TypeScript, no build tools) + Ollama (local AI, embeddinggemma:latest  model), idb-compat.js (IndexedDB wrapper), Chrome Extension Manifest V3
 - 005-implement-phase-7 (2025-10-24): ARCHITECTURAL PIVOT - Chat-first design with query-time semantic search
   - Phase 7 simplified from 37 tasks (connection graphs) to 7 tasks (semantic search foundation)
   - EmbeddingService: Generate 768-dim embeddings via Ollama nomic-embed-text at save time
@@ -30,7 +33,6 @@ Vanilla JavaScript (ES6+), Chrome Extension Manifest V3: Follow standard convent
   - Architecture: Matches modern RAG systems (LangChain, LlamaIndex) with query-time retrieval
   - Goal: Enable Phase 8 conversational chat where user questions dynamically find relevant videos
 - 004-fix-entry-saving: Added Vanilla JavaScript (ES6+), Chrome Extension Manifest V3 + IndexedDB (idb-compat.js wrapper), VideoEntryRepository, CategoryRepository, TagRepository, PreviewModal
-- 003-update-the-video: Added Vanilla JavaScript (ES6+), Chrome Extension Manifest V3 + IndexedDB (idb-compat.js wrapper), Local Ollama API (http://127.0.0.1:11434)
 
 <!-- MANUAL ADDITIONS START -->
 <!-- MANUAL ADDITIONS END -->
