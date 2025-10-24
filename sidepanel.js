@@ -83,6 +83,7 @@ class SidePanelInterface {
       saveVideoForm: document.getElementById('save-video-form'),
       saveVideoTitle: document.getElementById('save-video-title'),
       saveVideoChannel: document.getElementById('save-video-channel'),
+      saveVideoThumbnail: document.getElementById('save-video-thumbnail'),
       saveCollection: document.getElementById('save-collection'),
       saveTags: document.getElementById('save-tags'),
       saveNotes: document.getElementById('save-notes'),
@@ -2038,6 +2039,12 @@ class SidePanelInterface {
     }
     if (this.elements.saveVideoChannel) {
       this.elements.saveVideoChannel.textContent = this.videoData.channel;
+    }
+    if (this.elements.saveVideoThumbnail && this.videoData.thumbnail) {
+      this.elements.saveVideoThumbnail.src = this.videoData.thumbnail;
+      this.elements.saveVideoThumbnail.style.display = 'block';
+    } else if (this.elements.saveVideoThumbnail) {
+      this.elements.saveVideoThumbnail.style.display = 'none';
     }
 
     // Update AI features based on Ollama connection
