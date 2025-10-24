@@ -159,7 +159,7 @@ class AICoordinatorTestSuite {
         title: 'JavaScript Tutorial',
         channelTitle: 'Code Channel',
         description: 'Learn JavaScript basics',
-        duration: 600
+        durationSeconds: 600
       };
 
       this.mockAPI.clearLog();

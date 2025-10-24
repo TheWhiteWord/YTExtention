@@ -47,9 +47,9 @@ class DataModelsTestSuite {
       url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       title: 'Test Video: Advanced JavaScript Concepts',
       description: 'A comprehensive guide to advanced JavaScript programming concepts including closures, prototypes, and async patterns.',
-      channel: 'JavaScript Mastery',
-      duration: 1800, // 30 minutes
-      thumbnail: 'https://img.youtube.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+      channelTitle: 'JavaScript Mastery',
+      durationSeconds: 1800, // 30 minutes
+      thumbnailUrl: 'https://img.youtube.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
       publishDate: new Date().toISOString(),
       notes: 'Great tutorial for intermediate developers',
       tags: ['javascript', 'advanced', 'programming'], // Tag names, will be converted to IDs

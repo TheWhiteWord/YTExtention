@@ -81,9 +81,9 @@ export class SaveDataValidatorTestSuite {
       metadata: {
         title: 'Test',
         channelTitle: 'Channel',
-        canonicalUrl: 'https://youtube.com/watch?v=test',
+        canonicalUrl: 'https://youtube.com/watch?v=test123',
         publishedAt: '2023-01-01T00:00:00Z',
-        duration: 100,
+        durationSeconds: 180,
         thumbnailUrl: 'https://example.com/thumb.jpg'
       },
       userInputs: { collections: ['col1'] }
@@ -109,9 +109,9 @@ export class SaveDataValidatorTestSuite {
         youtubeId: 'invalid',
         title: 'Test',
         channelTitle: 'Channel',
-        canonicalUrl: 'https://youtube.com/watch?v=invalid',
+        canonicalUrl: 'https://youtube.com/watch?v=test123',
         publishedAt: '2023-01-01T00:00:00Z',
-        duration: 100,
+        durationSeconds: 180,
         thumbnailUrl: 'https://example.com/thumb.jpg'
       },
       userInputs: { collections: ['col1'] }

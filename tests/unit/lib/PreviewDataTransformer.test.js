@@ -46,7 +46,7 @@ export class PreviewDataTransformerTestSuite {
         channelTitle: 'Channel',
         canonicalUrl: 'https://youtube.com/watch?v=dQw4w9WgXcQ',
         publishedAt: '2023-01-01T00:00:00Z',
-        duration: 180,
+        durationSeconds: 180,
         thumbnailUrl: 'https://example.com/thumb.jpg'
       },
       userInputs: {
@@ -59,11 +59,7 @@ export class PreviewDataTransformerTestSuite {
     const result = transformer.transform(previewData);
     
     if (result.durationSeconds !== 180) {
-      throw new Error('Should rename duration to durationSeconds');
-    }
-    
-    if ('duration' in result) {
-      throw new Error('Old duration field should not exist');
+      throw new Error('Should have durationSeconds field');
     }
   }
 
@@ -340,7 +336,7 @@ export class PreviewDataTransformerTestSuite {
         description: 'Official music video',
         canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         publishedAt: '2009-10-25T06:57:33Z',
-        duration: 212,
+        durationSeconds: 212,
         thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg'
       },
       userInputs: {

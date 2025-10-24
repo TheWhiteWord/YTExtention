@@ -335,7 +335,7 @@ class SaveVideoContractTestSuite {
         title: 'Test Video',
         channelTitle: 'Channel',
         publishedAt: '2024-01-15T10:30:00Z',
-        duration: 120,
+        durationSeconds: 120,
         thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
       },
@@ -933,7 +933,7 @@ class SaveVideoContractTestSuite {
         title: 'Offline Save Test',
         channelTitle: 'Test Channel',
         publishedAt: '2024-01-15T10:30:00Z',
-        duration: 180,
+        durationSeconds: 180,
         thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
       },

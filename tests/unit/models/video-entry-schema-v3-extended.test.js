@@ -23,9 +23,9 @@ describe('VideoEntry Schema v3 Extended (T053)', () => {
       url: 'https://www.youtube.com/watch?v=test123',
       title: 'Test Video with Transcript',
       description: 'Original video description with promotions and links',
-      channel: 'Test Channel',
-      duration: 600,
-      thumbnail: 'https://img.youtube.com/vi/test123/maxresdefault.jpg',
+      channelTitle: 'Test Channel',
+      durationSeconds: 600,
+      thumbnailUrl: 'https://img.youtube.com/vi/test123/maxresdefault.jpg',
       publishDate: new Date().toISOString(),
       
       // T053 new fields
@@ -99,8 +99,8 @@ describe('VideoEntry Schema v3 Extended (T053)', () => {
       youtubeId: `test_retrieve_${Date.now()}`,
       url: 'https://www.youtube.com/watch?v=retrieve123',
       title: 'Test Retrieve with T053 Fields',
-      channel: 'Test Channel',
-      duration: 300,
+      channelTitle: 'Test Channel',
+      durationSeconds: 300,
       filteredDescription: 'Filtered content',
       descriptionFilteredAt: Date.now(),
       transcript: [
@@ -148,8 +148,8 @@ describe('VideoEntry Schema v3 Extended (T053)', () => {
       youtubeId: `test_update_${Date.now()}`,
       url: 'https://www.youtube.com/watch?v=update123',
       title: 'Test Update T053 Fields',
-      channel: 'Test Channel',
-      duration: 400
+      channelTitle: 'Test Channel',
+      durationSeconds: 400
     };
 
     const created = await repo.create(testEntry);
@@ -206,8 +206,8 @@ describe('VideoEntry Schema v3 Extended (T053)', () => {
       youtubeId: `test_null_${Date.now()}`,
       url: 'https://www.youtube.com/watch?v=null123',
       title: 'Test Null T053 Fields',
-      channel: 'Test Channel',
-      duration: 500
+      channelTitle: 'Test Channel',
+      durationSeconds: 500
     };
 
     const created = await repo.create(testEntry);

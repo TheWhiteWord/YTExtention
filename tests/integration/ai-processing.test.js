@@ -206,7 +206,7 @@ class AIProcessingWorkflowTestSuite {
         title: 'Advanced JavaScript Tutorial',
         channelTitle: 'Tech Academy',
         description: 'Learn advanced JavaScript concepts including async programming, promises, and modern ES6+ features.',
-        duration: 1200,
+        durationSeconds: 1200,
         publishedAt: '2025-01-15T10:00:00Z',
         thumbnailUrl: 'https://i.ytimg.com/vi/test12345678/default.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=test12345678'
@@ -275,7 +275,7 @@ class AIProcessingWorkflowTestSuite {
         title: 'React Hooks Deep Dive',
         channelTitle: 'Frontend Masters',
         description: 'Comprehensive guide to React hooks including useState, useEffect, and custom hooks.',
-        duration: 900,
+        durationSeconds: 900,
         publishedAt: '2025-01-15T10:00:00Z',
         thumbnailUrl: 'https://i.ytimg.com/vi/test23456789/default.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=test23456789'

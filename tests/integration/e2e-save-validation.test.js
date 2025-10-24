@@ -79,7 +79,7 @@ class E2ESaveValidationTestSuite {
         channelTitle: 'Rick Astley',
         description: 'The official video for "Never Gonna Give You Up"',
         publishedAt: '2009-10-25T06:57:33Z',
-        duration: 212, // Old field name (will be transformed to durationSeconds)
+        durationSeconds: 212,
         thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         viewCount: 1400000000
@@ -117,7 +117,7 @@ class E2ESaveValidationTestSuite {
 
     // Verify transformation
     if (transformedData.durationSeconds !== 212) {
-      throw new Error('duration not renamed to durationSeconds');
+      throw new Error('durationSeconds field should be set');
     }
     if (!Array.isArray(transformedData.collections)) {
       throw new Error('collections not converted to array');
@@ -207,7 +207,7 @@ class E2ESaveValidationTestSuite {
         channelTitle: 'Test Channel',
         description: 'Testing save without AI',
         publishedAt: '2025-10-21T10:00:00Z',
-        duration: 180,
+        durationSeconds: 180,
         thumbnailUrl: 'https://i.ytimg.com/vi/offline123/hqdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=offline123'
       },
@@ -268,7 +268,7 @@ class E2ESaveValidationTestSuite {
         channelTitle: 'Test Channel',
         description: 'First save',
         publishedAt: '2025-10-21T10:00:00Z',
-        duration: 120,
+        durationSeconds: 120,
         thumbnailUrl: 'https://i.ytimg.com/vi/duplicate789/hqdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=duplicate789'
       },
@@ -317,7 +317,7 @@ class E2ESaveValidationTestSuite {
         channelTitle: 'Test Channel',
         description: 'Testing new category and tags',
         publishedAt: '2025-10-21T10:00:00Z',
-        duration: 90,
+        durationSeconds: 90,
         thumbnailUrl: 'https://i.ytimg.com/vi/test123/hqdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=test123'
       },
@@ -380,7 +380,7 @@ class E2ESaveValidationTestSuite {
         channelTitle: 'Schema Test Channel',
         description: 'Testing v3 schema compliance',
         publishedAt: '2025-10-21T10:00:00Z',
-        duration: 300,
+        durationSeconds: 300,
         thumbnailUrl: 'https://i.ytimg.com/vi/v3schema456/hqdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=v3schema456',
         viewCount: 1000

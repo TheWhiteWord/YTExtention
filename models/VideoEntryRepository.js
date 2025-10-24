@@ -189,21 +189,15 @@ class VideoEntryRepository {
     }
     
     const videoEntry = {
-      // Original v1 fields (preserved)
       videoEntryId: this.generateId(),
       youtubeId: input.youtubeId,
-      canonicalUrl: input.canonicalUrl || input.url,
-      url: input.url || input.canonicalUrl,
+      canonicalUrl: input.canonicalUrl,
       title: input.title,
-      channelTitle: input.channelTitle || input.channel,
-      channel: input.channel || input.channelTitle,
+      channelTitle: input.channelTitle,
       description: input.description || '',
-      publishedAt: input.publishedAt || input.publishDate,
-      publishDate: input.publishDate || input.publishedAt,
-      durationSeconds: input.durationSeconds || input.duration,
-      duration: input.duration || input.durationSeconds,
-      thumbnailUrl: input.thumbnailUrl || input.thumbnail,
-      thumbnail: input.thumbnail || input.thumbnailUrl,
+      publishedAt: input.publishedAt,
+      durationSeconds: input.durationSeconds,
+      thumbnailUrl: input.thumbnailUrl,
       tags: tagIds, // Store tag IDs instead of names
       collections: input.collections || [],
       notes: input.notes || '',

@@ -205,8 +205,12 @@ class YouTubeCollectionsBackground {
 
       switch (action) {
         case 'save-video':
-          const savedVideo = await this.saveVideo(message.payload);
-          sendResponse({ success: true, video: savedVideo });
+          const saveResult = await this.saveVideo(message.payload);
+          if (saveResult.success) {
+            sendResponse({ success: true, video: saveResult.entry });
+          } else {
+            sendResponse({ success: false, error: saveResult.errors?.join(', ') || 'Save failed' });
+          }
           break;
 
         case 'update-video': {

@@ -288,9 +288,9 @@ class VideoMetadataExtractionTestSuite {
       const videoData = {
         id: 'dQw4w9WgXcQ',
         title: 'Test Video',
-        channel: 'Test Channel',
+        channelTitle: 'Test Channel',
         description: 'Test description',
-        thumbnail: 'https://example.com/thumb.jpg',
+        thumbnailUrl: 'https://example.com/thumb.jpg',
         youtubeId: 'dQw4w9WgXcQ',
         channelTitle: 'Test Channel',
         durationSeconds: 212
@@ -299,15 +299,15 @@ class VideoMetadataExtractionTestSuite {
       // Simulate form population
       const formData = {
         title: videoData.title,
-        channel: videoData.channel || videoData.channelTitle,
+        channelTitle: videoData.channelTitle,
         description: videoData.description,
-        thumbnail: videoData.thumbnail
+        thumbnailUrl: videoData.thumbnailUrl
       };
 
       this.assert(formData.title === 'Test Video', 'Form should have title');
-      this.assert(formData.channel === 'Test Channel', 'Form should have channel');
+      this.assert(formData.channelTitle === 'Test Channel', 'Form should have channelTitle');
       this.assert(formData.description, 'Form should have description');
-      this.assert(formData.thumbnail, 'Form should have thumbnail');
+      this.assert(formData.thumbnailUrl, 'Form should have thumbnailUrl');
     });
 
     await this.test('Should include enhanced metadata in videoData', async () => {
@@ -328,11 +328,9 @@ class VideoMetadataExtractionTestSuite {
         id: extractedData.youtubeId,
         youtubeId: extractedData.youtubeId,
         title: extractedData.title,
-        channel: extractedData.channelTitle,
         channelTitle: extractedData.channelTitle,
         channelId: extractedData.channelId,
         durationSeconds: extractedData.durationSeconds,
-        duration: extractedData.durationSeconds,
         publishedAt: extractedData.publishedAt,
         viewCount: extractedData.viewCount,
         tags: extractedData.tags,
@@ -362,9 +360,9 @@ class VideoMetadataExtractionTestSuite {
       // Simulate fallback extraction
       const fallbackData = {
         title: 'Document Title',
-        channel: 'Unknown Channel',
+        channelTitle: 'Unknown Channel',
         description: '',
-        thumbnail: ''
+        thumbnailUrl: ''
       };
 
       const finalData = primaryExtraction.success 
@@ -372,7 +370,7 @@ class VideoMetadataExtractionTestSuite {
         : fallbackData;
 
       this.assert(finalData.title === 'Document Title', 'Should use fallback title');
-      this.assert(finalData.channel === 'Unknown Channel', 'Should use fallback channel');
+      this.assert(finalData.channelTitle === 'Unknown Channel', 'Should use fallback channelTitle');
     });
 
     await this.test('Should handle missing optional fields', async () => {
@@ -386,7 +384,7 @@ class VideoMetadataExtractionTestSuite {
       const videoData = {
         youtubeId: incompleteData.youtubeId,
         title: incompleteData.title,
-        channel: incompleteData.channelTitle,
+        channelTitle: incompleteData.channelTitle,
         description: incompleteData.description || '',
         tags: incompleteData.tags || [],
         category: incompleteData.category

@@ -46,9 +46,9 @@ class AIServicesTestSuite {
       url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       title: 'JavaScript Promises vs Async/Await - Complete Tutorial',
       description: 'Learn the differences between JavaScript Promises and async/await syntax for handling asynchronous operations. This comprehensive guide covers best practices, error handling, and performance considerations.',
-      channel: 'TechEducator',
-      duration: 1200, // 20 minutes
-      thumbnail: 'https://img.youtube.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+      channelTitle: 'TechEducator',
+      durationSeconds: 1200, // 20 minutes
+      thumbnailUrl: 'https://img.youtube.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
       tags: ['javascript', 'async', 'promises', 'programming', 'tutorial'],
       publishDate: new Date('2023-01-15')
     };

@@ -1051,7 +1051,7 @@ class SidePanelInterface {
     container.innerHTML = results.map(video => `
       <div class="yt-shelf-search-result-item" data-video-id="${video.videoEntryId}">
         <img 
-          src="${video.thumbnail}" 
+          src="${video.thumbnailUrl}" 
           alt="${video.title}" 
           class="yt-shelf-search-result-thumbnail"
           onerror="this.style.display='none'"
@@ -1059,7 +1059,7 @@ class SidePanelInterface {
         <div class="yt-shelf-search-result-content">
           <div class="yt-shelf-search-result-title">${this.escapeHtml(video.title)}</div>
           <div class="yt-shelf-search-result-meta">
-            <span>${video.channel}</span>
+            <span>${video.channelTitle}</span>
             <span>•</span>
             <span class="yt-shelf-badge yt-shelf-badge--gray">${video.watchStatus}</span>
             ${video.personalRating ? `
@@ -1201,9 +1201,9 @@ class SidePanelInterface {
         id: videoId,
         url: tab.url,
         title: videoData?.title || tab.title,
-        channel: videoData?.channel || 'Unknown Channel',
+        channelTitle: videoData?.channelTitle || 'Unknown Channel',
         description: videoData?.description || '',
-        thumbnail: videoData?.thumbnail || ''
+        thumbnailUrl: videoData?.thumbnailUrl || ''
       };
       
       // Save video
@@ -1817,21 +1817,17 @@ class SidePanelInterface {
       this.videoData = {
         // Core fields (backward compatible)
         id: videoId,
-        url: tab.url,
+        canonicalUrl: tab.url,
         title: videoData?.title || tab.title,
-        channel: videoData?.channel || 'Unknown Channel',
+        channelTitle: videoData?.channelTitle || 'Unknown Channel',
         description: videoData?.description || '',
-        thumbnail: videoData?.thumbnail || '',
+        thumbnailUrl: videoData?.thumbnailUrl || '',
         
         // Enhanced metadata (if available from YouTubeExtractor)
         youtubeId: videoData?.youtubeId || videoId,
-        channelTitle: videoData?.channel || 'Unknown Channel',
         channelId: videoData?.channelId,
         publishedAt: videoData?.publishedAt,
         durationSeconds: videoData?.durationSeconds,
-        duration: videoData?.durationSeconds, // Alias
-        thumbnailUrl: videoData?.thumbnail || '',
-        canonicalUrl: tab.url,
         viewCount: videoData?.viewCount,
         tags: videoData?.tags || [],
         category: videoData?.category,
@@ -1918,18 +1914,17 @@ class SidePanelInterface {
         });
         
         
-        // Transform to expected format for backward compatibility
+        // Return standard field names only
         return {
           // Core fields
           title: metadata.title || 'Unknown Video',
-          channel: metadata.channelTitle || 'Unknown Channel',
+          channelTitle: metadata.channelTitle || 'Unknown Channel',
           description: metadata.description || '',
-          thumbnail: metadata.thumbnailUrl || metadata.thumbnail || '',
+          thumbnailUrl: metadata.thumbnailUrl || '',
           
           // Additional metadata for enhanced save
           youtubeId: metadata.youtubeId,
           channelId: metadata.channelId,
-          channelTitle: metadata.channelTitle || 'Unknown Channel',
           publishedAt: metadata.publishedAt || '',
           durationSeconds: metadata.durationSeconds || 0,
           viewCount: metadata.viewCount,
@@ -2038,10 +2033,10 @@ class SidePanelInterface {
       this.elements.saveVideoTitle.textContent = this.videoData.title;
     }
     if (this.elements.saveVideoChannel) {
-      this.elements.saveVideoChannel.textContent = this.videoData.channel;
+      this.elements.saveVideoChannel.textContent = this.videoData.channelTitle;
     }
-    if (this.elements.saveVideoThumbnail && this.videoData.thumbnail) {
-      this.elements.saveVideoThumbnail.src = this.videoData.thumbnail;
+    if (this.elements.saveVideoThumbnail && this.videoData.thumbnailUrl) {
+      this.elements.saveVideoThumbnail.src = this.videoData.thumbnailUrl;
       this.elements.saveVideoThumbnail.style.display = 'block';
     } else if (this.elements.saveVideoThumbnail) {
       this.elements.saveVideoThumbnail.style.display = 'none';
@@ -2804,9 +2799,14 @@ class SidePanelInterface {
       
       if (response?.success && response.data) {
         console.log('✅ Full metadata extraction complete:', {
+          title: response.data.title?.substring(0, 80),
+          descriptionPreview: response.data.description?.substring(0, 200) + '...',
           hasDescription: !!response.data.description,
           descriptionLength: response.data.description?.length || 0,
+          thumbnailUrl: response.data.thumbnailUrl,
+          channelTitle: response.data.channelTitle,
           hasDuration: !!response.data.durationSeconds,
+          durationSeconds: response.data.durationSeconds,
           hasTranscript: !!response.data.transcript,
           transcriptSegments: response.data.transcript?.length || 0,
           hasChapters: !!response.data.chapters,
@@ -2863,17 +2863,41 @@ class SidePanelInterface {
     
     // Merge full metadata into videoData if extraction succeeded
     if (fullMetadata) {
+      // CRITICAL: Verify video IDs match to prevent wrong description from being saved
+      const currentVideoId = this.videoData.youtubeId;
+      const extractedVideoId = fullMetadata.youtubeId;
       
-      // Merge ONLY the full metadata fields (description, duration, transcript, chapters)
-      // DON'T overwrite core video identity (title, channel, thumbnail, youtubeId)
-      this.videoData = {
-        ...this.videoData,
-        // Only add the fields that come from full extraction
-        description: fullMetadata.description,
-        durationSeconds: fullMetadata.durationSeconds,
-        transcript: fullMetadata.transcript,
-        chapters: fullMetadata.chapters
-      };
+      console.log('🔍 Comparing video IDs:');
+      console.log('   Current (this.videoData):', currentVideoId);
+      console.log('   Extracted (fullMetadata):', extractedVideoId);
+      console.log('🔍 Full metadata received:', {
+        youtubeId: fullMetadata.youtubeId,
+        title: fullMetadata.title?.substring(0, 60),
+        thumbnailUrl: fullMetadata.thumbnailUrl,
+        channelTitle: fullMetadata.channelTitle,
+        durationSeconds: fullMetadata.durationSeconds
+      });
+      
+      if (currentVideoId !== extractedVideoId) {
+        console.error(`❌ VIDEO ID MISMATCH! Expected: ${currentVideoId}, Got: ${extractedVideoId}`);
+        console.error('   This would have saved the wrong description. Aborting merge.');
+        this.previewModal.setLoading(false);
+        this.previewModal.showBanner('error', '❌ Video data mismatch detected. Please try saving again.');
+        return;
+      }
+      
+      console.log(`✅ Video ID verified: ${currentVideoId} matches extracted data`);
+      
+      // REPLACE videoData entirely with fullMetadata
+      this.videoData = fullMetadata;
+      
+      console.log('🔍 After replacement, this.videoData:', {
+        youtubeId: this.videoData.youtubeId,
+        title: this.videoData.title?.substring(0, 60),
+        thumbnailUrl: this.videoData.thumbnailUrl,
+        channelTitle: this.videoData.channelTitle,
+        durationSeconds: this.videoData.durationSeconds
+      });
     } else {
       console.warn('⚠️ Full metadata extraction failed, using minimal data only');
       // Continue with minimal data - better than nothing
@@ -2885,14 +2909,14 @@ class SidePanelInterface {
     // Gather form data
     const formData = {
       metadata: {
-        youtubeId: this.videoData.youtubeId || this.videoData.id,
+        youtubeId: this.videoData.youtubeId,
         title: this.videoData.title,
-        channelTitle: this.videoData.channelTitle || this.videoData.channel,
+        channelTitle: this.videoData.channelTitle,
         description: this.videoData.description || '',
         publishedAt: this.videoData.publishedAt,
-        duration: this.videoData.durationSeconds || this.videoData.duration,
-        thumbnailUrl: this.videoData.thumbnailUrl || this.videoData.thumbnail,
-        canonicalUrl: this.videoData.canonicalUrl || this.videoData.url,
+        durationSeconds: this.videoData.durationSeconds,
+        thumbnailUrl: this.videoData.thumbnailUrl,
+        canonicalUrl: this.videoData.canonicalUrl,
         // Include transcript and chapters for AI processing
         transcript: this.videoData.transcript || null,
         chapters: this.videoData.chapters || null
@@ -3185,20 +3209,27 @@ class SidePanelInterface {
         throw new Error('No video metadata available');
       }
 
+      console.log('🔍 Source data for save:');
+      console.log('   youtubeId:', sourceData.youtubeId);
+      console.log('   durationSeconds:', sourceData.durationSeconds, 'type:', typeof sourceData.durationSeconds);
+      console.log('   thumbnailUrl:', sourceData.thumbnailUrl);
+      console.log('   channelTitle:', sourceData.channelTitle);
+      console.log('   All sourceData keys:', Object.keys(sourceData));
+
       // Prepare formData matching SaveDataValidator.validateInput() expectations
       // Structure: { metadata, userInputs, aiInsights }
       const formData = {
         metadata: {
-          youtubeId: sourceData.youtubeId || sourceData.id,
+          youtubeId: sourceData.youtubeId,
           title: sourceData.title,
-          channelTitle: sourceData.channelTitle || sourceData.channel,
+          channelTitle: sourceData.channelTitle,
           description: sourceData.description || '',
           publishedAt: sourceData.publishedAt || new Date().toISOString(),
-          duration: sourceData.durationSeconds || sourceData.duration || 0,
-          thumbnailUrl: sourceData.thumbnailUrl || sourceData.thumbnail || 
-                       `https://img.youtube.com/vi/${sourceData.youtubeId || sourceData.id}/maxresdefault.jpg`,
-          canonicalUrl: sourceData.canonicalUrl || sourceData.url || 
-                       `https://www.youtube.com/watch?v=${sourceData.youtubeId || sourceData.id}`
+          durationSeconds: sourceData.durationSeconds || 0,
+          thumbnailUrl: sourceData.thumbnailUrl || 
+                       `https://img.youtube.com/vi/${sourceData.youtubeId}/maxresdefault.jpg`,
+          canonicalUrl: sourceData.canonicalUrl || 
+                       `https://www.youtube.com/watch?v=${sourceData.youtubeId}`
         },
         userInputs: {
           collections: data.collections || [this.elements.saveCollection.value],
@@ -3283,16 +3314,26 @@ class SidePanelInterface {
         this.previewModal.showBanner('success', '✅ Video saved successfully!');
         
         // Wait briefly to show success message
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise(resolve => setTimeout(resolve, 800));
         
         // Close modal
         this.previewModal.close();
         
-        // Reload library
-        await this.loadLibraryData();
-        
         // Clear form state
         this.clearFormState();
+        
+        // Reload library to include the new video
+        await this.loadLibraryData();
+        
+        // Navigate to detail view of the saved video
+        if (response.video) {
+          const videoId = response.video.id || response.video.videoEntryId;
+          console.log('🔄 Navigating to detail view for video ID:', videoId);
+          
+          // Render the detail view directly with the saved video data
+          await this.renderVideoDetail(response.video);
+          this.showDetailView();
+        }
       } else {
         throw new Error(response?.error || 'Save failed');
       }
@@ -3768,6 +3809,12 @@ class SidePanelInterface {
       this.elements.detailViewPane.classList.add('active');
     }
 
+    // Scroll to top of the sidepanel content container
+    const contentContainer = document.querySelector('.sidepanel-content');
+    if (contentContainer) {
+      contentContainer.scrollTop = 0;
+    }
+
     // Update current tab tracker
     this.currentTab = 'detailView';
   }
@@ -4240,12 +4287,12 @@ class SidePanelInterface {
         metadata: {
           youtubeId: video.youtubeId,
           title: video.title,
-          channelTitle: video.channelTitle || video.channel,
+          channelTitle: video.channelTitle,
           description: video.description || '',
-          publishedAt: video.publishedAt || video.publishDate,
-          durationSeconds: video.durationSeconds || video.duration,
-          thumbnailUrl: video.thumbnailUrl || video.thumbnail,
-          canonicalUrl: video.canonicalUrl || video.url
+          publishedAt: video.publishedAt,
+          durationSeconds: video.durationSeconds,
+          thumbnailUrl: video.thumbnailUrl,
+          canonicalUrl: video.canonicalUrl
         },
         aiInsights: {
           summary: video.aiInsights?.summary || '',

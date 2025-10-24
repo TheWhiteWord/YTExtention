@@ -39,7 +39,7 @@ describe('Embedding Save Workflow Integration Tests', () => {
         channelTitle: 'Test Channel',
         description: 'Test description',
         publishedAt: new Date().toISOString(),
-        duration: 600,
+        durationSeconds: 600,
         thumbnailUrl: 'https://img.youtube.com/vi/test123/maxresdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=test123'
       },

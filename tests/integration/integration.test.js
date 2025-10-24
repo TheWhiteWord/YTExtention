@@ -67,8 +67,8 @@ class IntegrationTestSuite {
       youtubeId: 'dQw4w9WgXcQ',
       title: 'Integration Test Video: JavaScript Promises',
       description: 'Learn about JavaScript promises and async programming',
-      channel: 'Tech Education',
-      duration: 900
+      channelTitle: 'Tech Education',
+      durationSeconds: 900
     };
 
     try {
@@ -172,9 +172,9 @@ class IntegrationTestSuite {
       url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       title: 'Integration Test Video: React Hooks',
       description: 'Learn React hooks with practical examples',
-      channel: 'React Masters',
-      duration: 1500,
-      thumbnail: 'https://img.youtube.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
+      channelTitle: 'React Masters',
+      durationSeconds: 1500,
+      thumbnailUrl: 'https://img.youtube.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
       notes: 'Excellent tutorial for React beginners',
       customTags: ['react', 'hooks', 'javascript'],
       personalRating: 5,
@@ -361,8 +361,8 @@ class IntegrationTestSuite {
       url: 'https://www.youtube.com/watch?v=test123',
       title: 'Complete Workflow Test: Node.js Streams',
       description: 'Understanding Node.js streams and their applications',
-      channel: 'Node Academy',
-      duration: 2100,
+      channelTitle: 'Node Academy',
+      durationSeconds: 2100,
       notes: 'Important for backend development'
     };
 

@@ -136,7 +136,7 @@ class AIServiceIntegrationTests {
         youtubeId: 'test123',
         title: 'JavaScript Tutorial for Beginners',
         description: 'Learn JavaScript from scratch with practical examples',
-        duration: 1800
+        durationSeconds: 1800
       };
 
       // Test DynamicSummarizer through AI coordinator
@@ -238,7 +238,7 @@ class AIServiceIntegrationTests {
       const videoContext = {
         title: 'Machine Learning Basics',
         description: 'Introduction to ML concepts',
-        duration: 2400,
+        durationSeconds: 2400,
         userIntent: 'educational'
       };
 

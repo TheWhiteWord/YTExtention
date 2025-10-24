@@ -269,7 +269,7 @@ class ContractTestSuite {
       videoData: {
         youtubeId: 'dQw4w9WgXcQ',
         title: 'Test Video',
-        channel: 'Test Channel'
+        channelTitle: 'Test Channel'
       },
       userInput: 'Save this video',
       aiOptions: {

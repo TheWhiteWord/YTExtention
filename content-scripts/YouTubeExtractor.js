@@ -47,13 +47,23 @@ class YouTubeExtractor {
     if (this.currentVideoId && this.currentVideoId !== videoId) {
       console.log(`🔄 Video changed from ${this.currentVideoId} to ${videoId}, clearing cache`);
       this.extractionCache.clear();
+      this.lastExtractedData = null; // Clear last extracted data too
     }
     this.currentVideoId = videoId;
 
-    // Check cache first (only use cache if extraction options match)
+    // Check cache first (only use cache if extraction options match AND videoId matches)
     const cacheKey = `${videoId}-minimal:${minimal}-transcript:${includeTranscript}-chapters:${includeChapters}`;
     if (this.extractionCache.has(cacheKey)) {
-      return this.extractionCache.get(cacheKey);
+      const cached = this.extractionCache.get(cacheKey);
+      // Verify cached data is for the correct video
+      if (cached.youtubeId === videoId) {
+        console.log(`✅ Using cached data for ${videoId} (mode: ${minimal ? 'minimal' : 'full'})`);
+        return cached;
+      } else {
+        // Stale cache entry, remove it
+        console.warn(`⚠️ Stale cache entry detected (cached: ${cached.youtubeId}, current: ${videoId}), clearing`);
+        this.extractionCache.delete(cacheKey);
+      }
     }
 
     try {
@@ -80,8 +90,8 @@ class YouTubeExtractor {
           title: titleElement?.textContent?.trim() || document.title.replace(' - YouTube', '') || `Video ${videoId}`,
           channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
           thumbnailUrl: thumbnailUrl,
+          canonicalUrl: window.location.href,
           extractedAt: new Date().toISOString(),
-          url: window.location.href,
           extractionMode: 'minimal'
         };
         
@@ -109,14 +119,29 @@ class YouTubeExtractor {
         '.ytd-video-owner-renderer a'
       );
       
-      const descriptionElement = document.querySelector(
-        '#description-inline-expander yt-attributed-string span, ' +  // NEW: 2024+ YouTube layout
-        'ytd-text-inline-expander yt-attributed-string span, ' +      // NEW: Alternative selector
-        '#description-text, ' +
-        '.content.style-scope.ytd-video-secondary-info-renderer, ' +
-        '#description .content, ' +
+      // Try multiple selectors to find the description container
+      // NOTE: We don't expand description here - full text comes from metadata (microformat)
+      // DOM extraction is just a fallback if metadata unavailable
+      const descriptionSelectors = [
+        '#description-inline-expander yt-attributed-string',  // Container with full text
+        'ytd-text-inline-expander yt-attributed-string',
+        '#description-inline-expander',
+        'ytd-text-inline-expander',
+        '#description-text',
+        '.content.style-scope.ytd-video-secondary-info-renderer',
+        '#description .content',
         'yt-formatted-string#content'
-      );
+      ];
+      
+      let descriptionElement = null;
+      for (const selector of descriptionSelectors) {
+        const element = document.querySelector(selector);
+        if (element && element.textContent?.trim()) {
+          descriptionElement = element;
+          console.log(`🔍 Found description with selector: ${selector} (${element.textContent.length} chars)`);
+          break;
+        }
+      }
       
       const viewCountElement = document.querySelector(
         '#info span.view-count, .view-count, ' +
@@ -127,12 +152,18 @@ class YouTubeExtractor {
       // Try to get data from YouTube's initial data
       const initialData = this.extractFromInitialData(videoId);
       const metaData = this.extractFromMetaTags(videoId);
-      const domDescription = descriptionElement?.textContent?.trim() || '';
+      
+      // DON'T extract from DOM - it includes UI elements and other junk
+      // Description should ONLY come from metadata (initialData or metaData)
+      const domDescription = ''; // Disabled - causes pollution with UI elements
       
       console.log('📊 Full extraction:', {
         title: titleElement?.textContent?.trim()?.substring(0, 40),
-        hasDescription: !!(initialData?.description || domDescription || metaData?.description),
-        descLength: (initialData?.description || domDescription || metaData?.description)?.length || 0
+        hasInitialData: !!initialData,
+        initialDataDesc: initialData?.description?.substring(0, 100),
+        hasMetaData: !!metaData,
+        metaDataDesc: metaData?.description?.substring(0, 100),
+        descSource: initialData?.description ? 'initialData' : (metaData?.description ? 'metaData' : 'none')
       });
 
       // Get video element for duration
@@ -164,6 +195,13 @@ class YouTubeExtractor {
         });
       }
 
+      // Verify we're still on the same video (DOM might have old data from previous video)
+      const currentVideoId = this.getVideoId();
+      if (currentVideoId !== videoId) {
+        console.warn(`⚠️ Video ID changed during extraction (expected: ${videoId}, current: ${currentVideoId}), aborting`);
+        return null;
+      }
+      
       // Combine all sources with priority: initialData > DOM > metaData (preserved priority)
       const metadata = {
         youtubeId: videoId,
@@ -180,10 +218,9 @@ class YouTubeExtractor {
         
         channelId: initialData?.channelId || metaData?.channelId,
         
-        description: initialData?.description || 
-                    domDescription?.slice(0, 2000) ||  // Use DOM extraction before meta tags
-                    metaData?.description || 
-                    '',
+        description: initialData?.description ||   // Priority 1: Full description from ytInitialPlayerResponse
+                    metaData?.description ||       // Priority 2: Description from meta tags
+                    '',                            // Priority 3: Empty (DOM extraction disabled - too polluted)
         
         publishedAt: initialData?.publishedAt || 
                     metaData?.publishedAt || 
@@ -194,9 +231,12 @@ class YouTubeExtractor {
                         metaData?.durationSeconds || 
                         0,
         
-        thumbnailUrl: initialData?.thumbnailUrl || 
-                     metaData?.thumbnailUrl || 
+        // Validate thumbnail URL contains correct video ID, otherwise use fallback
+        thumbnailUrl: (initialData?.thumbnailUrl?.includes(videoId) ? initialData.thumbnailUrl : null) ||
+                     (metaData?.thumbnailUrl?.includes(videoId) ? metaData.thumbnailUrl : null) ||
                      `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        
+        canonicalUrl: window.location.href,
         
         viewCount: initialData?.viewCount || 
                   this.parseViewCount(viewCountElement?.textContent),
@@ -313,20 +353,34 @@ class YouTubeExtractor {
       }
 
       const details = initialPlayerResponse.videoDetails;
+      
+      // CRITICAL: Verify the ytInitialPlayerResponse is for the current video
+      const currentVideoId = this.getVideoId();
+      if (details.videoId !== currentVideoId) {
+        console.warn(`⚠️ ytInitialPlayerResponse is STALE (has: ${details.videoId}, expected: ${currentVideoId}) - rejecting data`);
+        return null; // Don't use stale data from wrong video
+      }
+      
+      // Extract microformat data for additional info (has full description!)
+      const microformat = initialPlayerResponse.microformat?.playerMicroformatRenderer;
+      
+      // IMPORTANT: details.shortDescription is truncated!
+      // The FULL description is in microformat.description.simpleText
+      const fullDescription = microformat?.description?.simpleText || details.shortDescription || '';
+      
       console.log('📋 Extracted from initialPlayerResponse:', {
         title: details.title,
-        descriptionLength: details.shortDescription?.length || 0,
+        shortDescLength: details.shortDescription?.length || 0,
+        fullDescLength: fullDescription.length,
+        usedFullDesc: !!microformat?.description?.simpleText,
         thumbnailCount: details.thumbnail?.thumbnails?.length || 0
       });
-      
-      // Extract microformat data for additional info
-      const microformat = initialPlayerResponse.microformat?.playerMicroformatRenderer;
 
       return {
         title: details.title,
         channelTitle: details.author,
         channelId: details.channelId,
-        description: details.shortDescription,
+        description: fullDescription,  // Use full description, not shortDescription
         publishedAt: microformat?.publishDate || microformat?.uploadDate,
         durationSeconds: parseInt(details.lengthSeconds) || 0,
         thumbnailUrl: details.thumbnail?.thumbnails?.slice(-1)[0]?.url,
@@ -808,6 +862,89 @@ class YouTubeExtractor {
     } catch (error) {
       console.error('❌ Error extracting chapters:', error);
       return null;
+    }
+  }
+
+  /**
+   * Recursively extract all text from an element, including nested elements
+   * Preserves line breaks and handles links properly
+   */
+  extractAllText(element) {
+    if (!element) return '';
+    
+    let text = '';
+    for (const node of element.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        text += node.textContent;
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        // Recursively get text from child elements
+        text += this.extractAllText(node);
+        
+        // Add line break after block-level elements
+        const blockElements = ['BR', 'DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI'];
+        if (blockElements.includes(node.tagName)) {
+          text += '\n';
+        }
+      }
+    }
+    return text;
+  }
+
+  /**
+   * Expand YouTube description by clicking the "...more" button
+   * This ensures we get the full description text, not the truncated preview
+   */
+  async expandDescription() {
+    try {
+      // Try multiple selectors for the "Show more" / "...more" button
+      const showMoreSelectors = [
+        'tp-yt-paper-button#expand',
+        '#expand.ytd-text-inline-expander',
+        'ytd-text-inline-expander #expand',
+        '#description-inline-expander tp-yt-paper-button#expand',
+        '#description-inline-expander button[aria-label*="more"]',
+        'tp-yt-paper-button[aria-label*="Show more"]',
+        'button.yt-spec-button-shape-next--call-to-action.yt-spec-button-shape-next--text',
+        // Fallback: search by text content
+        'ytd-text-inline-expander button',
+        '#description-inline-expander button'
+      ];
+
+      let showMoreButton = null;
+      for (const selector of showMoreSelectors) {
+        const button = document.querySelector(selector);
+        if (button && button.offsetParent !== null && !button.hidden) {
+          // Verify it's actually a "show more" button by checking text content
+          const buttonText = button.textContent?.toLowerCase() || '';
+          const ariaLabel = button.getAttribute('aria-label')?.toLowerCase() || '';
+          
+          if (buttonText.includes('more') || 
+              ariaLabel.includes('more') || 
+              buttonText.includes('show') ||
+              selector.includes('#expand')) {
+            showMoreButton = button;
+            console.log(`🔍 Found "Show more" button with selector: ${selector}`);
+            break;
+          }
+        }
+      }
+
+      if (showMoreButton) {
+        console.log('🖱️ Clicking "Show more" to expand description...');
+        showMoreButton.click();
+        
+        // Wait for DOM to update (YouTube animates the expansion)
+        await new Promise(resolve => setTimeout(resolve, 300));
+        
+        console.log('✅ Description expanded');
+        return true;
+      } else {
+        console.log('ℹ️ No "Show more" button found - description already expanded or short');
+        return false;
+      }
+    } catch (error) {
+      console.warn('⚠️ Could not expand description:', error.message);
+      return false;
     }
   }
 

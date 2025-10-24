@@ -51,8 +51,16 @@ class YouTubeWatcher {
     const videoId = urlParams.get('v');
     
     if (videoId && videoId !== this.videoId) {
+      const oldVideoId = this.videoId;
       this.videoId = videoId;
       console.log('📺 YouTube video detected:', videoId);
+      
+      // Clear extractor cache when video changes
+      if (this.extractor && oldVideoId) {
+        console.log('🔄 Video changed, clearing extractor cache');
+        this.extractor.clearCache();
+      }
+      
       // Don't auto-extract - let sidepanel request data when user opens it
       // This eliminates duplicate extraction and improves performance
     }
@@ -109,6 +117,12 @@ class YouTubeWatcher {
 
   async getVideoMetadata() {
     try {
+      // Verify we have a current video ID
+      if (!this.videoId) {
+        console.warn('⚠️ No video ID available for metadata extraction');
+        return null;
+      }
+      
       // YouTube page selectors (updated for current YouTube layout - 2024)
       const titleElement = document.querySelector(
         'h1.ytd-watch-metadata yt-formatted-string, ' +
@@ -153,73 +167,11 @@ class YouTubeWatcher {
       let descElement = null;
       let foundSelector = '';
       
-      // First, try to click the "Show more" button to expand description
-      try {
-        const showMoreButton = document.querySelector(
-          'tp-yt-paper-button#expand, ' +
-          '#expand.ytd-text-inline-expander, ' +
-          'ytd-text-inline-expander #expand, ' +
-          '#description-inline-expander button[aria-label*="more"], ' +
-          'tp-yt-paper-button[aria-label*="Show more"]'
-        );
-        if (showMoreButton && !showMoreButton.hidden) {
-          console.log('🔍 Clicking "Show more" button to expand description...');
-          showMoreButton.click();
-          // Wait a bit for the DOM to update
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-      } catch (error) {
-        console.log('⚠️ Could not click "Show more" button:', error);
-      }
+      // NOTE: Full description comes from metadata (microformat), so no need to expand
+      // This is just a fallback extraction - DON'T use DOM, it's polluted with UI elements
+      // Return empty description and let YouTubeExtractor handle it properly
       
-      for (const selector of descSelectors) {
-        descElement = document.querySelector(selector);
-        if (descElement && descElement.textContent?.trim()) {
-          foundSelector = selector;
-          console.log(`🔍 Found description with selector: ${selector}`, {
-            textLength: descElement.textContent.length,
-            tagName: descElement.tagName
-          });
-          break; // Found one with actual content
-        }
-      }
-      
-      // Extract description with multiple fallback methods
-      let description = '';
-      if (descElement) {
-        // Method 1: Get ALL text content recursively (this captures everything)
-        const getAllText = (element) => {
-          let text = '';
-          for (const node of element.childNodes) {
-            if (node.nodeType === Node.TEXT_NODE) {
-              text += node.textContent;
-            } else if (node.nodeType === Node.ELEMENT_NODE) {
-              // Recursively get text from child elements
-              text += getAllText(node);
-              // Add space after block-level elements
-              if (node.tagName === 'BR' || node.tagName === 'DIV' || node.tagName === 'P') {
-                text += '\n';
-              }
-            }
-          }
-          return text;
-        };
-        
-        description = getAllText(descElement).trim();
-        
-        // Fallback: If still empty, try direct textContent
-        if (!description) {
-          description = descElement.textContent?.trim() || '';
-        }
-        
-        // Fallback: If still empty, try innerText
-        if (!description) {
-          description = descElement.innerText?.trim() || '';
-        }
-      }
-      
-      // Limit to 2000 characters
-      description = description.substring(0, 2000);
+      const description = ''; // Disabled - DOM extraction includes UI junk
       
       if (!titleElement) {
         console.log('⚠️ Video title not found - selectors:', {
@@ -252,6 +204,16 @@ class YouTubeWatcher {
         return null;
       }
 
+      // Final video ID verification - ensure we're still on the same video
+      const urlParams = new URLSearchParams(window.location.search);
+      const currentVideoId = urlParams.get('v');
+      if (currentVideoId !== this.videoId) {
+        console.warn(`⚠️ Video changed during extraction (expected: ${this.videoId}, current: ${currentVideoId})`);
+        // Update to current video and return null to trigger re-extraction
+        this.videoId = currentVideoId;
+        return null;
+      }
+      
       const metadata = {
         youtubeId: this.videoId,
         title: titleElement.textContent?.trim() || document.title.replace(' - YouTube', ''),

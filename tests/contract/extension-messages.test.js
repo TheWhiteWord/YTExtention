@@ -301,9 +301,9 @@ class ExtensionMessageContractTests {
           url: 'https://youtube.com/watch?v=abc123',
           title: 'Detected Video',
           description: 'Auto-detected description',
-          channel: 'Test Channel',
-          duration: 600,
-          thumbnail: 'https://img.youtube.com/vi/abc123/default.jpg'
+          channelTitle: 'Test Channel',
+          durationSeconds: 600,
+          thumbnailUrl: 'https://img.youtube.com/vi/abc123/default.jpg'
         },
         extractionMethod: 'dom-parsing',
         confidence: 0.95
