@@ -1,0 +1,125 @@
+{
+  "_fixtureMetadata": {
+    "type": "Live Stream (Active)",
+    "description": "Active live stream with current viewer count and streaming metadata",
+    "videoId": "jfKfPfyJRdk",
+    "purpose": "Contract test fixture for live stream edge case validation",
+    "createdDate": "2025-10-25",
+    "notes": "lengthSeconds='0' for live streams, viewCount = current viewers (NOT total views), isLiveContent=true"
+  },
+  "videoDetails": {
+    "videoId": "jfKfPfyJRdk",
+    "title": "🔴 Live: 24/7 Lofi Hip Hop Radio - Beats to Relax/Study To",
+    "lengthSeconds": "0",
+    "keywords": [
+      "lofi",
+      "hip hop",
+      "chill",
+      "study music",
+      "live stream",
+      "24/7"
+    ],
+    "channelId": "UCSJ4gkVC6NrvII8umztf0Ow",
+    "isOwnerViewing": false,
+    "shortDescription": "🎧 24/7 lofi hip hop radio - beats to relax/study to\n\nJoin us for non-stop chill beats perfect for studying, working, or relaxing.\n\n🔔 Subscribe for daily uploads!",
+    "isCrawlable": true,
+    "thumbnail": {
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/jfKfPfyJRdk/default_live.jpg",
+          "width": 120,
+          "height": 90
+        },
+        {
+          "url": "https://i.ytimg.com/vi/jfKfPfyJRdk/mqdefault_live.jpg",
+          "width": 320,
+          "height": 180
+        },
+        {
+          "url": "https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault_live.jpg",
+          "width": 480,
+          "height": 360
+        },
+        {
+          "url": "https://i.ytimg.com/vi/jfKfPfyJRdk/sddefault_live.jpg",
+          "width": 640,
+          "height": 480
+        },
+        {
+          "url": "https://i.ytimg.com/vi/jfKfPfyJRdk/maxresdefault_live.jpg",
+          "width": 1280,
+          "height": 720
+        }
+      ]
+    },
+    "averageRating": 4.8,
+    "allowRatings": true,
+    "viewCount": "12543",
+    "author": "Lofi Girl",
+    "isPrivate": false,
+    "isUnpluggedCorpus": false,
+    "isLiveContent": true
+  },
+  "microformat": {
+    "playerMicroformatRenderer": {
+      "thumbnail": {
+        "thumbnails": [
+          {
+            "url": "https://i.ytimg.com/vi/jfKfPfyJRdk/maxresdefault_live.jpg",
+            "width": 1280,
+            "height": 720
+          }
+        ]
+      },
+      "embed": {
+        "iframeUrl": "https://www.youtube.com/embed/jfKfPfyJRdk",
+        "width": 1280,
+        "height": 720
+      },
+      "title": {
+        "simpleText": "🔴 Live: 24/7 Lofi Hip Hop Radio - Beats to Relax/Study To"
+      },
+      "description": {
+        "simpleText": "🎧 24/7 lofi hip hop radio - beats to relax/study to\n\nJoin us for non-stop chill beats perfect for studying, working, or relaxing.\n\n🔔 Subscribe for daily uploads!\n\nFull description for live stream. Note that live streams have complete descriptions just like standard videos."
+      },
+      "lengthSeconds": "0",
+      "ownerProfileUrl": "http://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow",
+      "externalChannelId": "UCSJ4gkVC6NrvII8umztf0Ow",
+      "isFamilySafe": true,
+      "availableCountries": [
+        "US",
+        "GB",
+        "CA",
+        "AU"
+      ],
+      "isUnlisted": false,
+      "hasYpcMetadata": false,
+      "viewCount": "12543",
+      "category": "Music",
+      "publishDate": "2025-10-20",
+      "ownerChannelName": "Lofi Girl",
+      "uploadDate": "2025-10-20",
+      "liveBroadcastDetails": {
+        "isLiveNow": true,
+        "startTimestamp": "2025-10-20T10:00:00Z",
+        "endTimestamp": null
+      }
+    }
+  },
+  "playabilityStatus": {
+    "status": "OK",
+    "playableInEmbed": true,
+    "miniplayer": {
+      "miniplayerRenderer": {
+        "playbackMode": "PLAYBACK_MODE_ALLOW"
+      }
+    },
+    "liveStreamability": {
+      "liveStreamabilityRenderer": {
+        "videoId": "jfKfPfyJRdk",
+        "pollDelayMs": "5000"
+      }
+    },
+    "contextParams": "Q0FFU0FnZ0E="
+  }
+}

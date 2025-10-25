@@ -1,0 +1,106 @@
+{
+  "_fixtureMetadata": {
+    "type": "YouTube Short",
+    "description": "Short-form vertical video (< 60 seconds)",
+    "videoId": "short_abc123",
+    "purpose": "Contract test fixture for YouTube Shorts extraction",
+    "createdDate": "2025-10-25",
+    "notes": "Shorts have similar structure to standard videos but typically shorter duration (< 60s), may have fewer tags/keywords"
+  },
+  "videoDetails": {
+    "videoId": "short_abc123",
+    "title": "Quick Life Hack #shorts",
+    "lengthSeconds": "45",
+    "keywords": [
+      "shorts",
+      "life hack",
+      "quick tip"
+    ],
+    "channelId": "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+    "isOwnerViewing": false,
+    "shortDescription": "Amazing life hack you need to try! 🤯\n\n#shorts #lifehack #quicktip",
+    "isCrawlable": true,
+    "thumbnail": {
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/short_abc123/default.jpg",
+          "width": 120,
+          "height": 90
+        },
+        {
+          "url": "https://i.ytimg.com/vi/short_abc123/mqdefault.jpg",
+          "width": 320,
+          "height": 180
+        },
+        {
+          "url": "https://i.ytimg.com/vi/short_abc123/hqdefault.jpg",
+          "width": 480,
+          "height": 360
+        },
+        {
+          "url": "https://i.ytimg.com/vi/short_abc123/sddefault.jpg",
+          "width": 640,
+          "height": 480
+        }
+      ]
+    },
+    "averageRating": 4.7,
+    "allowRatings": true,
+    "viewCount": "8547231",
+    "author": "LifeHacks Daily",
+    "isPrivate": false,
+    "isUnpluggedCorpus": false,
+    "isLiveContent": false
+  },
+  "microformat": {
+    "playerMicroformatRenderer": {
+      "thumbnail": {
+        "thumbnails": [
+          {
+            "url": "https://i.ytimg.com/vi/short_abc123/sddefault.jpg",
+            "width": 640,
+            "height": 480
+          }
+        ]
+      },
+      "embed": {
+        "iframeUrl": "https://www.youtube.com/embed/short_abc123",
+        "width": 640,
+        "height": 360
+      },
+      "title": {
+        "simpleText": "Quick Life Hack #shorts"
+      },
+      "description": {
+        "simpleText": "Amazing life hack you need to try! 🤯\n\n#shorts #lifehack #quicktip\n\nFollow for more daily life hacks and quick tips to make your life easier!"
+      },
+      "lengthSeconds": "45",
+      "ownerProfileUrl": "http://www.youtube.com/channel/UC_x5XG1OV2P6uZZ5FSM9Ttw",
+      "externalChannelId": "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+      "isFamilySafe": true,
+      "availableCountries": [
+        "US",
+        "GB",
+        "CA",
+        "AU"
+      ],
+      "isUnlisted": false,
+      "hasYpcMetadata": false,
+      "viewCount": "8547231",
+      "category": "Howto & Style",
+      "publishDate": "2025-10-15",
+      "ownerChannelName": "LifeHacks Daily",
+      "uploadDate": "2025-10-15"
+    }
+  },
+  "playabilityStatus": {
+    "status": "OK",
+    "playableInEmbed": true,
+    "miniplayer": {
+      "miniplayerRenderer": {
+        "playbackMode": "PLAYBACK_MODE_ALLOW"
+      }
+    },
+    "contextParams": "Q0FFU0FnZ0E="
+  }
+}
