@@ -21,8 +21,8 @@
 // Mock classes for testing (no external dependencies)
 class MockYouTubeExtractor {
   constructor(mockUrl = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ') {
-    this.extractionCache = new Map();
     this.mockUrl = mockUrl;
+    // Note: Real YouTubeExtractor uses ExtractionCache service, not Map
   }
 
   isYouTubeVideoPage() {
@@ -263,7 +263,7 @@ class VideoMetadataExtractionTestSuite {
 
       const videoData = response.data;
 
-      // Check backward compatibility fields
+      // Check essential metadata fields
       this.assert(videoData.youtubeId, 'Should have youtubeId');
       this.assert(videoData.title, 'Should have title');
       this.assert(videoData.channelTitle, 'Should have channelTitle');

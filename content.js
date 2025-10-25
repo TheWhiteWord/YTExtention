@@ -352,14 +352,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const mode = message.payload?.minimal ? 'minimal' : 'full';
     console.log(`📩 Metadata request (${mode})`);
     
-    // Handle async with IIFE
+    // T026: Handle async with IIFE + progressive callbacks
     (async () => {
       try {
         // Extract options from message payload
         const options = {
           minimal: message.payload?.minimal !== undefined ? message.payload.minimal : false,
           includeTranscript: message.payload?.includeTranscript || false,
-          includeChapters: message.payload?.includeChapters || false
+          includeChapters: message.payload?.includeChapters || false,
+          
+          // T023/T026: Add priority callback handlers that send messages back to sidepanel
+          onPriority1Complete: (priority1Data) => {
+            console.log('✅ Priority 1 complete, notifying sidepanel');
+            chrome.runtime.sendMessage({
+              kind: 'extraction-priority-1-complete',
+              payload: {
+                data: {
+                  ...priority1Data,
+                  extractionMethod: priority1Data.extractionMethod || 'ytInitialPlayerResponse'
+                },
+                timestamp: new Date().toISOString()
+              }
+            }).catch(err => console.warn('Failed to send priority 1 message:', err));
+          },
+          
+          onPriority2Complete: (priority2Data) => {
+            console.log('✅ Priority 2 complete, notifying sidepanel');
+            chrome.runtime.sendMessage({
+              kind: 'extraction-priority-2-complete',
+              payload: {
+                data: {
+                  ...priority2Data,
+                  extractionMethod: priority2Data.extractionMethod || 'ytInitialPlayerResponse'
+                },
+                timestamp: new Date().toISOString()
+              }
+            }).catch(err => console.warn('Failed to send priority 2 message:', err));
+          },
+          
+          onPriority3Complete: (priority3Data) => {
+            console.log('✅ Priority 3 complete, notifying sidepanel');
+            chrome.runtime.sendMessage({
+              kind: 'extraction-priority-3-complete',
+              payload: {
+                data: {
+                  ...priority3Data,
+                  extractionMethod: priority3Data.extractionMethod || 'ytInitialPlayerResponse'
+                },
+                timestamp: new Date().toISOString()
+              }
+            }).catch(err => console.warn('Failed to send priority 3 message:', err));
+          }
         };
         
         const metadata = await youtubeWatcher.extractVideoData(options);
