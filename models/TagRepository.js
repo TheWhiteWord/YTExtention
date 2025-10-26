@@ -28,7 +28,7 @@ import { Tag } from './Tag.js';
  */
 export class TagRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 3); // Consolidated database v3
+    super('YouTubeCollections', 4); // Consolidated database v4
   }
 
   /**

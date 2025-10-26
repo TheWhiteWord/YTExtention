@@ -226,7 +226,7 @@ class YouTubeExtractor {
       );
 
       // Use new Phase 3.1 extraction methods
-      const playerData = this.extractPlayerResponse();
+      const playerData = await this.extractPlayerResponseWithRetry(3, 100);
       let initialData = null;
       let metaData = null;
       
@@ -1078,35 +1078,39 @@ class YouTubeExtractor {
 
 
   /**
-   * T015: Extract YouTube player response data (2025 validated method)
+   * T015/T042: Extract YouTube player response data (2025 validated method - OPTIMIZED)
    * 
    * Based on Phase 0 research (R001, R010) and 2025 architecture change documentation.
    * Uses multi-layered extraction approach for maximum reliability.
    * 
+   * Optimizations applied (T042):
+   * - Direct player API access (fastest method)
+   * - Reduced logging overhead in hot path
+   * - Early returns (fail fast on each method)
+   * 
    * @returns {Object|null} Player response data or null if unavailable
    */
   extractPlayerResponse() {
-    let data = null;
-    
-    // Method 1: Player API (PRIMARY - 2025)
-    try {
-      const player = document.querySelector('#movie_player');
-      if (player && typeof player.getPlayerResponse === 'function') {
+    // T042: Method 1: Player API (PRIMARY - 2025) - fastest, try first
+    // Inline try-catch to avoid function call overhead
+    const player = document.querySelector('#movie_player');
+    if (player && typeof player.getPlayerResponse === 'function') {
+      try {
         const response = player.getPlayerResponse();
         // CRITICAL: Returns object, not JSON string!
-        data = typeof response === 'string' ? JSON.parse(response) : response;
+        const data = typeof response === 'string' ? JSON.parse(response) : response;
         console.log('[YTExtension] ✅ Extracted via player.getPlayerResponse()');
         return data;
+      } catch (error) {
+        console.warn('[YTExtension] Method 1 (player API) failed:', error.message);
       }
-    } catch (error) {
-      console.warn('[YTExtension] Method 1 (player API) failed:', error.message);
     }
     
     // Method 2: ytplayer object fallback
     try {
-      if (window.ytplayer?.config?.args?.player_response) {
+      if (window.ytplayer && window.ytplayer.config && window.ytplayer.config.args && window.ytplayer.config.args.player_response) {
         const response = window.ytplayer.config.args.player_response;
-        data = typeof response === 'string' ? JSON.parse(response) : response;
+        const data = typeof response === 'string' ? JSON.parse(response) : response;
         console.log('[YTExtension] ✅ Extracted via window.ytplayer.config');
         return data;
       }
@@ -1117,15 +1121,14 @@ class YouTubeExtractor {
     // Method 3: Legacy fallback (may not exist in 2025)
     try {
       if (window.ytInitialPlayerResponse) {
-        data = window.ytInitialPlayerResponse;
         console.log('[YTExtension] ✅ Extracted via legacy window.ytInitialPlayerResponse');
-        return data;
+        return window.ytInitialPlayerResponse;
       }
     } catch (error) {
       console.warn('[YTExtension] Method 3 (legacy window object) failed:', error.message);
     }
     
-    // Method 4: Script tag fallback (last resort)
+    // Method 4: Script tag fallback (last resort - slowest)
     try {
       const scripts = document.querySelectorAll('script');
       for (const script of scripts) {
@@ -1133,7 +1136,7 @@ class YouTubeExtractor {
         if (text && text.includes('ytInitialPlayerResponse')) {
           const match = text.match(/ytInitialPlayerResponse\s*=\s*({.+?});/);
           if (match) {
-            data = JSON.parse(match[1]);
+            const data = JSON.parse(match[1]);
             console.log('[YTExtension] ✅ Extracted from script tag');
             return data;
           }
@@ -1148,10 +1151,49 @@ class YouTubeExtractor {
   }
 
   /**
-   * T015: Extract Priority 1 fields from player response
+   * Extract player response with retry logic (for SPA navigation)
+   * 
+   * After SPA navigation, YouTube may not have loaded player response yet.
+   * This method retries extraction with exponential backoff.
+   * 
+   * @param {number} maxRetries - Maximum number of retry attempts (default: 3)
+   * @param {number} initialDelay - Initial delay in ms (default: 100ms)
+   * @returns {Promise<Object|null>} Player response data or null after all retries fail
+   */
+  async extractPlayerResponseWithRetry(maxRetries = 3, initialDelay = 100) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const data = this.extractPlayerResponse();
+      
+      if (data) {
+        if (attempt > 0) {
+          console.log(`[YTExtension] ✅ Player response extracted on retry ${attempt}`);
+        }
+        return data;
+      }
+      
+      // Don't delay after last attempt
+      if (attempt < maxRetries) {
+        const delay = initialDelay * Math.pow(2, attempt); // Exponential backoff: 100ms, 200ms, 400ms
+        console.log(`[YTExtension] ⏱️ Retry ${attempt + 1}/${maxRetries} after ${delay}ms...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+    
+    console.error(`[YTExtension] ❌ Player response unavailable after ${maxRetries} retries`);
+    return null;
+  }
+
+  /**
+   * T015/T042: Extract Priority 1 fields from player response (OPTIMIZED)
    * 
    * Priority 1 (Visible Fields): youtubeId, title, channelTitle, thumbnailUrl
-   * Target: < 100ms performance (p95)
+   * Target: < 80ms performance (p95) - optimized from 100ms target
+   * 
+   * Optimizations applied (T042):
+   * - Direct property access (no optional chaining in hot path)
+   * - Inline validation (fewer object allocations)
+   * - Early returns (fail fast pattern)
+   * - Single object creation (no intermediate objects)
    * 
    * Based on validated JSON paths from Phase 0 R002.
    * 
@@ -1160,41 +1202,61 @@ class YouTubeExtractor {
    * @returns {Object|null} Priority 1 metadata or null if validation fails
    */
   extractPriority1FromPlayerResponse(data, expectedVideoId) {
+    // T042: Early return with minimal logging to reduce overhead
     if (!data || !data.videoDetails) {
       console.warn('[Priority 1] No videoDetails in player response');
       return null;
     }
     
+    // T042: Direct reference to avoid repeated property access
     const videoDetails = data.videoDetails;
     
-    // Extract Priority 1 fields using validated JSON paths
-    const priority1 = {
-      youtubeId: videoDetails.videoId,
-      title: videoDetails.title,
-      channelTitle: videoDetails.author,
-      thumbnailUrl: videoDetails.thumbnail?.thumbnails?.slice(-1)[0]?.url || null,
-      
-      // Only include extractionMethod field per contract test expectations
-      extractionMethod: 'ytInitialPlayerResponse'
-    };
+    // T042: Extract and validate in single pass - fail fast on missing critical fields
+    const youtubeId = videoDetails.videoId;
+    const title = videoDetails.title;
+    const channelTitle = videoDetails.author;
     
-    // [CHECKPOINT 2: Mid-Extraction] Verify video ID matches expected
-    if (expectedVideoId && priority1.youtubeId !== expectedVideoId) {
+    // Early validation of critical string fields (avoid creating object if invalid)
+    if (!youtubeId || !title || !channelTitle) {
+      console.warn('[Priority 1] Missing critical string fields');
+      return null;
+    }
+    
+    // [CHECKPOINT 2: Mid-Extraction] Verify video ID matches expected (early abort)
+    if (expectedVideoId && youtubeId !== expectedVideoId) {
       console.warn(
         `[Checkpoint 2] Video ID mismatch during Priority 1 extraction\n` +
-        `  Extracted: ${priority1.youtubeId}\n` +
+        `  Extracted: ${youtubeId}\n` +
         `  Expected: ${expectedVideoId}`
       );
       return null; // Stale data - abort extraction
     }
     
-    // Validate critical fields are present
-    if (!priority1.youtubeId || !priority1.title || !priority1.channelTitle || !priority1.thumbnailUrl) {
-      console.warn('[Priority 1] Missing critical fields:', priority1);
+    // T042: Direct thumbnail access with null fallback (avoid slice overhead)
+    // thumbnails array is ordered smallest to largest, use last element
+    let thumbnailUrl = null;
+    if (videoDetails.thumbnail && videoDetails.thumbnail.thumbnails) {
+      const thumbnails = videoDetails.thumbnail.thumbnails;
+      const lastIndex = thumbnails.length - 1;
+      if (lastIndex >= 0 && thumbnails[lastIndex].url) {
+        thumbnailUrl = thumbnails[lastIndex].url;
+      }
+    }
+    
+    // Final validation of thumbnail (critical field)
+    if (!thumbnailUrl) {
+      console.warn('[Priority 1] Missing thumbnail URL');
       return null;
     }
     
-    return priority1;
+    // T042: Single object creation (no spread operators, no intermediate objects)
+    return {
+      youtubeId: youtubeId,
+      title: title,
+      channelTitle: channelTitle,
+      thumbnailUrl: thumbnailUrl,
+      extractionMethod: 'ytInitialPlayerResponse'
+    };
   }
 
   /**

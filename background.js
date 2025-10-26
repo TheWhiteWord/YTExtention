@@ -174,6 +174,9 @@ class YouTubeCollectionsBackground {
     try {
       console.log('🔄 Creating repository instances...');
       
+      // Initialize database schema first
+      await this.initializeDatabase();
+      
       // Create repository instances
       this.videoRepo = new VideoEntryRepository();
       this.collectionRepo = new CollectionRepository();
@@ -187,6 +190,113 @@ class YouTubeCollectionsBackground {
       this.categoryRepo = null;
       this.tagRepo = null;
     }
+  }
+
+  /**
+   * Initialize database schema
+   * Creates all required object stores if they don't exist
+   * Handles upgrades and ensures schema consistency
+   */
+  async initializeDatabase() {
+    return new Promise((resolve, reject) => {
+      const dbName = 'YouTubeCollections';
+      const version = 4; // Bumped from 3 to force schema recreation
+      
+      const request = indexedDB.open(dbName, version);
+      
+      request.onerror = () => {
+        console.error('❌ Database initialization failed:', request.error);
+        reject(request.error);
+      };
+      
+      request.onsuccess = () => {
+        console.log('✅ Database initialized successfully');
+        request.result.close();
+        resolve();
+      };
+      
+      request.onupgradeneeded = (event) => {
+        console.log('🔧 Database schema upgrade needed:', event.oldVersion, '→', event.newVersion);
+        const db = event.target.result;
+        
+        // Create videoEntries store
+        if (!db.objectStoreNames.contains('videoEntries')) {
+          const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
+          store.createIndex('byYoutubeId', 'youtubeId', { unique: true });
+          store.createIndex('byUpdatedAt', 'updatedAt');
+          store.createIndex('byWatchStatus', 'watchStatus');
+          store.createIndex('byCollection', 'collections', { multiEntry: true });
+          store.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
+          store.createIndex('byBookmark', 'uiMetadata.bookmarked');
+          store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
+          console.log('✅ VideoEntries store created');
+        }
+        
+        // Create collections store
+        if (!db.objectStoreNames.contains('collections')) {
+          const store = db.createObjectStore('collections', { keyPath: 'collectionId' });
+          store.createIndex('byName', 'name', { unique: true });
+          store.createIndex('byUpdatedAt', 'updatedAt');
+          store.createIndex('byParentId', 'hierarchy.parentId');
+          store.createIndex('byLevel', 'hierarchy.level');
+          console.log('✅ Collections store created');
+        }
+        
+        // Create categories store
+        if (!db.objectStoreNames.contains('categories')) {
+          const store = db.createObjectStore('categories', { keyPath: 'categoryId' });
+          store.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+          store.createIndex('byUsageCount', 'usageCount');
+          store.createIndex('byCreatedAt', 'createdAt');
+          store.createIndex('byCreatedBy', 'createdBy');
+          console.log('✅ Categories store created');
+        }
+        
+        // Create tags store
+        if (!db.objectStoreNames.contains('tags')) {
+          const store = db.createObjectStore('tags', { keyPath: 'tagId' });
+          store.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+          store.createIndex('byUsageCount', 'usageCount');
+          store.createIndex('byLastUsed', 'lastUsed');
+          store.createIndex('byCreatedBy', 'createdBy');
+          console.log('✅ Tags store created');
+        }
+        
+        // Create userQueries store
+        if (!db.objectStoreNames.contains('userQueries')) {
+          const store = db.createObjectStore('userQueries', { keyPath: 'queryId' });
+          store.createIndex('bySession', 'sessionId');
+          store.createIndex('byIntent', 'intent');
+          store.createIndex('byCreatedAt', 'createdAt');
+          console.log('✅ UserQueries store created');
+        }
+        
+        // Create knowledgeConnections store
+        if (!db.objectStoreNames.contains('knowledgeConnections')) {
+          const store = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
+          store.createIndex('bySource', 'sourceVideoId');
+          store.createIndex('byTarget', 'targetVideoId');
+          store.createIndex('byStrength', 'relationship.strength');
+          store.createIndex('byType', 'connectionType');
+          console.log('✅ KnowledgeConnections store created');
+        }
+        
+        // Create uiState store
+        if (!db.objectStoreNames.contains('uiState')) {
+          const store = db.createObjectStore('uiState', { keyPath: 'userId' });
+          store.createIndex('byLastActive', 'lastActive');
+          console.log('✅ UIState store created');
+        }
+        
+        // Create preferences store
+        if (!db.objectStoreNames.contains('preferences')) {
+          db.createObjectStore('preferences', { keyPath: 'id' });
+          console.log('✅ Preferences store created');
+        }
+        
+        console.log('✅ Database schema setup complete');
+      };
+    });
   }
 
   // OLD DATABASE METHODS REMOVED - NOW USING REPOSITORIES ONLY
@@ -680,6 +790,24 @@ class YouTubeCollectionsBackground {
         case 'clear-cache':
           console.log('🔄 Clearing cache...');
           await this.clearCacheData();
+          sendResponse({ success: true });
+          break;
+
+        case 'check-ollama-status':
+          // Check Ollama availability and return status
+          const ollamaStatus = this.aiStatusManager ? this.aiStatusManager.getSnapshot() : null;
+          sendResponse({ 
+            success: true, 
+            status: ollamaStatus,
+            connected: ollamaStatus?.ollama?.connected ?? false
+          });
+          break;
+
+        case 'extraction-priority-1-complete':
+        case 'extraction-priority-2-complete':
+        case 'extraction-priority-3-complete':
+          // These are informational messages from content script
+          // No action needed, just acknowledge
           sendResponse({ success: true });
           break;
 

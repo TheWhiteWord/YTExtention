@@ -15,7 +15,7 @@
 class KnowledgeConnectionRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 2; // Enhanced schema version
+    this.version = 4; // Enhanced schema version
   }
 
   /**

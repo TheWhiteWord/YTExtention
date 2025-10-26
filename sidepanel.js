@@ -515,6 +515,14 @@ class SidePanelInterface {
           }
           break;
           
+        case 'extraction-priority-1-complete':
+        case 'extraction-priority-2-complete':
+        case 'extraction-priority-3-complete':
+        case 'update-watch-progress':
+          // These messages are handled elsewhere or are informational only
+          // No action needed here
+          break;
+          
         default:
           console.log('Unknown message action:', action);
       }
@@ -908,7 +916,13 @@ class SidePanelInterface {
       });
       
       if (response.success) {
-        this.updateOllamaStatusDisplay(response.data);
+        // Use response.status (which contains the full AIStatusManager snapshot)
+        // or fall back to response.connected
+        const statusData = response.status || { 
+          connected: response.connected,
+          ollama: { connected: response.connected }
+        };
+        this.updateOllamaStatusDisplay(statusData);
       }
     } catch (error) {
       console.error('Error checking Ollama status:', error);
@@ -918,7 +932,19 @@ class SidePanelInterface {
   }
 
   updateOllamaStatusDisplay(statusData) {
-    const connected = statusData.connected || statusData.ollamaAvailable || false;
+    // Handle undefined or null statusData
+    if (!statusData) {
+      statusData = { connected: false };
+    }
+    
+    // Extract connected status from various possible formats:
+    // 1. Direct: statusData.connected
+    // 2. Nested: statusData.ollama.connected  
+    // 3. Legacy: statusData.ollamaAvailable
+    const connected = statusData.connected || 
+                     statusData.ollama?.connected || 
+                     statusData.ollamaAvailable || 
+                     false;
     this.ollamaStatus.connected = connected;
     
     const indicator = this.elements.aiStatusIndicator;
@@ -1848,6 +1874,7 @@ class SidePanelInterface {
         await new Promise(resolve => setTimeout(resolve, 500));
         
         // Request complete extraction (callbacks will fire progressively)
+        // NOTE: Transcript/chapters extracted later during save flow to avoid auto-opening transcript panel
         const response = await chrome.tabs.sendMessage(tab.id, {
           kind: 'extract-video-metadata',
           payload: { 
@@ -1921,7 +1948,9 @@ class SidePanelInterface {
           channelTitle: message.payload.data.channelTitle,
           thumbnailUrl: message.payload.data.thumbnailUrl,
           extractionMethod: message.payload.data.extractionMethod,
-          extractedAt: message.payload.timestamp
+          extractedAt: message.payload.timestamp,
+          // Build canonicalUrl from youtubeId for validation
+          canonicalUrl: `https://www.youtube.com/watch?v=${message.payload.data.youtubeId}`
         };
 
         // T026: Update UI with Priority 1 immediately (header visible, form interactive)
@@ -2025,6 +2054,7 @@ class SidePanelInterface {
       await new Promise(resolve => setTimeout(resolve, 500));
       
       // Request complete extraction (Priority 1+2+3)
+      // NOTE: Transcript/chapters extracted later during save flow to avoid auto-opening transcript panel
       const response = await chrome.tabs.sendMessage(tabId, {
         kind: 'extract-video-metadata',
         payload: { 
@@ -2925,7 +2955,7 @@ class SidePanelInterface {
     // T032: Mark database write start (will be measured in handlePreviewSave)
     this.performanceLogger.mark('dbWriteStart');
 
-    // T028: Gather form data using cached extraction (no re-extraction needed)
+    // T028: Gather form data using cached extraction (transcript extraction happens in background)
     const formData = {
       metadata: {
         youtubeId: this.videoData.youtubeId,
@@ -2936,8 +2966,6 @@ class SidePanelInterface {
         durationSeconds: this.videoData.durationSeconds,
         thumbnailUrl: this.videoData.thumbnailUrl,
         canonicalUrl: this.videoData.canonicalUrl,
-        // Note: transcript and chapters would require Priority 4 extraction
-        // For now, they're not included in progressive extraction (Phase 3 implementation)
         transcript: this.videoData.transcript || null,
         chapters: this.videoData.chapters || null
       },
@@ -2966,6 +2994,9 @@ class SidePanelInterface {
 
     // T028: Populate modal with cached data (instant display)
     this.previewModal.populate(formData);
+    
+    // Open the modal
+    this.previewModal.open();
 
     // T029: Measure modal open time
     this.performanceLogger.mark('modalOpenEnd');
@@ -2973,9 +3004,43 @@ class SidePanelInterface {
 
     // Generate AI insights if Ollama is connected (non-blocking)
     if (this.ollamaStatus.connected) {
-      // Show AI processing loading state
-      this.previewModal.setLoading(true, '🤖 Generating AI insights...');
+      // Show AI processing loading state immediately
+      this.previewModal.setLoading(true, '🤖 Preparing AI insights...');
+      
       try {
+        // Extract transcript and chapters in background while showing loading overlay
+        const [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (currentTab) {
+          try {
+            this.previewModal.setLoading(true, '📝 Extracting transcript...');
+            const transcriptResponse = await chrome.tabs.sendMessage(currentTab.id, {
+              kind: 'extract-video-metadata',
+              payload: { 
+                timestamp: new Date().toISOString(),
+                includeTranscript: true,
+                includeChapters: true
+              }
+            });
+            
+            if (transcriptResponse?.success && transcriptResponse.data) {
+              // Update cached video data with transcript and chapters
+              this.videoData.transcript = transcriptResponse.data.transcript || null;
+              this.videoData.chapters = transcriptResponse.data.chapters || null;
+              formData.metadata.transcript = this.videoData.transcript;
+              formData.metadata.chapters = this.videoData.chapters;
+              console.log('✅ Extracted transcript/chapters for AI processing:', {
+                transcriptSegments: this.videoData.transcript?.length || 0,
+                chapters: this.videoData.chapters?.length || 0
+              });
+            }
+          } catch (error) {
+            console.warn('⚠️ Failed to extract transcript/chapters:', error);
+            // Continue without transcript - AI will use description fallback
+          }
+        }
+        
+        // Now generate AI insights with transcript (if available)
+        this.previewModal.setLoading(true, '🤖 Generating AI insights...');
         await this.generatePreviewAIInsights(formData);
       } catch (error) {
         console.error('Failed to generate preview AI insights:', error);
@@ -3014,25 +3079,22 @@ class SidePanelInterface {
         // Update modal with AI insights
         const insights = response.insights;
         
+        // Apply summary
         if (insights.summary) {
           this.previewModal.setSummary(insights.summary);
         }
         
-        // Simply display AI suggestions as names - no database conversion needed
-        // The PreviewModal will show them as chips with X buttons
-        // User can remove them or keep them, and they'll be created in DB on final save
+        // Apply AI-suggested category
         if (insights.suggestedCategory) {
           this.previewModal.setAISuggestedCategory(insights.suggestedCategory);
         }
         
+        // Apply AI-suggested tags
         if (insights.generatedTags && insights.generatedTags.length > 0) {
           this.previewModal.setAISuggestedTags(insights.generatedTags);
         }
-
-        // Store AI metadata (confidence, model, processing status)
-        if (!this.previewModal.currentData.aiInsights) {
-          this.previewModal.currentData.aiInsights = {};
-        }
+        
+        // Store AI metadata
         this.previewModal.currentData.aiInsights.confidence = insights.confidence || 0;
         this.previewModal.currentData.aiInsights.ollamaModel = insights.ollamaModel || null;
         this.previewModal.currentData.aiInsights.processingStatus = insights.processingStatus || 'complete';
