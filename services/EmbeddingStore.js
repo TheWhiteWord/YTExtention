@@ -76,12 +76,32 @@ export class EmbeddingStore {
     const repository = new VideoEntryRepository();
     const allVideos = await repository.getAll();
     
-    // Filter videos with chunk embeddings (multi-chunk strategy)
-    let videosWithEmbeddings = allVideos.filter(v => 
-      v.chunkEmbeddings && 
-      Array.isArray(v.chunkEmbeddings) && 
-      v.chunkEmbeddings.length > 0
-    );
+    console.log(`[EmbeddingStore] Total videos in library: ${allVideos.length}`);
+    
+    // Filter videos with embeddings (support both chunk and video-level embeddings)
+    let videosWithEmbeddings = allVideos.filter(v => {
+      // Check for chunk embeddings (Phase 7 multi-chunk strategy)
+      const hasChunkEmbeddings = v.chunkEmbeddings && 
+        Array.isArray(v.chunkEmbeddings) && 
+        v.chunkEmbeddings.length > 0;
+      
+      // Check for video-level embedding (T007 implementation - stored at TOP LEVEL, not in aiInsights)
+      const hasVideoEmbedding = v.embedding && 
+        (v.embedding instanceof Float32Array || Array.isArray(v.embedding)) &&
+        v.embedding.length === 768;
+      
+      if (hasChunkEmbeddings || hasVideoEmbedding) {
+        console.log(`[EmbeddingStore] ✅ Video "${v.title}" has embedding (chunks: ${hasChunkEmbeddings}, video: ${hasVideoEmbedding})`);
+        return true;
+      } else {
+        const embeddingType = v.embedding ? typeof v.embedding : 'undefined';
+        const embeddingLength = v.embedding?.length || 0;
+        console.log(`[EmbeddingStore] ❌ Video "${v.title}" missing embedding (top-level embedding: ${!!v.embedding}, type: ${embeddingType}, length: ${embeddingLength})`);
+        return false;
+      }
+    });
+    
+    console.log(`[EmbeddingStore] Videos with embeddings: ${videosWithEmbeddings.length}/${allVideos.length}`);
     
     // Try to use cache for embeddings if available (Service Worker context only)
     // background.js exports getEmbeddingsWithCache to globalThis
@@ -109,20 +129,43 @@ export class EmbeddingStore {
       return []; // No embeddings to search
     }
     
-    // Compute similarities: For each video, find best-matching chunk
+    // Compute similarities: Handle both chunk embeddings and video-level embeddings
     const results = videosWithEmbeddings.map(video => {
-      // Find chunk with highest similarity to query
       let bestSimilarity = -1;
       let bestChunkIndex = 0;
+      let matchedChunk = '';
+      let totalChunks = 0;
       
-      for (let i = 0; i < video.chunkEmbeddings.length; i++) {
-        const chunkEmbedding = video.chunkEmbeddings[i];
-        if (!(chunkEmbedding instanceof Float32Array)) continue;
+      // Strategy 1: Multi-chunk embeddings (Phase 7 design)
+      if (video.chunkEmbeddings && Array.isArray(video.chunkEmbeddings) && video.chunkEmbeddings.length > 0) {
+        totalChunks = video.chunkEmbeddings.length;
         
-        const similarity = this._dotProduct(queryEmbedding, chunkEmbedding);
-        if (similarity > bestSimilarity) {
-          bestSimilarity = similarity;
-          bestChunkIndex = i;
+        for (let i = 0; i < video.chunkEmbeddings.length; i++) {
+          const chunkEmbedding = video.chunkEmbeddings[i];
+          if (!(chunkEmbedding instanceof Float32Array)) continue;
+          
+          const similarity = EmbeddingStore.computeSimilarity(queryEmbedding, chunkEmbedding, true);
+          if (similarity > bestSimilarity) {
+            bestSimilarity = similarity;
+            bestChunkIndex = i;
+          }
+        }
+        
+        matchedChunk = video.chunkTexts?.[bestChunkIndex] || '';
+      }
+      // Strategy 2: Single video-level embedding (T007 implementation - stored at top level)
+      else if (video.embedding) {
+        totalChunks = 1;
+        let embedding = video.embedding;
+        
+        // Convert Array to Float32Array if needed
+        if (Array.isArray(embedding)) {
+          embedding = new Float32Array(embedding);
+        }
+        
+        if (embedding instanceof Float32Array && embedding.length === 768) {
+          bestSimilarity = EmbeddingStore.computeSimilarity(queryEmbedding, embedding, true);
+          matchedChunk = video.aiInsights?.summary?.substring(0, 200) || video.description?.substring(0, 200) || '';
         }
       }
       
@@ -130,8 +173,8 @@ export class EmbeddingStore {
         video,
         similarityScore: bestSimilarity,
         matchedChunkIndex: bestChunkIndex,
-        matchedChunk: video.chunkTexts?.[bestChunkIndex] || '',
-        totalChunks: video.chunkEmbeddings.length
+        matchedChunk: matchedChunk,
+        totalChunks: totalChunks
       };
     }).filter(result => result.similarityScore >= minSimilarity);
     
@@ -140,7 +183,13 @@ export class EmbeddingStore {
     const topResults = results.slice(0, topK);
     
     const duration = performance.now() - startTime;
-    const totalChunks = videosWithEmbeddings.reduce((sum, v) => sum + v.chunkEmbeddings.length, 0);
+    const totalChunks = videosWithEmbeddings.reduce((sum, v) => {
+      if (v.chunkEmbeddings && Array.isArray(v.chunkEmbeddings)) {
+        return sum + v.chunkEmbeddings.length;
+      }
+      return sum + 1; // Video-level embedding counts as 1 chunk
+    }, 0);
+    
     if (duration > 100) {
       console.warn(`🔢 Embedding search: ${duration.toFixed(0)}ms for ${totalChunks} chunks across ${videosWithEmbeddings.length} videos (slow - target <100ms)`);
     }

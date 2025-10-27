@@ -12,84 +12,65 @@
  * Target: Chrome Extension MV3, IndexedDB, Vanilla JavaScript
  */
 
-class UserQueryRepository {
+import { BaseRepository } from './BaseRepository.js';
+
+class UserQueryRepository extends BaseRepository {
   constructor() {
-    this.dbName = 'YouTubeCollections';
-    this.version = 5; // Updated for Phase 8
+    super('YouTubeCollections', 7); // Use BaseRepository with v7
   }
 
   /**
-   * Initialize repository (compatibility method for tests)
+   * Setup database schema (called by BaseRepository during upgrade)
+   * @override
    */
-  async initialize() {
-    await this.getDatabase();
-  }
-
-  /**
-   * Get database connection
-   */
-  async getDatabase() {
-    let openDB;
+  _setupStores(db, oldVersion, newVersion) {
+    console.log(`📊 Setting up UserQuery stores v${newVersion} (from v${oldVersion})`);
     
-    // Use mock for Node.js testing environment
-    if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
-      openDB = globalThis.mockIDB.openDB;
-    } else {
-      const idb = await import('https://cdn.skypack.dev/idb');
-      openDB = idb.openDB;
+    // The main VideoEntryRepository handles the complete schema setup
+    // This is just a safety check in case UserQuery is accessed first
+    
+    // Original userQueries store
+    if (!db.objectStoreNames.contains('userQueries')) {
+      const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
+      queryStore.createIndex('bySession', 'sessionId');
+      queryStore.createIndex('byIntent', 'intent');
+      queryStore.createIndex('byCreatedAt', 'createdAt');
     }
     
-    return await openDB(this.dbName, this.version, {
-      upgrade(db, oldVersion, newVersion) {
-        console.log(`📊 Setting up UserQuery database v${newVersion} (from v${oldVersion})`);
-        
-        // The main VideoEntryRepository handles the complete schema setup
-        // This is just a safety check in case UserQuery is accessed first
-        
-        // Original userQueries store
-        if (!db.objectStoreNames.contains('userQueries')) {
-          const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
-          queryStore.createIndex('bySession', 'sessionId');
-          queryStore.createIndex('byIntent', 'intent');
-          queryStore.createIndex('byCreatedAt', 'createdAt');
-        }
-        
-        // Phase 8: Conversational chat stores (v5)
-        if (oldVersion < 5) {
-          // Create conversations store
-          if (!db.objectStoreNames.contains('conversations')) {
-            const conversationsStore = db.createObjectStore('conversations', {
-              keyPath: 'sessionId'
-            });
-            conversationsStore.createIndex('createdAt', 'createdAt', { unique: false });
-            conversationsStore.createIndex('status', 'status', { unique: false });
-            conversationsStore.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
-            console.log('✅ Conversations store created');
-          }
-          
-          // Create messages store
-          if (!db.objectStoreNames.contains('messages')) {
-            const messagesStore = db.createObjectStore('messages', {
-              keyPath: 'messageId'
-            });
-            messagesStore.createIndex('sessionId', 'sessionId', { unique: false });
-            messagesStore.createIndex('timestamp', 'timestamp', { unique: false });
-            messagesStore.createIndex('senderType', 'senderType', { unique: false });
-            console.log('✅ Messages store created');
-          }
-          
-          // Create transcriptChunks store
-          if (!db.objectStoreNames.contains('transcriptChunks')) {
-            const transcriptStore = db.createObjectStore('transcriptChunks', {
-              keyPath: ['videoId', 'chunkNumber']
-            });
-            transcriptStore.createIndex('videoId', 'videoId', { unique: false });
-            transcriptStore.createIndex('extractionDate', 'extractionDate', { unique: false });
-            console.log('✅ TranscriptChunks store created');
-          }
-        }
+    // Phase 8: Conversational chat stores (v5)
+    if (oldVersion < 5) {
+      // Create conversations store
+      if (!db.objectStoreNames.contains('conversations')) {
+        const conversationsStore = db.createObjectStore('conversations', {
+          keyPath: 'sessionId'
+        });
+        conversationsStore.createIndex('createdAt', 'createdAt', { unique: false });
+        conversationsStore.createIndex('status', 'status', { unique: false });
+        conversationsStore.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
+        console.log('✅ Conversations store created');
       }
-    });
+      
+      // Create messages store
+      if (!db.objectStoreNames.contains('messages')) {
+        const messagesStore = db.createObjectStore('messages', {
+          keyPath: 'messageId'
+        });
+        messagesStore.createIndex('sessionId', 'sessionId', { unique: false });
+        messagesStore.createIndex('timestamp', 'timestamp', { unique: false });
+        messagesStore.createIndex('senderType', 'senderType', { unique: false });
+        console.log('✅ Messages store created');
+      }
+      
+      // Create transcriptChunks store
+      if (!db.objectStoreNames.contains('transcriptChunks')) {
+        const transcriptStore = db.createObjectStore('transcriptChunks', {
+          keyPath: ['videoId', 'chunkNumber']
+        });
+        transcriptStore.createIndex('videoId', 'videoId', { unique: false });
+        transcriptStore.createIndex('extractionDate', 'extractionDate', { unique: false });
+        console.log('✅ TranscriptChunks store created');
+      }
+    }
   }
 
   /**
@@ -583,12 +564,14 @@ class UserQueryRepository {
    */
   async createConversation(sessionId, metadata = {}) {
     if (!sessionId || typeof sessionId !== 'string') {
+      console.error('❌ createConversation received invalid sessionId:', sessionId, typeof sessionId);
       throw new Error('sessionId is required and must be string');
     }
     
     // Validate UUID v4 format
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     if (!uuidRegex.test(sessionId)) {
+      console.error('❌ Invalid UUID format:', sessionId);
       throw new Error('sessionId must be valid UUID v4');
     }
 
@@ -596,7 +579,7 @@ class UserQueryRepository {
     
     const now = Date.now();
     const conversation = {
-      sessionId,
+      sessionId: sessionId,  // Explicit assignment for clarity
       createdAt: now,
       lastMessageAt: now,
       messageCount: 0,
@@ -604,6 +587,8 @@ class UserQueryRepository {
       summary: null,
       metadata: metadata || {}
     };
+    
+    console.log('📝 About to create conversation:', conversation);
 
     await db.add('conversations', conversation);
     console.log('✅ Conversation created:', sessionId);

@@ -10,6 +10,13 @@
  * - AI-enhanced search and insights (when Ollama connected)
  * - Conversational AI interface (when Ollama connected)
  * 
+ * Keyboard Shortcuts (T026):
+ * - Chat Tab (when chat input is focused or chat tab is active):
+ *   - Enter: Send message
+ *   - Shift+Enter: Insert newline (multiline input)
+ *   - Escape: Clear input field and remove focus
+ *   - Ctrl+N / Cmd+N (Mac): Start new conversation
+ * 
  * Version: 1.0.0 - New Interface Development (Phase 3.5)
  * Compatible: Chrome Extension MV3, Vanilla JavaScript
  * 
@@ -37,6 +44,9 @@ import { CollectionRepository } from './models/CollectionRepository.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
 import { Summarizer } from './services/Summarizer.js';
 import PerformanceLogger from './lib/PerformanceLogger.js';
+import { ChatService } from './services/ChatService.js';
+import { ChatUI } from './lib/ChatUI.js';
+import { ConversationManager } from './lib/ConversationManager.js';
 
 class SidePanelInterface {
   constructor() {
@@ -77,6 +87,12 @@ class SidePanelInterface {
     // Performance tracking (T027)
     this.performanceLogger = new PerformanceLogger({ enabled: true });
     
+    // Chat services (T023: Phase 8 Chat)
+    this.chatService = null;
+    this.chatUI = null;
+    this.conversationManager = null;
+    this.currentChatSessionId = null;
+    
     // UI Elements
     this.elements = {
       aiConnectionStatus: document.getElementById('aiConnectionStatus'),
@@ -86,8 +102,8 @@ class SidePanelInterface {
       searchInput: document.getElementById('searchInput'),
       searchResults: document.getElementById('searchResults'),
       collectionsGrid: document.getElementById('collectionsGrid'),
-      chatInput: document.getElementById('chatInput'),
-      chatMessages: document.getElementById('chatMessages'),
+      chatInput: document.getElementById('chat-input'),
+      chatMessages: document.getElementById('chat-messages'),
       chatStatus: document.getElementById('chatStatus'),
       sendChatBtn: document.getElementById('sendChatBtn'),
       chatTab: document.querySelector('.sidepanel-tab[data-tab="chat"]'),
@@ -158,6 +174,9 @@ class SidePanelInterface {
     this.setupMessaging();
 
     await this.initAIStatusManager();
+    
+    // Initialize chat components (T023)
+    await this.initChatComponents();
     
     // Check if popup requested a specific tab
     const hasTargetTab = await this.checkTargetTab();
@@ -363,16 +382,60 @@ class SidePanelInterface {
       });
     }
 
-    // Chat functionality (requires Ollama)
-    this.elements.chatInput.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        this.sendChatMessage();
+    // Chat functionality (requires Ollama) - T023
+    if (this.elements.chatInput) {
+      // T026: Enter to send (unless Shift+Enter for newline)
+      this.elements.chatInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          this.handleSendChatMessage();
+        }
+        // Shift+Enter allows multiline input (default textarea behavior)
+      });
+      
+      // T026: Additional keyboard shortcuts for chat input
+      this.elements.chatInput.addEventListener('keydown', (e) => {
+        // Escape: Clear input field
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.elements.chatInput.value = '';
+          this.elements.chatInput.blur(); // Remove focus
+        }
+        
+        // Ctrl+N (Cmd+N on Mac): New conversation
+        if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+          e.preventDefault();
+          this.handleNewChat();
+        }
+      });
+    }
+    if (this.elements.sendChatBtn) {
+      this.elements.sendChatBtn.addEventListener('click', 
+        () => this.handleSendChatMessage()
+      );
+    }
+    
+    // New Chat button (T025)
+    const newChatBtn = document.getElementById('new-chat-btn');
+    if (newChatBtn) {
+      newChatBtn.addEventListener('click', () => this.handleNewChat());
+    }
+    
+    // T026: Global keyboard shortcuts for sidepanel
+    document.addEventListener('keydown', (e) => {
+      // Only handle when chat tab is active
+      if (this.currentTab !== 'chat') return;
+      
+      // Ctrl+N (Cmd+N on Mac): New conversation (global in chat tab)
+      if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+        // Only trigger if not already focused in chat input
+        // (to avoid duplicate handling from input listener)
+        if (document.activeElement !== this.elements.chatInput) {
+          e.preventDefault();
+          this.handleNewChat();
+        }
       }
     });
-    this.elements.sendChatBtn.addEventListener('click', 
-      () => this.sendChatMessage()
-    );
 
     // Settings
     document.getElementById('settingsBtn').addEventListener('click', 
@@ -1372,20 +1435,29 @@ class SidePanelInterface {
   }
 
   enableChatInterface() {
-    const chatInterface = document.getElementById('chatInterface');
-    chatInterface.style.display = 'flex';
+    const chatInterface = document.getElementById('chat-tab');
+    if (chatInterface) {
+      chatInterface.style.display = 'flex';
+    }
   }
 
   initChatSession() {
-    if (!this.ollamaStatus.connected) return;
+    if (!this.ollamaStatus.connected) {
+      console.log('⚠️ Chat unavailable: Ollama not connected');
+      return;
+    }
     
     // Initialize chat with welcome message if empty
-    if (this.elements.chatMessages.children.length === 0) {
-      this.addChatMessage(
-        'Hello! I can help you explore your video collection. Try asking me about specific topics, finding related videos, or discovering learning paths.',
-        'assistant'
-      );
+    if (this.elements.chatMessages && this.elements.chatMessages.children.length === 0) {
+      // Show welcome message (skip synthetic rendering, just add HTML)
+      const welcomeCard = document.getElementById('chatWelcome');
+      if (welcomeCard) {
+        welcomeCard.style.display = 'block';
+      }
     }
+    
+    // Enable input
+    this.setInputState(true);
   }
 
   // Utility methods
@@ -1628,6 +1700,494 @@ class SidePanelInterface {
   displayChatResponse(data) {
     // Handle incoming chat responses
     this.addChatMessage(data.answer, 'assistant');
+  }
+
+  // ==================== CHAT FUNCTIONALITY (T023) ====================
+
+  /**
+   * Initialize chat components (ChatService, ChatUI, ConversationManager)
+   * Called during sidepanel initialization
+   */
+  async initChatComponents() {
+    try {
+      // Initialize ConversationManager
+      this.conversationManager = new ConversationManager();
+      
+      // Initialize ChatUI
+      this.chatUI = new ChatUI({
+        messagesContainer: this.elements.chatMessages,
+        progressContainer: document.getElementById('chat-progress'),
+        onSourceClick: (source) => this.handleSourceClick(source),
+        onCopyMessage: (messageId) => console.log('Message copied:', messageId),
+        onRegenerateMessage: (messageId) => this.handleRegenerateMessage(messageId)
+      });
+      
+      // Initialize ChatService (will check Ollama availability internally)
+      this.chatService = new ChatService({
+        conversationManager: this.conversationManager,
+        debug: true // Enable debug logging
+      });
+      
+      console.log('✅ Chat components initialized');
+    } catch (error) {
+      console.error('❌ Failed to initialize chat components:', error);
+    }
+  }
+
+  /**
+   * Handle send button click - T023
+   * Orchestrates the full RAG pipeline with progress callbacks
+   */
+  async handleSendChatMessage() {
+    if (!this.chatService || !this.chatUI) {
+      console.error('Chat components not initialized');
+      return;
+    }
+    
+    const input = this.elements.chatInput;
+    const question = input.value.trim();
+    
+    // Validation: Prevent empty or overly long questions (T024)
+    if (!question) return;
+    
+    if (question.length > 1000) {
+      this.chatUI.showError('ValidationError', 'Question is too long (max 1000 characters)');
+      return;
+    }
+    
+    // Clear input immediately
+    input.value = '';
+    
+    // Render user message
+    this.chatUI.renderUserMessage(question);
+    
+    // Prepare streaming controller
+    let streamingController = null;
+    
+    try {
+      // Disable input during processing
+      this.setInputState(false);
+      
+      // Start AI message streaming
+      streamingController = this.chatUI.renderAIMessageStreaming();
+      
+      // Call ChatService with progress callbacks
+      const response = await this.chatService.askQuestion(question, {
+        sessionId: this.currentChatSessionId,
+        
+        // Progress callback: Update progress indicator
+        onProgress: (phase) => {
+          console.log('📍 Progress phase:', phase);
+          this.chatUI.showProgressIndicator(phase);
+        },
+        
+        // Stream chunk callback: Append tokens as they arrive
+        onStreamChunk: (chunk) => {
+          if (streamingController) {
+            streamingController.appendChunk(chunk);
+          }
+        }
+      });
+      
+      // Hide progress indicator
+      this.chatUI.hideProgressIndicator();
+      
+      // Finalize message with sources
+      if (streamingController) {
+        streamingController.finish(response.sources);
+      }
+      
+      // Update session ID for follow-ups
+      this.currentChatSessionId = response.sessionId;
+      
+      console.log('✅ Chat response complete:', response.metadata);
+      
+    } catch (error) {
+      console.error('❌ Chat error:', error);
+      
+      // Hide progress indicator
+      this.chatUI.hideProgressIndicator();
+      
+      // Show error with action handlers (T024)
+      if (streamingController) {
+        streamingController.showError(this.formatChatError(error));
+      } else {
+        // Show standalone error message with retry/navigation handlers
+        this.chatUI.showError(error.name, this.formatChatError(error), {
+          onRetry: async () => {
+            console.log('🔄 Retrying connection...');
+            await this.updateOllamaStatus();
+            if (this.ollamaStatus.connected) {
+              // Retry the question
+              this.elements.chatInput.value = question;
+              await this.handleSendChatMessage();
+            }
+          },
+          onNavigateLibrary: () => {
+            console.log('📚 Navigating to Library tab');
+            this.switchTab('library');
+          },
+          onRegenerate: async () => {
+            console.log('🔄 Regenerating answer...');
+            this.elements.chatInput.value = question;
+            await this.handleSendChatMessage();
+          }
+        });
+      }
+      
+    } finally {
+      // Re-enable input
+      this.setInputState(true);
+    }
+  }
+
+  /**
+   * Handle source card click - Show video in overlay modal
+   */
+  async handleSourceClick(source) {
+    console.log('📖 Opening source preview:', source);
+    
+    try {
+      // Get full video entry from repository
+      const { VideoEntryRepository } = await import('./models/VideoEntryRepository.js');
+      const videoRepo = new VideoEntryRepository();
+      const video = await videoRepo.findByYoutubeId(source.videoId);
+      
+      if (!video) {
+        console.error('Video not found:', source.videoId);
+        return;
+      }
+      
+      // Show video in overlay modal (stays in chat context)
+      this.showVideoOverlay(video);
+      
+    } catch (error) {
+      console.error('Failed to open source preview:', error);
+    }
+  }
+
+  /**
+   * Show video details in an overlay modal (doesn't navigate away from chat)
+   */
+  async showVideoOverlay(video) {
+    // Create overlay backdrop
+    const overlay = document.createElement('div');
+    overlay.className = 'video-overlay';
+    overlay.innerHTML = `
+      <div class="video-overlay__backdrop"></div>
+      <div class="video-overlay__content">
+        <div class="video-overlay__header">
+          <h3>Video Details</h3>
+          <button class="video-overlay__close" aria-label="Close">&times;</button>
+        </div>
+        <div class="video-overlay__body" id="videoOverlayBody">
+          <!-- Content will be inserted here -->
+        </div>
+      </div>
+    `;
+
+    // Add to DOM
+    document.body.appendChild(overlay);
+
+    // Render video detail into the overlay body
+    const bodyElement = overlay.querySelector('#videoOverlayBody');
+    bodyElement.innerHTML = await this.renderVideoDetailHTML(video);
+
+    // Close handlers
+    const closeOverlay = () => {
+      overlay.classList.remove('active');
+      setTimeout(() => overlay.remove(), 200);
+    };
+
+    overlay.querySelector('.video-overlay__close').addEventListener('click', closeOverlay);
+    overlay.querySelector('.video-overlay__backdrop').addEventListener('click', closeOverlay);
+
+    // Show with animation
+    requestAnimationFrame(() => {
+      overlay.classList.add('active');
+    });
+
+    // Escape key to close
+    const escapeHandler = (e) => {
+      if (e.key === 'Escape') {
+        closeOverlay();
+        document.removeEventListener('keydown', escapeHandler);
+      }
+    };
+    document.addEventListener('keydown', escapeHandler);
+  }
+
+  /**
+   * Render video detail HTML (extracted from renderVideoDetail for reuse)
+   */
+  async renderVideoDetailHTML(video) {
+    const thumbnail = video.thumbnailUrl || video.thumbnail || '';
+    const thumbnailHtml = thumbnail 
+      ? `<img src="${thumbnail}" alt="${this.escapeHtml(video.title)}" class="detail-thumbnail">`
+      : `<div class="detail-thumbnail" style="display: flex; align-items: center; justify-content: center; font-size: 64px;">📹</div>`;
+
+    const duration = this.formatDuration(video.durationSeconds || video.duration);
+    const publishedDate = video.publishedAt || video.publishDate 
+      ? new Date(video.publishedAt || video.publishDate).toLocaleDateString() 
+      : 'Unknown';
+
+    let html = `
+      <div class="detail-hero">
+        ${thumbnailHtml}
+        <div class="detail-title">${this.escapeHtml(video.title)}</div>
+        <div class="detail-channel">${this.escapeHtml(video.channelTitle || video.channel || 'Unknown Channel')}</div>
+      </div>
+
+      <div class="detail-actions" style="margin: 16px 0;">
+        <button class="yt-shelf-btn yt-shelf-btn--primary" onclick="window.open('${video.canonicalUrl || video.url}', '_blank')">
+          ▶️ Watch on YouTube
+        </button>
+      </div>
+
+      <div class="detail-metadata">
+        <div class="detail-meta-grid">
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Duration</div>
+            <div class="detail-meta-value">${duration}</div>
+          </div>
+          <div class="detail-meta-item">
+            <div class="detail-meta-label">Published</div>
+            <div class="detail-meta-value">${publishedDate}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // AI Summary
+    if (video.aiInsights?.summary || video.summary) {
+      const summary = video.aiInsights?.summary || video.summary;
+      const formattedSummary = this.escapeHtml(summary).replace(/\n/g, '<br>');
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">🤖 AI Summary</div>
+          <div class="detail-summary">${formattedSummary}</div>
+        </div>
+      `;
+    }
+
+    // Description
+    if (video.description) {
+      const formattedDescription = this.escapeHtml(video.description).replace(/\n/g, '<br>');
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">📝 Description</div>
+          <div class="detail-description">${formattedDescription}</div>
+        </div>
+      `;
+    }
+
+    // Category
+    if (video.aiInsights?.suggestedCategoryId || video.categoryId) {
+      const categoryId = video.aiInsights?.suggestedCategoryId || video.categoryId;
+      try {
+        const categoryRepo = this.getCategoryRepository();
+        if (categoryRepo) {
+          const category = await categoryRepo.findById(categoryId);
+          if (category) {
+            html += `
+              <div class="detail-section">
+                <div class="detail-section-title">📂 Category</div>
+                <div class="detail-tags"><span class="detail-tag">${this.escapeHtml(category.name)}</span></div>
+              </div>
+            `;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load category:', error);
+      }
+    }
+
+    // Tags
+    if (video.aiInsights?.suggestedTagIds && video.aiInsights.suggestedTagIds.length > 0) {
+      try {
+        const tagRepo = this.getTagRepository();
+        if (tagRepo) {
+          const tagPromises = video.aiInsights.suggestedTagIds.map(tagId => 
+            tagRepo.findById(tagId).catch(() => null)
+          );
+          const tags = await Promise.all(tagPromises);
+          const tagNames = tags.filter(Boolean).map(t => t.name);
+          
+          if (tagNames.length > 0) {
+            const tagBadges = tagNames
+              .map(name => `<span class="detail-tag">${this.escapeHtml(name)}</span>`)
+              .join('');
+            html += `
+              <div class="detail-section">
+                <div class="detail-section-title">🏷️ Tags</div>
+                <div class="detail-tags">${tagBadges}</div>
+              </div>
+            `;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load tags:', error);
+      }
+    }
+
+    // Personal Notes
+    const notes = video.userInputs?.notes || video.notes;
+    if (notes) {
+      html += `
+        <div class="detail-section">
+          <div class="detail-section-title">📓 Personal Notes</div>
+          <div class="detail-notes">${this.escapeHtml(notes)}</div>
+        </div>
+      `;
+    }
+
+    return html;
+  }
+
+  /**
+   * Handle regenerate message - T025
+   */
+  async handleRegenerateMessage(messageId) {
+    console.log('🔄 Regenerating message:', messageId);
+    
+    let streamingController = null;
+    
+    try {
+      // Disable input
+      this.setInputState(false);
+      
+      // Start new streaming message
+      streamingController = this.chatUI.renderAIMessageStreaming();
+      
+      // Call ChatService.regenerateAnswer
+      const response = await this.chatService.regenerateAnswer(messageId, {
+        onProgress: (phase) => {
+          this.chatUI.showProgressIndicator(phase);
+        },
+        onStreamChunk: (chunk) => {
+          streamingController.appendChunk(chunk);
+        }
+      });
+      
+      // Hide progress
+      this.chatUI.hideProgressIndicator();
+      
+      // Finalize with sources
+      streamingController.finish(response.sources);
+      
+      console.log('✅ Regenerated answer complete');
+      
+    } catch (error) {
+      console.error('❌ Regenerate error:', error);
+      this.chatUI.hideProgressIndicator();
+      
+      // Show error with action handlers (T024)
+      if (streamingController) {
+        streamingController.showError(this.formatChatError(error));
+      } else {
+        this.chatUI.showError(error.name, this.formatChatError(error), {
+          onRetry: async () => {
+            console.log('🔄 Retrying regenerate...');
+            await this.updateOllamaStatus();
+            if (this.ollamaStatus.connected) {
+              await this.handleRegenerateMessage(messageId);
+            }
+          },
+          onNavigateLibrary: () => {
+            this.switchTab('library');
+          },
+          onRegenerate: async () => {
+            await this.handleRegenerateMessage(messageId);
+          }
+        });
+      }
+    } finally {
+      this.setInputState(true);
+    }
+  }
+
+  /**
+   * Handle New Chat button - T025
+   * Archives current conversation and starts fresh
+   */
+  async handleNewChat() {
+    // Check if current conversation has messages
+    if (this.currentChatSessionId) {
+      const conversation = await this.conversationManager.getConversation(this.currentChatSessionId);
+      
+      if (conversation && conversation.messageCount > 0) {
+        // Confirm with user
+        const confirmed = confirm('Start a new chat? Your current conversation will be saved.');
+        if (!confirmed) return;
+      }
+    }
+    
+    try {
+      // Start new conversation
+      const newSessionId = await this.chatService.startNewConversation();
+      
+      // Update UI
+      this.currentChatSessionId = newSessionId;
+      
+      // Clear messages
+      this.chatUI.clearMessages();
+      
+      // Reset input
+      if (this.elements.chatInput) {
+        this.elements.chatInput.value = '';
+      }
+      
+      console.log('✅ Started new chat:', newSessionId);
+      
+    } catch (error) {
+      console.error('❌ Failed to start new chat:', error);
+    }
+  }
+
+  /**
+   * Format error message for display
+   */
+  formatChatError(error) {
+    const errorMessages = {
+      OllamaOfflineError: 'Ollama is not running. Please start Ollama to use the chat feature.',
+      NoVideosError: 'No videos in your library yet. Save some videos first!',
+      NoMatchesError: 'No relevant videos found for your question. Try rephrasing or adding more videos.',
+      StreamingError: 'The response was interrupted. Please try again.',
+      TranscriptNotAvailableError: 'Some videos don\'t have transcripts available. Using summaries instead.',
+      ValidationError: error.message || 'Invalid input. Please check and try again.',
+      NotFoundError: 'The requested message was not found.',
+      InvalidMessageError: 'Cannot perform this action on the selected message.'
+    };
+    
+    return errorMessages[error.name] || error.message || 'An unexpected error occurred.';
+  }
+
+  /**
+   * Handle TranscriptNotAvailableError with graceful fallback (T024)
+   * Logs warning and continues with summary-only search
+   * @param {Error} error - TranscriptNotAvailableError instance
+   */
+  handleTranscriptNotAvailable(error) {
+    console.warn('⚠️ Transcript not available, falling back to summary-only search:', error.message);
+    
+    // Show non-blocking warning toast (optional - graceful degradation)
+    // The RAG service should automatically exclude unavailable transcripts
+    // and continue with available summaries, so no user action needed
+    
+    // Could display a subtle info message if desired:
+    // this.showInfoToast('Using video summaries (transcripts not available)');
+  }
+
+  /**
+   * Set input state (enabled/disabled)
+   */
+  setInputState(enabled) {
+    if (this.elements.chatInput) {
+      this.elements.chatInput.disabled = !enabled;
+    }
+    if (this.elements.sendChatBtn) {
+      this.elements.sendChatBtn.disabled = !enabled;
+    }
   }
 
   // Settings Methods
@@ -3384,7 +3944,31 @@ class SidePanelInterface {
         }
       };
 
-      // T007: Generate multi-chunk embeddings for semantic search (Google RAG pattern)
+      // T007: Generate video-level embedding for semantic search (Phase 8 chat requirement)
+      // Non-blocking: If embedding fails, save continues without embedding
+      if (formData.aiInsights.summary && formData.aiInsights.summary.trim().length > 0) {
+        try {
+          console.log('🔢 Generating 768-dim embedding from summary...');
+          const embedding = await EmbeddingService.generateEmbedding(
+            formData.aiInsights.summary
+          );
+          
+          if (embedding) {
+            // Convert Float32Array to regular Array for Chrome message passing
+            // (Chrome doesn't preserve TypedArray types across message boundaries)
+            formData.aiInsights.embedding = Array.from(embedding);
+            console.log('✅ Generated 768-dimensional embedding for video-level search');
+          } else {
+            console.warn('⚠️ Embedding generation failed (Ollama unavailable?)');
+            // embedding stays undefined, save continues
+          }
+        } catch (error) {
+          console.error('❌ Embedding generation error (non-blocking):', error.message);
+          // embedding stays undefined, save continues
+        }
+      }
+
+      // OPTIONAL: Generate multi-chunk embeddings for advanced transcript search (Google RAG pattern)
       // Non-blocking: If embedding fails, save continues without embeddings
       let chunkEmbeddings = null;
       let chunkTexts = null;

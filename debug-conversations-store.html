@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Debug Conversations Store</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 800px;
+      margin: 40px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .section {
+      background: white;
+      padding: 20px;
+      margin: 20px 0;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    button {
+      background: #0066cc;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      margin: 5px;
+    }
+    button:hover {
+      background: #0052a3;
+    }
+    .error {
+      color: #cc0000;
+      font-weight: bold;
+    }
+    .success {
+      color: #00cc00;
+      font-weight: bold;
+    }
+    pre {
+      background: #f0f0f0;
+      padding: 10px;
+      border-radius: 4px;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <h1>🔍 Conversations Store Debugger</h1>
+  
+  <div class="section">
+    <h2>Database Info</h2>
+    <button onclick="checkDatabase()">Check Database</button>
+    <button onclick="deleteAndRecreate()">Delete & Recreate DB</button>
+    <pre id="dbInfo">Click "Check Database" to inspect...</pre>
+  </div>
+  
+  <div class="section">
+    <h2>Test Conversation Creation</h2>
+    <button onclick="testCreateConversation()">Test Create Conversation</button>
+    <pre id="testResult">Click "Test Create Conversation" to try...</pre>
+  </div>
+
+  <script type="module">
+    const DB_NAME = 'YouTubeCollections';
+    const DB_VERSION = 6;
+
+    window.checkDatabase = async function() {
+      const output = document.getElementById('dbInfo');
+      try {
+        const db = await openDB();
+        const info = {
+          name: db.db.name,
+          version: db.db.version,
+          objectStores: Array.from(db.db.objectStoreNames),
+          conversationsStore: null
+        };
+        
+        // Check if conversations store exists and get its details
+        if (db.db.objectStoreNames.contains('conversations')) {
+          const tx = db.db.transaction(['conversations'], 'readonly');
+          const store = tx.objectStore('conversations');
+          
+          info.conversationsStore = {
+            keyPath: store.keyPath,
+            autoIncrement: store.autoIncrement,
+            indexNames: Array.from(store.indexNames)
+          };
+        }
+        
+        output.innerHTML = JSON.stringify(info, null, 2);
+        output.className = 'success';
+      } catch (error) {
+        output.innerHTML = `❌ Error: ${error.message}\n${error.stack}`;
+        output.className = 'error';
+      }
+    };
+
+    window.deleteAndRecreate = async function() {
+      const output = document.getElementById('dbInfo');
+      try {
+        output.innerHTML = '🗑️ Deleting database...';
+        
+        await new Promise((resolve, reject) => {
+          const request = indexedDB.deleteDatabase(DB_NAME);
+          request.onsuccess = () => resolve();
+          request.onerror = () => reject(request.error);
+        });
+        
+        output.innerHTML = '✅ Database deleted!\n\n📝 Recreating...';
+        
+        const db = await openDB();
+        
+        output.innerHTML = '✅ Database recreated!\n\n' + JSON.stringify({
+          name: db.db.name,
+          version: db.db.version,
+          objectStores: Array.from(db.db.objectStoreNames)
+        }, null, 2);
+        output.className = 'success';
+      } catch (error) {
+        output.innerHTML = `❌ Error: ${error.message}\n${error.stack}`;
+        output.className = 'error';
+      }
+    };
+
+    window.testCreateConversation = async function() {
+      const output = document.getElementById('testResult');
+      try {
+        const db = await openDB();
+        
+        const sessionId = crypto.randomUUID();
+        const now = Date.now();
+        
+        const conversation = {
+          sessionId: sessionId,
+          createdAt: now,
+          lastMessageAt: now,
+          messageCount: 0,
+          status: 'active',
+          summary: null,
+          metadata: {}
+        };
+        
+        output.innerHTML = `📝 Creating conversation:\n${JSON.stringify(conversation, null, 2)}\n\n`;
+        
+        const tx = db.db.transaction(['conversations'], 'readwrite');
+        const store = tx.objectStore('conversations');
+        const request = store.add(conversation);
+        
+        await new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        
+        output.innerHTML += `\n✅ SUCCESS! Conversation created with ID: ${sessionId}`;
+        output.className = 'success';
+        
+        // Verify it was saved
+        const saved = await db.get('conversations', sessionId);
+        output.innerHTML += `\n\n📖 Retrieved:\n${JSON.stringify(saved, null, 2)}`;
+        
+      } catch (error) {
+        output.innerHTML += `\n\n❌ Error: ${error.message}\n${error.stack}`;
+        output.className = 'error';
+      }
+    };
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve({ db: request.result });
+        
+        request.onupgradeneeded = (event) => {
+          const db = event.target.result;
+          const oldVersion = event.oldVersion;
+          const newVersion = event.newVersion;
+          
+          console.log(`🔧 Upgrading database from v${oldVersion} to v${newVersion}`);
+          
+          // Create videoEntries store
+          if (!db.objectStoreNames.contains('videoEntries')) {
+            const videoStore = db.createObjectStore('videoEntries', { keyPath: 'youtubeId' });
+            videoStore.createIndex('savedDate', 'savedDate');
+            videoStore.createIndex('channelTitle', 'channelTitle');
+            console.log('✅ videoEntries store created');
+          }
+          
+          // Phase 8: Create conversations store (v5)
+          if (oldVersion < 5 && !db.objectStoreNames.contains('conversations')) {
+            const conversationsStore = db.createObjectStore('conversations', {
+              keyPath: 'sessionId'
+            });
+            conversationsStore.createIndex('createdAt', 'createdAt', { unique: false });
+            conversationsStore.createIndex('status', 'status', { unique: false });
+            conversationsStore.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
+            console.log('✅ Conversations store created');
+          }
+          
+          // Create messages store
+          if (oldVersion < 5 && !db.objectStoreNames.contains('messages')) {
+            const messagesStore = db.createObjectStore('messages', {
+              keyPath: 'messageId'
+            });
+            messagesStore.createIndex('sessionId', 'sessionId', { unique: false });
+            messagesStore.createIndex('timestamp', 'timestamp', { unique: false });
+            messagesStore.createIndex('senderType', 'senderType', { unique: false });
+            console.log('✅ Messages store created');
+          }
+          
+          // Create transcriptChunks store
+          if (oldVersion < 5 && !db.objectStoreNames.contains('transcriptChunks')) {
+            const transcriptStore = db.createObjectStore('transcriptChunks', {
+              keyPath: ['videoId', 'chunkNumber']
+            });
+            transcriptStore.createIndex('videoId', 'videoId', { unique: false });
+            transcriptStore.createIndex('extractionDate', 'extractionDate', { unique: false });
+            console.log('✅ TranscriptChunks store created');
+          }
+        };
+      });
+    }
+  </script>
+</body>
+</html>

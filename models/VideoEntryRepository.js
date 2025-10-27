@@ -10,7 +10,7 @@ import { PromptTemplates } from '../services/PromptTemplates.js';
 class VideoEntryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 5; // Updated for Phase 8 conversational chat
+    this.version = 7; // Updated for Phase 8 conversational chat (fixed schema)
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.aiCoordinator = new AICoordinator();
@@ -167,6 +167,57 @@ class VideoEntryRepository {
       
       console.log('✅ Migration to v5 complete!');
     }
+    
+    // ========== Phase 8 Fix: Correct conversation store schema (v6-v7) ==========
+    // Migration from v5/v6 to v7: Fix conversations store keyPath
+    
+    if (oldVersion < 7 && oldVersion >= 5) {
+      console.log(`🔄 Migrating to v7: Fixing conversation store schema (from v${oldVersion})...`);
+      
+      // Delete old conversations store with wrong keyPath
+      if (db.objectStoreNames.contains('conversations')) {
+        db.deleteObjectStore('conversations');
+        console.log('🗑️ Deleted old conversations store');
+      }
+      
+      // Recreate with correct keyPath
+      const conversationsStore = db.createObjectStore('conversations', {
+        keyPath: 'sessionId'
+      });
+      conversationsStore.createIndex('createdAt', 'createdAt', { unique: false });
+      conversationsStore.createIndex('status', 'status', { unique: false });
+      conversationsStore.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
+      console.log('✅ Conversations store recreated with sessionId keyPath');
+      
+      // Fix messages store indexes
+      if (db.objectStoreNames.contains('messages')) {
+        db.deleteObjectStore('messages');
+        console.log('🗑️ Deleted old messages store');
+      }
+      
+      const messagesStore = db.createObjectStore('messages', {
+        keyPath: 'messageId'
+      });
+      messagesStore.createIndex('sessionId', 'sessionId', { unique: false });
+      messagesStore.createIndex('timestamp', 'timestamp', { unique: false });
+      messagesStore.createIndex('senderType', 'senderType', { unique: false });
+      console.log('✅ Messages store recreated with correct indexes');
+      
+      // Fix transcriptChunks store
+      if (db.objectStoreNames.contains('transcriptChunks')) {
+        db.deleteObjectStore('transcriptChunks');
+        console.log('🗑️ Deleted old transcriptChunks store');
+      }
+      
+      const transcriptStore = db.createObjectStore('transcriptChunks', {
+        keyPath: ['videoId', 'chunkNumber']
+      });
+      transcriptStore.createIndex('videoId', 'videoId', { unique: false });
+      transcriptStore.createIndex('extractionDate', 'extractionDate', { unique: false });
+      console.log('✅ TranscriptChunks store recreated with composite keyPath');
+      
+      console.log('✅ Migration to v7 complete!');
+    }
   }
 
   /**
@@ -257,7 +308,10 @@ class VideoEntryRepository {
       transcriptExtractedAt: input.transcriptExtractedAt ?? null,
       chapters: input.chapters ?? null,
       
-      // T006: Semantic search multi-chunk embedding fields (Phase 7 - Google RAG pattern)
+      // T007: Basic video-level embedding for semantic search (Phase 8 chat requirement)
+      embedding: this._validateEmbedding(input.aiInsights?.embedding),
+      
+      // T006: Advanced multi-chunk embedding fields for transcript search (Phase 7 - Google RAG pattern)
       chunkEmbeddings: this._validateChunkEmbeddings(input.chunkEmbeddings),
       chunkTexts: input.chunkTexts ?? null,
       
@@ -309,12 +363,24 @@ class VideoEntryRepository {
       updatedAt: now
     };
 
-    await db.put('videoEntries', videoEntry);
-    console.log('✅ Enhanced video entry created:', videoEntry.title);
-    console.log('📊 AI Insights stored:', JSON.stringify({
-      suggestedCategoryId: videoEntry.aiInsights.suggestedCategoryId,
-      suggestedTagIds: videoEntry.aiInsights.suggestedTagIds
-    }, null, 2));
+    try {
+      await db.put('videoEntries', videoEntry);
+      console.log('✅ Enhanced video entry created:', videoEntry.title);
+      console.log('📊 AI Insights stored:', JSON.stringify({
+        suggestedCategoryId: videoEntry.aiInsights.suggestedCategoryId,
+        suggestedTagIds: videoEntry.aiInsights.suggestedTagIds
+      }, null, 2));
+    } catch (error) {
+      console.error('❌ Failed to save video entry to IndexedDB:', error);
+      console.error('📊 VideoEntry structure:', {
+        hasEmbedding: !!videoEntry.embedding,
+        embeddingType: videoEntry.embedding?.constructor?.name,
+        embeddingLength: videoEntry.embedding?.length,
+        hasChunkEmbeddings: !!videoEntry.chunkEmbeddings,
+        chunkEmbeddingsCount: videoEntry.chunkEmbeddings?.length
+      });
+      throw new Error(`IndexedDB write failed: ${error.message}`);
+    }
     
     return videoEntry;
   }
@@ -413,7 +479,9 @@ class VideoEntryRepository {
       transcriptAutoGenerated: updates.transcriptAutoGenerated ?? existing.transcriptAutoGenerated,
       transcriptExtractedAt: updates.transcriptExtractedAt ?? existing.transcriptExtractedAt,
       chapters: updates.chapters ?? existing.chapters,
-      // T006: Update chunk embedding fields (Phase 7 - Google RAG pattern)
+      // T007: Update video-level embedding field (Phase 8 chat requirement)
+      embedding: updates.aiInsights?.embedding !== undefined ? this._validateEmbedding(updates.aiInsights.embedding) : existing.embedding,
+      // T006: Update multi-chunk embedding fields (Phase 7 - Google RAG pattern)
       chunkEmbeddings: updates.chunkEmbeddings !== undefined ? this._validateChunkEmbeddings(updates.chunkEmbeddings) : existing.chunkEmbeddings,
       chunkTexts: updates.chunkTexts !== undefined ? updates.chunkTexts : existing.chunkTexts,
       // Update AI insights
@@ -1173,6 +1241,46 @@ class VideoEntryRepository {
       unwatched: videos.filter(v => v.watchStatus === 'unwatched').length,
       totalWatchTime: videos.reduce((sum, v) => sum + (v.durationSeconds || 0), 0)
     };
+  }
+
+  /**
+   * Validate video-level embedding (T007 Phase 7 - basic semantic search)
+   * Ensures embedding is a valid 768-dimensional Float32Array
+   * 
+   * @param {Float32Array | Array | null | undefined} embedding - Single embedding to validate
+   * @returns {Float32Array | null} Validated embedding or null
+   * @throws {Error} If embedding is invalid
+   * @private
+   */
+  _validateEmbedding(embedding) {
+    // Allow null or undefined (videos without embeddings)
+    if (embedding === null || embedding === undefined) {
+      return null;
+    }
+    
+    // Convert Array to Float32Array (Chrome message passing deserializes TypedArrays as Arrays)
+    if (Array.isArray(embedding)) {
+      embedding = new Float32Array(embedding);
+    }
+    
+    // Validate type
+    if (!(embedding instanceof Float32Array)) {
+      throw new Error('embedding must be Float32Array or null');
+    }
+    
+    // Validate dimensions
+    if (embedding.length !== 768) {
+      throw new Error(`embedding must be 768 dimensions, got ${embedding.length}`);
+    }
+    
+    // Validate values (no NaN or Infinity)
+    for (let i = 0; i < embedding.length; i++) {
+      if (!isFinite(embedding[i])) {
+        throw new Error(`Invalid value in embedding at index ${i}: ${embedding[i]}`);
+      }
+    }
+    
+    return embedding;
   }
 
   /**

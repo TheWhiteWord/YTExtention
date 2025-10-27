@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>YouTube Knowledge Shelf - Side Panel</title>
   <link rel="stylesheet" href="styles/design-system.css">
+  <link rel="stylesheet" href="styles/chat.css">
   <style>
     body {
       margin: 0;
@@ -98,42 +99,6 @@
     .collection-count {
       font-size: var(--yt-shelf-font-size-xs);
       color: var(--yt-shelf-gray-500);
-    }
-    
-    .chat-interface {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-    }
-    
-    .chat-messages {
-      flex: 1;
-      overflow-y: auto;
-      padding: var(--yt-shelf-space-2);
-      margin-bottom: var(--yt-shelf-space-3);
-      max-height: 300px;
-    }
-    
-    .chat-message {
-      margin-bottom: var(--yt-shelf-space-3);
-      padding: var(--yt-shelf-space-3);
-      border-radius: var(--yt-shelf-radius-md);
-    }
-    
-    .chat-message--user {
-      background: var(--yt-shelf-primary-light);
-      margin-left: var(--yt-shelf-space-4);
-    }
-    
-    .chat-message--assistant {
-      background: var(--yt-shelf-surface-secondary);
-      margin-right: var(--yt-shelf-space-4);
-    }
-    
-    .chat-input-container {
-      display: flex;
-      gap: var(--yt-shelf-space-2);
-      margin-top: auto;
     }
     
     .ai-connection-status {
@@ -929,34 +894,127 @@
 
       <!-- Chat Tab (requires Ollama) -->
       <div class="tab-pane" id="chatTabPane">
-        <div class="chat-interface" id="chatInterface">
-          <div class="yt-shelf-status yt-shelf-status--offline" id="chatStatus">
+        <div id="chat-tab" class="chat-interface">
+          <!-- Chat Header with New Chat button -->
+          <div class="chat-header" style="display: flex; justify-content: space-between; align-items: center; padding: var(--yt-shelf-space-3); border-bottom: 1px solid var(--yt-shelf-gray-100);">
+            <h3 style="margin: 0; font-size: var(--yt-shelf-font-size-md);">💬 Chat</h3>
+            <button id="new-chat-btn" class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm">
+              🆕 New Chat
+            </button>
+          </div>
+          
+          <!-- Ollama Status Notice -->
+          <div class="yt-shelf-status yt-shelf-status--offline" id="chatStatus" style="display: none;">
             Chat requires Ollama connection
           </div>
           
-          <div class="chat-messages" id="chatMessages">
-            <!-- Chat messages will appear here -->
+          <!-- Progress Indicator with 3 Phases -->
+          <div id="chat-progress" class="processing-indicator" style="display: none;">
+            <div class="processing-spinner"></div>
+            <span id="chat-progress-text">Processing...</span>
+          </div>
+          
+          <!-- Chat Messages Container -->
+          <div id="chat-messages" class="chat-messages">
+            <!-- Welcome message (optional - can be added via JS) -->
+            <div class="yt-shelf-card yt-shelf-mb-3" id="chatWelcome">
+              <div class="yt-shelf-flex yt-shelf-items-start yt-shelf-gap-3">
+                <div class="yt-shelf-flex-shrink-0" style="font-size: 24px;">💬</div>
+                <div class="yt-shelf-flex-1">
+                  <div class="yt-shelf-font-semibold yt-shelf-mb-1">Ask about your videos</div>
+                  <div class="yt-shelf-text-sm yt-shelf-text-gray-600">
+                    I can help you find relevant videos, answer questions based on your saved content, and provide insights from your library.
+                  </div>
+                  <div class="yt-shelf-text-xs yt-shelf-text-gray-500 yt-shelf-mt-2">
+                    💡 Try: "Find videos about React hooks" or "What did I save about machine learning?"
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- User and AI messages will be appended here dynamically -->
           </div>
 
+          <!-- Chat Input Container (Fixed at Bottom) -->
           <div class="chat-input-container">
-            <input 
-              type="text" 
-              class="yt-shelf-input" 
-              id="chatInput" 
+            <textarea 
+              id="chat-input" 
+              class="yt-shelf-textarea" 
+              rows="2"
               placeholder="Ask about your videos..."
               disabled
+              style="resize: vertical; min-height: 60px; max-height: 120px;"
+            ></textarea>
+            <button 
+              id="sendChatBtn" 
+              class="yt-shelf-btn yt-shelf-btn--primary" 
+              disabled
+              style="align-self: flex-end;"
             >
-            <button class="yt-shelf-btn yt-shelf-btn--primary" id="sendChatBtn" disabled>
               Send
             </button>
           </div>
         </div>
-
-        <div class="processing-indicator" id="chatProcessing">
-          <div class="processing-spinner"></div>
-          <span>Processing your question...</span>
-        </div>
       </div>
+
+      <!-- Source Card Template -->
+      <template id="source-card-template">
+        <div class="source-card yt-shelf-card" style="cursor: pointer; transition: all 0.2s ease;">
+          <div class="yt-shelf-flex yt-shelf-gap-3">
+            <!-- Video Thumbnail -->
+            <div class="source-card__thumbnail" style="width: 120px; flex-shrink: 0;">
+              <img 
+                class="source-thumbnail-img" 
+                src="" 
+                alt="Video thumbnail"
+                style="width: 100%; height: 68px; object-fit: cover; border-radius: var(--yt-shelf-radius-sm);"
+              >
+            </div>
+            
+            <!-- Video Info -->
+            <div class="yt-shelf-flex-1" style="min-width: 0;">
+              <!-- Title -->
+              <div class="source-card__title yt-shelf-font-medium yt-shelf-mb-1" style="font-size: var(--yt-shelf-font-size-sm); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                Video Title
+              </div>
+              
+              <!-- Channel -->
+              <div class="source-card__channel yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mb-1">
+                Channel Name
+              </div>
+              
+              <!-- Metadata Row: Chunk Type Badge + Similarity Score + Timestamp Link -->
+              <div class="yt-shelf-flex yt-shelf-items-center yt-shelf-gap-2 yt-shelf-flex-wrap">
+                <!-- Chunk Type Badge -->
+                <span class="source-card__chunk-type" style="display: inline-block; padding: 2px 6px; border-radius: var(--yt-shelf-radius-sm); font-size: var(--yt-shelf-font-size-xs); font-weight: var(--yt-shelf-font-weight-medium); background-color: var(--yt-shelf-primary-light); color: var(--yt-shelf-primary-dark);">
+                  Summary
+                </span>
+                
+                <!-- Similarity Score -->
+                <span class="source-card__score yt-shelf-text-xs yt-shelf-text-gray-500">
+                  <span style="font-weight: var(--yt-shelf-font-weight-medium);">Relevance:</span> 
+                  <span class="source-score-value">95%</span>
+                </span>
+                
+                <!-- Timestamp Link (only for transcript chunks) -->
+                <a 
+                  class="source-card__timestamp" 
+                  href="#" 
+                  target="_blank"
+                  style="display: none; font-size: var(--yt-shelf-font-size-xs); color: var(--yt-shelf-primary); text-decoration: none;"
+                  onclick="event.stopPropagation();"
+                >
+                  ⏱️ <span class="timestamp-value">0:00</span>
+                </a>
+              </div>
+              
+              <!-- Chunk Preview (optional - can be shown on hover or always visible) -->
+              <div class="source-card__preview yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-2" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4;">
+                Chunk preview text will appear here...
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
 
       <!-- Detail View Tab -->
       <div class="tab-pane" id="detailViewPane" style="display: none;">

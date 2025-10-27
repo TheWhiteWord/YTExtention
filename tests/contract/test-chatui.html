@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChatUI Contract Test</title>
+  <link rel="stylesheet" href="../../styles/design-system.css">
+  <link rel="stylesheet" href="../../styles/chat.css">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    
+    #test-results {
+      background: white;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    
+    .test-result {
+      padding: 10px;
+      margin: 5px 0;
+      border-radius: 4px;
+      font-family: monospace;
+    }
+    
+    .test-pass {
+      background: #e6f7e6;
+      color: #16a34a;
+    }
+    
+    .test-fail {
+      background: #ffe6e6;
+      color: #dc2626;
+    }
+    
+    .test-warn {
+      background: #fff4e6;
+      color: #d97706;
+    }
+    
+    #test-container {
+      background: white;
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      min-height: 400px;
+    }
+    
+    h1 {
+      margin-top: 0;
+    }
+    
+    .summary {
+      font-size: 18px;
+      font-weight: bold;
+      margin-top: 20px;
+      padding: 15px;
+      border-radius: 4px;
+    }
+    
+    .summary-pass {
+      background: #e6f7e6;
+      color: #16a34a;
+    }
+    
+    .summary-fail {
+      background: #ffe6e6;
+      color: #dc2626;
+    }
+  </style>
+</head>
+<body>
+  <h1>ChatUI Contract Test</h1>
+  
+  <div id="test-results">
+    <h2>Test Results</h2>
+    <div id="results-list"></div>
+  </div>
+  
+  <div id="test-container">
+    <h2>Test Container</h2>
+    <div id="chat-messages"></div>
+    <div id="chat-progress"></div>
+  </div>
+  
+  <script type="module">
+    // Error handling for module loading
+    window.addEventListener('error', (e) => {
+      if (e.message && e.message.includes('Failed to fetch')) {
+        document.getElementById('results-list').innerHTML = `
+          <div class="test-result test-fail">
+            ❌ MODULE LOADING ERROR<br><br>
+            ES6 modules cannot be loaded via file:// protocol.<br><br>
+            <strong>Solution:</strong><br>
+            1. Start a local web server in the extension root:<br>
+            <code style="background:#f0f0f0;padding:10px;display:block;margin:10px 0;">
+              cd /media/theww/AI/Code/AI/YTExtention<br>
+              python3 -m http.server 8000
+            </code>
+            2. Then open: <a href="http://localhost:8000/tests/contract/test-chatui.html">http://localhost:8000/tests/contract/test-chatui.html</a>
+          </div>
+        `;
+      }
+    });
+
+    import { ChatUI } from '../../lib/ChatUI.js';
+    
+    const resultsContainer = document.getElementById('results-list');
+    let totalTests = 0;
+    let passedTests = 0;
+    let failedTests = 0;
+    
+    function logResult(message, status = 'pass') {
+      const div = document.createElement('div');
+      div.className = `test-result test-${status}`;
+      div.textContent = message;
+      resultsContainer.appendChild(div);
+      
+      if (status === 'pass') passedTests++;
+      if (status === 'fail') failedTests++;
+      totalTests++;
+    }
+    
+    function logSection(title) {
+      const div = document.createElement('div');
+      div.className = 'test-result';
+      div.style.background = '#f0f0f0';
+      div.style.fontWeight = 'bold';
+      div.textContent = `\n=== ${title} ===`;
+      resultsContainer.appendChild(div);
+    }
+    
+    async function runTests() {
+      try {
+        logSection('TEST 1: renderUserMessage() DOM Structure');
+        
+        const chatUI = new ChatUI();
+        const element = chatUI.renderUserMessage('What is backpropagation?');
+        
+        if (!(element instanceof HTMLElement)) {
+          throw new Error('renderUserMessage must return HTMLElement');
+        }
+        logResult('✓ Returns HTMLElement');
+        
+        if (!element.classList.contains('message') || !element.classList.contains('user-message')) {
+          throw new Error('User message must have "message" and "user-message" classes');
+        }
+        logResult('✓ Has correct CSS classes');
+        
+        const content = element.querySelector('.message-content');
+        if (!content || content.textContent !== 'What is backpropagation?') {
+          throw new Error('Message must have .message-content with text');
+        }
+        logResult('✓ Has .message-content with text');
+        
+        const timestamp = element.querySelector('.message-timestamp');
+        if (!timestamp) {
+          throw new Error('Message must have .message-timestamp');
+        }
+        logResult('✓ Has .message-timestamp');
+        
+        logSection('TEST 2: renderAIMessageStreaming() Token Appending');
+        
+        const controller = chatUI.renderAIMessageStreaming();
+        
+        if (!controller || typeof controller !== 'object') {
+          throw new Error('renderAIMessageStreaming must return controller object');
+        }
+        logResult('✓ Returns controller object');
+        
+        if (typeof controller.appendChunk !== 'function') {
+          throw new Error('Controller must have appendChunk() method');
+        }
+        logResult('✓ Has appendChunk() method');
+        
+        if (typeof controller.finish !== 'function') {
+          throw new Error('Controller must have finish() method');
+        }
+        logResult('✓ Has finish() method');
+        
+        if (typeof controller.showError !== 'function') {
+          throw new Error('Controller must have showError() method');
+        }
+        logResult('✓ Has showError() method');
+        
+        // Test appending chunks
+        controller.appendChunk('Backpropagation ');
+        controller.appendChunk('is ');
+        controller.appendChunk('a ');
+        controller.appendChunk('fundamental ');
+        controller.appendChunk('algorithm.');
+        
+        const streamedContent = document.querySelector('.chat-message--ai .message-content');
+        if (!streamedContent || !streamedContent.textContent.includes('fundamental algorithm')) {
+          throw new Error('Chunks must be appended correctly');
+        }
+        logResult('✓ Chunks appended correctly');
+        
+        // Test finish
+        controller.finish([]);
+        if (streamedContent.hasAttribute('data-streaming')) {
+          throw new Error('Streaming attribute must be removed on finish');
+        }
+        logResult('✓ Streaming attribute removed on finish');
+        
+        logSection('TEST 3: renderSources() Citation Cards');
+        
+        const sources = [
+          {
+            videoId: 'video1',
+            title: 'Neural Networks Explained',
+            channelTitle: '3Blue1Brown',
+            chunkNumber: 3,
+            chunkType: 'summary',
+            chunkText: 'Content about backpropagation...',
+            score: 0.87,
+            reRankScore: 92,
+            timestamp: null
+          },
+          {
+            videoId: 'video2',
+            title: 'Gradient Descent Tutorial',
+            channelTitle: 'StatQuest',
+            chunkNumber: 7,
+            chunkType: 'transcript',
+            chunkText: 'Chain rule derivation...',
+            score: 0.82,
+            reRankScore: 88,
+            timestamp: 154.5
+          }
+        ];
+        
+        const sourcesElement = chatUI.renderSources(sources);
+        
+        if (!(sourcesElement instanceof HTMLElement)) {
+          throw new Error('renderSources must return HTMLElement');
+        }
+        logResult('✓ Returns HTMLElement');
+        
+        if (!sourcesElement.classList.contains('sources-container')) {
+          throw new Error('Sources container must have "sources-container" class');
+        }
+        logResult('✓ Has sources-container class');
+        
+        const sourceCards = sourcesElement.querySelectorAll('.source-card');
+        if (sourceCards.length !== 2) {
+          throw new Error(`Expected 2 source cards, got ${sourceCards.length}`);
+        }
+        logResult('✓ Correct number of source cards');
+        
+        const firstCard = sourceCards[0];
+        const sourceNumber = firstCard.querySelector('.source-number');
+        if (!sourceNumber || sourceNumber.textContent !== '1') {
+          throw new Error('Source card must have numbered .source-number');
+        }
+        logResult('✓ Source cards numbered correctly');
+        
+        const sourceTitle = firstCard.querySelector('.source-title');
+        if (!sourceTitle || !sourceTitle.textContent.includes('Neural Networks')) {
+          throw new Error('Source card must have .source-title');
+        }
+        logResult('✓ Source cards have titles');
+        
+        const previewBtn = firstCard.querySelector('.preview-btn');
+        if (!previewBtn) {
+          throw new Error('Source card must have .preview-btn');
+        }
+        logResult('✓ Source cards have preview buttons');
+        
+        const secondCard = sourceCards[1];
+        const secondMeta = secondCard.querySelector('.source-meta');
+        if (secondMeta.textContent.includes('2:34') || secondMeta.textContent.includes('154')) {
+          logResult('✓ Transcript source includes timestamp');
+        } else {
+          logResult('⚠ Transcript source should include timestamp', 'warn');
+        }
+        
+        logSection('TEST 4: showProgressIndicator() 3-Phase Transitions');
+        
+        const phases = ['embedding', 'search', 'streaming'];
+        const expectedMessages = {
+          embedding: '🔍 Searching',
+          search: '📚 Finding',
+          streaming: '✨ Crafting'
+        };
+        
+        for (const phase of phases) {
+          const progressEl = chatUI.showProgressIndicator(phase);
+          
+          if (!(progressEl instanceof HTMLElement)) {
+            throw new Error('showProgressIndicator must return HTMLElement');
+          }
+          
+          const text = progressEl.textContent;
+          if (text.includes(expectedMessages[phase])) {
+            logResult(`✓ Phase "${phase}" has correct message`);
+          } else {
+            logResult(`⚠ Phase "${phase}" should include "${expectedMessages[phase]}"`, 'warn');
+          }
+        }
+        
+        if (typeof chatUI.hideProgressIndicator !== 'function') {
+          throw new Error('ChatUI must have hideProgressIndicator() method');
+        }
+        logResult('✓ Has hideProgressIndicator() method');
+        
+        chatUI.hideProgressIndicator();
+        logResult('✓ Progress indicator can be hidden');
+        
+        logSection('TEST 5: Message Action Buttons');
+        
+        const controller2 = chatUI.renderAIMessageStreaming();
+        controller2.appendChunk('Test answer content');
+        controller2.finish([]);
+        
+        if (typeof chatUI.copyMessage === 'function') {
+          logResult('✓ copyMessage() method exists');
+        } else {
+          logResult('⚠ copyMessage() method not found', 'warn');
+        }
+        
+        if (typeof chatUI.regenerateMessage === 'function') {
+          logResult('✓ regenerateMessage() method exists');
+        } else {
+          logResult('⚠ regenerateMessage() method not found', 'warn');
+        }
+        
+        logSection('TEST 6: Scroll Behavior');
+        
+        if (typeof chatUI.scrollToBottom !== 'function') {
+          throw new Error('ChatUI must have scrollToBottom() method');
+        }
+        logResult('✓ Has scrollToBottom() method');
+        
+        chatUI.renderUserMessage('Test question');
+        chatUI.scrollToBottom();
+        logResult('✓ scrollToBottom() callable');
+        
+        logSection('TEST 7: Error Display');
+        
+        if (typeof chatUI.showError !== 'function') {
+          throw new Error('ChatUI must have showError() method');
+        }
+        logResult('✓ Has showError() method');
+        
+        const errorTypes = [
+          'OllamaOfflineError',
+          'NoVideosError',
+          'NoMatchesError',
+          'StreamingError'
+        ];
+        
+        for (const errorType of errorTypes) {
+          const errorEl = chatUI.showError(errorType, 'Test error message');
+          
+          if (!(errorEl instanceof HTMLElement)) {
+            throw new Error('showError must return HTMLElement');
+          }
+        }
+        logResult('✓ showError() handles all error types');
+        
+        // Final summary
+        const summaryDiv = document.createElement('div');
+        summaryDiv.className = passedTests === totalTests ? 'summary summary-pass' : 'summary summary-fail';
+        summaryDiv.innerHTML = `
+          <strong>TEST SUMMARY</strong><br>
+          Total: ${totalTests} | Passed: ${passedTests} | Failed: ${failedTests}<br>
+          ${passedTests === totalTests ? '✅ ALL TESTS PASSED' : `❌ ${failedTests} TESTS FAILED`}
+        `;
+        resultsContainer.appendChild(summaryDiv);
+        
+      } catch (error) {
+        logResult(`❌ TEST FAILED: ${error.message}`, 'fail');
+        console.error(error);
+        
+        const summaryDiv = document.createElement('div');
+        summaryDiv.className = 'summary summary-fail';
+        summaryDiv.innerHTML = `
+          <strong>TEST SUITE FAILED</strong><br>
+          Error: ${error.message}
+        `;
+        resultsContainer.appendChild(summaryDiv);
+      }
+    }
+    
+    // Run tests on load
+    window.addEventListener('DOMContentLoaded', runTests);
+  </script>
+</body>
+</html>

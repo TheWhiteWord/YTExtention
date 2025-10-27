@@ -210,8 +210,10 @@ class YouTubeExtractor {
         '.ytd-video-view-count-renderer'
       );
 
-      // Use new Phase 3.1 extraction methods
-      const playerData = await this.extractPlayerResponseWithRetry(3, 100, videoId);
+      // Use new Phase 3.1 extraction methods with enhanced retry logic
+      // maxRetries=5 (increased from 3), initialDelay=200ms (increased from 100ms)
+      // Now includes player element waiting (up to 5 seconds before retries)
+      const playerData = await this.extractPlayerResponseWithRetry(5, 200, videoId);
       let initialData = null;
       let metaData = null;
       
@@ -1155,14 +1157,27 @@ class YouTubeExtractor {
    * After SPA navigation, YouTube may not have loaded player response yet.
    * This method retries extraction with exponential backoff.
    * 
-   * @param {number} maxRetries - Maximum number of retry attempts (default: 3)
-   * @param {number} initialDelay - Initial delay in ms (default: 100ms)
+   * Enhanced with player element waiting:
+   * - Waits up to 5 seconds for player element to appear
+   * - Then retries extraction with exponential backoff
+   * - Validates video ID to avoid stale SPA data
+   * 
+   * @param {number} maxRetries - Maximum number of retry attempts (default: 5, increased from 3)
+   * @param {number} initialDelay - Initial delay in ms (default: 200ms, increased from 100ms)
    * @param {string} expectedVideoId - Expected video ID for validation (optional)
    * @returns {Promise<Object|null>} Player response data or null after all retries fail
    */
-  async extractPlayerResponseWithRetry(maxRetries = 3, initialDelay = 100, expectedVideoId = null) {
+  async extractPlayerResponseWithRetry(maxRetries = 5, initialDelay = 200, expectedVideoId = null) {
     let firstMismatch = true; // Track if we've logged the initial detection
     
+    // Step 1: Wait for player element to appear (up to 5 seconds)
+    const playerElement = await this.waitForPlayerElement(5000);
+    if (!playerElement) {
+      console.warn('[YTExtension] ⚠️ Player element never appeared - video may not be ready');
+      // Continue anyway - might work with other methods (ytplayer, script tags)
+    }
+    
+    // Step 2: Retry extraction with exponential backoff
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const data = this.extractPlayerResponse();
       
@@ -1199,15 +1214,46 @@ class YouTubeExtractor {
       
       // No data found - retry with backoff (use debug for intermediate attempts)
       if (attempt < maxRetries) {
-        const delay = initialDelay * Math.pow(2, attempt); // Exponential backoff: 100ms, 200ms, 400ms
+        const delay = initialDelay * Math.pow(2, attempt); // Exponential backoff: 200ms, 400ms, 800ms, 1600ms, 3200ms
         if (attempt === 0) {
-          console.debug(`[YTExtension] Player response not ready, retrying...`);
+          console.debug(`[YTExtension] Player response not ready, retrying in ${delay}ms...`);
         }
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
     
     console.warn(`[YTExtension] ⚠️ Falling back to meta tags (player response unavailable after ${maxRetries + 1} attempts)`);
+    return null;
+  }
+
+  /**
+   * Wait for YouTube player element to appear in DOM
+   * 
+   * YouTube's SPA navigation can cause delays in player initialization.
+   * This method polls for the player element with exponential backoff.
+   * 
+   * @param {number} timeoutMs - Maximum time to wait in milliseconds (default: 5000ms)
+   * @returns {Promise<HTMLElement|null>} Player element or null if timeout
+   */
+  async waitForPlayerElement(timeoutMs = 5000) {
+    const startTime = Date.now();
+    let attempt = 0;
+    
+    while (Date.now() - startTime < timeoutMs) {
+      const player = document.querySelector('#movie_player');
+      
+      if (player) {
+        console.log(`[YTExtension] ✅ Player element found (${Date.now() - startTime}ms)`);
+        return player;
+      }
+      
+      // Exponential backoff: 50ms, 100ms, 200ms, 400ms, 800ms, then cap at 1000ms
+      const delay = Math.min(50 * Math.pow(2, attempt), 1000);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      attempt++;
+    }
+    
+    console.warn(`[YTExtension] ⚠️ Player element not found after ${timeoutMs}ms`);
     return null;
   }
 

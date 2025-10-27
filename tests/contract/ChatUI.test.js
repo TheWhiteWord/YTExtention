@@ -7,6 +7,13 @@
  * CRITICAL: This test MUST FAIL initially (TDD approach)
  */
 
+// Setup JSDOM for ChatUI import
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
+global.document = dom.window.document;
+global.window = dom.window;
+global.HTMLElement = dom.window.HTMLElement;
+
 import { ChatUI } from '../../lib/ChatUI.js';
 
 /**
@@ -285,7 +292,7 @@ function testErrorDisplay() {
 function runAllTests() {
   console.log('╔═══════════════════════════════════════════════════════╗');
   console.log('║  CONTRACT TEST: ChatUI                                ║');
-  console.log('║  Expected: FAIL (component not implemented yet)       ║');
+  console.log('║  Expected: PASS (component implemented)               ║');
   console.log('╚═══════════════════════════════════════════════════════╝');
   
   try {
@@ -306,16 +313,7 @@ function runAllTests() {
   }
 }
 
-// Note: These tests require DOM environment (browser or jsdom)
-// Running in Node.js will fail due to HTMLElement references
-if (typeof window !== 'undefined') {
-  if (import.meta.url === `file://${process.argv[1]}`) {
-    runAllTests().then(code => process.exit(code));
-  }
-} else {
-  console.log('⚠ ChatUI tests require DOM environment (run in browser or with jsdom)');
-  console.log('Expected: FAIL (ChatUI.js not implemented)');
-  process.exit(1);
-}
+// Run tests in Node.js with JSDOM
+runAllTests().then ? runAllTests().then(code => process.exit(code)) : process.exit(runAllTests());
 
 export { runAllTests };

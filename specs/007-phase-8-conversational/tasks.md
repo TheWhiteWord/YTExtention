@@ -159,26 +159,26 @@
   - Make T001 contract test pass
 
 ### UI Components (Parallel after services)
-- [ ] **T017** [P] Chat tab HTML structure in `sidepanel.html`
+- [x] **T017** [P] Chat tab HTML structure in `sidepanel.html`
   - Add "Chat" tab to existing tabs (Library, Organize)
   - Structure: `<div id="chat-tab">` with `<div id="chat-messages">`, `<textarea id="chat-input">`, `<button id="send-btn">`
   - Source card template: `<template id="source-card-template">` (video thumbnail, title, channel, chunk preview, timestamp link)
   - Progress indicator: `<div id="chat-progress">` with 3 phases
 
-- [ ] **T018** [P] ChatUI class - message rendering in `lib/ChatUI.js`
+- [x] **T018** [P] ChatUI class - message rendering in `lib/ChatUI.js`
   - renderUserMessage(content, timestamp) - append user bubble to #chat-messages
   - renderAIMessageStreaming(messageId) - create AI bubble, return appendToken(token) function
   - renderMessageComplete(messageId, sources) - finalize message, append source cards
   - scrollToBottom() - auto-scroll on new messages
   - Follow design-system.css conventions (existing styles)
 
-- [ ] **T019** [P] ChatUI - source attribution cards in `lib/ChatUI.js`
+- [x] **T019** [P] ChatUI - source attribution cards in `lib/ChatUI.js`
   - renderSources(sources) - create citation cards from Source[] array
   - Card structure: Video thumbnail, title, channel, chunk type badge ('Summary'|'Transcript'), similarity score, timestamp link (if transcript)
   - Click handler: Open PreviewModal (reuse lib/PreviewModal.js from Phase 4)
   - Make T006 contract test pass
 
-- [ ] **T020** [P] ChatUI - progress indicators in `lib/ChatUI.js`
+- [x] **T020** [P] ChatUI - progress indicators in `lib/ChatUI.js`
   - showProgressIndicator(phase) - 3 phases from research.md:
     - "🔍 Searching library" (embedding phase)
     - "📚 Finding videos" (search + re-rank phase)
@@ -186,7 +186,7 @@
   - hideProgressIndicator() - remove on completion/error
   - Animate with CSS transitions (styles/design-system.css)
 
-- [ ] **T021** [P] Chat CSS styling in `styles/chat.css` (new file)
+- [x] **T021** [P] Chat CSS styling in `styles/chat.css` (new file)
   - Chat layout: Flex column with messages scrollable, input fixed bottom
   - Message bubbles: User (right-aligned, blue), AI (left-aligned, gray)
   - Source cards: Grid layout, responsive (2 cols desktop, 1 col mobile)
@@ -194,14 +194,14 @@
   - Mobile-friendly: Touch-friendly buttons, responsive text size (NFR-009)
   - Import in sidepanel.html
 
-- [ ] **T022** [P] Message action handlers in `lib/ChatUI.js`
+- [x] **T022** [P] Message action handlers in `lib/ChatUI.js`
   - Copy message: Clipboard API on "Copy" button click
   - Regenerate answer: Call ChatService.regenerateAnswer(messageId)
   - New conversation: Call ChatService.startNewConversation(), clear UI
   - Keyboard shortcuts: Enter to send, Shift+Enter for newline (see T026)
 
 ### Integration & Wiring
-- [ ] **T023** Wire ChatService to sidepanel Chat tab in `sidepanel.js`
+- [x] **T023** Wire ChatService to sidepanel Chat tab in `sidepanel.js`
   - Initialize ChatService, ChatUI, ConversationManager on page load
   - Event: Send button click → ChatService.askQuestion(question, { sessionId, onProgress, onStreamChunk })
   - Event: Progress callback → ChatUI.showProgressIndicator(phase)
@@ -209,7 +209,7 @@
   - Event: Response complete → ChatUI.renderSources(sources)
   - Session management: Persist sessionId in tab state, clear on "New Chat"
 
-- [ ] **T024** Implement error handling UI in `lib/ChatUI.js` and `sidepanel.js`
+- [x] **T024** Implement error handling UI in `lib/ChatUI.js` and `sidepanel.js`
   - OllamaOfflineError → Show "Ollama is offline" message with retry button
   - NoVideosError → Show "No videos in library yet" with link to Library tab
   - NoMatchesError → Show "No relevant videos found" with suggestion to add more videos
@@ -218,14 +218,14 @@
   - ValidationError → Show user-friendly input validation messages
   - Follow error handling patterns from Phase 6 (services/OllamaAvailabilityService.js)
 
-- [ ] **T025** Implement "New Chat" conversation management in `sidepanel.js`
+- [x] **T025** Implement "New Chat" conversation management in `sidepanel.js`
   - Button: "New Chat" (or keyboard shortcut Ctrl+N)
   - Action: ChatService.startNewConversation() → new sessionId
   - UI: Clear #chat-messages, reset input, hide progress
   - State: Archive old conversation (ConversationManager.archiveConversation)
   - Confirmation: If conversation has messages, prompt "Start new chat? (current conversation will be saved)"
 
-- [ ] **T026** Keyboard shortcuts in `sidepanel.js`
+- [x] **T026** Keyboard shortcuts in `sidepanel.js`
   - Enter key: Send message (unless Shift+Enter for multiline)
   - Shift+Enter: Insert newline in textarea
   - Ctrl+N (Cmd+N Mac): New conversation
@@ -237,21 +237,21 @@
 ## Phase 3.4: E2E Validation
 
 ### E2E Test Scenarios (from quickstart.md)
-- [ ] **T027** E2E test - Core functionality scenarios (1-5) in `tests/e2e/chat-core-scenarios.test.js`
+- [x] **T027** E2E test - Core functionality scenarios (1-5) in `tests/e2e/chat-core-scenarios.test.js`
   - **Scenario 1**: First question → Verify answer generated, sources shown, latency <20s
   - **Scenario 2**: Follow-up question → Verify conversation context used, latency <25s (includes transcript search per NFR-005)
   - **Scenario 3**: Source preview → Click source card → PreviewModal opens with video metadata
   - **Scenario 4**: New conversation → Start new chat → Old conversation archived, new sessionId
   - **Scenario 5**: Message actions → Copy message, regenerate answer → Verify clipboard, new response
 
-- [ ] **T028** E2E test - Edge case scenarios (6-10) in `tests/e2e/chat-edge-cases.test.js`
+- [x] **T028** E2E test - Edge case scenarios (6-10) in `tests/e2e/chat-edge-cases.test.js`
   - **Scenario 6**: No videos in library → NoVideosError shown with link to Library tab
   - **Scenario 7**: Ollama offline → OllamaOfflineError shown with retry button
   - **Scenario 8**: No matching videos → NoMatchesError shown with helpful suggestion
   - **Scenario 9**: Long conversation (>10 messages) → Verify summarization, token budget maintained
   - **Scenario 10**: Mobile responsive UI → Test on 375px viewport, verify touch-friendly buttons
 
-- [ ] **T029** Performance & quality validation in `tests/performance/chat-performance.test.js`
+- [x] **T029** Performance & quality validation in `tests/performance/chat-performance.test.js`
   - **Performance Test 1**: Initial question latency <20s (NFR-005)
   - **Performance Test 2**: Transcript extraction <5s per video (NFR-006)
   - **Performance Test 3**: Re-ranking <1s for 10 items (NFR-006)

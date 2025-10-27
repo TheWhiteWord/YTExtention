@@ -200,7 +200,7 @@ class YouTubeCollectionsBackground {
   async initializeDatabase() {
     return new Promise((resolve, reject) => {
       const dbName = 'YouTubeCollections';
-      const version = 4; // Bumped from 3 to force schema recreation
+      const version = 7; // Phase 8: Fixed conversation store schema (sessionId keyPath) - forced migration
       
       const request = indexedDB.open(dbName, version);
       
@@ -218,6 +218,8 @@ class YouTubeCollectionsBackground {
       request.onupgradeneeded = (event) => {
         console.log('🔧 Database schema upgrade needed:', event.oldVersion, '→', event.newVersion);
         const db = event.target.result;
+        const oldVersion = event.oldVersion;
+        const newVersion = event.newVersion;
         
         // Create videoEntries store
         if (!db.objectStoreNames.contains('videoEntries')) {
@@ -292,6 +294,52 @@ class YouTubeCollectionsBackground {
         if (!db.objectStoreNames.contains('preferences')) {
           db.createObjectStore('preferences', { keyPath: 'id' });
           console.log('✅ Preferences store created');
+        }
+        
+        // Phase 8: Conversational Chat stores
+        // v5→v6→v7 migration: Fix conversation store schema
+        if (oldVersion < 7 && oldVersion >= 5) {
+          console.log(`🔄 Migrating v${oldVersion}→v7: Fixing conversation store schema...`);
+          
+          // Delete and recreate conversations store with correct keyPath
+          if (db.objectStoreNames.contains('conversations')) {
+            db.deleteObjectStore('conversations');
+            console.log('🗑️ Deleted old conversations store');
+          }
+          
+          if (db.objectStoreNames.contains('messages')) {
+            db.deleteObjectStore('messages');
+            console.log('🗑️ Deleted old messages store');
+          }
+          
+          if (db.objectStoreNames.contains('transcriptChunks')) {
+            db.deleteObjectStore('transcriptChunks');
+            console.log('🗑️ Deleted old transcriptChunks store');
+          }
+        }
+        
+        // Create conversations store (v5+, fixed in v6)
+        if (!db.objectStoreNames.contains('conversations')) {
+          const store = db.createObjectStore('conversations', { keyPath: 'sessionId' });
+          store.createIndex('createdAt', 'createdAt', { unique: false });
+          store.createIndex('status', 'status', { unique: false });
+          store.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
+          console.log('✅ Conversations store created (Phase 8)');
+        }
+        
+        if (!db.objectStoreNames.contains('messages')) {
+          const store = db.createObjectStore('messages', { keyPath: 'messageId' });
+          store.createIndex('sessionId', 'sessionId', { unique: false });
+          store.createIndex('timestamp', 'timestamp', { unique: false });
+          store.createIndex('senderType', 'senderType', { unique: false });
+          console.log('✅ Messages store created (Phase 8)');
+        }
+        
+        if (!db.objectStoreNames.contains('transcriptChunks')) {
+          const store = db.createObjectStore('transcriptChunks', { keyPath: ['videoId', 'chunkNumber'] });
+          store.createIndex('videoId', 'videoId', { unique: false });
+          store.createIndex('extractionDate', 'extractionDate', { unique: false });
+          console.log('✅ TranscriptChunks store created (Phase 8)');
         }
         
         console.log('✅ Database schema setup complete');

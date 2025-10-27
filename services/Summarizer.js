@@ -368,7 +368,9 @@ class Summarizer {
    * @private
    */
   async _synthesizeChapterSummary(combinedText, chapter, chapterIndex) {
-    const prompt = `Synthesize these chunk summaries into a coherent chapter summary for "${chapter.title}": /no_think
+    const prompt = `/no_think
+
+Synthesize these chunk summaries into a coherent chapter summary for "${chapter.title}":
 
 ${combinedText}
 
@@ -442,7 +444,9 @@ Provide a concise summary (3-5 sentences) capturing the main points.`;
     
     console.log(`📏 Final synthesis: ${sectionCount} sections, ${totalChars} chars → "${lengthGuidance}"`);
     
-    const prompt = `Synthesize these ${sectionCount} section summaries into a unified, comprehensive video summary. /no_think
+    const prompt = `/no_think
+
+Synthesize these ${sectionCount} section summaries into a unified, comprehensive video summary.
 
 ${combinedText}
 
@@ -491,7 +495,7 @@ Begin your response with the summary now:`;
    * @private
    */
   _buildPrompt(type, data) {
-    let prompt = 'You are an expert content analyst. Create a clear, content-focused summary. /no_think\n\n';
+    let prompt = '/no_think\n\nYou are an expert content analyst. Create a clear, content-focused summary.\n\n';
     
     // Determine appropriate summary length based on content
     let lengthGuidance = this._getAdaptiveLengthGuidance(type, data);

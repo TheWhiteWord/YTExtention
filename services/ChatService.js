@@ -110,10 +110,10 @@ class ChatService {
     this.collectionRepository = new CollectionRepository();
     
     // Configuration
-    this.chatModel = options.chatModel || 'qwen3:4b';
+    this.chatModel = options.chatModel || 'qwen3:4B';
     this.defaultTemperature = options.temperature || 0.7;
     this.topK = options.topK || 5;
-    this.minSimilarity = options.minSimilarity || 0.7;
+    this.minSimilarity = options.minSimilarity || 0.3; // Lowered from 0.7 for better recall
     this.candidatesForReRank = options.candidatesForReRank || 10;
     this.debug = options.debug || false;
     
@@ -572,6 +572,7 @@ class ChatService {
             { role: 'user', content: prompt }
           ],
           stream: true,
+          think: false,
           options: {
             temperature
           }
@@ -586,6 +587,7 @@ class ChatService {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let fullResponse = '';
+      let inThinkBlock = false;  // Track if we're inside <think> tags
       
       while (true) {
         const { done, value } = await reader.read();
@@ -606,13 +608,31 @@ class ChatService {
           try {
             const data = JSON.parse(line);
             
-            if (data.message && data.message.content) {
-              const token = data.message.content;
+            // /api/generate uses 'response' field, /api/chat uses 'message.content'
+            const token = data.response || data.message?.content;
+            
+            if (token) {
               fullResponse += token;
               
-              // Stream callback
-              if (onStreamChunk) {
-                onStreamChunk(token);
+              // Filter thinking tags in real-time for streaming display
+              let displayToken = token;
+              
+              // Check for opening think tag
+              if (token.includes('<think>')) {
+                inThinkBlock = true;
+                displayToken = token.split('<think>')[0];  // Only show content before tag
+              }
+              
+              // Check for closing think tag
+              if (token.includes('</think>')) {
+                inThinkBlock = false;
+                const parts = token.split('</think>');
+                displayToken = parts[1] || '';  // Only show content after tag
+              }
+              
+              // Stream callback (skip content inside think blocks)
+              if (onStreamChunk && !inThinkBlock && displayToken) {
+                onStreamChunk(displayToken);
               }
             }
             
@@ -629,6 +649,13 @@ class ChatService {
       if (!fullResponse) {
         throw new StreamingError('Received empty response from Ollama');
       }
+      
+      // Clean thinking tags (defensive measure for older Ollama versions)
+      // With think=false API parameter, Qwen3 should not output <think> blocks
+      // Remove all <think>...</think> blocks including empty ones and surrounding whitespace
+      fullResponse = fullResponse
+        .replace(/<think>[\s\S]*?<\/think>\s*/gi, '')
+        .trim();
       
       return fullResponse;
       

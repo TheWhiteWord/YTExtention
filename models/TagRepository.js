@@ -28,7 +28,7 @@ import { Tag } from './Tag.js';
  */
 export class TagRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 4); // Consolidated database v4
+    super('YouTubeCollections', 7); // Phase 8: Updated to match conversational chat schema
   }
 
   /**

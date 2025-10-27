@@ -81,7 +81,9 @@ class RAGService {
    */
   buildPrompt(context, question, conversationHistory = []) {
     // System instructions
-    let prompt = `You are a helpful AI assistant answering questions about the user's YouTube video library.
+    let prompt = `/no_think
+
+You are a helpful AI assistant answering questions about the user's YouTube video library.
 
 Your task:
 - Answer the user's question using ONLY the context provided below

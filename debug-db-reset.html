@@ -92,7 +92,7 @@
 
   <script>
     const DB_NAME = 'YouTubeCollections';
-    const DB_VERSION = 4;
+    const DB_VERSION = 6; // Phase 8: Fixed conversation store schema (sessionId keyPath)
     const REQUIRED_STORES = [
       'videoEntries',
       'collections',
@@ -101,7 +101,11 @@
       'userQueries',
       'knowledgeConnections',
       'uiState',
-      'preferences'
+      'preferences',
+      // Phase 8: Conversational Chat
+      'conversations',
+      'messages',
+      'transcriptChunks'
     ];
 
     function showStatus(message, type = 'info') {
@@ -346,6 +350,27 @@
           // preferences store
           if (!db.objectStoreNames.contains('preferences')) {
             db.createObjectStore('preferences', { keyPath: 'id' });
+          }
+          
+          // Phase 8: Conversational Chat stores
+          if (!db.objectStoreNames.contains('conversations')) {
+            const store = db.createObjectStore('conversations', { keyPath: 'sessionId' });
+            store.createIndex('createdAt', 'createdAt', { unique: false });
+            store.createIndex('status', 'status', { unique: false });
+            store.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
+          }
+          
+          if (!db.objectStoreNames.contains('messages')) {
+            const store = db.createObjectStore('messages', { keyPath: 'messageId' });
+            store.createIndex('sessionId', 'sessionId', { unique: false });
+            store.createIndex('timestamp', 'timestamp', { unique: false });
+            store.createIndex('senderType', 'senderType', { unique: false });
+          }
+          
+          if (!db.objectStoreNames.contains('transcriptChunks')) {
+            const store = db.createObjectStore('transcriptChunks', { keyPath: ['videoId', 'chunkNumber'] });
+            store.createIndex('videoId', 'videoId', { unique: false });
+            store.createIndex('extractionDate', 'extractionDate', { unique: false });
           }
           
         } catch (error) {

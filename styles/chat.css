@@ -1,0 +1,581 @@
+/**
+ * YouTube Knowledge Shelf - Chat Interface Styles
+ * =======================================================================
+ * 
+ * Phase 8 - Conversational Chat RAG UI Components
+ * Styles for chat messages, source cards, and progress indicators
+ * 
+ * Version: 1.0.0 - Phase 8
+ * Compatible: Chrome Extension MV3, Vanilla JavaScript
+ */
+
+/* Additional color variables for error states (T024) */
+:root {
+  --yt-shelf-danger: var(--yt-shelf-error);              /* Alias for consistency */
+  --yt-shelf-danger-light: #FEE2E2;                      /* Light error background */
+  --yt-shelf-danger-dark: #B91C1C;                       /* Dark error text */
+  --yt-shelf-warning-light: #FEF3C7;                     /* Light warning background */
+  --yt-shelf-info-light: #DBEAFE;                        /* Light info background */
+}
+
+/* =======================================================================
+   1. Chat Interface Layout
+   ======================================================================= */
+
+.chat-interface {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--yt-shelf-space-2);
+  margin-bottom: var(--yt-shelf-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--yt-shelf-space-3);
+}
+
+.chat-input-container {
+  display: flex;
+  gap: var(--yt-shelf-space-2);
+  margin-top: auto;
+  padding-top: var(--yt-shelf-space-3);
+  border-top: 1px solid var(--yt-shelf-gray-100);
+}
+
+.chat-input-container textarea {
+  flex: 1;
+}
+
+/* =======================================================================
+   2. Chat Messages
+   ======================================================================= */
+
+.chat-message {
+  margin-bottom: var(--yt-shelf-space-3);
+  padding: var(--yt-shelf-space-3);
+  border-radius: var(--yt-shelf-radius-md);
+  max-width: 85%;
+  word-wrap: break-word;
+}
+
+.chat-message--user {
+  background: var(--yt-shelf-primary-light);
+  margin-left: auto;
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+}
+
+.chat-message--assistant {
+  background: var(--yt-shelf-surface-secondary);
+  margin-right: auto;
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+}
+
+.chat-message--ai {
+  background: var(--yt-shelf-surface-secondary);
+  margin-right: auto;
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+  border-left: 3px solid var(--yt-shelf-primary);
+}
+
+/* Message Header (timestamp, sender type) */
+.chat-message__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--yt-shelf-space-2);
+  font-size: var(--yt-shelf-font-size-xs);
+  color: var(--yt-shelf-gray-600);
+}
+
+/* Message Content */
+.chat-message__content {
+  line-height: 1.6;
+  font-size: var(--yt-shelf-font-size-sm);
+  white-space: pre-wrap;
+}
+
+/* Message Actions (Copy, Regenerate) */
+.chat-message__actions {
+  display: flex;
+  gap: var(--yt-shelf-space-2);
+  margin-top: var(--yt-shelf-space-2);
+  padding-top: var(--yt-shelf-space-2);
+  border-top: 1px solid var(--yt-shelf-gray-100);
+}
+
+.chat-message__action-btn {
+  font-size: var(--yt-shelf-font-size-xs);
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px solid var(--yt-shelf-gray-200);
+  border-radius: var(--yt-shelf-radius-sm);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: var(--yt-shelf-font-family);
+  font-weight: var(--yt-shelf-font-weight-medium);
+  color: var(--yt-shelf-gray-700);
+}
+
+.chat-message__action-btn:hover {
+  background: var(--yt-shelf-gray-50);
+  border-color: var(--yt-shelf-primary);
+  color: var(--yt-shelf-primary);
+}
+
+.chat-message__action-btn:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--yt-shelf-primary-light);
+}
+
+/* =======================================================================
+   3. Source Attribution Cards
+   ======================================================================= */
+
+.chat-message__sources {
+  margin-top: var(--yt-shelf-space-3);
+  padding-top: var(--yt-shelf-space-3);
+  border-top: 1px solid var(--yt-shelf-gray-100);
+}
+
+.chat-message__sources-title {
+  font-size: var(--yt-shelf-font-size-xs);
+  font-weight: var(--yt-shelf-font-weight-semibold);
+  color: var(--yt-shelf-gray-600);
+  margin-bottom: var(--yt-shelf-space-2);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Source Cards Grid - Responsive Layout */
+.source-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--yt-shelf-space-2);
+}
+
+@media (min-width: 768px) {
+  .source-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Individual Source Card */
+.source-card {
+  transition: all 0.2s ease;
+  border: 1px solid var(--yt-shelf-gray-100);
+  cursor: pointer;
+}
+
+.source-card:hover {
+  border-color: var(--yt-shelf-primary);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  transform: translateY(-1px);
+}
+
+.source-card__thumbnail {
+  width: 120px;
+  flex-shrink: 0;
+}
+
+.source-thumbnail-img {
+  width: 100%;
+  height: 68px;
+  object-fit: cover;
+  border-radius: var(--yt-shelf-radius-sm);
+  background: var(--yt-shelf-gray-200);
+}
+
+.source-card__title {
+  font-weight: var(--yt-shelf-font-weight-medium);
+  font-size: var(--yt-shelf-font-size-sm);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--yt-shelf-gray-800);
+}
+
+.source-card__channel {
+  font-size: var(--yt-shelf-font-size-xs);
+  color: var(--yt-shelf-gray-600);
+}
+
+/* Chunk Type Badge (Summary | Transcript) */
+.source-card__chunk-type {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: var(--yt-shelf-radius-sm);
+  font-size: var(--yt-shelf-font-size-xs);
+  font-weight: var(--yt-shelf-font-weight-medium);
+  background-color: var(--yt-shelf-primary-light);
+  color: var(--yt-shelf-primary-dark);
+}
+
+.source-card__chunk-type--transcript {
+  background-color: var(--yt-shelf-info);
+  color: white;
+}
+
+.source-card__chunk-type--summary {
+  background-color: var(--yt-shelf-primary-light);
+  color: var(--yt-shelf-primary-dark);
+}
+
+/* Similarity Score */
+.source-card__score {
+  font-size: var(--yt-shelf-font-size-xs);
+  color: var(--yt-shelf-gray-500);
+}
+
+.source-score-value {
+  font-weight: var(--yt-shelf-font-weight-medium);
+  color: var(--yt-shelf-success);
+}
+
+/* Timestamp Link (for transcript chunks) */
+.source-card__timestamp {
+  font-size: var(--yt-shelf-font-size-xs);
+  color: var(--yt-shelf-primary);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.source-card__timestamp:hover {
+  color: var(--yt-shelf-primary-hover);
+  text-decoration: underline;
+}
+
+/* Chunk Preview Text */
+.source-card__preview {
+  font-size: var(--yt-shelf-font-size-xs);
+  color: var(--yt-shelf-gray-600);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* =======================================================================
+   4. Progress Indicator (3 Phases)
+   ======================================================================= */
+
+#chat-progress {
+  text-align: center;
+  padding: var(--yt-shelf-space-3);
+  background: var(--yt-shelf-primary-light);
+  border-radius: var(--yt-shelf-radius-md);
+  margin-bottom: var(--yt-shelf-space-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--yt-shelf-space-2);
+}
+
+#chat-progress-text {
+  font-size: var(--yt-shelf-font-size-sm);
+  color: var(--yt-shelf-primary-dark);
+  font-weight: var(--yt-shelf-font-weight-medium);
+}
+
+/* Phase-specific progress states */
+.chat-progress--embedding {
+  background: linear-gradient(90deg, var(--yt-shelf-primary-light) 0%, var(--yt-shelf-primary-light) 100%);
+}
+
+.chat-progress--search {
+  background: linear-gradient(90deg, var(--yt-shelf-info) 0%, rgba(59, 130, 246, 0.2) 100%);
+}
+
+.chat-progress--streaming {
+  background: linear-gradient(90deg, var(--yt-shelf-success) 0%, rgba(34, 197, 94, 0.2) 100%);
+}
+
+/* =======================================================================
+   5. Welcome Message
+   ======================================================================= */
+
+#chatWelcome {
+  animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =======================================================================
+   6. Mobile Responsiveness (NFR-009)
+   ======================================================================= */
+
+@media (max-width: 640px) {
+  .chat-message {
+    max-width: 90%;
+  }
+
+  .source-card {
+    font-size: var(--yt-shelf-font-size-sm);
+  }
+
+  .source-card__thumbnail {
+    width: 100px;
+  }
+
+  .source-thumbnail-img {
+    height: 56px;
+  }
+
+  .chat-input-container {
+    flex-direction: column;
+  }
+
+  .chat-input-container button {
+    width: 100%;
+  }
+
+  /* Single column for source cards on mobile */
+  .source-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =======================================================================
+   7. Error Messages (T024)
+   ======================================================================= */
+
+.chat-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--yt-shelf-space-3);
+  padding: var(--yt-shelf-space-3);
+  background: var(--yt-shelf-surface-secondary);
+  border-left: 4px solid var(--yt-shelf-danger);
+  border-radius: var(--yt-shelf-radius-md);
+  margin-bottom: var(--yt-shelf-space-3);
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.chat-error__icon {
+  font-size: 32px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.chat-error__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-error__title {
+  font-size: var(--yt-shelf-font-size-md);
+  font-weight: var(--yt-shelf-font-weight-semibold);
+  color: var(--yt-shelf-gray-800);
+  margin-bottom: var(--yt-shelf-space-1);
+}
+
+.chat-error__message {
+  font-size: var(--yt-shelf-font-size-sm);
+  color: var(--yt-shelf-gray-600);
+  line-height: 1.5;
+  margin-bottom: var(--yt-shelf-space-2);
+}
+
+.chat-error__action {
+  margin-top: var(--yt-shelf-space-2);
+}
+
+/* Error type-specific styling */
+.chat-error[data-error-type="OllamaOfflineError"] {
+  border-left-color: var(--yt-shelf-warning);
+}
+
+.chat-error[data-error-type="NoVideosError"] {
+  border-left-color: var(--yt-shelf-info);
+}
+
+.chat-error[data-error-type="NoMatchesError"] {
+  border-left-color: var(--yt-shelf-warning);
+}
+
+.chat-error[data-error-type="TranscriptNotAvailableError"] {
+  border-left-color: var(--yt-shelf-info);
+  background: var(--yt-shelf-info-light);
+}
+
+/* Error in streaming message bubble */
+.chat-message--error {
+  background: var(--yt-shelf-danger-light);
+  border-left-color: var(--yt-shelf-danger);
+}
+
+.chat-message__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--yt-shelf-space-2);
+}
+
+.chat-message__error-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.chat-message__error-text {
+  font-size: var(--yt-shelf-font-size-sm);
+  color: var(--yt-shelf-danger-dark);
+  line-height: 1.5;
+}
+
+/* =======================================================================
+   8. Accessibility & Touch-Friendly
+   ======================================================================= */
+
+/* Minimum touch target size (44x44px per WCAG 2.1) */
+.chat-message__action-btn {
+  min-height: 36px;
+  min-width: 60px;
+}
+
+#send-btn {
+  min-height: 44px;
+  min-width: 80px;
+}
+
+/* Focus visible for keyboard navigation */
+.chat-message__action-btn:focus-visible,
+#send-btn:focus-visible,
+#chat-input:focus-visible {
+  outline: 2px solid var(--yt-shelf-primary);
+  outline-offset: 2px;
+}
+
+/* Screen reader only text */
+.chat-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* =======================================================================
+   9. Video Overlay Modal (for source preview in chat)
+   ======================================================================= */
+
+.video-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10000;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 200ms ease, visibility 200ms ease;
+}
+
+.video-overlay.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.video-overlay__backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+}
+
+.video-overlay__content {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  width: 90%;
+  max-width: 700px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.video-overlay__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--yt-shelf-space-3);
+  border-bottom: 1px solid var(--yt-shelf-gray-100);
+  background: var(--yt-shelf-gray-50);
+}
+
+.video-overlay__header h3 {
+  margin: 0;
+  font-size: var(--yt-shelf-font-size-lg);
+  font-weight: 600;
+  color: var(--yt-shelf-gray-900);
+}
+
+.video-overlay__close {
+  background: none;
+  border: none;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--yt-shelf-gray-600);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.video-overlay__close:hover {
+  background: var(--yt-shelf-gray-200);
+  color: var(--yt-shelf-gray-900);
+}
+
+.video-overlay__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--yt-shelf-space-4);
+}
+
+/* Reuse existing detail view styles within overlay */
+.video-overlay__body .detail-hero,
+.video-overlay__body .detail-section,
+.video-overlay__body .detail-metadata,
+.video-overlay__body .detail-actions {
+  /* Styles already defined in main CSS */
+}
