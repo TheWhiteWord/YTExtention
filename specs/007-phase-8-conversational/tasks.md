@@ -84,38 +84,38 @@
 ## Phase 3.3: Core Implementation (ONLY after tests are failing)
 
 ### Data Layer (Sequential - DB dependencies)
-- [ ] **T007** IndexedDB v4 → v5 migration script in `models/VideoEntryRepository.js` (extend getDatabase() upgrade handler)
+- [x] **T007** IndexedDB v4 → v5 migration script in `models/VideoEntryRepository.js` (extend getDatabase() upgrade handler)
   - Add 3 new object stores: conversations (keyPath: sessionId), messages (keyPath: messageId, index: sessionId), transcriptChunks (keyPath: [videoId, chunkNumber], index: videoId)
   - Migration script: Preserve existing videoEntries, categories, tags, knowledgeConnections, collections
   - Validation: Check schema matches data-model.md entity definitions
   - **NO backward compatibility needed** (fresh install assumption per user preference)
 
-- [ ] **T008** [P] TranscriptChunkRepository CRUD in `models/TranscriptChunkRepository.js` (follow VideoEntryRepository.js patterns)
+- [x] **T008** [P] TranscriptChunkRepository CRUD in `models/TranscriptChunkRepository.js` (follow VideoEntryRepository.js patterns)
   - saveChunks(videoId, chunks) - bulk insert with transaction
   - getChunksByVideoId(videoId) - retrieve all chunks for video
   - deleteChunks(videoId) - cascade delete when video removed
   - getChunkWithEmbedding(videoId, chunkNumber) - fetch with Float32Array embedding
 
-- [ ] **T009** [P] Extend UserQueryRepository for conversations/messages in `models/UserQueryRepository.js`
+- [x] **T009** [P] Extend UserQueryRepository for conversations/messages in `models/UserQueryRepository.js`
   - **NOTE**: UserQueryRepository already exists and handles conversation queries (see existing file: models/UserQueryRepository.js)
   - createConversation(sessionId, metadata) - initialize new session
   - saveMessage(message) - store user/AI messages
   - getMessages(sessionId, limit) - paginated retrieval
   - archiveConversation(sessionId) - soft delete (set archivedAt timestamp)
 
-- [ ] **T010** [P] Entity validators in `models/validators.js` (new file)
+- [x] **T010** [P] Entity validators in `models/validators.js` (new file)
   - validateConversation(conversation) - check required fields (sessionId, createdAt, status)
   - validateMessage(message) - validate senderType ('user'|'ai'), content, sources array
   - validateTranscriptChunk(chunk) - validate videoId, chunkNumber, transcriptText, embedding (Float32Array[768])
   - validateSource(source) - validate video metadata + score + chunkType
 
-- [ ] **T011** Integration test - Data persistence in `tests/integration/conversation-persistence.test.js`
+- [x] **T011** Integration test - Data persistence in `tests/integration/conversation-persistence.test.js`
   - Test full flow: Create conversation → Add messages → Archive → Retrieve history
   - Verify indexes work (sessionId lookup, videoId cascade delete)
   - Test concurrent writes (user message + AI message same session)
 
 ### Core Services (Dependency Order - Bottom-Up)
-- [ ] **T012** TranscriptExtractor implementation in `services/TranscriptExtractor.js`
+- [x] **T012** TranscriptExtractor implementation in `services/TranscriptExtractor.js`
   - **REUSE EXISTING** - YouTubeExtractor.extractTranscript() already exists (content-scripts/YouTubeExtractor.js lines 497-717)
   - Create service wrapper that calls existing YouTubeExtractor.extractTranscript(videoId) via content script messaging
   - Add chunking logic: ~30-second segments, sentence boundaries, 5-10 word overlap (existing method returns full segments)
@@ -123,28 +123,28 @@
   - Error handling: TranscriptNotAvailableError, video unavailable
   - Make T004 contract test pass
 
-- [ ] **T013** RAGService implementation in `services/RAGService.js`
-  - buildContext(query, videoMatches, conversationHistory, options) - assemble 6000-token context from chunks
+- [x] **T013** RAGService implementation in `services/RAGService.js`
+  - buildContext(sources, maxTokens) - assemble 6000-token context from chunks
   - buildPrompt(context) - use PromptTemplates pattern (see services/PromptTemplates.js)
   - applyMetadataBoosting(matches, categories, tags, collections) - multiplicative boost (20% category, 10% tags, 15% collection per research.md)
   - Token counting: Estimate ~4 chars/token, truncate to budget
   - Make T002 contract test pass
 
-- [ ] **T014** ReRankingService implementation in `services/ReRankingService.js`
+- [x] **T014** ReRankingService implementation in `services/ReRankingService.js`
   - reRank(query, candidates, topK) - use Ollama qwen3:4b for scoring (see research.md decision #4)
   - Prompt: "Given query: {query}, score relevance (0-100) for each passage: {candidates}"
   - Performance target: <1s for 10 items (NFR-006)
   - Fallback: If Ollama fails, return original embedding scores
   - Make T003 contract test pass
 
-- [ ] **T015** ConversationManager implementation in `lib/ConversationManager.js`
+- [x] **T015** ConversationManager implementation in `lib/ConversationManager.js`
   - createConversation() - generate sessionId (UUID), initialize metadata
   - addMessage(sessionId, senderType, content, sources) - store with messageId
   - getConversationHistory(sessionId, includeArchived) - retrieve with message order
   - Conversation summarization: Reuse Summarizer.js with sliding window strategy (messages <10: all, ≥10: summarize 1-7, keep last 3 full per research.md decision #5)
   - Make T005 contract test pass
 
-- [ ] **T016** ChatService implementation in `services/ChatService.js`
+- [x] **T016** ChatService implementation in `services/ChatService.js`
   - askQuestion(question, options) - orchestrate full RAG pipeline:
     1. Generate query embedding (EmbeddingService)
     2. Semantic search (EmbeddingStore.searchSimilar)

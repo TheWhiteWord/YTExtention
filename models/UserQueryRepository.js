@@ -6,16 +6,16 @@
  * conversational features. Stores user queries, AI responses, and learning
  * analytics for the YouTube Knowledge Shelf.
  * 
- * NEW FILE - No conflicts with existing functionality
+ * EXTENDED for Phase 8: Added conversation/message management methods
  * 
- * Version: 1.0.0 - Architecture Realignment
+ * Version: 2.0.0 - Phase 8 Conversational Chat
  * Target: Chrome Extension MV3, IndexedDB, Vanilla JavaScript
  */
 
 class UserQueryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 4;
+    this.version = 5; // Updated for Phase 8
   }
 
   /**
@@ -41,15 +41,52 @@ class UserQueryRepository {
     
     return await openDB(this.dbName, this.version, {
       upgrade(db, oldVersion, newVersion) {
-        console.log(`📊 Setting up UserQuery database v${newVersion}`);
+        console.log(`📊 Setting up UserQuery database v${newVersion} (from v${oldVersion})`);
         
         // The main VideoEntryRepository handles the complete schema setup
         // This is just a safety check in case UserQuery is accessed first
+        
+        // Original userQueries store
         if (!db.objectStoreNames.contains('userQueries')) {
           const queryStore = db.createObjectStore('userQueries', { keyPath: 'queryId' });
           queryStore.createIndex('bySession', 'sessionId');
           queryStore.createIndex('byIntent', 'intent');
           queryStore.createIndex('byCreatedAt', 'createdAt');
+        }
+        
+        // Phase 8: Conversational chat stores (v5)
+        if (oldVersion < 5) {
+          // Create conversations store
+          if (!db.objectStoreNames.contains('conversations')) {
+            const conversationsStore = db.createObjectStore('conversations', {
+              keyPath: 'sessionId'
+            });
+            conversationsStore.createIndex('createdAt', 'createdAt', { unique: false });
+            conversationsStore.createIndex('status', 'status', { unique: false });
+            conversationsStore.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
+            console.log('✅ Conversations store created');
+          }
+          
+          // Create messages store
+          if (!db.objectStoreNames.contains('messages')) {
+            const messagesStore = db.createObjectStore('messages', {
+              keyPath: 'messageId'
+            });
+            messagesStore.createIndex('sessionId', 'sessionId', { unique: false });
+            messagesStore.createIndex('timestamp', 'timestamp', { unique: false });
+            messagesStore.createIndex('senderType', 'senderType', { unique: false });
+            console.log('✅ Messages store created');
+          }
+          
+          // Create transcriptChunks store
+          if (!db.objectStoreNames.contains('transcriptChunks')) {
+            const transcriptStore = db.createObjectStore('transcriptChunks', {
+              keyPath: ['videoId', 'chunkNumber']
+            });
+            transcriptStore.createIndex('videoId', 'videoId', { unique: false });
+            transcriptStore.createIndex('extractionDate', 'extractionDate', { unique: false });
+            console.log('✅ TranscriptChunks store created');
+          }
         }
       }
     });
@@ -527,6 +564,297 @@ class UserQueryRepository {
     
     console.log(`Cleaned up ${oldQueries.length} old queries (older than ${retentionDays} days)`);
     return oldQueries.length;
+  }
+
+  // ========== Phase 8: Conversation Management Methods ==========
+
+  /**
+   * Create new conversation session
+   * 
+   * @param {string} sessionId - UUID v4 for session
+   * @param {Object} metadata - Optional metadata (e.g., startedFrom)
+   * @returns {Promise<Conversation>} Created conversation object
+   * 
+   * @example
+   * const conversation = await repo.createConversation(
+   *   crypto.randomUUID(),
+   *   { startedFrom: 'sidepanel' }
+   * );
+   */
+  async createConversation(sessionId, metadata = {}) {
+    if (!sessionId || typeof sessionId !== 'string') {
+      throw new Error('sessionId is required and must be string');
+    }
+    
+    // Validate UUID v4 format
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(sessionId)) {
+      throw new Error('sessionId must be valid UUID v4');
+    }
+
+    const db = await this.getDatabase();
+    
+    const now = Date.now();
+    const conversation = {
+      sessionId,
+      createdAt: now,
+      lastMessageAt: now,
+      messageCount: 0,
+      status: 'active',
+      summary: null,
+      metadata: metadata || {}
+    };
+
+    await db.add('conversations', conversation);
+    console.log('✅ Conversation created:', sessionId);
+    
+    return conversation;
+  }
+
+  /**
+   * Save message to conversation
+   * 
+   * @param {Object} message - Message object with required fields
+   * @returns {Promise<Message>} Saved message
+   * 
+   * @example
+   * const message = await repo.saveMessage({
+   *   messageId: crypto.randomUUID(),
+   *   sessionId: conversation.sessionId,
+   *   senderType: 'user',
+   *   content: 'What is this video about?',
+   *   timestamp: Date.now()
+   * });
+   */
+  async saveMessage(message) {
+    if (!message || typeof message !== 'object') {
+      throw new Error('message is required and must be object');
+    }
+    
+    // Validate required fields
+    const required = ['messageId', 'sessionId', 'senderType', 'content', 'timestamp'];
+    for (const field of required) {
+      if (!message[field]) {
+        throw new Error(`message.${field} is required`);
+      }
+    }
+    
+    // Validate senderType
+    if (!['user', 'ai'].includes(message.senderType)) {
+      throw new Error('message.senderType must be "user" or "ai"');
+    }
+    
+    // Validate content length
+    if (message.content.length === 0) {
+      throw new Error('message.content cannot be empty');
+    }
+    
+    if (message.content.length > 10000) {
+      throw new Error('message.content cannot exceed 10,000 characters');
+    }
+
+    const db = await this.getDatabase();
+    
+    // Verify conversation exists
+    const conversation = await db.get('conversations', message.sessionId);
+    if (!conversation) {
+      throw new Error(`Conversation ${message.sessionId} not found`);
+    }
+    
+    // Save message
+    await db.add('messages', message);
+    
+    // Update conversation metadata
+    conversation.lastMessageAt = message.timestamp;
+    conversation.messageCount++;
+    await db.put('conversations', conversation);
+    
+    console.log('✅ Message saved:', message.senderType, message.content.substring(0, 50) + '...');
+    
+    return message;
+  }
+
+  /**
+   * Get messages for conversation with optional limit
+   * 
+   * @param {string} sessionId - Conversation session ID
+   * @param {number} limit - Max messages to return (default: all)
+   * @returns {Promise<Array<Message>>} Messages ordered by timestamp
+   * 
+   * @example
+   * // Get last 10 messages
+   * const messages = await repo.getMessages(sessionId, 10);
+   */
+  async getMessages(sessionId, limit = null) {
+    if (!sessionId || typeof sessionId !== 'string') {
+      throw new Error('sessionId is required');
+    }
+
+    const db = await this.getDatabase();
+    
+    try {
+      let messages = await db.getAllFromIndex('messages', 'sessionId', sessionId);
+      
+      // Sort by timestamp (ascending - oldest first)
+      messages.sort((a, b) => a.timestamp - b.timestamp);
+      
+      // Apply limit if specified
+      if (limit && typeof limit === 'number' && limit > 0) {
+        messages = messages.slice(-limit); // Get last N messages
+      }
+      
+      console.log(`Retrieved ${messages.length} messages for session ${sessionId}`);
+      return messages;
+      
+    } catch (error) {
+      console.error('Error getting messages:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Archive conversation (soft delete)
+   * Sets status to 'archived', preserves messages
+   * 
+   * @param {string} sessionId - Conversation to archive
+   * @returns {Promise<Conversation>} Updated conversation
+   * 
+   * @example
+   * await repo.archiveConversation(sessionId);
+   */
+  async archiveConversation(sessionId) {
+    if (!sessionId || typeof sessionId !== 'string') {
+      throw new Error('sessionId is required');
+    }
+
+    const db = await this.getDatabase();
+    
+    const conversation = await db.get('conversations', sessionId);
+    if (!conversation) {
+      throw new Error(`Conversation ${sessionId} not found`);
+    }
+    
+    // Update status
+    conversation.status = 'archived';
+    conversation.archivedAt = Date.now();
+    
+    await db.put('conversations', conversation);
+    
+    console.log('✅ Conversation archived:', sessionId);
+    return conversation;
+  }
+
+  /**
+   * Get conversation by session ID
+   * 
+   * @param {string} sessionId - Session ID to retrieve
+   * @returns {Promise<Conversation|null>} Conversation object or null
+   */
+  async getConversation(sessionId) {
+    if (!sessionId || typeof sessionId !== 'string') {
+      throw new Error('sessionId is required');
+    }
+
+    const db = await this.getDatabase();
+    return await db.get('conversations', sessionId);
+  }
+
+  /**
+   * Get all conversations (active or archived)
+   * 
+   * @param {Object} filters - Optional filters
+   * @param {string} filters.status - Filter by status ('active'|'archived')
+   * @param {number} filters.limit - Max conversations to return
+   * @returns {Promise<Array<Conversation>>} Conversations ordered by lastMessageAt (desc)
+   */
+  async getConversations(filters = {}) {
+    const db = await this.getDatabase();
+    
+    let conversations = await db.getAll('conversations');
+    
+    // Filter by status if specified
+    if (filters.status) {
+      conversations = conversations.filter(c => c.status === filters.status);
+    }
+    
+    // Sort by lastMessageAt (most recent first)
+    conversations.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    
+    // Apply limit if specified
+    if (filters.limit && typeof filters.limit === 'number' && filters.limit > 0) {
+      conversations = conversations.slice(0, filters.limit);
+    }
+    
+    return conversations;
+  }
+
+  /**
+   * Delete conversation and all its messages (hard delete)
+   * 
+   * @param {string} sessionId - Conversation to delete
+   * @returns {Promise<Object>} Deletion result { conversationDeleted: true, messagesDeleted: number }
+   */
+  async deleteConversation(sessionId) {
+    if (!sessionId || typeof sessionId !== 'string') {
+      throw new Error('sessionId is required');
+    }
+
+    const db = await this.getDatabase();
+    
+    // Get all messages for this conversation
+    const messages = await this.getMessages(sessionId);
+    
+    // Delete all messages
+    const tx = db.transaction(['messages'], 'readwrite');
+    for (const message of messages) {
+      await tx.objectStore('messages').delete(message.messageId);
+    }
+    await tx.done;
+    
+    // Delete conversation
+    await db.delete('conversations', sessionId);
+    
+    console.log(`✅ Deleted conversation ${sessionId} (${messages.length} messages)`);
+    
+    return {
+      conversationDeleted: true,
+      messagesDeleted: messages.length
+    };
+  }
+
+  /**
+   * Get conversation statistics
+   * 
+   * @returns {Promise<Object>} Statistics object
+   */
+  async getConversationStats() {
+    const db = await this.getDatabase();
+    
+    const conversations = await db.getAll('conversations');
+    const allMessages = await db.getAll('messages');
+    
+    const active = conversations.filter(c => c.status === 'active');
+    const archived = conversations.filter(c => c.status === 'archived');
+    
+    const stats = {
+      totalConversations: conversations.length,
+      activeConversations: active.length,
+      archivedConversations: archived.length,
+      totalMessages: allMessages.length,
+      userMessages: allMessages.filter(m => m.senderType === 'user').length,
+      aiMessages: allMessages.filter(m => m.senderType === 'ai').length,
+      averageMessagesPerConversation: conversations.length > 0 
+        ? allMessages.length / conversations.length 
+        : 0,
+      oldestConversation: conversations.length > 0
+        ? Math.min(...conversations.map(c => c.createdAt))
+        : null,
+      newestConversation: conversations.length > 0
+        ? Math.max(...conversations.map(c => c.createdAt))
+        : null
+    };
+    
+    return stats;
   }
 }
 

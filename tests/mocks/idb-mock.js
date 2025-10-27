@@ -10,14 +10,18 @@ const mockDB = {
   // Mock object store
   createMockStore() {
     const data = new Map();
+    const storeId = Math.random().toString(36).substring(7);
+    console.log(`📦 Creating new mock store: ${storeId}`);
     return {
+      storeId, // For debugging
       add: async (value, key) => {
-        const id = key || value.videoEntryId || value.collectionId || value.queryId || value.connectionId || value.categoryId || value.tagId || Math.random().toString();
+        const id = key || value.messageId || value.sessionId || value.videoEntryId || value.collectionId || value.queryId || value.connectionId || value.categoryId || value.tagId || Math.random().toString();
         data.set(id, value);
+        console.log(`Mock store ${storeId}: Added ${id}, total entries: ${data.size}`);
         return id;
       },
       put: async (value, key) => {
-        const id = key || value.videoEntryId || value.collectionId || value.queryId || value.connectionId || value.categoryId || value.tagId || Math.random().toString();
+        const id = key || value.messageId || value.sessionId || value.videoEntryId || value.collectionId || value.queryId || value.connectionId || value.categoryId || value.tagId || Math.random().toString();
         data.set(id, value);
         return id;
       },
@@ -39,7 +43,38 @@ const mockDB = {
       },
       createIndex: () => {},
       index: (indexName) => ({
-        getAll: async () => Array.from(data.values()),
+        getAll: async (key) => {
+          // If key is provided, filter by that key
+          if (key !== undefined) {
+            // Determine the field name to filter by
+            let fieldName = indexName;
+            
+            // If index name starts with 'by', extract field name (e.g., bySession -> sessionId)
+            if (indexName.startsWith('by')) {
+              const baseName = indexName.slice(2); // Remove "by" prefix
+              const fieldMappings = {
+                'Session': 'sessionId',
+                'Intent': 'intent',
+                'CreatedAt': 'createdAt',
+                'Status': 'status',
+                'LastMessageAt': 'lastMessageAt',
+                'Timestamp': 'timestamp',
+                'SenderType': 'senderType',
+                'VideoId': 'videoId',
+                'ExtractionDate': 'extractionDate'
+              };
+              fieldName = fieldMappings[baseName] || baseName.charAt(0).toLowerCase() + baseName.slice(1);
+            }
+            // Otherwise, use the index name as-is (e.g., sessionId, timestamp, etc.)
+            // This handles direct index names like 'sessionId' or 'createdAt'
+            
+            const results = Array.from(data.values()).filter(v => v[fieldName] === key);
+            console.log(`Mock index.getAll: indexName=${indexName}, fieldName=${fieldName}, key=${key}, results=${results.length}`);
+            return results;
+          }
+          // No key - return all
+          return Array.from(data.values());
+        },
         get: async (key) => {
           // Extract the actual field name from index name (e.g., byNormalizedName -> normalizedName)
           const fieldName = indexName.startsWith('by') ? 
@@ -169,8 +204,11 @@ const mockIDB = {
       },
       
       createObjectStore: (name, config) => {
-        const store = mockDB.createMockStore();
-        mockDB.stores.set(name, store);
+        // Create or reuse existing store
+        if (!mockDB.stores.has(name)) {
+          mockDB.stores.set(name, mockDB.createMockStore());
+        }
+        const store = mockDB.stores.get(name);
         return store;
       },
       objectStoreNames: {

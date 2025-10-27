@@ -375,6 +375,59 @@ window.youtubeWatcher = youtubeWatcher;
 
 // Set up message listener for metadata extraction requests
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Handle transcript extraction (Phase 8 - Conversational Chat)
+  if (message.kind === 'extract-transcript') {
+    console.log('📝 Transcript extraction request:', message.payload?.videoId);
+    
+    (async () => {
+      try {
+        if (!youtubeWatcher.extractor) {
+          sendResponse({ 
+            success: false, 
+            error: 'YouTubeExtractor not loaded',
+            data: null 
+          });
+          return;
+        }
+        
+        const videoId = message.payload?.videoId || youtubeWatcher.videoId;
+        if (!videoId) {
+          sendResponse({ 
+            success: false, 
+            error: 'No video ID provided',
+            data: null 
+          });
+          return;
+        }
+        
+        // Call YouTubeExtractor.extractTranscript()
+        const transcript = await youtubeWatcher.extractor.extractTranscript(videoId);
+        
+        if (transcript && transcript.segments && transcript.segments.length > 0) {
+          sendResponse({ 
+            success: true, 
+            data: transcript 
+          });
+        } else {
+          sendResponse({ 
+            success: false, 
+            error: 'No transcript available for this video',
+            data: null 
+          });
+        }
+      } catch (error) {
+        console.error('❌ Transcript extraction failed:', error);
+        sendResponse({ 
+          success: false, 
+          error: error.message || 'Transcript extraction failed',
+          data: null 
+        });
+      }
+    })();
+    
+    return true; // Keep channel open for async response
+  }
+  
   if (message.kind === 'extract-video-metadata') {
     const mode = message.payload?.minimal ? 'minimal' : 'full';
     console.log(`📩 Metadata request (${mode})`);

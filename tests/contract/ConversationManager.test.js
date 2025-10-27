@@ -8,6 +8,16 @@
  */
 
 import { ConversationManager } from '../../lib/ConversationManager.js';
+import { setupMockIDB } from '../mocks/idb-mock.js';
+import crypto from 'crypto';
+
+// Setup mocks for Node.js environment
+if (!globalThis.crypto) {
+  globalThis.crypto = crypto;
+}
+if (!globalThis.crypto.randomUUID) {
+  globalThis.crypto.randomUUID = () => crypto.randomUUID();
+}
 
 /**
  * CONTRACT TEST 1: createConversation() signature
@@ -248,6 +258,9 @@ async function runAllTests() {
   console.log('╚═══════════════════════════════════════════════════════╝');
   
   try {
+    // Setup mock IndexedDB
+    await setupMockIDB();
+    
     await testCreateConversation();
     await testAddMessage();
     await testAlternatingMessages();

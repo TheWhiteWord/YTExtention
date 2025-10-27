@@ -10,7 +10,7 @@ import { PromptTemplates } from '../services/PromptTemplates.js';
 class VideoEntryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 4;
+    this.version = 5; // Updated for Phase 8 conversational chat
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.aiCoordinator = new AICoordinator();
@@ -59,7 +59,7 @@ class VideoEntryRepository {
 
   /**
    * Setup database schema (extracted for reuse)
-   * Handles v3 schema with categories and tags stores
+   * Handles v5 schema with conversations, messages, and transcriptChunks stores
    */
   _setupDatabase(db, oldVersion, newVersion) {
     console.log(`📊 Setting up VideoEntry database v${newVersion} (from v${oldVersion})`);
@@ -125,6 +125,47 @@ class VideoEntryRepository {
     if (!db.objectStoreNames.contains('preferences')) {
       db.createObjectStore('preferences', { keyPath: 'id' });
       console.log('✅ Preferences store created');
+    }
+    
+    // ========== Phase 8: Conversational Chat Stores (v5) ==========
+    // Migration from v4 to v5: Add conversations, messages, transcriptChunks
+    
+    if (oldVersion < 5) {
+      console.log('🔄 Migrating to v5: Adding conversational chat stores...');
+      
+      // Create conversations store
+      if (!db.objectStoreNames.contains('conversations')) {
+        const conversationsStore = db.createObjectStore('conversations', {
+          keyPath: 'sessionId'
+        });
+        conversationsStore.createIndex('createdAt', 'createdAt', { unique: false });
+        conversationsStore.createIndex('status', 'status', { unique: false });
+        conversationsStore.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
+        console.log('✅ Conversations store created');
+      }
+      
+      // Create messages store
+      if (!db.objectStoreNames.contains('messages')) {
+        const messagesStore = db.createObjectStore('messages', {
+          keyPath: 'messageId'
+        });
+        messagesStore.createIndex('sessionId', 'sessionId', { unique: false });
+        messagesStore.createIndex('timestamp', 'timestamp', { unique: false });
+        messagesStore.createIndex('senderType', 'senderType', { unique: false });
+        console.log('✅ Messages store created');
+      }
+      
+      // Create transcriptChunks store with composite key
+      if (!db.objectStoreNames.contains('transcriptChunks')) {
+        const transcriptStore = db.createObjectStore('transcriptChunks', {
+          keyPath: ['videoId', 'chunkNumber']
+        });
+        transcriptStore.createIndex('videoId', 'videoId', { unique: false });
+        transcriptStore.createIndex('extractionDate', 'extractionDate', { unique: false });
+        console.log('✅ TranscriptChunks store created');
+      }
+      
+      console.log('✅ Migration to v5 complete!');
     }
   }
 

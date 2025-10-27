@@ -99,11 +99,16 @@ class OllamaAPIClient {
         model,
         prompt,
         stream: options.stream !== undefined ? options.stream : AIConfig.ollama.streamEnabled,
+        ...(options.think !== undefined && { think: options.think }),
         options: {
           temperature: options.temperature !== undefined ? options.temperature : AIConfig.ollama.defaultTemperature,
           ...(options.maxTokens && { num_predict: options.maxTokens })
         }
       };
+
+      if (this.debug) {
+        console.log('[OllamaAPIClient] Request body:', JSON.stringify(requestBody, null, 2));
+      }
 
       const response = await fetch(url, {
         method: 'POST',
