@@ -1870,32 +1870,74 @@ class SidePanelInterface {
         // Ensure content script is loaded
         await this.ensureContentScriptLoaded(tab.id);
 
-        // Wait for page to stabilize
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // Wait for YouTube to inject player response data
+        // This delay is critical after fresh content script injection
+        await new Promise(resolve => setTimeout(resolve, 1000));
         
-        // Request complete extraction (callbacks will fire progressively)
-        // NOTE: Transcript/chapters extracted later during save flow to avoid auto-opening transcript panel
-        const response = await chrome.tabs.sendMessage(tab.id, {
-          kind: 'extract-video-metadata',
-          payload: { 
-            timestamp: new Date().toISOString(),
-            includeTranscript: false,
-            includeChapters: false
+        // Retry logic to wait for debounce completion (500ms delay in content.js)
+        // Exponential backoff: 500ms, 1000ms, 1500ms (total 3000ms max wait)
+        const maxRetries = 3;
+        const retryDelays = [500, 1000, 1500]; // Matches NAVIGATION_DEBOUNCE_MS + buffers
+        let lastError = null;
+
+        for (let attempt = 0; attempt < maxRetries; attempt++) {
+          try {
+            // Request complete extraction (callbacks will fire progressively)
+            // NOTE: Transcript/chapters extracted later during save flow to avoid auto-opening transcript panel
+            const response = await chrome.tabs.sendMessage(tab.id, {
+              kind: 'extract-video-metadata',
+              payload: { 
+                timestamp: new Date().toISOString(),
+                includeTranscript: false,
+                includeChapters: false
+              }
+            });
+
+            if (!response || !response.success) {
+              lastError = response?.error || 'Extraction failed';
+              console.warn(`⚠️ Content script extraction failed (attempt ${attempt + 1}/${maxRetries}):`, lastError);
+              
+              // If not last attempt, wait and retry
+              if (attempt < maxRetries - 1) {
+                console.log(`⏱️ Retrying in ${retryDelays[attempt]}ms...`);
+                await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+                continue;
+              }
+              throw new Error(lastError);
+            }
+
+            // Final validation: ensure all metadata is present (callbacks should have populated it)
+            if (!this.videoData || !this.videoData.title) {
+              lastError = 'Extraction returned no data';
+              console.warn(`⚠️ No video data after extraction (attempt ${attempt + 1}/${maxRetries})`);
+              
+              // If not last attempt, wait and retry (debounce may still be in progress)
+              if (attempt < maxRetries - 1) {
+                console.log(`⏱️ Retrying in ${retryDelays[attempt]}ms (waiting for debounce)...`);
+                await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+                continue;
+              }
+              throw new Error(lastError);
+            }
+
+            // Success! Break out of retry loop
+            console.log(`✅ Video data loaded (attempt ${attempt + 1}):`, this.videoData.title?.substring(0, 50));
+            break;
+
+          } catch (error) {
+            lastError = error.message;
+            
+            // If not last attempt, wait and retry
+            if (attempt < maxRetries - 1) {
+              console.log(`⏱️ Retrying in ${retryDelays[attempt]}ms...`);
+              await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+              continue;
+            }
+            
+            // Last attempt failed, rethrow
+            throw error;
           }
-        });
-
-        if (!response || !response.success) {
-          console.warn('⚠️ Content script extraction failed:', response?.error);
-          throw new Error(response?.error || 'Extraction failed');
         }
-
-        // Final validation: ensure all metadata is present (callbacks should have populated it)
-        if (!this.videoData || !this.videoData.title) {
-          console.error('❌ No video data after extraction');
-          throw new Error('Extraction returned no data');
-        }
-
-        console.log('✅ Video data loaded (all priorities):', this.videoData.title?.substring(0, 50));
 
         this.videoDataLoaded = true;
 
@@ -2031,8 +2073,8 @@ class SidePanelInterface {
           target: { tabId },
           files: ['content.js']
         });
-        console.log('✅ Content script injected, waiting for initialization...');
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        console.log('✅ Content script injected, waiting for YouTube player response...');
+        await new Promise(resolve => setTimeout(resolve, 1500));
       } else {
         throw error;
       }

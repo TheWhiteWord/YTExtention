@@ -7,6 +7,8 @@ class YouTubeWatcher {
     this.watchStartTime = null;
     this.lastProgressUpdate = 0;
     this.extractor = null; // Will hold YouTubeExtractor instance
+    this.navigationDebounceTimer = null; // T025: Debounce timer for rapid navigation
+    this.NAVIGATION_DEBOUNCE_MS = 500; // T025: 500ms debounce delay
     this.init();
   }
 
@@ -41,15 +43,33 @@ class YouTubeWatcher {
     new MutationObserver(() => {
       if (location.href !== currentUrl) {
         currentUrl = location.href;
-        setTimeout(() => this.checkForVideo(), 1000); // Wait for page to load
+        // T025: Use debounced check to handle rapid SPA navigation
+        this.checkForVideoDebounced();
       }
     }).observe(document, { subtree: true, childList: true });
   }
 
-  checkForVideo() {
+  checkForVideoDebounced() {
     const urlParams = new URLSearchParams(location.search);
-    const videoId = urlParams.get('v');
+    const newVideoId = urlParams.get('v');
     
+    // T025: Abort pending navigation timer if rapid navigation detected
+    if (this.navigationDebounceTimer) {
+      clearTimeout(this.navigationDebounceTimer);
+      console.log(`[NavigationHandler] ⏱️ Debouncing navigation (${this.NAVIGATION_DEBOUNCE_MS}ms) - previous extraction cancelled`);
+    }
+    
+    // T025: Set up debounced navigation handler
+    this.navigationDebounceTimer = setTimeout(() => {
+      console.log(`[NavigationHandler] ✅ Debounce complete, processing video: ${newVideoId}`);
+      this.processVideoChange(newVideoId);
+      this.navigationDebounceTimer = null;
+    }, this.NAVIGATION_DEBOUNCE_MS);
+    
+    console.log(`[NavigationHandler] 🔄 Navigation detected to video: ${newVideoId}, starting debounce`);
+  }
+
+  processVideoChange(videoId) {
     if (videoId && videoId !== this.videoId) {
       const oldVideoId = this.videoId;
       this.videoId = videoId;
@@ -57,13 +77,20 @@ class YouTubeWatcher {
       
       // Clear extractor cache when video changes
       if (this.extractor && oldVideoId) {
-        console.log('🔄 Video changed, clearing extractor cache');
+        console.log(`🔄 Video changed from ${oldVideoId} to ${videoId}, clearing cache`);
         this.extractor.clearCache();
       }
       
       // Don't auto-extract - let sidepanel request data when user opens it
       // This eliminates duplicate extraction and improves performance
     }
+  }
+
+  checkForVideo() {
+    // Direct check without debounce (for initial page load)
+    const urlParams = new URLSearchParams(location.search);
+    const videoId = urlParams.get('v');
+    this.processVideoChange(videoId);
   }
 
   async extractVideoData(options = {}) {

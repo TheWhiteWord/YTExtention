@@ -3,6 +3,9 @@
 
 'use strict';
 
+// Import extraction helpers for DRY code (T044)
+import * as ExtractionHelpers from './ExtractionHelpers.js';
+
 /**
  * @glossary Terminology Clarification (006-fix-youtube-metadata)
  * 
@@ -144,31 +147,13 @@ class YouTubeExtractor {
     if (cached) {
       console.log(`✅ Using cached data for ${videoId}`);
       
-      // T026: Invoke callbacks even with cached data for progressive UI updates
+      // T026: Invoke callbacks even with cached data for progressive UI updates (using helpers - T044)
       if (onPriority1Complete) {
-        const priority1 = {
-          youtubeId: cached.youtubeId,
-          title: cached.title,
-          channelTitle: cached.channelTitle,
-          thumbnailUrl: cached.thumbnailUrl,
-          extractionMethod: cached.extractionMethod
-        };
-        onPriority1Complete(priority1);
+        onPriority1Complete(ExtractionHelpers.extractPriority1Fields(cached));
       }
       
       if (onPriority2Complete) {
-        const priority2 = {
-          youtubeId: cached.youtubeId,
-          title: cached.title,
-          channelTitle: cached.channelTitle,
-          thumbnailUrl: cached.thumbnailUrl,
-          description: cached.description,
-          durationSeconds: cached.durationSeconds,
-          publishedAt: cached.publishedAt,
-          channelId: cached.channelId,
-          extractionMethod: cached.extractionMethod
-        };
-        onPriority2Complete(priority2);
+        onPriority2Complete(ExtractionHelpers.extractPriority2Fields(cached));
       }
       
       if (onPriority3Complete) {
@@ -226,7 +211,7 @@ class YouTubeExtractor {
       );
 
       // Use new Phase 3.1 extraction methods
-      const playerData = await this.extractPlayerResponseWithRetry(3, 100);
+      const playerData = await this.extractPlayerResponseWithRetry(3, 100, videoId);
       let initialData = null;
       let metaData = null;
       
@@ -234,8 +219,14 @@ class YouTubeExtractor {
         // T023: Priority 1 extraction with callback
         const priority1 = this.extractPriority1FromPlayerResponse(playerData, videoId);
         
+        // Checkpoint 2 validation: If Priority 1 returns null, data is stale - abort extraction
+        if (!priority1) {
+          console.warn('[YouTubeExtractor] ⚠️ Priority 1 extraction failed (likely stale data) - aborting extraction');
+          return null;
+        }
+        
         // T023: Invoke Priority 1 callback if provided
-        if (onPriority1Complete && priority1) {
+        if (onPriority1Complete) {
           onPriority1Complete(priority1);
         }
         
@@ -243,7 +234,7 @@ class YouTubeExtractor {
         const priority2 = this.extractPriority2FromPlayerResponse(playerData);
         
         // T023: Invoke Priority 2 callback if provided (includes Priority 1 + 2)
-        if (onPriority2Complete && priority1 && priority2) {
+        if (onPriority2Complete && priority2) {
           onPriority2Complete({ ...priority1, ...priority2 });
         }
         
@@ -258,7 +249,7 @@ class YouTubeExtractor {
         };
         
         // T023: Invoke Priority 3 callback if provided (includes all priorities)
-        if (onPriority3Complete && initialData) {
+        if (onPriority3Complete) {
           onPriority3Complete(initialData);
         }
       } else {
@@ -374,8 +365,8 @@ class YouTubeExtractor {
         // Chapters (T053)
         chapters: chapters || null,
         
-        // Additional metadata
-        extractedAt: new Date().toISOString(),
+        // Additional metadata (use helpers for DRY - T044)
+        ...ExtractionHelpers.createExtractionMetadata(initialData?.extractionMethod || metaData?.extractionMethod || ExtractionHelpers.ExtractionMethods.DOM),
         url: window.location.href,
         watchTimePosition: videoElement?.currentTime || 0
       };
@@ -493,7 +484,7 @@ class YouTubeExtractor {
       currentTime: videoElement.currentTime,
       duration: videoElement.duration,
       progress: Math.round(progress),
-      timestamp: new Date().toISOString()
+      timestamp: ExtractionHelpers.getCurrentTimestamp()
     };
   }
 
@@ -1004,7 +995,7 @@ class YouTubeExtractor {
         ...priority1,
         ...priority2,
         ...priority3,
-        extractionMethod: 'ytInitialPlayerResponse'
+        extractionMethod: ExtractionHelpers.ExtractionMethods.PLAYER_RESPONSE
       };
       
       console.log('[extractWithFallback] ✅ Primary method: ytInitialPlayerResponse');
@@ -1091,9 +1082,13 @@ class YouTubeExtractor {
    * @returns {Object|null} Player response data or null if unavailable
    */
   extractPlayerResponse() {
+    console.log('[YTExtension] 🔍 Attempting player response extraction...');
+    
     // T042: Method 1: Player API (PRIMARY - 2025) - fastest, try first
     // Inline try-catch to avoid function call overhead
     const player = document.querySelector('#movie_player');
+    console.log(`[YTExtension]   Method 1 (player API): player element ${player ? 'found' : 'NOT FOUND'}, getPlayerResponse ${player?.getPlayerResponse ? 'available' : 'NOT AVAILABLE'}`);
+    
     if (player && typeof player.getPlayerResponse === 'function') {
       try {
         const response = player.getPlayerResponse();
@@ -1107,6 +1102,7 @@ class YouTubeExtractor {
     }
     
     // Method 2: ytplayer object fallback
+    console.log(`[YTExtension]   Method 2 (ytplayer.config): window.ytplayer ${window.ytplayer ? 'exists' : 'NOT FOUND'}`);
     try {
       if (window.ytplayer && window.ytplayer.config && window.ytplayer.config.args && window.ytplayer.config.args.player_response) {
         const response = window.ytplayer.config.args.player_response;
@@ -1119,6 +1115,7 @@ class YouTubeExtractor {
     }
     
     // Method 3: Legacy fallback (may not exist in 2025)
+    console.log(`[YTExtension]   Method 3 (legacy): window.ytInitialPlayerResponse ${window.ytInitialPlayerResponse ? 'exists' : 'NOT FOUND'}`);
     try {
       if (window.ytInitialPlayerResponse) {
         console.log('[YTExtension] ✅ Extracted via legacy window.ytInitialPlayerResponse');
@@ -1129,6 +1126,7 @@ class YouTubeExtractor {
     }
     
     // Method 4: Script tag fallback (last resort - slowest)
+    console.log('[YTExtension]   Method 4 (script tag): searching...');
     try {
       const scripts = document.querySelectorAll('script');
       for (const script of scripts) {
@@ -1142,11 +1140,12 @@ class YouTubeExtractor {
           }
         }
       }
+      console.log('[YTExtension]   Method 4: No script tags with ytInitialPlayerResponse found');
     } catch (error) {
       console.warn('[YTExtension] Method 4 (script tag) failed:', error.message);
     }
     
-    console.error('[YTExtension] ❌ Could not extract player response data');
+    console.error('[YTExtension] ❌ Could not extract player response data (all 4 methods failed)');
     return null;
   }
 
@@ -1158,28 +1157,57 @@ class YouTubeExtractor {
    * 
    * @param {number} maxRetries - Maximum number of retry attempts (default: 3)
    * @param {number} initialDelay - Initial delay in ms (default: 100ms)
+   * @param {string} expectedVideoId - Expected video ID for validation (optional)
    * @returns {Promise<Object|null>} Player response data or null after all retries fail
    */
-  async extractPlayerResponseWithRetry(maxRetries = 3, initialDelay = 100) {
+  async extractPlayerResponseWithRetry(maxRetries = 3, initialDelay = 100, expectedVideoId = null) {
+    let firstMismatch = true; // Track if we've logged the initial detection
+    
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const data = this.extractPlayerResponse();
       
       if (data) {
-        if (attempt > 0) {
-          console.log(`[YTExtension] ✅ Player response extracted on retry ${attempt}`);
+        // Validate that this is the correct video (not stale SPA data)
+        if (expectedVideoId && data.videoDetails?.videoId !== expectedVideoId) {
+          // Only log warning on first detection (reduce console noise)
+          if (firstMismatch) {
+            console.warn(
+              `[YTExtension] ⚠️ Stale player response detected (YouTube SPA bug)\n` +
+              `  Found: ${data.videoDetails?.videoId} | Expected: ${expectedVideoId}\n` +
+              `  Retrying with exponential backoff...`
+            );
+            firstMismatch = false;
+          } else {
+            // Intermediate retries use debug level (hidden by default)
+            console.debug(`[YTExtension] Retry ${attempt + 1}/${maxRetries + 1}: Still stale, backing off...`);
+          }
+          
+          // Don't return stale data - retry
+          if (attempt < maxRetries) {
+            const delay = initialDelay * Math.pow(2, attempt); // Exponential backoff
+            await new Promise(resolve => setTimeout(resolve, delay));
+            continue;
+          }
+        } else {
+          // Correct video ID - success!
+          if (attempt > 0) {
+            console.log(`[YTExtension] ✅ Player response extracted on retry ${attempt}`);
+          }
+          return data;
         }
-        return data;
       }
       
-      // Don't delay after last attempt
+      // No data found - retry with backoff (use debug for intermediate attempts)
       if (attempt < maxRetries) {
         const delay = initialDelay * Math.pow(2, attempt); // Exponential backoff: 100ms, 200ms, 400ms
-        console.log(`[YTExtension] ⏱️ Retry ${attempt + 1}/${maxRetries} after ${delay}ms...`);
+        if (attempt === 0) {
+          console.debug(`[YTExtension] Player response not ready, retrying...`);
+        }
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
     
-    console.error(`[YTExtension] ❌ Player response unavailable after ${maxRetries} retries`);
+    console.warn(`[YTExtension] ⚠️ Falling back to meta tags (player response unavailable after ${maxRetries + 1} attempts)`);
     return null;
   }
 
@@ -1202,8 +1230,8 @@ class YouTubeExtractor {
    * @returns {Object|null} Priority 1 metadata or null if validation fails
    */
   extractPriority1FromPlayerResponse(data, expectedVideoId) {
-    // T042: Early return with minimal logging to reduce overhead
-    if (!data || !data.videoDetails) {
+    // T042: Early return with minimal logging to reduce overhead (validation via helper - T044)
+    if (!ExtractionHelpers.hasValidPlayerResponse(data)) {
       console.warn('[Priority 1] No videoDetails in player response');
       return null;
     }
@@ -1255,7 +1283,7 @@ class YouTubeExtractor {
       title: title,
       channelTitle: channelTitle,
       thumbnailUrl: thumbnailUrl,
-      extractionMethod: 'ytInitialPlayerResponse'
+      extractionMethod: ExtractionHelpers.ExtractionMethods.PLAYER_RESPONSE
     };
   }
 
@@ -1274,7 +1302,7 @@ class YouTubeExtractor {
    * @returns {Object} Priority 2 metadata (may have null values for non-critical fields)
    */
   extractPriority2FromPlayerResponse(data) {
-    if (!data || !data.videoDetails) {
+    if (!ExtractionHelpers.hasValidPlayerResponse(data)) {
       console.warn('[Priority 2] No videoDetails in player response');
       return {
         description: '',
@@ -1303,7 +1331,7 @@ class YouTubeExtractor {
       channelId: videoDetails.channelId || null,
       
       // Extraction method for debugging
-      extractionMethod: 'ytInitialPlayerResponse'
+      extractionMethod: ExtractionHelpers.ExtractionMethods.PLAYER_RESPONSE
     };
     
     return priority2;
@@ -1324,7 +1352,7 @@ class YouTubeExtractor {
    * @returns {Object} Priority 3 metadata (all fields may be null)
    */
   extractPriority3FromPlayerResponse(data) {
-    if (!data || !data.videoDetails) {
+    if (!ExtractionHelpers.hasValidPlayerResponse(data)) {
       console.warn('[Priority 3] No videoDetails in player response');
       return {
         tags: null,
@@ -1348,7 +1376,7 @@ class YouTubeExtractor {
       viewCount: videoDetails.viewCount ? parseInt(videoDetails.viewCount) : null,
       
       // Extraction method for debugging
-      extractionMethod: 'ytInitialPlayerResponse'
+      extractionMethod: ExtractionHelpers.ExtractionMethods.PLAYER_RESPONSE
     };
     
     return priority3;
@@ -1369,21 +1397,15 @@ class YouTubeExtractor {
    * @returns {Object} Partial metadata with extractionMethod: "metaTags"
    */
   extractFromMetaTags(videoId) {
-    const getMetaContent = (property) => {
-      const meta = document.querySelector(`meta[property="${property}"]`) ||
-                   document.querySelector(`meta[name="${property}"]`);
-      return meta?.getAttribute('content');
-    };
-    
-    // Extract available fields from meta tags
+    // Extract available fields from meta tags (using helper - T044)
     const metadata = {
       youtubeId: videoId, // From URL, not from meta tags
-      title: getMetaContent('og:title') || getMetaContent('twitter:title') || 'Unknown Title',
-      channelTitle: getMetaContent('og:site_name') || 'Unknown Channel',
-      thumbnailUrl: getMetaContent('og:image') || getMetaContent('twitter:image') || 
+      title: ExtractionHelpers.getMetaContent('og:title') || ExtractionHelpers.getMetaContent('twitter:title') || 'Unknown Title',
+      channelTitle: ExtractionHelpers.getMetaContent('og:site_name') || 'Unknown Channel',
+      thumbnailUrl: ExtractionHelpers.getMetaContent('og:image') || ExtractionHelpers.getMetaContent('twitter:image') || 
                     `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-      description: getMetaContent('og:description') || getMetaContent('twitter:description') || '',
-      publishedAt: getMetaContent('datePublished') || null,
+      description: ExtractionHelpers.getMetaContent('og:description') || ExtractionHelpers.getMetaContent('twitter:description') || '',
+      publishedAt: ExtractionHelpers.getMetaContent('datePublished') || null,
       
       // Fields unavailable in meta tags (will be null)
       channelId: null,
@@ -1392,11 +1414,9 @@ class YouTubeExtractor {
       category: null,
       viewCount: null,
       
-      // Extraction metadata
-      extractionMethod: 'metaTags',
-      extractedAt: new Date().toISOString(),
-      canonicalUrl: window.location.href,
-      extractionPriority: 2 // Only Priority 1+2 fields (partial)
+      // Extraction metadata (use helpers for DRY - T044)
+      ...ExtractionHelpers.createExtractionMetadata(ExtractionHelpers.ExtractionMethods.META_TAGS, 2),
+      canonicalUrl: window.location.href
     };
     
     return metadata;
@@ -1457,11 +1477,9 @@ class YouTubeExtractor {
       category: null,
       viewCount: null,
       
-      // Extraction metadata
-      extractionMethod: 'DOM',
-      extractedAt: new Date().toISOString(),
-      canonicalUrl: window.location.href,
-      extractionPriority: 1 // Only Priority 1 fields available
+      // Extraction metadata (use helpers for DRY - T044)
+      ...ExtractionHelpers.createExtractionMetadata(ExtractionHelpers.ExtractionMethods.DOM, 1),
+      canonicalUrl: window.location.href
     };
     
     return metadata;

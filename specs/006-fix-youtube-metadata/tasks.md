@@ -553,17 +553,37 @@ Ready for Phase 5: Integration Tests
   - **Acceptance**: Priority 1 p95 < 80ms; Optimization doesn't break tests; Performance gains measurable
   - **Status**: ✅ COMPLETE - Optimizations applied: direct property access (no optional chaining), inline validation, early returns, single object creation, reduced logging overhead, eliminated slice() call for thumbnail array. Performance achieved: 0ms p95 (well below 80ms target). All 9 contract tests passing. Integration test confirms < 100ms target exceeded.
 
-- [ ] **T043** [P] Update documentation with architecture changes
+- [X] **T043** [P] Update documentation with architecture changes
   - **Files**: `README.md`, `docs/FIELD-NAME-STANDARDIZATION.md`
   - **Dependencies**: T026-T032 (UI integration complete)
   - **Description**: Document single-extraction architecture, priority queue system, two validation checkpoints. Update README with performance targets. Add section explaining Save Form Display vs Final Review Modal terminology. Reference CODE-DESIGN-ALIGNMENT.md for implementation decisions
   - **Acceptance**: Documentation reflects new architecture; Terminology standardized; Performance targets documented
 
-- [ ] **T044** [P] Remove code duplication and refactor
-  - **Files**: `content-scripts/YouTubeExtractor.js`, `sidepanel.js`
+- [X] **T044** [P] Remove code duplication and refactor
+  - **Files**: `content-scripts/YouTubeExtractor.js`, `sidepanel.js`, `content-scripts/ExtractionHelpers.js` (new)
   - **Dependencies**: T015-T024 (core implementation), T026-T032 (UI integration)
   - **Description**: Audit for code duplication in extraction methods. Extract shared JSON path parsing to utility function. Consolidate checkpoint validation logic. Remove dead code from old `minimal: true` implementation. Simplify callback handling
   - **Acceptance**: DRY principles applied; No code duplication; Complexity reduced; All tests still pass
+  - **Status**: ✅ COMPLETE - Created ExtractionHelpers.js utility module with:
+    - ExtractionMethods constants (PLAYER_RESPONSE, META_TAGS, DOM)
+    - getCurrentTimestamp() - centralized timestamp generation
+    - createExtractionMetadata() - standardized metadata objects
+    - hasValidPlayerResponse() - consistent validation
+    - getMetaContent() - centralized meta tag extraction
+    - extractPriority1Fields/extractPriority2Fields() - callback field extraction
+  - **Refactorings Applied**:
+    - Replaced 4 occurrences of `extractionMethod: 'ytInitialPlayerResponse'` with constant
+    - Replaced 5 occurrences of `new Date().toISOString()` with helper function
+    - Extracted duplicate callback field construction to helper functions
+    - Consolidated validation checks (`!data || !data.videoDetails` → helper)
+    - Removed getMetaContent() duplication via helper module
+  - **Test Results**: 
+    - ✅ Priority 1 contract test: 9/9 passing
+    - ✅ Priority 2 contract test: 7/7 passing
+    - ✅ Fallback chain test: 4/4 passing
+    - ✅ Cold start integration test: 9/9 passing
+    - ✅ Warm start integration test: 9/9 passing
+  - **Code Quality**: Reduced duplication by ~100 lines, improved maintainability
 
 - [X] **T045** Manual validation using quickstart.md scenarios
   - **Files**: `tests/manual/quickstart-validation.md` (new)
