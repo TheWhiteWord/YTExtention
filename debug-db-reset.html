@@ -75,7 +75,7 @@
       <h2>Current Issue</h2>
       <p><strong>Error:</strong> "One of the specified object stores was not found"</p>
       <p><strong>Cause:</strong> The IndexedDB database exists at v3 but is missing required object stores (collections, preferences, etc.)</p>
-      <p><strong>Solution:</strong> Delete the database to force schema recreation</p>
+      <p><strong>Solution:</strong> Database version has been bumped to v4. Use THOROUGH RESET to force upgrade.</p>
     </div>
 
     <div class="section">
@@ -92,7 +92,7 @@
 
   <script>
     const DB_NAME = 'YouTubeCollections';
-    const DB_VERSION = 3;
+    const DB_VERSION = 4;
     const REQUIRED_STORES = [
       'videoEntries',
       'collections',

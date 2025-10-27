@@ -26,7 +26,7 @@ import { Category } from './Category.js';
  */
 export class CategoryRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 3); // Consolidated database v3
+    super('YouTubeCollections', 4); // Consolidated database v4
   }
 
   /**

@@ -12,6 +12,20 @@
  * 
  * Version: 1.0.0 - New Interface Development (Phase 3.5)
  * Compatible: Chrome Extension MV3, Vanilla JavaScript
+ * 
+ * @glossary Terminology Clarification (006-fix-youtube-metadata)
+ * 
+ * - **Save Form Display**: The initial form shown when user opens the side panel on a YouTube video.
+ *   This form displays progressively extracted metadata (Priority 1 → 2 → 3) and allows the user to
+ *   edit fields, add categories/tags, and click "Save" to store the video. Extraction happens during
+ *   this phase to populate the form fields.
+ * 
+ * - **Final Review Modal**: The validation modal shown AFTER user clicks "Save" button. This modal
+ *   displays cached metadata (already extracted during Save Form Display) for final confirmation
+ *   before writing to IndexedDB. NO extraction occurs during this phase - all data is cached.
+ * 
+ * - **Preview** (ambiguous term): Avoid using "preview" to refer to either phase. Use specific terms:
+ *   "Save Form Display" or "Final Review Modal" for clarity.
  */
 
 // Import AIStatusManager and PreviewModal
@@ -22,6 +36,7 @@ import { TagRepository } from './models/TagRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
 import { Summarizer } from './services/Summarizer.js';
+import PerformanceLogger from './lib/PerformanceLogger.js';
 
 class SidePanelInterface {
   constructor() {
@@ -58,6 +73,9 @@ class SidePanelInterface {
     
     // Preview modal instance
     this.previewModal = null;
+    
+    // Performance tracking (T027)
+    this.performanceLogger = new PerformanceLogger({ enabled: true });
     
     // UI Elements
     this.elements = {
@@ -497,6 +515,14 @@ class SidePanelInterface {
           }
           break;
           
+        case 'extraction-priority-1-complete':
+        case 'extraction-priority-2-complete':
+        case 'extraction-priority-3-complete':
+        case 'update-watch-progress':
+          // These messages are handled elsewhere or are informational only
+          // No action needed here
+          break;
+          
         default:
           console.log('Unknown message action:', action);
       }
@@ -890,7 +916,13 @@ class SidePanelInterface {
       });
       
       if (response.success) {
-        this.updateOllamaStatusDisplay(response.data);
+        // Use response.status (which contains the full AIStatusManager snapshot)
+        // or fall back to response.connected
+        const statusData = response.status || { 
+          connected: response.connected,
+          ollama: { connected: response.connected }
+        };
+        this.updateOllamaStatusDisplay(statusData);
       }
     } catch (error) {
       console.error('Error checking Ollama status:', error);
@@ -900,7 +932,19 @@ class SidePanelInterface {
   }
 
   updateOllamaStatusDisplay(statusData) {
-    const connected = statusData.connected || statusData.ollamaAvailable || false;
+    // Handle undefined or null statusData
+    if (!statusData) {
+      statusData = { connected: false };
+    }
+    
+    // Extract connected status from various possible formats:
+    // 1. Direct: statusData.connected
+    // 2. Nested: statusData.ollama.connected  
+    // 3. Legacy: statusData.ollamaAvailable
+    const connected = statusData.connected || 
+                     statusData.ollama?.connected || 
+                     statusData.ollamaAvailable || 
+                     false;
     this.ollamaStatus.connected = connected;
     
     const indicator = this.elements.aiStatusIndicator;
@@ -1791,6 +1835,10 @@ class SidePanelInterface {
 
   // ==================== SAVE TAB FUNCTIONALITY ====================
 
+  /**
+   * T026: Load current video with priority-based extraction
+   * Progressive UI updates: Priority 1 (header) → Priority 2 (description + save button) → Priority 3 (stats)
+   */
   async loadCurrentVideo(tab) {
     // Prevent infinite loop - only load if not already loading
     if (this._isLoadingVideo) {
@@ -1810,39 +1858,94 @@ class SidePanelInterface {
         return;
       }
 
-      // Get video data from tab
-      const videoData = await this.getVideoDataFromTab(tab.id, videoId);
+      // T027: Start performance tracking
+      this.performanceLogger.mark('extractionStart');
+      this.performanceLogger.mark('priority1Start');
 
-      // Build enhanced video data object with all metadata
-      this.videoData = {
-        // Core fields (backward compatible)
-        id: videoId,
-        canonicalUrl: tab.url,
-        title: videoData?.title || tab.title,
-        channelTitle: videoData?.channelTitle || 'Unknown Channel',
-        description: videoData?.description || '',
-        thumbnailUrl: videoData?.thumbnailUrl || '',
+      // T026: Set up progressive extraction listeners BEFORE triggering extraction
+      this._setupProgressiveExtractionListeners(videoId);
+
+      // T026: Trigger extraction with priority callbacks (content.js will send progressive messages)
+      try {
+        // Ensure content script is loaded
+        await this.ensureContentScriptLoaded(tab.id);
+
+        // Wait for YouTube to inject player response data
+        // This delay is critical after fresh content script injection
+        await new Promise(resolve => setTimeout(resolve, 1000));
         
-        // Enhanced metadata (if available from YouTubeExtractor)
-        youtubeId: videoData?.youtubeId || videoId,
-        channelId: videoData?.channelId,
-        publishedAt: videoData?.publishedAt,
-        durationSeconds: videoData?.durationSeconds,
-        viewCount: videoData?.viewCount,
-        tags: videoData?.tags || [],
-        category: videoData?.category,
-        language: videoData?.language,
-        
-        // Extraction metadata
-        extractedAt: videoData?.extractedAt || new Date().toISOString(),
-        watchTimePosition: videoData?.watchTimePosition || 0
-      };
+        // Retry logic to wait for debounce completion (500ms delay in content.js)
+        // Exponential backoff: 500ms, 1000ms, 1500ms (total 3000ms max wait)
+        const maxRetries = 3;
+        const retryDelays = [500, 1000, 1500]; // Matches NAVIGATION_DEBOUNCE_MS + buffers
+        let lastError = null;
 
-      console.log('✅ Video data loaded:', this.videoData.title?.substring(0, 50));
+        for (let attempt = 0; attempt < maxRetries; attempt++) {
+          try {
+            // Request complete extraction (callbacks will fire progressively)
+            // NOTE: Transcript/chapters extracted later during save flow to avoid auto-opening transcript panel
+            const response = await chrome.tabs.sendMessage(tab.id, {
+              kind: 'extract-video-metadata',
+              payload: { 
+                timestamp: new Date().toISOString(),
+                includeTranscript: false,
+                includeChapters: false
+              }
+            });
 
-      this.videoDataLoaded = true;
-      await this.displayVideoInSaveForm();
-      this.showSaveForm();
+            if (!response || !response.success) {
+              lastError = response?.error || 'Extraction failed';
+              console.warn(`⚠️ Content script extraction failed (attempt ${attempt + 1}/${maxRetries}):`, lastError);
+              
+              // If not last attempt, wait and retry
+              if (attempt < maxRetries - 1) {
+                console.log(`⏱️ Retrying in ${retryDelays[attempt]}ms...`);
+                await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+                continue;
+              }
+              throw new Error(lastError);
+            }
+
+            // Final validation: ensure all metadata is present (callbacks should have populated it)
+            if (!this.videoData || !this.videoData.title) {
+              lastError = 'Extraction returned no data';
+              console.warn(`⚠️ No video data after extraction (attempt ${attempt + 1}/${maxRetries})`);
+              
+              // If not last attempt, wait and retry (debounce may still be in progress)
+              if (attempt < maxRetries - 1) {
+                console.log(`⏱️ Retrying in ${retryDelays[attempt]}ms (waiting for debounce)...`);
+                await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+                continue;
+              }
+              throw new Error(lastError);
+            }
+
+            // Success! Break out of retry loop
+            console.log(`✅ Video data loaded (attempt ${attempt + 1}):`, this.videoData.title?.substring(0, 50));
+            break;
+
+          } catch (error) {
+            lastError = error.message;
+            
+            // If not last attempt, wait and retry
+            if (attempt < maxRetries - 1) {
+              console.log(`⏱️ Retrying in ${retryDelays[attempt]}ms...`);
+              await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+              continue;
+            }
+            
+            // Last attempt failed, rethrow
+            throw error;
+          }
+        }
+
+        this.videoDataLoaded = true;
+
+      } catch (error) {
+        console.error('❌ Failed to extract video metadata:', error);
+        this.showSaveNotYoutube();
+        return;
+      }
 
     } catch (error) {
       console.error('❌ Video loading failed:', error.message);
@@ -1853,158 +1956,172 @@ class SidePanelInterface {
     }
   }
 
+  /**
+   * T026: Set up listeners for progressive extraction updates
+   * Listens for priority-1/2/3-complete messages from content script
+   * @param {string} videoId - Expected video ID for validation
+   */
+  _setupProgressiveExtractionListeners(videoId) {
+    // Remove any existing listener to avoid duplicates
+    if (this._progressiveMessageListener) {
+      chrome.runtime.onMessage.removeListener(this._progressiveMessageListener);
+    }
+
+    // T026: Create listener for progressive extraction messages
+    this._progressiveMessageListener = (message, sender, sendResponse) => {
+      // Validate message is for current video
+      if (!message.payload?.data || message.payload.data.youtubeId !== videoId) {
+        return; // Ignore messages for different videos
+      }
+
+      // T026: Handle Priority 1 completion
+      if (message.kind === 'extraction-priority-1-complete') {
+        console.log('📩 Received Priority 1 data');
+        
+        // T027: Measure Priority 1 completion
+        this.performanceLogger.mark('priority1End');
+        this.performanceLogger.measure('Priority 1', 'priority1Start', 'priority1End');
+
+        // T026: Update videoData with Priority 1 fields
+        this.videoData = {
+          ...this.videoData,
+          youtubeId: message.payload.data.youtubeId,
+          title: message.payload.data.title,
+          channelTitle: message.payload.data.channelTitle,
+          thumbnailUrl: message.payload.data.thumbnailUrl,
+          extractionMethod: message.payload.data.extractionMethod,
+          extractedAt: message.payload.timestamp,
+          // Build canonicalUrl from youtubeId for validation
+          canonicalUrl: `https://www.youtube.com/watch?v=${message.payload.data.youtubeId}`
+        };
+
+        // T026: Update UI with Priority 1 immediately (header visible, form interactive)
+        this.displayVideoHeaderInSaveForm();
+        this.showSaveForm();
+
+        // T027: Start Priority 2 tracking
+        this.performanceLogger.mark('priority2Start');
+      }
+
+      // T026: Handle Priority 2 completion
+      else if (message.kind === 'extraction-priority-2-complete') {
+        console.log('📩 Received Priority 2 data');
+        
+        // T027: Measure Priority 2 completion
+        this.performanceLogger.mark('priority2End');
+        this.performanceLogger.measure('Priority 2', 'priority2Start', 'priority2End');
+
+        // T026: Merge Priority 2 fields (includes Priority 1 + 2)
+        this.videoData = {
+          ...this.videoData,
+          ...message.payload.data
+        };
+
+        // T026: Update UI with description and enable save button (T030)
+        this.displayVideoDescriptionInSaveForm();
+        this.enableSaveButton();
+
+        // T027: Start Priority 3 tracking
+        this.performanceLogger.mark('priority3Start');
+      }
+
+      // T026: Handle Priority 3 completion
+      else if (message.kind === 'extraction-priority-3-complete') {
+        console.log('📩 Received Priority 3 data');
+        
+        // T027: Measure Priority 3 completion
+        this.performanceLogger.mark('priority3End');
+        this.performanceLogger.measure('Priority 3', 'priority3Start', 'priority3End');
+
+        // T026: Merge Priority 3 fields (includes all priorities)
+        this.videoData = {
+          ...this.videoData,
+          ...message.payload.data,
+          // Ensure backward compatibility fields exist
+          id: message.payload.data.youtubeId
+        };
+
+        // T026: Update UI with stats section
+        this.displayVideoStatsInSaveForm();
+
+        // T027: Measure total extraction time
+        this.performanceLogger.mark('extractionEnd');
+        this.performanceLogger.measure('Total Extraction', 'extractionStart', 'extractionEnd');
+      }
+    };
+
+    // Register the listener
+    chrome.runtime.onMessage.addListener(this._progressiveMessageListener);
+  }
+
+  /**
+   * T026: Ensure content script is loaded on the tab
+   * Helper method to inject content script if not already loaded
+   * @param {number} tabId - Chrome tab ID
+   */
+  async ensureContentScriptLoaded(tabId) {
+    try {
+      // Try sending a ping message to check if content script is loaded
+      await chrome.tabs.sendMessage(tabId, { kind: 'ping' });
+      console.log('✅ Content script already loaded');
+    } catch (error) {
+      // Content script not loaded, inject it
+      if (error.message.includes('Could not establish connection') || 
+          error.message.includes('Receiving end does not exist')) {
+        console.log('🔄 Content script not loaded, injecting...');
+        await chrome.scripting.executeScript({
+          target: { tabId },
+          files: ['content.js']
+        });
+        console.log('✅ Content script injected, waiting for YouTube player response...');
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  /**
+   * T026: Clean extraction method - get video metadata from tab with retry logic
+   * @param {number} tabId - Chrome tab ID
+   * @param {string} videoId - YouTube video ID
+   * @returns {Promise<Object>} Video metadata
+   */
   async getVideoDataFromTab(tabId, videoId) {
     try {
+      // Ensure content script is loaded
+      await this.ensureContentScriptLoaded(tabId);
+
       // Wait for page to stabilize
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      await new Promise(resolve => setTimeout(resolve, 500));
       
-      // Request minimal data for save form
-      let response;
-      try {
-        response = await chrome.tabs.sendMessage(tabId, {
-          kind: 'extract-video-metadata',
-          payload: { 
-            timestamp: new Date().toISOString(),
-            minimal: true,
-            includeTranscript: false,
-            includeChapters: false
-          }
-        });
-      } catch (error) {
-        // Content script not yet loaded on page - this is expected on extension reload
-        // We'll inject it and retry (automatic recovery)
-        if (error.message.includes('Could not establish connection') || 
-            error.message.includes('Receiving end does not exist')) {
-          console.log('🔄 Content script not loaded yet, injecting...');
-          try {
-            await chrome.scripting.executeScript({
-              target: { tabId },
-              files: ['content.js']
-            });
-            console.log('✅ Content script injected, waiting for initialization...');
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            
-            // Retry the message
-            response = await chrome.tabs.sendMessage(tabId, {
-              kind: 'extract-video-metadata',
-              payload: { 
-                timestamp: new Date().toISOString(),
-                minimal: true,            // Only title, channel, thumbnail for form display
-                includeTranscript: false,
-                includeChapters: false
-              }
-            });
-            console.log('📨 Content script response (after injection):', response);
-          } catch (injectError) {
-            console.error('❌ Failed to inject content script:', injectError);
-            response = { success: false, error: error.message };
-          }
-        } else {
-          response = { success: false, error: error.message };
+      // Request complete extraction (Priority 1+2+3)
+      // NOTE: Transcript/chapters extracted later during save flow to avoid auto-opening transcript panel
+      const response = await chrome.tabs.sendMessage(tabId, {
+        kind: 'extract-video-metadata',
+        payload: { 
+          timestamp: new Date().toISOString(),
+          includeTranscript: false,
+          includeChapters: false
         }
-      }
-      
+      });
+
       if (response && response.success && response.data) {
         const metadata = response.data;
         console.log('✅ Got metadata from content script:', {
           title: metadata.title?.substring(0, 50),
           channel: metadata.channelTitle,
-          publishedAt: metadata.publishedAt,
-          thumbnail: metadata.thumbnailUrl
+          publishedAt: metadata.publishedAt
         });
         
-        
-        // Return standard field names only
-        return {
-          // Core fields
-          title: metadata.title || 'Unknown Video',
-          channelTitle: metadata.channelTitle || 'Unknown Channel',
-          description: metadata.description || '',
-          thumbnailUrl: metadata.thumbnailUrl || '',
-          
-          // Additional metadata for enhanced save
-          youtubeId: metadata.youtubeId,
-          channelId: metadata.channelId,
-          publishedAt: metadata.publishedAt || '',
-          durationSeconds: metadata.durationSeconds || 0,
-          viewCount: metadata.viewCount,
-          tags: metadata.tags || [],
-          category: metadata.category,
-          language: metadata.language,
-          
-          // Extraction metadata
-          extractedAt: metadata.extractedAt,
-          watchTimePosition: metadata.watchTimePosition
-        };
+        return metadata;
       } else {
-        console.warn('⚠️ Content script extraction failed, using fallback:', response?.error);
-        
-        // Fallback to inline DOM extraction as last resort
-        await new Promise(resolve => setTimeout(resolve, 500));
-        
-        const results = await chrome.scripting.executeScript({
-          target: { tabId },
-          function: () => {
-            // Extract video ID from URL
-            const urlParams = new URLSearchParams(window.location.search);
-            const videoId = urlParams.get('v');
-            
-            // Try multiple selectors for title
-            const titleElement = document.querySelector(
-              'h1.ytd-watch-metadata yt-formatted-string, ' +
-              'h1 yt-formatted-string.style-scope.ytd-watch-metadata'
-            );
-            
-            // Try multiple selectors for channel
-            const channelElement = document.querySelector(
-              'ytd-channel-name#channel-name yt-formatted-string a, ' +
-              '#owner #channel-name a'
-            );
-            
-            // Try multiple selectors for description
-            const descElement = document.querySelector(
-              'yt-attributed-string.ytd-text-inline-expander span, ' +
-              '#description-text'
-            );
-            
-            // Get video element for thumbnail and duration
-            const video = document.querySelector('video');
-            
-            return {
-              youtubeId: videoId,
-              title: titleElement?.textContent?.trim() || document.title.replace(' - YouTube', ''),
-              channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
-              description: descElement?.textContent?.trim() || '',
-              thumbnailUrl: video?.poster || `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
-              durationSeconds: video?.duration ? Math.floor(video.duration) : 0,
-              publishedAt: new Date().toISOString(), // Fallback date for extraction timestamp
-              canonicalUrl: window.location.href,
-              extractedAt: new Date().toISOString()
-            };
-          }
-        });
-        
-        const fallbackData = results[0]?.result;
-        console.log('📝 Fallback extraction result:', fallbackData?.title);
-        return fallbackData;
+        console.warn('⚠️ Content script extraction failed:', response?.error);
+        throw new Error(response?.error || 'Extraction failed');
       }
     } catch (error) {
       console.error('❌ Error getting video data from tab:', error);
-      
-      // Last resort: return minimal data with required fields
-      const fallbackVideoId = videoId || 'unknown';
-      
-      return {
-        youtubeId: fallbackVideoId,
-        title: 'Unknown Video',
-        channelTitle: 'Unknown Channel',
-        channel: 'Unknown Channel',
-        description: '',
-        thumbnailUrl: `https://img.youtube.com/vi/${fallbackVideoId}/maxresdefault.jpg`,
-        canonicalUrl: `https://www.youtube.com/watch?v=${fallbackVideoId}`,
-        publishedAt: new Date().toISOString(), // Fallback date
-        durationSeconds: 0
-      };
+      throw error;
     }
   }
 
@@ -2026,6 +2143,71 @@ class SidePanelInterface {
     }
   }
 
+  /**
+   * T026: Display Priority 1 fields (header: title, channel, thumbnail)
+   * Called immediately after Priority 1 extraction completes
+   */
+  async displayVideoHeaderInSaveForm() {
+    if (!this.videoData) return;
+
+    if (this.elements.saveVideoTitle) {
+      this.elements.saveVideoTitle.textContent = this.videoData.title;
+    }
+    if (this.elements.saveVideoChannel) {
+      this.elements.saveVideoChannel.textContent = this.videoData.channelTitle;
+    }
+    if (this.elements.saveVideoThumbnail && this.videoData.thumbnailUrl) {
+      this.elements.saveVideoThumbnail.src = this.videoData.thumbnailUrl;
+      this.elements.saveVideoThumbnail.style.display = 'block';
+    } else if (this.elements.saveVideoThumbnail) {
+      this.elements.saveVideoThumbnail.style.display = 'none';
+    }
+
+    // Populate collections dropdown (UI setup, not dependent on metadata)
+    await this.populateSaveCollections();
+  }
+
+  /**
+   * T026: Display Priority 2 fields (description section)
+   * Called after Priority 2 extraction completes
+   */
+  async displayVideoDescriptionInSaveForm() {
+    if (!this.videoData) return;
+
+    // Description is available in form fields, populated via this.videoData
+    // Trigger initial validation after Priority 2 complete
+    this.validateSaveForm();
+  }
+
+  /**
+   * T026: Display Priority 3 fields (stats section)
+   * Called after Priority 3 extraction completes
+   */
+  async displayVideoStatsInSaveForm() {
+    if (!this.videoData) return;
+
+    // Update AI features based on Ollama connection status
+    this.setupAIEnhancementsForSave();
+
+    // Load existing AI insights if video was already saved
+    await this.loadExistingAIInsights();
+  }
+
+  /**
+   * T030: Enable save button after Priority 2 extraction completes
+   * Priority 2 ensures we have description, duration, and other critical metadata
+   */
+  enableSaveButton() {
+    if (this.elements.saveSubmitBtn) {
+      this.elements.saveSubmitBtn.disabled = false;
+      console.log('✅ Save button enabled (Priority 2 complete)');
+    }
+  }
+
+  /**
+   * DEPRECATED: Replaced by progressive display methods (displayVideoHeaderInSaveForm, etc.)
+   * Kept for backward compatibility during transition
+   */
   async displayVideoInSaveForm() {
     if (!this.videoData) return;
 
@@ -2771,64 +2953,15 @@ class SidePanelInterface {
   }
 
   /**
-   * Extract FULL metadata on-demand from current YouTube video
-   * Called when user clicks Save - extracts everything: description, duration, transcript, chapters, etc.
-   * @returns {Promise<Object>} Complete video metadata
-   */
-  async extractFullMetadataOnDemand() {
-    console.log('� Extracting FULL metadata on-demand (user clicked Save)...');
-    
-    try {
-      // Get current tab
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab || !tab.id) {
-        console.warn('⚠️ No active tab found');
-        return null;
-      }
-      
-      // Request FULL extraction with ALL metadata
-      const response = await chrome.tabs.sendMessage(tab.id, {
-        kind: 'extract-video-metadata',
-        payload: {
-          timestamp: new Date().toISOString(),
-          minimal: false,           // FULL extraction mode
-          includeTranscript: true,  // Extract transcript
-          includeChapters: true     // Extract chapters
-        }
-      });
-      
-      if (response?.success && response.data) {
-        console.log('✅ Full metadata extraction complete:', {
-          title: response.data.title?.substring(0, 80),
-          descriptionPreview: response.data.description?.substring(0, 200) + '...',
-          hasDescription: !!response.data.description,
-          descriptionLength: response.data.description?.length || 0,
-          thumbnailUrl: response.data.thumbnailUrl,
-          channelTitle: response.data.channelTitle,
-          hasDuration: !!response.data.durationSeconds,
-          durationSeconds: response.data.durationSeconds,
-          hasTranscript: !!response.data.transcript,
-          transcriptSegments: response.data.transcript?.length || 0,
-          hasChapters: !!response.data.chapters,
-          chaptersCount: response.data.chapters?.length || 0
-        });
-        
-        return response.data;
-      } else {
-        console.warn('⚠️ Full metadata extraction failed:', response?.error);
-        return null;
-      }
-    } catch (error) {
-      console.error('❌ Error extracting full metadata on-demand:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Main save handler - now opens preview modal instead of direct save
+   * T028 + T029: Main save handler - opens preview modal using cached extraction data
+   * Extraction already complete from loadCurrentVideo() (Priority 1+2+3)
+   * Modal opens instantly using cached data (no re-extraction)
    */
   async saveCurrentVideo() {
     if (!this.videoData) return;
+    
+    // T029: Mark modal open start
+    this.performanceLogger.mark('modalOpenStart');
     
     // Clear edit mode - this is a NEW save, not an edit
     this.currentVideoEntryId = null;
@@ -2854,59 +2987,17 @@ class SidePanelInterface {
       await this.initPreviewModal();
     }
 
-    // Show "Preparing data" loading state
-    this.previewModal.setLoading(true, '⏳ Preparing video data...');
-    this.previewModal.open(); // Open modal early to show loading state
+    // T028: Use cached extraction data (no re-extraction)
+    // All metadata already extracted during loadCurrentVideo() via Priority 1+2+3
+    console.log('✅ Using cached extraction data for Final Review Modal');
+    console.log('   Video ID:', this.videoData.youtubeId);
+    console.log('   Title:', this.videoData.title?.substring(0, 60));
+    console.log('   Description length:', this.videoData.description?.length || 0);
 
-    // EXTRACT FULL METADATA NOW (on-demand when user clicks save)
-    const fullMetadata = await this.extractFullMetadataOnDemand();
-    
-    // Merge full metadata into videoData if extraction succeeded
-    if (fullMetadata) {
-      // CRITICAL: Verify video IDs match to prevent wrong description from being saved
-      const currentVideoId = this.videoData.youtubeId;
-      const extractedVideoId = fullMetadata.youtubeId;
-      
-      console.log('🔍 Comparing video IDs:');
-      console.log('   Current (this.videoData):', currentVideoId);
-      console.log('   Extracted (fullMetadata):', extractedVideoId);
-      console.log('🔍 Full metadata received:', {
-        youtubeId: fullMetadata.youtubeId,
-        title: fullMetadata.title?.substring(0, 60),
-        thumbnailUrl: fullMetadata.thumbnailUrl,
-        channelTitle: fullMetadata.channelTitle,
-        durationSeconds: fullMetadata.durationSeconds
-      });
-      
-      if (currentVideoId !== extractedVideoId) {
-        console.error(`❌ VIDEO ID MISMATCH! Expected: ${currentVideoId}, Got: ${extractedVideoId}`);
-        console.error('   This would have saved the wrong description. Aborting merge.');
-        this.previewModal.setLoading(false);
-        this.previewModal.showBanner('error', '❌ Video data mismatch detected. Please try saving again.');
-        return;
-      }
-      
-      console.log(`✅ Video ID verified: ${currentVideoId} matches extracted data`);
-      
-      // REPLACE videoData entirely with fullMetadata
-      this.videoData = fullMetadata;
-      
-      console.log('🔍 After replacement, this.videoData:', {
-        youtubeId: this.videoData.youtubeId,
-        title: this.videoData.title?.substring(0, 60),
-        thumbnailUrl: this.videoData.thumbnailUrl,
-        channelTitle: this.videoData.channelTitle,
-        durationSeconds: this.videoData.durationSeconds
-      });
-    } else {
-      console.warn('⚠️ Full metadata extraction failed, using minimal data only');
-      // Continue with minimal data - better than nothing
-    }
+    // T032: Mark database write start (will be measured in handlePreviewSave)
+    this.performanceLogger.mark('dbWriteStart');
 
-    // Update loading message - data preparation complete
-    this.previewModal.setLoading(true, '📝 Data ready. Preparing preview...');
-
-    // Gather form data
+    // T028: Gather form data using cached extraction (transcript extraction happens in background)
     const formData = {
       metadata: {
         youtubeId: this.videoData.youtubeId,
@@ -2917,7 +3008,6 @@ class SidePanelInterface {
         durationSeconds: this.videoData.durationSeconds,
         thumbnailUrl: this.videoData.thumbnailUrl,
         canonicalUrl: this.videoData.canonicalUrl,
-        // Include transcript and chapters for AI processing
         transcript: this.videoData.transcript || null,
         chapters: this.videoData.chapters || null
       },
@@ -2944,14 +3034,55 @@ class SidePanelInterface {
       }
     };
 
-    // Populate modal with data (this will hide the loading overlay)
+    // T028: Populate modal with cached data (instant display)
     this.previewModal.populate(formData);
+    
+    // Open the modal
+    this.previewModal.open();
 
-    // Generate AI insights if Ollama is connected
+    // T029: Measure modal open time
+    this.performanceLogger.mark('modalOpenEnd');
+    this.performanceLogger.measure('Modal Open', 'modalOpenStart', 'modalOpenEnd');
+
+    // Generate AI insights if Ollama is connected (non-blocking)
     if (this.ollamaStatus.connected) {
-      // Show AI processing loading state
-      this.previewModal.setLoading(true, '🤖 Generating AI insights...');
+      // Show AI processing loading state immediately
+      this.previewModal.setLoading(true, '🤖 Preparing AI insights...');
+      
       try {
+        // Extract transcript and chapters in background while showing loading overlay
+        const [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (currentTab) {
+          try {
+            this.previewModal.setLoading(true, '📝 Extracting transcript...');
+            const transcriptResponse = await chrome.tabs.sendMessage(currentTab.id, {
+              kind: 'extract-video-metadata',
+              payload: { 
+                timestamp: new Date().toISOString(),
+                includeTranscript: true,
+                includeChapters: true
+              }
+            });
+            
+            if (transcriptResponse?.success && transcriptResponse.data) {
+              // Update cached video data with transcript and chapters
+              this.videoData.transcript = transcriptResponse.data.transcript || null;
+              this.videoData.chapters = transcriptResponse.data.chapters || null;
+              formData.metadata.transcript = this.videoData.transcript;
+              formData.metadata.chapters = this.videoData.chapters;
+              console.log('✅ Extracted transcript/chapters for AI processing:', {
+                transcriptSegments: this.videoData.transcript?.length || 0,
+                chapters: this.videoData.chapters?.length || 0
+              });
+            }
+          } catch (error) {
+            console.warn('⚠️ Failed to extract transcript/chapters:', error);
+            // Continue without transcript - AI will use description fallback
+          }
+        }
+        
+        // Now generate AI insights with transcript (if available)
+        this.previewModal.setLoading(true, '🤖 Generating AI insights...');
         await this.generatePreviewAIInsights(formData);
       } catch (error) {
         console.error('Failed to generate preview AI insights:', error);
@@ -2990,25 +3121,22 @@ class SidePanelInterface {
         // Update modal with AI insights
         const insights = response.insights;
         
+        // Apply summary
         if (insights.summary) {
           this.previewModal.setSummary(insights.summary);
         }
         
-        // Simply display AI suggestions as names - no database conversion needed
-        // The PreviewModal will show them as chips with X buttons
-        // User can remove them or keep them, and they'll be created in DB on final save
+        // Apply AI-suggested category
         if (insights.suggestedCategory) {
           this.previewModal.setAISuggestedCategory(insights.suggestedCategory);
         }
         
+        // Apply AI-suggested tags
         if (insights.generatedTags && insights.generatedTags.length > 0) {
           this.previewModal.setAISuggestedTags(insights.generatedTags);
         }
-
-        // Store AI metadata (confidence, model, processing status)
-        if (!this.previewModal.currentData.aiInsights) {
-          this.previewModal.currentData.aiInsights = {};
-        }
+        
+        // Store AI metadata
         this.previewModal.currentData.aiInsights.confidence = insights.confidence || 0;
         this.previewModal.currentData.aiInsights.ollamaModel = insights.ollamaModel || null;
         this.previewModal.currentData.aiInsights.processingStatus = insights.processingStatus || 'complete';
@@ -3301,6 +3429,9 @@ class SidePanelInterface {
 
       console.log('💾 Saving video:', formData.metadata.title);
 
+      // T032: Mark database write start
+      this.performanceLogger.mark('dbWriteStart');
+
       // Send to background for save
       const response = await chrome.runtime.sendMessage({
         kind: 'save-video',
@@ -3308,6 +3439,10 @@ class SidePanelInterface {
         requestId: `sidepanel-save-${Date.now()}`,
         source: 'sidepanel'
       });
+
+      // T032: Measure database write time
+      this.performanceLogger.mark('dbWriteEnd');
+      this.performanceLogger.measure('DB Write', 'dbWriteStart', 'dbWriteEnd');
 
       if (response?.success) {
         console.log('✅ Video saved:', formData.metadata.title);

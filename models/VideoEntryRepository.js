@@ -10,7 +10,7 @@ import { PromptTemplates } from '../services/PromptTemplates.js';
 class VideoEntryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 3;
+    this.version = 4;
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.aiCoordinator = new AICoordinator();
@@ -32,7 +32,7 @@ class VideoEntryRepository {
     // Use mock for Node.js testing environment
     if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
       const self = this;
-      return await globalThis.mockIDB.openDB(this.dbName, 3, {
+      return await globalThis.mockIDB.openDB(this.dbName, this.version, {
         upgrade(db, oldVersion, newVersion) {
           self._setupDatabase(db, oldVersion, newVersion);
         }
@@ -41,7 +41,7 @@ class VideoEntryRepository {
     
     // Use native IndexedDB for Service Worker (no dynamic import)
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, 3);
+      const request = indexedDB.open(this.dbName, this.version);
       
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {

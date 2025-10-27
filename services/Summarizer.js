@@ -576,8 +576,11 @@ Summary:`;
         model: this.model,
         prompt: prompt,
         stream: false,
+        think: false,  // Ollama API parameter to disable thinking (May 2025 feature)
         options: {
-          temperature: 0.4,
+          temperature: 0.7,  // Qwen3 non-thinking mode recommended settings
+          top_p: 0.8,
+          top_k: 20,
           num_predict: 12000  // Increased from 6000 to 12000 for very long comprehensive summaries
         }
       })
@@ -598,17 +601,16 @@ Summary:`;
   _extractSummaryText(text) {
     console.log('🔍 Extraction input length:', text.length);
     
-    // With /no_think, model outputs empty <think></think> blocks - remove them
-    let cleaned = text.replace(/<think>\s*<\/think>/gi, '').trim();
-    console.log('🧹 After removing think blocks length:', cleaned.length);
+    // With think=false API parameter, Qwen3 should not output <think> blocks at all
+    // But keep cleaning logic as defensive measure in case of older Ollama versions
+    let cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    console.log('🧹 After removing think blocks (if any) length:', cleaned.length);
     
     // Remove common prefixes like "Summary:", "Overview:", etc.
     cleaned = cleaned.replace(/^(?:summary|overview|description|about)[:\s]*/i, '').trim();
     console.log('🧹 After removing prefixes length:', cleaned.length);
     
-    console.log('📝 Returning full cleaned text (no header extraction)');
-    // For comprehensive summaries, just return the full cleaned text
-    // Don't try to extract sections - the AI generates clean output with /no_think
+    console.log('📝 Returning full cleaned text');
     return this._ensureProperSentence(cleaned);
   }
 

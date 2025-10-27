@@ -15,7 +15,7 @@
 class UserQueryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 2;
+    this.version = 4;
   }
 
   /**

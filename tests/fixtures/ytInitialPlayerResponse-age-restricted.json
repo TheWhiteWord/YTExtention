@@ -1,0 +1,108 @@
+{
+  "_fixtureMetadata": {
+    "type": "Age-Restricted Video",
+    "description": "Video with age restriction requiring sign-in",
+    "videoId": "age_rest_123",
+    "purpose": "Contract test fixture for age-restricted video edge case",
+    "createdDate": "2025-10-25",
+    "notes": "playabilityStatus.status='LOGIN_REQUIRED' or 'UNPLAYABLE', some metadata may be limited, embeddability restricted"
+  },
+  "videoDetails": {
+    "videoId": "age_rest_123",
+    "title": "Age-Restricted Content Example",
+    "lengthSeconds": "180",
+    "keywords": null,
+    "channelId": "UC_age_restricted_channel",
+    "isOwnerViewing": false,
+    "shortDescription": "This video has been age-restricted and may not be appropriate for all audiences.",
+    "isCrawlable": true,
+    "thumbnail": {
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/age_rest_123/default.jpg",
+          "width": 120,
+          "height": 90
+        },
+        {
+          "url": "https://i.ytimg.com/vi/age_rest_123/mqdefault.jpg",
+          "width": 320,
+          "height": 180
+        },
+        {
+          "url": "https://i.ytimg.com/vi/age_rest_123/hqdefault.jpg",
+          "width": 480,
+          "height": 360
+        }
+      ]
+    },
+    "averageRating": null,
+    "allowRatings": false,
+    "viewCount": "1523478",
+    "author": "Age Restricted Channel",
+    "isPrivate": false,
+    "isUnpluggedCorpus": false,
+    "isLiveContent": false
+  },
+  "microformat": {
+    "playerMicroformatRenderer": {
+      "thumbnail": {
+        "thumbnails": [
+          {
+            "url": "https://i.ytimg.com/vi/age_rest_123/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        ]
+      },
+      "embed": {
+        "iframeUrl": "https://www.youtube.com/embed/age_rest_123",
+        "width": 1280,
+        "height": 720
+      },
+      "title": {
+        "simpleText": "Age-Restricted Content Example"
+      },
+      "description": {
+        "simpleText": "This video has been age-restricted and may not be appropriate for all audiences.\n\nNote: Age-restricted videos may have limited metadata available when not signed in."
+      },
+      "lengthSeconds": "180",
+      "ownerProfileUrl": "http://www.youtube.com/channel/UC_age_restricted_channel",
+      "externalChannelId": "UC_age_restricted_channel",
+      "isFamilySafe": false,
+      "availableCountries": [
+        "US"
+      ],
+      "isUnlisted": false,
+      "hasYpcMetadata": false,
+      "viewCount": "1523478",
+      "category": null,
+      "publishDate": "2025-09-01",
+      "ownerChannelName": "Age Restricted Channel",
+      "uploadDate": "2025-09-01"
+    }
+  },
+  "playabilityStatus": {
+    "status": "LOGIN_REQUIRED",
+    "playableInEmbed": false,
+    "miniplayer": {
+      "miniplayerRenderer": {
+        "playbackMode": "PLAYBACK_MODE_DISALLOW"
+      }
+    },
+    "reason": "Sign in to confirm your age",
+    "messages": [
+      "This video may be inappropriate for some users."
+    ],
+    "errorScreen": {
+      "playerErrorMessageRenderer": {
+        "reason": {
+          "simpleText": "Sign in to confirm your age"
+        },
+        "subreason": {
+          "simpleText": "This video may be inappropriate for some users."
+        }
+      }
+    },
+    "contextParams": "Q0FFU0FnZ0E="
+  }
+}

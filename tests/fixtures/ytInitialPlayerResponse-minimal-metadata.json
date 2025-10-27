@@ -1,0 +1,89 @@
+{
+  "_fixtureMetadata": {
+    "type": "New/Unlisted Video (Minimal Metadata)",
+    "description": "Recently uploaded or unlisted video with minimal metadata",
+    "videoId": "minimal_xyz",
+    "purpose": "Contract test fixture for minimal metadata edge case (missing tags, category, low views)",
+    "createdDate": "2025-10-25",
+    "notes": "Demonstrates missing optional fields: no keywords/tags, null category, viewCount=0 or very low, no ratings"
+  },
+  "videoDetails": {
+    "videoId": "minimal_xyz",
+    "title": "Test Upload - Just Published",
+    "lengthSeconds": "95",
+    "keywords": null,
+    "channelId": "UC_test_channel_123",
+    "isOwnerViewing": false,
+    "shortDescription": "This is a test video that was just uploaded.",
+    "isCrawlable": true,
+    "thumbnail": {
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/minimal_xyz/default.jpg",
+          "width": 120,
+          "height": 90
+        },
+        {
+          "url": "https://i.ytimg.com/vi/minimal_xyz/mqdefault.jpg",
+          "width": 320,
+          "height": 180
+        }
+      ]
+    },
+    "averageRating": null,
+    "allowRatings": true,
+    "viewCount": "3",
+    "author": "Test Channel",
+    "isPrivate": false,
+    "isUnpluggedCorpus": false,
+    "isLiveContent": false
+  },
+  "microformat": {
+    "playerMicroformatRenderer": {
+      "thumbnail": {
+        "thumbnails": [
+          {
+            "url": "https://i.ytimg.com/vi/minimal_xyz/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          }
+        ]
+      },
+      "embed": {
+        "iframeUrl": "https://www.youtube.com/embed/minimal_xyz",
+        "width": 1280,
+        "height": 720
+      },
+      "title": {
+        "simpleText": "Test Upload - Just Published"
+      },
+      "description": {
+        "simpleText": "This is a test video that was just uploaded.\n\nNo additional description provided."
+      },
+      "lengthSeconds": "95",
+      "ownerProfileUrl": "http://www.youtube.com/channel/UC_test_channel_123",
+      "externalChannelId": "UC_test_channel_123",
+      "isFamilySafe": true,
+      "availableCountries": [
+        "US"
+      ],
+      "isUnlisted": true,
+      "hasYpcMetadata": false,
+      "viewCount": "3",
+      "category": null,
+      "publishDate": "2025-10-25",
+      "ownerChannelName": "Test Channel",
+      "uploadDate": "2025-10-25"
+    }
+  },
+  "playabilityStatus": {
+    "status": "OK",
+    "playableInEmbed": true,
+    "miniplayer": {
+      "miniplayerRenderer": {
+        "playbackMode": "PLAYBACK_MODE_ALLOW"
+      }
+    },
+    "contextParams": "Q0FFU0FnZ0E="
+  }
+}

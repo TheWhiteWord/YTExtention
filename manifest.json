@@ -45,6 +45,7 @@
       "resources": [
         "icons/*",
         "content-scripts/*",
+        "services/*",
         "lib/*"
       ],
       "matches": ["https://www.youtube.com/*"]

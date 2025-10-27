@@ -88,10 +88,11 @@ tests/
 │   ├── preview-edit.test.js               # Preview & edit workflow (20/20 passing) - PHASE 5
 │   └── tier-progression.test.js           # DEPRECATED (tiers removed)
 │
-├── manual/                                 # Manual testing guides (Phase 3)
+├── manual/                                 # Manual testing guides (Phase 3 + Phase 6)
 │   ├── form-state-preservation.test.md    # Form state (23 scenarios)
 │   ├── video-metadata-extraction.test.md  # Metadata extraction (17 scenarios)
-│   └── save-form-validation.test.md       # Form validation (23 scenarios)
+│   ├── save-form-validation.test.md       # Form validation (23 scenarios)
+│   └── quickstart-validation.md           # Feature 006 E2E validation (7 scenarios, 4 benchmarks) - Phase 6
 │
 ├── mocks/                                  # Test doubles and fixtures
 │   ├── idb-mock.js                        # Node.js IndexedDB mock
