@@ -13,6 +13,8 @@ Auto-generated from all feature plans. Last updated: 2025-10-16
 - IndexedDB v3 (videoEntries store extended with embedding field: Float32Array[768]) (005-semantic-search-foundation)
 - Vanilla JavaScript ES6+ (Chrome Extension MV3 environment) + Chrome Extension APIs (tabs, storage, scripting), IndexedDB (via idb-compat.js wrapper) (006-fix-youtube-metadata)
 - IndexedDB v3 schema (VideoEntry with youtubeId, title, channelTitle, description, etc.) (006-fix-youtube-metadata)
+- Vanilla JavaScript ES6+ (Chrome Extension Manifest V3 environment) (007-phase-8-conversational)
+- IndexedDB v3 schema (YouTubeCollections database) (007-phase-8-conversational)
 
 ## Project Structure
 ```
@@ -27,9 +29,9 @@ npm test [ONLY COMMANDS FOR ACTIVE TECHNOLOGIES][ONLY COMMANDS FOR ACTIVE TECHNO
 Vanilla JavaScript (ES6+), Chrome Extension Manifest V3: Follow standard conventions
 
 ## Recent Changes
+- 007-phase-8-conversational: Added Vanilla JavaScript ES6+ (Chrome Extension Manifest V3 environment)
 - 006-fix-youtube-metadata: Added Vanilla JavaScript ES6+ (Chrome Extension MV3 environment) + Chrome Extension APIs (tabs, storage, scripting), IndexedDB (via idb-compat.js wrapper)
 - 006-fix-youtube-metadata: Added Vanilla JavaScript ES6+ (Chrome Extension MV3 environment) + Chrome Extension APIs (tabs, storage, scripting), IndexedDB (via idb-compat.js wrapper)
-- 005-semantic-search-foundation: Added Vanilla JavaScript ES6+ (no TypeScript, no build tools) + Ollama (local AI, embeddinggemma:latest  model), idb-compat.js (IndexedDB wrapper), Chrome Extension Manifest V3
   - Phase 7 simplified from 37 tasks (connection graphs) to 7 tasks (semantic search foundation)
   - EmbeddingService: Generate 768-dim embeddings via Ollama nomic-embed-text at save time
   - EmbeddingStore: Query-time cosine similarity search (no pre-computed connections)

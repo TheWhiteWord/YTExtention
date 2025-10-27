@@ -5,8 +5,7 @@ Modified principles:
 - P1: Enhanced to emphasize knowledge management architecture while preserving vanilla JS
 - P2: Refined to focus on YouTube integration and progressive enhancement
 - P3: Expanded to cover AI-powered knowledge extraction and local-first privacy
-- P4: Updated to reflect tiered enhancement strategy (basic → AI → advanced intelligence)
-- P5: Completely rewritten to focus on knowledge integrity and learning outcomes
+- P4: Completely rewritten to focus on knowledge integrity and learning outcomes
 Added sections: Enhanced design constraints for AI integration, knowledge management principles
 Removed sections: None
 Templates requiring updates:
@@ -47,12 +46,6 @@ Every saved video MUST become part of a queryable knowledge base that transforms
 - All AI processing MUST occur locally via Ollama, with no data transmission to external AI services.
 - Architecture MUST use vanilla JavaScript with zero build tools, preserving the successful migration from TypeScript while maintaining sophisticated functionality.
 
-### User Experience Tiers
-
-- **Tier 1 (Basic)**: Manual organization and search without AI dependencies - MUST provide complete value independently.
-- **Tier 2 (AI Enhanced)**: Automatic tagging, summarization, and categorization via local AI - MUST gracefully degrade when AI unavailable.
-- **Tier 3 (Advanced Intelligence)**: Conversational knowledge queries and cross-video synthesis - MUST build naturally from Tier 2 capabilities.
-
 ### Technical Boundaries
 
 - Visual design MUST maintain minimalist elegance with consistent interface language across all contexts (capture popup, side panel, management dashboard, chat interface).
@@ -66,7 +59,6 @@ Every saved video MUST become part of a queryable knowledge base that transforms
 - Document AI behaviors, prompt templates, and graceful degradation paths for each tier before implementation, ensuring offline functionality remains intact.
 - Validate complete user journeys from YouTube video discovery through knowledge retrieval in actual browser extension context before declaring work complete.
 - Maintain sophisticated AI service architecture (2000+ lines) using vanilla JavaScript for instant edit-reload-test cycles without compilation overhead.
-- Test all three experience tiers directly in Chrome extension environment using chrome://extensions/ load unpacked, ensuring seamless tier transitions.
 - Preserve and enhance the converted TypeScript functionality while maintaining zero build complexity and instant development feedback.
 - Document learning patterns, AI prompt effectiveness, and user knowledge synthesis outcomes in project specifications for continuous improvement.
 
