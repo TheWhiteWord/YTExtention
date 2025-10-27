@@ -42,38 +42,38 @@
 **CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation**
 
 ### Contract Tests (Parallel)
-- [ ] **T001** [P] Contract test ChatService in `tests/contract/ChatService.test.js`
+- [x] **T001** [P] Contract test ChatService in `tests/contract/ChatService.test.js`
   - Test askQuestion() signature, validation, error types
   - Test regenerateAnswer() follow-up context
   - Test startNewConversation() session management
   - Verify ChatResponse schema compliance
 
-- [ ] **T002** [P] Contract test RAGService in `tests/contract/RAGService.test.js`
+- [x] **T002** [P] Contract test RAGService in `tests/contract/RAGService.test.js`
   - Test buildContext() token budget management (8192 total)
   - Test buildPrompt() with conversation history
   - Test applyMetadataBoosting() soft boost algorithm (20% category, 10% tags, 15% collection)
   - Verify QueryContext schema compliance
 
-- [ ] **T003** [P] Contract test ReRankingService in `tests/contract/ReRankingService.test.js`
+- [x] **T003** [P] Contract test ReRankingService in `tests/contract/ReRankingService.test.js`
   - Test reRank() with query + candidates (top 10 → top 5)
   - Verify performance <1s for 10 items
   - Test error handling (Ollama offline, invalid candidates)
   - Verify ReRankingResult schema
 
-- [ ] **T004** [P] Contract test TranscriptExtractor in `tests/contract/TranscriptExtractor.test.js`
+- [x] **T004** [P] Contract test TranscriptExtractor in `tests/contract/TranscriptExtractor.test.js`
   - Test extractTranscript() for public video (check existing implementation first)
   - Test generateEmbeddings() for chunks (reuse EmbeddingService)
   - Verify TranscriptChunk schema (chunkNumber, transcriptText, timestamps, embedding)
   - Test error handling (video unavailable, transcripts disabled)
 
-- [ ] **T005** [P] Contract test ConversationManager in `tests/contract/ConversationManager.test.js`
+- [x] **T005** [P] Contract test ConversationManager in `tests/contract/ConversationManager.test.js`
   - Test createConversation() session initialization
   - Test addMessage() user/AI message storage
   - Test getConversationHistory() with pagination
   - Test archiveConversation() soft delete
   - Verify Conversation and Message schema compliance
 
-- [ ] **T006** [P] Contract test ChatUI in `tests/contract/ChatUI.test.js`
+- [x] **T006** [P] Contract test ChatUI in `tests/contract/ChatUI.test.js`
   - Test renderUserMessage() DOM structure
   - Test renderAIMessageStreaming() with token appending
   - Test renderSources() citation cards
@@ -84,7 +84,7 @@
 ## Phase 3.3: Core Implementation (ONLY after tests are failing)
 
 ### Data Layer (Sequential - DB dependencies)
-- [ ] **T007** IndexedDB v3 → v4 migration script in `models/VideoEntryRepository.js` (extend getDatabase() upgrade handler)
+- [ ] **T007** IndexedDB v4 → v5 migration script in `models/VideoEntryRepository.js` (extend getDatabase() upgrade handler)
   - Add 3 new object stores: conversations (keyPath: sessionId), messages (keyPath: messageId, index: sessionId), transcriptChunks (keyPath: [videoId, chunkNumber], index: videoId)
   - Migration script: Preserve existing videoEntries, categories, tags, knowledgeConnections, collections
   - Validation: Check schema matches data-model.md entity definitions
