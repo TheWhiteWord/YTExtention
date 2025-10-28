@@ -129,7 +129,7 @@
 
 ---
 
-[PASSING TESTS and STATUS: refer to `tests/contract/agentic-synthesis-contracts/STATUS.md` for implementation details]
+[FOR PASSING CONTRACT TESTS and STATUS: refer to `tests/contract/agentic-synthesis-contracts/STATUS.md` for implementation details]
 
 ---
 
