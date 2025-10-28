@@ -238,14 +238,14 @@ async function runTest() {
   return result;
 }
 
-// Auto-run if loaded in browser
+// Export for test runner
 if (typeof window !== 'undefined') {
-  console.log('\n⚠️  This is a MANUAL integration test');
-  console.log('To run: Open browser console and call runTest()');
-  console.log('Or wait for auto-execution after video save...\n');
+  window.runJourney1SaveVideoTest = runTest;
+  console.log('⚠️  Journey 1 test loaded. This is a MANUAL integration test.');
+  console.log('To run: Click the test runner button or call runJourney1SaveVideoTest()');
 }
 
-// Export for manual execution
+// Export for Node.js (if needed later)
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { runTest, test_saveVideo_multiLevelEmbeddings };
 }

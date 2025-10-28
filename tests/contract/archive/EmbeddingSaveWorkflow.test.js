@@ -14,7 +14,7 @@ describe('Embedding Save Workflow Integration Tests', () => {
   before(async () => {
     // Try to import services (expected to fail until implementation)
     try {
-      const embeddingModule = await import('../../services/EmbeddingService.js');
+      const embeddingModule = await import('../../../services/EmbeddingService.js');
       EmbeddingService = embeddingModule.EmbeddingService;
       console.log('✅ EmbeddingService found');
     } catch (error) {
@@ -23,7 +23,7 @@ describe('Embedding Save Workflow Integration Tests', () => {
     }
     
     try {
-      const repoModule = await import('../../models/VideoEntryRepository.js');
+      const repoModule = await import('../../../models/VideoEntryRepository.js');
       VideoEntryRepository = repoModule.VideoEntryRepository;
       console.log('✅ VideoEntryRepository found');
     } catch (error) {

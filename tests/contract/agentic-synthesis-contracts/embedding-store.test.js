@@ -367,12 +367,12 @@ async function runAllTests() {
   return passed === total;
 }
 
-// Auto-run if loaded in browser
+// Export for test runner
 if (typeof window !== 'undefined') {
-  runAllTests();
+  window.runEmbeddingStoreTests = runAllTests;
 }
 
-// Export for manual execution
+// Export for Node.js (if needed later)
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { runAllTests };
 }

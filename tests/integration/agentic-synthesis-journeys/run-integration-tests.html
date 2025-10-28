@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phase 3.2 Integration Tests - TDD</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 30px;
+      border-radius: 8px;
+      margin-bottom: 30px;
+    }
+    h1 {
+      margin: 0 0 10px 0;
+    }
+    .subtitle {
+      opacity: 0.9;
+      font-size: 14px;
+    }
+    .test-suite {
+      background: white;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .test-suite h2 {
+      margin-top: 0;
+      color: #333;
+      border-bottom: 2px solid #eee;
+      padding-bottom: 10px;
+    }
+    .test-description {
+      color: #666;
+      font-size: 14px;
+      margin: 10px 0;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    button {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .run-all {
+      background: #667eea;
+      color: white;
+    }
+    .run-suite {
+      background: #48bb78;
+      color: white;
+    }
+    .clear-btn {
+      background: #ed8936;
+      color: white;
+    }
+    #console {
+      background: #1a202c;
+      color: #68d391;
+      padding: 20px;
+      border-radius: 4px;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      max-height: 600px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    .status {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: bold;
+      margin-left: 10px;
+    }
+    .status.pass {
+      background: #c6f6d5;
+      color: #22543d;
+    }
+    .status.fail {
+      background: #fed7d7;
+      color: #742a2a;
+    }
+    .status.pending {
+      background: #feebc8;
+      color: #7c2d12;
+    }
+    .status.manual {
+      background: #e6fffa;
+      color: #234e52;
+    }
+    .warning {
+      background: #fff5f5;
+      border-left: 4px solid #fc8181;
+      padding: 15px;
+      margin: 20px 0;
+      border-radius: 4px;
+    }
+    .warning strong {
+      color: #c53030;
+    }
+    .info {
+      background: #ebf8ff;
+      border-left: 4px solid #4299e1;
+      padding: 15px;
+      margin: 20px 0;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🧪 Agentic Synthesis Integration Tests</h1>
+    <div class="subtitle">End-to-End User Journey Tests (from quickstart.md)</div>
+  </div>
+
+  <div class="warning">
+    <strong>⚠️ MANUAL TESTS:</strong> These tests require the full system to be implemented and running. 
+    They validate complete user workflows from quickstart.md. Most will FAIL until Phase 3.3-3.4 implementation is complete.
+  </div>
+
+  <div class="info">
+    <strong>📋 Prerequisites:</strong>
+    <ul style="margin: 10px 0 0 20px;">
+      <li>Ollama running with models: qwen3:4b, qwen2.5:7b, qwen2.5:14b, nomic-embed-text</li>
+      <li>At least one YouTube video saved with transcript</li>
+      <li>Full Phase 3.3 implementation complete (multi-level embeddings, RAG service, etc.)</li>
+      <li>Open this page in the extension context (sidepanel or popup)</li>
+    </ul>
+  </div>
+
+  <div class="controls">
+    <button class="run-all" onclick="runAllTests()">▶️ Run All Tests (Sequential)</button>
+    <button class="clear-btn" onclick="clearConsole()">🗑️ Clear Console</button>
+  </div>
+
+  <div class="test-suite">
+    <h2>
+      T008: Journey 1 - Save Video with Multi-Level Embeddings
+      <span class="status manual" id="status-t008">MANUAL</span>
+    </h2>
+    <div class="test-description">
+      Tests video save generates 5-10 sections with embeddings, 30-50 transcript chunks, completes in &lt;2min
+    </div>
+    <button class="run-suite" onclick="runTest('journey-1')">Run Test</button>
+  </div>
+
+  <div class="test-suite">
+    <h2>
+      T009: Journey 2 - Simple Lookup ("What videos discuss X?")
+      <span class="status manual" id="status-t009">MANUAL</span>
+    </h2>
+    <div class="test-description">
+      Tests Depth 1 (4B model), searches summary embeddings, returns results in &lt;3s
+    </div>
+    <button class="run-suite" onclick="runTest('journey-2')">Run Test</button>
+  </div>
+
+  <div class="test-suite">
+    <h2>
+      T010: Journey 3 - Factual Query ("What is X?")
+      <span class="status manual" id="status-t010">MANUAL</span>
+    </h2>
+    <div class="test-description">
+      Tests Depth 2 (7B model), searches section embeddings, returns context in &lt;10s
+    </div>
+    <button class="run-suite" onclick="runTest('journey-3')">Run Test</button>
+  </div>
+
+  <div class="test-suite">
+    <h2>
+      T011: Journey 4 - Synthesis ("Compare X across videos")
+      <span class="status manual" id="status-t011">MANUAL</span>
+    </h2>
+    <div class="test-description">
+      Tests Depth 3 (14B model), tool sequence (search → extract → compare → create_study), &lt;30s
+    </div>
+    <button class="run-suite" onclick="runTest('journey-4')">Run Test</button>
+  </div>
+
+  <div class="test-suite">
+    <h2>
+      T012: Journey 5 - Study Iteration ("Add section on Y to study Z")
+      <span class="status manual" id="status-t012">MANUAL</span>
+    </h2>
+    <div class="test-description">
+      Tests append content, increment version, update changeHistory
+    </div>
+    <button class="run-suite" onclick="runTest('journey-5')">Run Test</button>
+  </div>
+
+  <div class="test-suite">
+    <h2>
+      T013: Journey 6 - Study Export
+      <span class="status manual" id="status-t013">MANUAL</span>
+    </h2>
+    <div class="test-description">
+      Tests markdown export includes metadata header, source links, proper formatting
+    </div>
+    <button class="run-suite" onclick="runTest('journey-6')">Run Test</button>
+  </div>
+
+  <div class="test-suite">
+    <h2>
+      T014: Journey 7 - Power Mode ("/power")
+      <span class="status manual" id="status-t014">MANUAL</span>
+    </h2>
+    <div class="test-description">
+      Tests /power forces Depth 3 for simple queries, execution time &gt;3s
+    </div>
+    <button class="run-suite" onclick="runTest('journey-7')">Run Test</button>
+  </div>
+
+  <div class="test-suite">
+    <h2>📊 Console Output</h2>
+    <div id="console"></div>
+  </div>
+
+  <!-- NOTE: Integration tests require full system implementation -->
+  <!-- Load test files -->
+  <script src="./journey-1-save-video.test.js"></script>
+  <script src="./journey-2-simple-lookup.test.js"></script>
+  <script src="./journey-3-factual-query.test.js"></script>
+  <script src="./journey-4-synthesis.test.js"></script>
+  <script src="./journey-5-study-iteration.test.js"></script>
+  <script src="./journey-6-study-export.test.js"></script>
+  <script src="./journey-7-power-mode.test.js"></script>
+
+  <script>
+    const consoleOutput = document.getElementById('console');
+    
+    // Intercept console.log
+    const originalLog = console.log;
+    console.log = function(...args) {
+      originalLog.apply(console, args);
+      const message = args.join(' ');
+      consoleOutput.textContent += message + '\n';
+      consoleOutput.scrollTop = consoleOutput.scrollHeight;
+    };
+
+    function clearConsole() {
+      consoleOutput.textContent = '';
+    }
+
+    function updateStatus(testId, status) {
+      const statusEl = document.getElementById(`status-${testId}`);
+      if (status === 'pass') {
+        statusEl.className = 'status pass';
+        statusEl.textContent = '✅ PASS';
+      } else if (status === 'fail') {
+        statusEl.className = 'status fail';
+        statusEl.textContent = '❌ FAIL';
+      } else {
+        statusEl.className = 'status pending';
+        statusEl.textContent = '⏳ RUNNING';
+      }
+    }
+
+    async function runTest(journeyName) {
+      console.log(`\n${'='.repeat(60)}`);
+      console.log(`Running ${journeyName} integration test...`);
+      console.log('='.repeat(60) + '\n');
+
+      let testId = '';
+      let result = false;
+
+      try {
+        switch(journeyName) {
+          case 'journey-1':
+            testId = 't008';
+            updateStatus(testId, 'running');
+            if (typeof window.runJourney1SaveVideoTest === 'function') {
+              result = await window.runJourney1SaveVideoTest();
+            } else {
+              console.log('⚠️ Journey 1 test not loaded');
+            }
+            break;
+          case 'journey-2':
+            testId = 't009';
+            updateStatus(testId, 'running');
+            if (typeof window.runJourney2SimpleLookupTest === 'function') {
+              result = await window.runJourney2SimpleLookupTest();
+            } else {
+              console.log('⚠️ Journey 2 test not loaded');
+            }
+            break;
+          case 'journey-3':
+            testId = 't010';
+            updateStatus(testId, 'running');
+            if (typeof window.runJourney3FactualQueryTest === 'function') {
+              result = await window.runJourney3FactualQueryTest();
+            } else {
+              console.log('⚠️ Journey 3 test not loaded');
+            }
+            break;
+          case 'journey-4':
+            testId = 't011';
+            updateStatus(testId, 'running');
+            if (typeof window.runJourney4SynthesisTest === 'function') {
+              result = await window.runJourney4SynthesisTest();
+            } else {
+              console.log('⚠️ Journey 4 test not loaded');
+            }
+            break;
+          case 'journey-5':
+            testId = 't012';
+            updateStatus(testId, 'running');
+            if (typeof window.runJourney5StudyIterationTest === 'function') {
+              result = await window.runJourney5StudyIterationTest();
+            } else {
+              console.log('⚠️ Journey 5 test not loaded');
+            }
+            break;
+          case 'journey-6':
+            testId = 't013';
+            updateStatus(testId, 'running');
+            if (typeof window.runJourney6StudyExportTest === 'function') {
+              result = await window.runJourney6StudyExportTest();
+            } else {
+              console.log('⚠️ Journey 6 test not loaded');
+            }
+            break;
+          case 'journey-7':
+            testId = 't014';
+            updateStatus(testId, 'running');
+            if (typeof window.runJourney7PowerModeTest === 'function') {
+              result = await window.runJourney7PowerModeTest();
+            } else {
+              console.log('⚠️ Journey 7 test not loaded');
+            }
+            break;
+        }
+
+        if (testId) {
+          updateStatus(testId, result ? 'pass' : 'fail');
+        }
+      } catch (error) {
+        console.log(`\n❌ ERROR: ${error.message}`);
+        console.log(error.stack);
+        if (testId) {
+          updateStatus(testId, 'fail');
+        }
+      }
+    }
+
+    async function runAllTests() {
+      clearConsole();
+      console.log('╔════════════════════════════════════════════════════════════╗');
+      console.log('║  Phase 3.2 Integration Tests - User Journey Validation    ║');
+      console.log('╚════════════════════════════════════════════════════════════╝\n');
+      
+      console.log('⚠️ NOTE: These are MANUAL tests requiring full implementation');
+      console.log('   Most tests will FAIL until Phase 3.3-3.4 are complete\n');
+      
+      await runTest('journey-1');
+      await new Promise(r => setTimeout(r, 1000));
+      
+      await runTest('journey-2');
+      await new Promise(r => setTimeout(r, 1000));
+      
+      await runTest('journey-3');
+      await new Promise(r => setTimeout(r, 1000));
+      
+      await runTest('journey-4');
+      await new Promise(r => setTimeout(r, 1000));
+      
+      await runTest('journey-5');
+      await new Promise(r => setTimeout(r, 1000));
+      
+      await runTest('journey-6');
+      await new Promise(r => setTimeout(r, 1000));
+      
+      await runTest('journey-7');
+      
+      console.log('\n╔════════════════════════════════════════════════════════════╗');
+      console.log('║  All Integration Tests Complete                           ║');
+      console.log('╚════════════════════════════════════════════════════════════╝');
+    }
+
+    // Don't auto-run, wait for user click
+    window.addEventListener('load', () => {
+      console.log('Integration tests loaded. Click "Run All Tests" to execute.\n');
+      console.log('⚠️ These tests require full Phase 3.3-3.4 implementation.');
+    });
+  </script>
+</body>
+</html>

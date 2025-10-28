@@ -41,35 +41,39 @@
 
 ---
 
-## Phase 3.2: Tests First (TDD) ⚠️ MUST COMPLETE BEFORE 3.3
+## Phase 3.2: Tests First (TDD) ✅ COMPLETE
+
+**Status**: All tests written and verified (October 28, 2025)
+**Result**: All 25 tests fail correctly with "is not defined" errors (expected TDD behavior)
+**Test Runners**: `tests/contract/agentic-synthesis-contracts/run-contract-tests.html`, `tests/integration/agentic-synthesis-journeys/run-integration-tests.html`
 
 **CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation**
 
 ### Contract Tests
 
-- [x] **T004** [P] Create `tests/contract/embedding-service.test.js` - Test `EmbeddingService.generateMultiLevelEmbeddings()` returns { summary: Float32Array[768], sections: [{ text, embedding }], chunks: [{ text, embedding }] } with normalized vectors
+- [x] **T004** [P] Create `tests/contract/agentic-synthesis-contracts/embedding-service.test.js` - Test `EmbeddingService.generateMultiLevelEmbeddings()` returns { summary: Float32Array[768], sections: [{ text, embedding }], chunks: [{ text, embedding }] } with normalized vectors
 
-- [x] **T005** [P] Create `tests/contract/embedding-store.test.js` - Test `EmbeddingStore.searchSummaries()`, `searchSections()`, `searchChunks()` return sorted results by dot product score with topK limit
+- [x] **T005** [P] Create `tests/contract/agentic-synthesis-contracts/embedding-store.test.js` - Test `EmbeddingStore.searchSummaries()`, `searchSections()`, `searchChunks()` return sorted results by dot product score with topK limit
 
-- [x] **T006** [P] Create `tests/contract/rag-service.test.js` - Test `RAGService.classifyQuery()` returns correct tier (1/2/3) for SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, SYNTHESIS intents
+- [x] **T006** [P] Create `tests/contract/agentic-synthesis-contracts/rag-service.test.js` - Test `RAGService.classifyQuery()` returns correct tier (1/2/3) for SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, SYNTHESIS intents
 
-- [x] **T007** [P] Create `tests/contract/study-repository.test.js` - Test `StudyRepository.create()`, `append()`, `export()` validate UUIDs, increment versions, and generate markdown with source links
+- [x] **T007** [P] Create `tests/contract/agentic-synthesis-contracts/study-repository.test.js` - Test `StudyRepository.create()`, `append()`, `export()` validate UUIDs, increment versions, and generate markdown with source links
 
 ### Integration Tests (from quickstart.md)
 
-- [x] **T008** [P] Create `tests/integration/journey-1-save-video.test.js` - Validate video save generates 5-10 sections with embeddings, 30-50 transcript chunks with embeddings, completes in <2min
+- [x] **T008** [P] Create `tests/integration/agentic-synthesis-journeys/journey-1-save-video.test.js` - Validate video save generates 5-10 sections with embeddings, 30-50 transcript chunks with embeddings, completes in <2min
 
-- [x] **T009** [P] Create `tests/integration/journey-2-simple-lookup.test.js` - Test "What videos discuss X?" triggers Depth 1 (4B), searches summary embeddings, returns results in <3s
+- [x] **T009** [P] Create `tests/integration/agentic-synthesis-journeys/journey-2-simple-lookup.test.js` - Test "What videos discuss X?" triggers Depth 1 (4B), searches summary embeddings, returns results in <3s
 
-- [x] **T010** [P] Create `tests/integration/journey-3-factual-query.test.js` - Test "What is X?" triggers Depth 2 (7B), searches section embeddings, returns context in <10s
+- [x] **T010** [P] Create `tests/integration/agentic-synthesis-journeys/journey-3-factual-query.test.js` - Test "What is X?" triggers Depth 2 (7B), searches section embeddings, returns context in <10s
 
-- [x] **T011** [P] Create `tests/integration/journey-4-synthesis.test.js` - Test "Compare X across videos" triggers Depth 3 (14B), executes tool sequence (search → extract → compare → create_study), completes in <30s
+- [x] **T011** [P] Create `tests/integration/agentic-synthesis-journeys/journey-4-synthesis.test.js` - Test "Compare X across videos" triggers Depth 3 (14B), executes tool sequence (search → extract → compare → create_study), completes in <30s
 
-- [x] **T012** [P] Create `tests/integration/journey-5-study-iteration.test.js` - Test "Add section on Y to study Z" appends content, increments version, updates changeHistory
+- [x] **T012** [P] Create `tests/integration/agentic-synthesis-journeys/journey-5-study-iteration.test.js` - Test "Add section on Y to study Z" appends content, increments version, updates changeHistory
 
-- [x] **T013** [P] Create `tests/integration/journey-6-study-export.test.js` - Test markdown export includes metadata header, source links, properly formatted blockquotes and timestamps
+- [x] **T013** [P] Create `tests/integration/agentic-synthesis-journeys/journey-6-study-export.test.js` - Test markdown export includes metadata header, source links, properly formatted blockquotes and timestamps
 
-- [x] **T014** [P] Create `tests/integration/journey-7-power-mode.test.js` - Test "/power" command forces Depth 3 for simple queries, execution time >3s (slower than Depth 1)
+- [x] **T014** [P] Create `tests/integration/agentic-synthesis-journeys/journey-7-power-mode.test.js` - Test "/power" command forces Depth 3 for simple queries, execution time >3s (slower than Depth 1)
 
 ---
 
@@ -229,19 +233,19 @@ T042-T050 (all performance and edge case tests)
 ### Phase 3.2: All Tests in Parallel
 ```bash
 # Contract tests (4 tasks)
-Task: "Create tests/contract/embedding-service.test.js - Test generateMultiLevelEmbeddings()"
-Task: "Create tests/contract/embedding-store.test.js - Test searchSummaries/Sections/Chunks()"
-Task: "Create tests/contract/rag-service.test.js - Test classifyQuery() tier routing"
-Task: "Create tests/contract/study-repository.test.js - Test create/append/export"
+Task: "Create tests/contract/agentic-synthesis-contracts/embedding-service.test.js - Test generateMultiLevelEmbeddings()"
+Task: "Create tests/contract/agentic-synthesis-contracts/embedding-store.test.js - Test searchSummaries/Sections/Chunks()"
+Task: "Create tests/contract/agentic-synthesis-contracts/rag-service.test.js - Test classifyQuery() tier routing"
+Task: "Create tests/contract/agentic-synthesis-contracts/study-repository.test.js - Test create/append/export"
 
 # Integration tests (7 tasks)
-Task: "Create tests/integration/journey-1-save-video.test.js - Validate multi-level embedding generation"
-Task: "Create tests/integration/journey-2-simple-lookup.test.js - Test Depth 1 summary search"
-Task: "Create tests/integration/journey-3-factual-query.test.js - Test Depth 2 section search"
-Task: "Create tests/integration/journey-4-synthesis.test.js - Test Depth 3 tool sequence"
-Task: "Create tests/integration/journey-5-study-iteration.test.js - Test study append workflow"
-Task: "Create tests/integration/journey-6-study-export.test.js - Test markdown export format"
-Task: "Create tests/integration/journey-7-power-mode.test.js - Test forced Depth 3 override"
+Task: "Create tests/integration/agentic-synthesis-journeys/journey-1-save-video.test.js - Validate multi-level embedding generation"
+Task: "Create tests/integration/agentic-synthesis-journeys/journey-2-simple-lookup.test.js - Test Depth 1 summary search"
+Task: "Create tests/integration/agentic-synthesis-journeys/journey-3-factual-query.test.js - Test Depth 2 section search"
+Task: "Create tests/integration/agentic-synthesis-journeys/journey-4-synthesis.test.js - Test Depth 3 tool sequence"
+Task: "Create tests/integration/agentic-synthesis-journeys/journey-5-study-iteration.test.js - Test study append workflow"
+Task: "Create tests/integration/agentic-synthesis-journeys/journey-6-study-export.test.js - Test markdown export format"
+Task: "Create tests/integration/agentic-synthesis-journeys/journey-7-power-mode.test.js - Test forced Depth 3 override"
 ```
 
 ### Phase 3.3: Core Services in Parallel

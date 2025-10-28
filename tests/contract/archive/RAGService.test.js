@@ -8,7 +8,7 @@
  * Implementation comes AFTER all contract tests are written
  */
 
-import { RAGService } from '../../services/RAGService.js';
+import { RAGService } from '../../../services/RAGService.js';
 
 /**
  * Test Helper: Create mock source

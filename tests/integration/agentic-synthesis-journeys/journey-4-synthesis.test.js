@@ -260,14 +260,13 @@ async function runTest() {
   return passed === total;
 }
 
-// Auto-run if loaded in browser
+// Export for test runner
 if (typeof window !== 'undefined') {
-  console.log('\n⚠️  This is a MANUAL integration test');
-  console.log('To run: Open sidepanel console and call runTest()');
-  console.log('Or ask a synthesis query in chat and check console\n');
+  window.runJourney4SynthesisTest = runTest;
+  console.log('⚠️  Journey 4 test loaded. This is a MANUAL integration test.');
 }
 
-// Export for manual execution
+// Export for Node.js (if needed later)
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { runTest };
 }

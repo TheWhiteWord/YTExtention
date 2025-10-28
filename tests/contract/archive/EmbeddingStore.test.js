@@ -2,8 +2,8 @@
 // Tests MUST FAIL initially - implementation does not exist yet (TDD approach)
 // Reference: specs/005-semantic-search-foundation/contracts/EmbeddingStore.contract.json
 
-import { setupMockIDB } from '../mocks/idb-mock.js';
-import { VideoEntryRepository } from '../../models/VideoEntryRepository.js';
+import { setupMockIDB } from '../../mocks/idb-mock.js';
+import { VideoEntryRepository } from '../../../models/VideoEntryRepository.js';
 
 class EmbeddingStoreContractTests {
   constructor() {
@@ -69,7 +69,7 @@ class EmbeddingStoreContractTests {
     // Try to import EmbeddingStore (expected to fail initially)
     let EmbeddingStore;
     try {
-      const module = await import('../../services/EmbeddingStore.js');
+      const module = await import('../../../services/EmbeddingStore.js');
       EmbeddingStore = module.EmbeddingStore;
       console.log('✅ EmbeddingStore module loaded\n');
     } catch (error) {

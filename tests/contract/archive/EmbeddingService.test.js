@@ -41,7 +41,7 @@ class EmbeddingServiceContractTests {
     // Try to import EmbeddingService (expected to fail initially)
     let EmbeddingService;
     try {
-      const module = await import('../../services/EmbeddingService.js');
+      const module = await import('../../../services/EmbeddingService.js');
       EmbeddingService = module.EmbeddingService;
     } catch (error) {
       console.log('⚠️  EmbeddingService not found (expected in TDD):');
