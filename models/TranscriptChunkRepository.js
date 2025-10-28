@@ -36,7 +36,55 @@ export class TranscriptChunkRepository extends BaseRepository {
   }
 
   /**
+   * T031: Save individual transcript chunk with embedding
+   * Validates Float32Array[768] and ensures normalized vectors
+   * 
+   * @param {Object} chunk - Chunk object with embedding
+   * @returns {Promise<TranscriptChunk>} Saved chunk
+   * 
+   * @example
+   * await repo.saveChunk({
+   *   videoId: 'abc123',
+   *   chunkNumber: 0,
+   *   transcriptText: 'Welcome to this video...',
+   *   embedding: Float32Array[768],
+   *   startTimestamp: 0,
+   *   endTimestamp: 30,
+   *   extractionDate: Date.now()
+   * });
+   */
+  async saveChunk(chunk) {
+    if (!chunk || typeof chunk !== 'object') {
+      throw this._createError('saveChunk', 'chunk must be an object');
+    }
+
+    // T031: Validate chunk structure with embedding
+    this._validateChunk(chunk);
+    
+    // T031: Ensure embedding is normalized (unit vector)
+    if (chunk.embedding) {
+      const norm = this._calculateNorm(chunk.embedding);
+      if (Math.abs(norm - 1.0) > 0.01) {
+        throw this._createError('saveChunk', `Embedding not normalized (||v|| = ${norm.toFixed(4)}, expected 1.0)`);
+      }
+    }
+
+    const db = await this.getDatabase();
+    
+    try {
+      await db.put('transcriptChunks', chunk);
+      
+      this._log('saveChunk', `Saved chunk ${chunk.videoId}[${chunk.chunkNumber}] with embedding`);
+      return chunk;
+      
+    } catch (error) {
+      this._handleError('saveChunk', error, { videoId: chunk.videoId, chunkNumber: chunk.chunkNumber });
+    }
+  }
+
+  /**
    * Save transcript chunks for a video (bulk insert with transaction)
+   * T031: Extended to validate embeddings on each chunk
    * 
    * @param {string} videoId - YouTube video ID
    * @param {Array<TranscriptChunk>} chunks - Array of chunk objects
@@ -44,8 +92,8 @@ export class TranscriptChunkRepository extends BaseRepository {
    * 
    * @example
    * await repo.saveChunks('abc123', [
-   *   { videoId: 'abc123', chunkNumber: 0, transcriptText: '...', ... },
-   *   { videoId: 'abc123', chunkNumber: 1, transcriptText: '...', ... }
+   *   { videoId: 'abc123', chunkNumber: 0, transcriptText: '...', embedding: Float32Array[768], ... },
+   *   { videoId: 'abc123', chunkNumber: 1, transcriptText: '...', embedding: Float32Array[768], ... }
    * ]);
    */
   async saveChunks(videoId, chunks) {
@@ -60,10 +108,7 @@ export class TranscriptChunkRepository extends BaseRepository {
     const db = await this.getDatabase();
     
     try {
-      // Use bulk put for better performance
-      const tx = db.transaction(['transcriptChunks'], 'readwrite');
-      const store = tx.objectStore('transcriptChunks');
-      
+      // T031: Use idb-compat wrapper's put method for each chunk
       for (const chunk of chunks) {
         // Validate chunk structure
         this._validateChunk(chunk);
@@ -73,10 +118,16 @@ export class TranscriptChunkRepository extends BaseRepository {
           throw this._createError('saveChunks', `Chunk videoId mismatch: expected ${videoId}, got ${chunk.videoId}`);
         }
         
-        await store.put(chunk);
+        // T031: Ensure embedding is normalized if present
+        if (chunk.embedding) {
+          const norm = this._calculateNorm(chunk.embedding);
+          if (Math.abs(norm - 1.0) > 0.01) {
+            throw this._createError('saveChunks', `Chunk ${chunk.chunkNumber} embedding not normalized (||v|| = ${norm.toFixed(4)})`);
+          }
+        }
+        
+        await db.put('transcriptChunks', chunk);
       }
-      
-      await tx.done;
       
       this._log('saveChunks', `Saved ${chunks.length} chunks for video ${videoId}`);
       return chunks.length;
@@ -337,11 +388,37 @@ export class TranscriptChunkRepository extends BaseRepository {
       throw new Error('extractionDate must be timestamp');
     }
     
-    // Embedding is optional (generated separately), but if present must be valid
+    // T031: Embedding validation (must be Float32Array[768] if present)
     if (chunk.embedding !== null && chunk.embedding !== undefined) {
-      if (!(chunk.embedding instanceof Float32Array) || chunk.embedding.length !== 768) {
-        throw new Error('embedding must be Float32Array[768] or null');
+      if (!(chunk.embedding instanceof Float32Array)) {
+        throw new Error('embedding must be Float32Array or null');
+      }
+      
+      if (chunk.embedding.length !== 768) {
+        throw new Error(`embedding must be 768 dimensions, got ${chunk.embedding.length}`);
+      }
+      
+      // T031: Validate values (no NaN or Infinity)
+      for (let i = 0; i < chunk.embedding.length; i++) {
+        if (!isFinite(chunk.embedding[i])) {
+          throw new Error(`Invalid value in embedding at index ${i}: ${chunk.embedding[i]}`);
+        }
       }
     }
+  }
+
+  /**
+   * T031: Calculate vector norm (for embedding normalization validation)
+   * 
+   * @param {Float32Array} vector - Vector to calculate norm for
+   * @returns {number} Euclidean norm
+   * @private
+   */
+  _calculateNorm(vector) {
+    let sumSquares = 0;
+    for (let i = 0; i < vector.length; i++) {
+      sumSquares += vector[i] * vector[i];
+    }
+    return Math.sqrt(sumSquares);
   }
 }

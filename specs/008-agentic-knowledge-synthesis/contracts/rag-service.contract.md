@@ -28,7 +28,7 @@ static async executeQuery(userQuery, forceTier = null) -> QueryResponse
 {
   response: string,            // AI-generated answer
   tier: number,                // 1/2/3 (which model was used)
-  model: string,               // Model name (e.g., 'qwen2.5:14b')
+  model: string,               // Model name (e.g., 'qwen3:14B')
   retrievalLevel: string,      // 'summary' | 'section' | 'chunk'
   sources: [                   // Retrieved sources
     {
@@ -133,7 +133,7 @@ const result = await RAGService.executeQuery("Compare power theories across all 
 
 // Assert
 expect(result.tier).toBe(3);
-expect(result.model).toBe('qwen2.5:14b');
+expect(result.model).toBe('qwen3:14B');
 expect(result.retrievalLevel).toBe('chunk');
 expect(result.sources.length).toBeGreaterThan(5);  // Multi-video synthesis
 expect(result.response).toContain('framework' or 'compare' or 'theory');
@@ -147,7 +147,7 @@ const result = await RAGService.executeQuery("What videos discuss X?", 3);  // F
 
 // Assert
 expect(result.tier).toBe(3);
-expect(result.model).toBe('qwen2.5:14b');
+expect(result.model).toBe('qwen3:14B');
 // Even though query is simple, uses Depth 3 because forced
 ```
 
@@ -162,7 +162,7 @@ await RAGService.executeQuery("Compare theories", null);  // Triggers Depth 3
 // Assert
 await wait(100);  // Allow unload to complete
 const loadedModels = await modelTierManager.getLoadedModels();
-expect(loadedModels).not.toContain('qwen2.5:14b');
+expect(loadedModels).not.toContain('qwen3:14B');
 expect(loadedModels).toContain('qwen3:4b');  // Depth 1 still loaded
 ```
 

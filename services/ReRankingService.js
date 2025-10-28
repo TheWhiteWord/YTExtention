@@ -215,6 +215,85 @@ Text: ${chunkText}`;
   }
 
   /**
+   * Re-rank sections by relevance to topic
+   * 
+   * @param {Array<Section>} sections - Sections with embedding scores
+   * @param {string} topic - User's query/topic
+   * @returns {Promise<Array<Section>>} - Re-ranked sections with reRankScore
+   * 
+   * Section format:
+   * {
+   *   videoId: string,
+   *   sectionNumber: number,
+   *   sectionTitle: string,
+   *   text: string,
+   *   embedding: Float32Array[768],
+   *   score: number  // Original embedding similarity score
+   * }
+   */
+  async reRankSections(sections, topic) {
+    if (!Array.isArray(sections) || sections.length === 0) {
+      return [];
+    }
+
+    if (!topic || typeof topic !== 'string') {
+      throw new ValidationError('topic must be non-empty string');
+    }
+
+    // Map sections to candidates with chunkText field expected by reRank()
+    const candidates = sections.map(section => ({
+      ...section,
+      chunkText: section.text || section.sectionTitle || ''
+    }));
+
+    // Use base reRank method
+    const reRanked = await this.reRank(topic, candidates, sections.length);
+
+    // Remove temporary chunkText field and return
+    return reRanked.map(({ chunkText, ...section }) => section);
+  }
+
+  /**
+   * Re-rank transcript chunks by relevance to topic
+   * 
+   * @param {Array<TranscriptChunk>} chunks - Chunks with embedding scores
+   * @param {string} topic - User's query/topic
+   * @returns {Promise<Array<TranscriptChunk>>} - Re-ranked chunks with reRankScore
+   * 
+   * Chunk format:
+   * {
+   *   videoId: string,
+   *   chunkNumber: number,
+   *   transcriptText: string,
+   *   startTimestamp: number,
+   *   endTimestamp: number,
+   *   embedding: Float32Array[768],
+   *   score: number  // Original embedding similarity score
+   * }
+   */
+  async reRankChunks(chunks, topic) {
+    if (!Array.isArray(chunks) || chunks.length === 0) {
+      return [];
+    }
+
+    if (!topic || typeof topic !== 'string') {
+      throw new ValidationError('topic must be non-empty string');
+    }
+
+    // Map chunks to candidates with chunkText field expected by reRank()
+    const candidates = chunks.map(chunk => ({
+      ...chunk,
+      chunkText: chunk.transcriptText || ''
+    }));
+
+    // Use base reRank method
+    const reRanked = await this.reRank(topic, candidates, chunks.length);
+
+    // Remove temporary chunkText field and return
+    return reRanked.map(({ chunkText, ...chunk }) => chunk);
+  }
+
+  /**
    * Set debug mode
    */
   setDebug(enabled) {

@@ -21,7 +21,8 @@ export const AIConfig = {
     apiEndpoints: {
       tags: '/api/tags',
       generate: '/api/generate',
-      embeddings: '/api/embeddings'
+      embeddings: '/api/embeddings',
+      chat: '/api/chat'  // Native tool calling API (added July 2024)
     },
     
     // Request timeouts (milliseconds)

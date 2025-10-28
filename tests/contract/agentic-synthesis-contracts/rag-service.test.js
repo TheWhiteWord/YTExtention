@@ -302,7 +302,7 @@ async function test_responseStructure_complete() {
 // Run all tests
 async function runAllTests() {
   console.log('\n=== RAGService Contract Tests ===\n');
-  console.log('⚠️  NOTE: These tests require Ollama with qwen3:4B, qwen3:8B, qwen2.5:14B models');
+  console.log('⚠️  NOTE: These tests require Ollama with qwen3:4B, qwen3:8B, qwen3:14B models');
   console.log('⚠️  Tests will FAIL until RAGService is fully implemented\n');
   
   const results = [];

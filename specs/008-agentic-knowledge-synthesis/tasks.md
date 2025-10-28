@@ -59,6 +59,8 @@
 
 - [x] **T007** [P] Create `tests/contract/agentic-synthesis-contracts/study-repository.test.js` - Test `StudyRepository.create()`, `append()`, `export()` validate UUIDs, increment versions, and generate markdown with source links
 
+- [x] **T007a** [P] Create `tests/contract/agentic-synthesis-contracts/tool-calling-agent.test.js` - Test OpenAI-compatible tool format (JSON Schema validation), `executeTool()` dispatching, and native API integration
+
 ### Integration Tests (from quickstart.md)
 
 - [x] **T008** [P] Create `tests/integration/agentic-synthesis-journeys/journey-1-save-video.test.js` - Validate video save generates 5-10 sections with embeddings, 30-50 transcript chunks with embeddings, completes in <2min
@@ -81,49 +83,49 @@
 
 ### Multi-Level Embedding Services
 
-- [ ] **T015** [P] Extend `services/EmbeddingService.js` - Add `generateMultiLevelEmbeddings(summary, transcriptChunks, youtubeChapters)` method that chunks summary into sections, generates embeddings for summary + sections + chunks, returns normalized Float32Arrays
+- [x] **T015** [P] Extend `services/EmbeddingService.js` - Add `generateMultiLevelEmbeddings(summary, transcriptChunks, youtubeChapters)` method that chunks summary into sections, generates embeddings for summary + sections + chunks, returns normalized Float32Arrays
 
-- [ ] **T016** [P] Extend `services/EmbeddingService.js` - Add `normalize(embedding)` method to convert raw embeddings to unit vectors (||v|| = 1.0)
+- [x] **T016** [P] Extend `services/EmbeddingService.js` - Add `normalize(embedding)` method to convert raw embeddings to unit vectors (||v|| = 1.0)
 
-- [ ] **T017** [P] Extend `services/EmbeddingStore.js` - Add `searchSummaries(queryEmbedding, topK)` to retrieve top-K videos by dot product similarity on summary embeddings
+- [x] **T017** [P] Extend `services/EmbeddingStore.js` - Add `searchSummaries(queryEmbedding, topK)` to retrieve top-K videos by dot product similarity on summary embeddings
 
-- [ ] **T018** [P] Extend `services/EmbeddingStore.js` - Add `searchSections(queryEmbedding, topK)` to retrieve top-K sections across all videos by dot product similarity
+- [x] **T018** [P] Extend `services/EmbeddingStore.js` - Add `searchSections(queryEmbedding, topK)` to retrieve top-K sections across all videos by dot product similarity
 
-- [ ] **T019** [P] Extend `services/EmbeddingStore.js` - Add `searchChunks(queryEmbedding, topK)` to retrieve top-K transcript chunks with timestamps by dot product similarity
+- [x] **T019** [P] Extend `services/EmbeddingStore.js` - Add `searchChunks(queryEmbedding, topK)` to retrieve top-K transcript chunks with timestamps by dot product similarity
 
 ### RAG & Adaptive Retrieval
 
-- [ ] **T020** [P] Create `services/RAGService.js` - Implement `classifyQuery(userQuery)` using Depth 1 (4B) model to categorize as SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNTHESIS based on query features
+- [x] **T020** [P] Create `services/RAGService.js` - Implement `classifyQuery(userQuery)` using Depth 1 (4B) model to categorize as SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNTHESIS based on query features
 
-- [ ] **T021** Extend `services/RAGService.js` - Add `executeWithAdaptiveDepth(userQuery, forceTier)` method that classifies query, ensures model loaded, searches appropriate embedding level, generates response, unloads Depth 3 if used
+- [x] **T021** Extend `services/RAGService.js` - Add `executeWithAdaptiveDepth(userQuery, forceTier)` method that classifies query, ensures model loaded, searches appropriate embedding level, generates response, unloads Depth 3 if used
 
-- [ ] **T022** [P] Create `services/ModelTierManager.js` - Implement model lazy-loading with `ensureModelLoaded(tier)`, `unloadModel(tier)`, track loaded models in Set, manage VRAM budget (Depth 1: 3GB always loaded, Depth 2/3 on-demand)
+- [x] **T022** [P] Create `services/ModelTierManager.js` - Implement model lazy-loading with `ensureModelLoaded(tier)`, `unloadModel(tier)`, track loaded models in Set, manage VRAM budget (Depth 1: 3GB always loaded, Depth 2/3 on-demand)
 
 ### Tool-Calling Agent
 
-- [ ] **T023** [P] Create `services/ToolCallingAgent.js` - Implement structured prompt system with `executeQuery(userQuery, modelTier)`, `buildToolPrompt()` defining 5 tools (semantic_search, get_detailed_chunks, compare_perspectives, create_study, append_to_study)
+- [x] **T023** [P] Create `services/ToolCallingAgent.js` - Implement native Ollama tool calling with `executeQuery(userQuery, modelTier)`, define 5 tools in OpenAI-compatible format (semantic_search, get_detailed_chunks, compare_perspectives, create_study, append_to_study)
 
-- [ ] **T024** Extend `services/ToolCallingAgent.js` - Add `parseToolCall(responseText)` to extract JSON tool invocations from LLM responses, `executeTool(toolName, params)` to dispatch to appropriate service
+- [x] **T024** Extend `services/ToolCallingAgent.js` - Integrate native Ollama chat API with tools parameter, handle `tool_calls` responses, implement `executeTool(toolName, params)` to dispatch to appropriate service
 
-- [ ] **T025** [P] Create `services/ReRankingService.js` - Implement `reRankSections(sections, topic)` and `reRankChunks(chunks, topic)` to refine retrieval results using LLM-based relevance scoring (optional enhancement)
+- [x] **T025** [P] Create `services/ReRankingService.js` - Implement `reRankSections(sections, topic)` and `reRankChunks(chunks, topic)` to refine retrieval results using LLM-based relevance scoring (optional enhancement)
 
 ### Repositories
 
-- [ ] **T026** [P] Create `models/StudyRepository.js` - Implement `create({ title, content, sourceVideoIds, tags })` with UUID generation, validation, changeHistory initialization
+- [x] **T026** [P] Create `models/StudyRepository.js` - Implement `create({ title, content, sourceVideoIds, tags })` with UUID generation, validation, changeHistory initialization
 
-- [ ] **T027** [P] Extend `models/StudyRepository.js` - Add `append(studyId, additionalContent, newVideoIds)` to concatenate content, update version, append changeHistory entry
+- [x] **T027** [P] Extend `models/StudyRepository.js` - Add `append(studyId, additionalContent, newVideoIds)` to concatenate content, update version, append changeHistory entry
 
-- [ ] **T028** [P] Extend `models/StudyRepository.js` - Add `export(studyId)` to format markdown with metadata header, source links, trigger browser download
+- [x] **T028** [P] Extend `models/StudyRepository.js` - Add `export(studyId)` to format markdown with metadata header, source links, trigger browser download
 
-- [ ] **T029** [P] Extend `models/StudyRepository.js` - Add `getAll()`, `get(studyId)`, `delete(studyId)` CRUD methods with IndexedDB transactions
+- [x] **T029** [P] Extend `models/StudyRepository.js` - Add `getAll()`, `get(studyId)`, `delete(studyId)` CRUD methods with IndexedDB transactions
 
-- [ ] **T030** Extend `models/VideoEntryRepository.js` - Update `save()` method to store sections array with embeddings, validate section count (3-15), store youtubeChapters array
+- [x] **T030** Extend `models/VideoEntryRepository.js` - Update `save()` method to store sections array with embeddings, validate section count (3-15), store youtubeChapters array
 
-- [ ] **T031** Extend `models/TranscriptChunkRepository.js` - Update `saveChunk()` to include embedding field, validate Float32Array[768], ensure normalized vectors
+- [x] **T031** Extend `models/TranscriptChunkRepository.js` - Update `saveChunk()` to include embedding field, validate Float32Array[768], ensure normalized vectors
 
 ### Optional: Tool Execution Logging
 
-- [ ] **T032** [P] Create `models/ToolExecutionRepository.js` - Implement `logExecution(queryId, toolName, inputParams, outputResult, success, duration)` for agent debugging (optional for MVP)
+- [x] **T032** [P] Create `models/ToolExecutionRepository.js` - Implement `logExecution(queryId, toolName, inputParams, outputResult, success, duration)` for agent debugging (optional for MVP)
 
 ---
 
@@ -167,7 +169,9 @@
 
 - [ ] **T045** [P] Create `tests/performance/video-save-timing.test.js` - Validate video save with multi-level embeddings completes in <2 minutes (includes chunking, embedding generation, storage)
 
-- [ ] **T046** [P] Create `tests/performance/storage-efficiency.test.js` - Validate total IndexedDB usage <50MB for 100 videos (14MB expected for embeddings + 5MB metadata)
+- [ ] **T047** [P] Create `tests/performance/vram-usage.test.js` - Manual test to verify VRAM usage within 16GB constraint: Depth 1 (3GB always), Depth 2 (5GB on-demand), Depth 3 (9GB on-demand, unloads after query)
+
+- [x] **T047a** [P] Create `tests/performance/tool-calling-model-comparison.test.js` - Performance test to compare tool-calling reliability across model sizes (4B/7B/14B), measure success rate, JSON validity, tool accuracy, and execution time to determine optimal model for tool invocation
 
 - [ ] **T047** [P] Create `tests/performance/vram-usage.test.js` - Manual test to verify VRAM usage within 16GB constraint: Depth 1 (3GB always), Depth 2 (5GB on-demand), Depth 3 (9GB on-demand, unloads after query)
 
@@ -311,7 +315,7 @@ Task: "Create tests/unit/empty-database.test.js - Test no videos saved state"
 - **TDD enforced**: Phase 3.2 tests MUST fail before Phase 3.3 implementation begins
 - **VRAM constraint**: Manual test T047 requires monitoring `ollama ps` output during query execution
 - **marked.js dependency**: Study viewer (T037) requires adding marked.min.js to lib/ folder
-- **Model availability**: Tests assume qwen3:4B, qwen3:8B, qwen2.5:14B, nomic-embed-text are pulled
+- **Model availability**: Tests assume qwen3:4B, qwen3:8B, qwen3:14B, nomic-embed-text are pulled
 - **Storage estimate**: Based on 100 videos × 180KB = 18MB (well under 50MB limit)
 - **Performance targets**: Simple <3s, Factual <10s, Synthesis <30s, Save <2min
 - **Commit strategy**: Commit after each task completion for incremental progress tracking

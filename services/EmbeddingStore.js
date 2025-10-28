@@ -260,4 +260,315 @@ export class EmbeddingStore {
     
     return dotProduct / magnitude;
   }
+  
+  /**
+   * T017: Compute dot product between two normalized embeddings
+   * 
+   * Phase 8 optimization: For normalized vectors, dot product = cosine similarity.
+   * This is 20-30% faster than computing full cosine similarity.
+   * 
+   * @param {Float32Array} a - First normalized embedding (||a|| = 1.0)
+   * @param {Float32Array} b - Second normalized embedding (||b|| = 1.0)
+   * @returns {number} Dot product score in range [-1.0, 1.0]
+   * @throws {Error} If embeddings have different lengths
+   * 
+   * @example
+   * const score = EmbeddingStore.dotProduct(queryEmbedding, videoEmbedding);
+   * // Returns: 0.85 (high similarity)
+   */
+  static dotProduct(a, b) {
+    if (a.length !== b.length) {
+      throw new Error(`Dimension mismatch: a.length=${a.length}, b.length=${b.length}`);
+    }
+    
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) {
+      sum += a[i] * b[i];
+    }
+    
+    return sum;
+  }
+  
+  /**
+   * T017: Search video summaries by semantic similarity (Level 1: Fast lookup)
+   * 
+   * Phase 8 Depth 1 search: Find videos by overall topic match.
+   * Uses summary embeddings for fast retrieval across entire library.
+   * 
+   * @param {string|Float32Array} query - User query string or pre-computed embedding
+   * @param {number} topK - Number of results to return (default: 5)
+   * @returns {Promise<Array<{videoId: string, videoTitle: string, score: number}>>}
+   * @throws {Error} If query is invalid or Ollama unavailable (when generating embedding)
+   * 
+   * @example
+   * const results = await EmbeddingStore.searchSummaries('gerontocracy', 5);
+   * // Returns: [{ videoId: 'abc', videoTitle: 'Power Systems', score: 0.87 }, ...]
+   */
+  static async searchSummaries(query, topK = 5) {
+    const startTime = performance.now();
+    
+    // Generate query embedding if string provided
+    let queryEmbedding;
+    if (typeof query === 'string') {
+      const { EmbeddingService } = await import('./EmbeddingService.js');
+      const rawEmbedding = await EmbeddingService.generateEmbedding(query);
+      if (!rawEmbedding) {
+        throw new Error('Failed to generate query embedding');
+      }
+      queryEmbedding = EmbeddingService.normalize(rawEmbedding);
+    } else if (query instanceof Float32Array) {
+      queryEmbedding = query;
+    } else {
+      throw new Error('Query must be string or Float32Array');
+    }
+    
+    // Load all videos from database
+    const repository = new VideoEntryRepository();
+    const allVideos = await repository.getAll();
+    
+    // Filter videos with summary embeddings
+    const videosWithEmbeddings = allVideos.filter(v => 
+      v.embedding && (v.embedding instanceof Float32Array || Array.isArray(v.embedding)) && v.embedding.length === 768
+    );
+    
+    if (videosWithEmbeddings.length === 0) {
+      console.log('[EmbeddingStore] No videos with summary embeddings found');
+      return [];
+    }
+    
+    // Compute similarities
+    const scored = videosWithEmbeddings.map(video => {
+      let embedding = video.embedding;
+      if (Array.isArray(embedding)) {
+        embedding = new Float32Array(embedding);
+      }
+      
+      const score = this.dotProduct(queryEmbedding, embedding);
+      
+      return {
+        videoId: video.youtubeId,
+        videoTitle: video.title,
+        score
+      };
+    });
+    
+    // Sort by score descending and take top K
+    scored.sort((a, b) => b.score - a.score);
+    const results = scored.slice(0, topK);
+    
+    const duration = performance.now() - startTime;
+    console.log(`[EmbeddingStore] searchSummaries: ${results.length} results in ${duration.toFixed(1)}ms`);
+    
+    return results;
+  }
+  
+  /**
+   * T018: Search video sections by semantic similarity (Level 2: Conceptual queries)
+   * 
+   * Phase 8 Depth 2 search: Find specific concepts within videos.
+   * Uses section embeddings for more precise context than summaries.
+   * 
+   * @param {string|Float32Array} query - User query string or pre-computed embedding
+   * @param {number} topK - Number of results to return (default: 10)
+   * @returns {Promise<Array<{videoId: string, videoTitle: string, sectionNumber: number, sectionTitle: string, sectionText: string, score: number}>>}
+   * @throws {Error} If query is invalid or Ollama unavailable (when generating embedding)
+   * 
+   * @example
+   * const results = await EmbeddingStore.searchSections('what is gerontocracy', 10);
+   * // Returns: [{ videoId: 'abc', sectionNumber: 2, sectionTitle: 'Definition', sectionText: '...', score: 0.92 }, ...]
+   */
+  static async searchSections(query, topK = 10) {
+    const startTime = performance.now();
+    
+    // Generate query embedding if string provided
+    let queryEmbedding;
+    if (typeof query === 'string') {
+      const { EmbeddingService } = await import('./EmbeddingService.js');
+      const rawEmbedding = await EmbeddingService.generateEmbedding(query);
+      if (!rawEmbedding) {
+        throw new Error('Failed to generate query embedding');
+      }
+      queryEmbedding = EmbeddingService.normalize(rawEmbedding);
+    } else if (query instanceof Float32Array) {
+      queryEmbedding = query;
+    } else {
+      throw new Error('Query must be string or Float32Array');
+    }
+    
+    // Load all videos from database
+    const repository = new VideoEntryRepository();
+    const allVideos = await repository.getAll();
+    
+    // Flatten all sections from all videos
+    const allSections = [];
+    for (const video of allVideos) {
+      if (video.sections && Array.isArray(video.sections)) {
+        for (const section of video.sections) {
+          if (section.embedding && (section.embedding instanceof Float32Array || Array.isArray(section.embedding)) && section.embedding.length === 768) {
+            allSections.push({
+              videoId: video.youtubeId,
+              videoTitle: video.title,
+              sectionNumber: section.sectionNumber,
+              sectionTitle: section.sectionTitle,
+              sectionText: section.text,
+              embedding: Array.isArray(section.embedding) ? new Float32Array(section.embedding) : section.embedding
+            });
+          }
+        }
+      }
+    }
+    
+    if (allSections.length === 0) {
+      console.log('[EmbeddingStore] No sections with embeddings found');
+      return [];
+    }
+    
+    // Compute similarities
+    const scored = allSections.map(section => {
+      const score = this.dotProduct(queryEmbedding, section.embedding);
+      
+      return {
+        videoId: section.videoId,
+        videoTitle: section.videoTitle,
+        sectionNumber: section.sectionNumber,
+        sectionTitle: section.sectionTitle,
+        sectionText: section.sectionText,
+        score
+      };
+    });
+    
+    // Sort by score descending and take top K
+    scored.sort((a, b) => b.score - a.score);
+    const results = scored.slice(0, topK);
+    
+    const duration = performance.now() - startTime;
+    console.log(`[EmbeddingStore] searchSections: ${results.length} results from ${allSections.length} sections in ${duration.toFixed(1)}ms`);
+    
+    return results;
+  }
+  
+  /**
+   * T019: Search transcript chunks by semantic similarity (Level 3: Precise synthesis)
+   * 
+   * Phase 8 Depth 3 search: Find exact quotes and timestamps.
+   * Uses chunk embeddings for precise extraction with video timestamps.
+   * 
+   * @param {string|Float32Array} query - User query string or pre-computed embedding
+   * @param {number} topK - Number of results to return (default: 15)
+   * @returns {Promise<Array<{videoId: string, chunkNumber: number, transcriptText: string, startTimestamp: number, endTimestamp: number, score: number}>>}
+   * @throws {Error} If query is invalid or Ollama unavailable (when generating embedding)
+   * 
+   * @example
+   * const results = await EmbeddingStore.searchChunks('define gerontocracy', 15);
+   * // Returns: [{ videoId: 'abc', chunkNumber: 5, transcriptText: '...', startTimestamp: 150, endTimestamp: 180, score: 0.94 }, ...]
+   */
+  static async searchChunks(query, topK = 15) {
+    const startTime = performance.now();
+    
+    // Generate query embedding if string provided
+    let queryEmbedding;
+    if (typeof query === 'string') {
+      const { EmbeddingService } = await import('./EmbeddingService.js');
+      const rawEmbedding = await EmbeddingService.generateEmbedding(query);
+      if (!rawEmbedding) {
+        throw new Error('Failed to generate query embedding');
+      }
+      queryEmbedding = EmbeddingService.normalize(rawEmbedding);
+    } else if (query instanceof Float32Array) {
+      queryEmbedding = query;
+    } else {
+      throw new Error('Query must be string or Float32Array');
+    }
+    
+    // Load all transcript chunks from database
+    const db = await this.openDatabase();
+    const tx = db.transaction(['transcriptChunks'], 'readonly');
+    const store = tx.objectStore('transcriptChunks');
+    
+    const allChunks = await new Promise((resolve, reject) => {
+      const request = store.getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    
+    // Filter chunks with embeddings
+    const chunksWithEmbeddings = allChunks.filter(chunk =>
+      chunk.embedding && (chunk.embedding instanceof Float32Array || Array.isArray(chunk.embedding)) && chunk.embedding.length === 768
+    );
+    
+    if (chunksWithEmbeddings.length === 0) {
+      console.log('[EmbeddingStore] No chunks with embeddings found');
+      return [];
+    }
+    
+    // Compute similarities
+    const scored = chunksWithEmbeddings.map(chunk => {
+      let embedding = chunk.embedding;
+      if (Array.isArray(embedding)) {
+        embedding = new Float32Array(embedding);
+      }
+      
+      const score = this.dotProduct(queryEmbedding, embedding);
+      
+      return {
+        videoId: chunk.videoId,
+        chunkNumber: chunk.chunkNumber,
+        transcriptText: chunk.transcriptText,
+        startTimestamp: chunk.startTimestamp,
+        endTimestamp: chunk.endTimestamp,
+        score
+      };
+    });
+    
+    // Sort by score descending and take top K
+    scored.sort((a, b) => b.score - a.score);
+    const results = scored.slice(0, topK);
+    
+    const duration = performance.now() - startTime;
+    console.log(`[EmbeddingStore] searchChunks: ${results.length} results from ${chunksWithEmbeddings.length} chunks in ${duration.toFixed(1)}ms`);
+    
+    return results;
+  }
+  
+  /**
+   * Unified search interface with level selection
+   * 
+   * @param {string|Float32Array} query - User query string or embedding
+   * @param {number} topK - Number of results to return
+   * @param {string} level - Search level: 'summary', 'section', or 'chunk'
+   * @returns {Promise<Array>} Search results at specified level
+   * @throws {Error} If level is invalid
+   * 
+   * @example
+   * const results = await EmbeddingStore.search('gerontocracy', 10, 'section');
+   */
+  static async search(query, topK, level) {
+    const validLevels = ['summary', 'section', 'chunk'];
+    if (!validLevels.includes(level)) {
+      throw new Error(`Invalid search level: ${level}. Must be one of: ${validLevels.join(', ')}`);
+    }
+    
+    switch (level) {
+      case 'summary':
+        return this.searchSummaries(query, topK);
+      case 'section':
+        return this.searchSections(query, topK);
+      case 'chunk':
+        return this.searchChunks(query, topK);
+      default:
+        throw new Error(`Invalid search level: ${level}`);
+    }
+  }
+  
+  /**
+   * Open IndexedDB database (helper for chunk search)
+   * @private
+   */
+  static async openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('YouTubeCollections', 8);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
 }

@@ -18,7 +18,7 @@
    ollama pull embeddinggemma      # Embeddings (768-dim)
    ollama pull qwen3:4b             # Depth 1 (fast lookups)
    ollama pull qwen3:8B           # Depth 2 (factual queries)
-   ollama pull qwen2.5:14b          # Depth 3 (synthesis)
+   ollama pull qwen3:14B          # Depth 3 (synthesis)
    ```
 
 3. **Chrome extension loaded**:
@@ -396,7 +396,7 @@ After Depth 3 query:
 ```
 NAME           SIZE    PROCESSOR  UNTIL
 qwen3:4b       2.8GB   100% GPU   4 minutes from now
-qwen2.5:14b    8.9GB   100% GPU   4 minutes from now
+qwen3:14B    8.9GB   100% GPU   4 minutes from now
 ```
 
 After 5 minutes idle (Depth 3 should unload):
@@ -435,11 +435,11 @@ Expected:
 - ✅ No crash or silent failure
 
 ### Test 2: Missing model
-1. Ensure `qwen2.5:14b` is not pulled
+1. Ensure `qwen3:14B` is not pulled
 2. Ask synthesis question
 
 Expected:
-- ✅ Fallback message: "Using faster model (Depth 2). For best synthesis, ensure Qwen2.5:14B is running."
+- ✅ Fallback message: "Using faster model (Depth 2). For best synthesis, ensure qwen3:14B is running."
 - ✅ Query still completes with Depth 2
 
 ### Test 3: Empty database
@@ -475,7 +475,7 @@ Expected:
 ollama pull embeddinggemma
 ollama pull qwen3:4b
 ollama pull qwen3:8B
-ollama pull qwen2.5:14b
+ollama pull qwen3:14B
 ```
 
 ### Issue: Slow embedding generation (>2 minutes per video)

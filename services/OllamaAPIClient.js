@@ -202,6 +202,86 @@ class OllamaAPIClient {
   }
 
   /**
+   * Chat completion with native tool calling support
+   * @param {string} model - Model name
+   * @param {Array} messages - Chat messages [{role, content}]
+   * @param {Object} options - Chat options
+   * @param {Array} options.tools - Tool definitions (OpenAI-compatible format)
+   * @param {number} options.temperature - Temperature (0-1)
+   * @param {number} options.maxTokens - Max tokens
+   * @param {boolean} options.stream - Enable streaming
+   * @param {number} options.timeout - Request timeout (ms)
+   * @param {AbortSignal} options.signal - Abort signal
+   * @returns {Promise<Object>} Response with message and tool_calls
+   */
+  async chat(model, messages, options = {}) {
+    const url = getOllamaUrl('chat');
+    const timeout = options.timeout || getTimeout('generate');
+    
+    if (this.debug) {
+      console.log('[OllamaAPIClient] POST', url, { model, messageCount: messages.length, toolCount: options.tools?.length || 0 });
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeout);
+    
+    try {
+      const requestBody = {
+        model,
+        messages,
+        stream: options.stream !== undefined ? options.stream : AIConfig.ollama.streamEnabled,
+        ...(options.tools && { tools: options.tools }),
+        ...(options.think !== undefined && { think: options.think }),
+        options: {
+          temperature: options.temperature !== undefined ? options.temperature : AIConfig.ollama.defaultTemperature,
+          ...(options.maxTokens && { num_predict: options.maxTokens })
+        }
+      };
+
+      if (this.debug) {
+        console.log('[OllamaAPIClient] Chat request:', JSON.stringify(requestBody, null, 2));
+      }
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+        signal: options.signal || controller.signal
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      
+      if (!data.message) {
+        throw new Error('Empty message from Ollama chat');
+      }
+
+      if (this.debug) {
+        console.log('[OllamaAPIClient] Chat response:', {
+          role: data.message.role,
+          contentLength: data.message.content?.length || 0,
+          toolCalls: data.message.tool_calls?.length || 0
+        });
+      }
+
+      return data;
+    } catch (error) {
+      clearTimeout(timeoutId);
+      
+      if (error.name === 'AbortError') {
+        throw new Error(`Chat timeout after ${timeout}ms`);
+      }
+      
+      throw error;
+    }
+  }
+
+  /**
    * Check if Ollama is available (lightweight health check)
    * @param {Object} options - Request options
    * @param {number} options.timeout - Request timeout (ms)

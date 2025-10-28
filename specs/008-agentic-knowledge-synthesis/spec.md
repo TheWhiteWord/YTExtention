@@ -135,7 +135,7 @@ Transform the extension from a "find which video discussed X" tool into a knowle
 **How does system handle queries when high-capability model (Depth 3) is unavailable?**
 - System detects model availability before query classification
 - Falls back to Depth 2 (medium model) with degraded synthesis quality
-- Shows user message: "Using faster model (Depth 2). For best synthesis, ensure Qwen2.5:14B is running."
+- Shows user message: "Using faster model (Depth 2). For best synthesis, ensure qwen3:14B is running."
 
 **What happens when tool execution times out (e.g., Ollama unresponsive)?**
 - Agent waits max 30 seconds per tool call
@@ -192,7 +192,7 @@ Transform the extension from a "find which video discussed X" tool into a knowle
 - **FR-022**: System MUST log all tool executions for debugging and transparency
 
 #### Performance & Models
-- **FR-023**: System MUST use tiered model architecture (Depth 1: Qwen3:4B <3s, Depth 2: qwen3:8B <10s, Depth 3: Qwen2.5:14B <30s) with model-task assignment based on performance testing
+- **FR-023**: System MUST use tiered model architecture (Depth 1: Qwen3:4B <3s, Depth 2: qwen3:8B <10s, Depth 3: qwen3:14B <30s) with model-task assignment based on performance testing
 - **FR-024**: System MUST display to user which model tier is currently active (transparency)
 - **FR-025**: Users MUST be able to request "Power Mode" on a per-query basis to force highest-capability model (Depth 3: 14B) for specific queries
 
@@ -277,7 +277,7 @@ Transform the extension from a "find which video discussed X" tool into a knowle
 7. **✅ Power Mode toggle persistence** - Per-query toggle. User must explicitly request "power mode" for each query that needs it. Not session-persistent or permanently saved.
 
 ### Low Priority (✅ Resolved)
-8. **✅ Depth 2.5 model tier** - No. Use Qwen2.5:14B as Depth 3 model (not 32B). Three-tier architecture: Depth 1 (4B), Depth 2 (7B), Depth 3 (14B).
+8. **✅ Depth 2.5 model tier** - No. Use qwen3:14B as Depth 3 model (not 32B). Three-tier architecture: Depth 1 (4B), Depth 2 (7B), Depth 3 (14B).
 
 9. **✅ Export format options** - Markdown (.md) only. No PDF or HTML export in initial implementation.
 
@@ -339,7 +339,7 @@ Transform the extension from a "find which video discussed X" tool into a knowle
 - **Three-Tier Model System**:
   - **Depth 1**: Qwen3:4B (quantized) - Fast lookups, always loaded (~3GB VRAM)
   - **Depth 2**: qwen3:8B (quantized) - Factual queries, loaded on-demand (~5GB VRAM)
-  - **Depth 3**: Qwen2.5:14B (quantized) - Deep synthesis, loaded on-demand (~9GB VRAM)
+  - **Depth 3**: qwen3:14B (quantized) - Deep synthesis, loaded on-demand (~9GB VRAM)
 - **VRAM Constraint**: System must operate within 16GB VRAM total
 - **Model Selection**: Performance-tested rather than assumption-based (considering thinking mode, temperature settings)
 - **Parallelization**: Strategy determined by VRAM availability and model memory footprint

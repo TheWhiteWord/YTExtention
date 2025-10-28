@@ -57,114 +57,120 @@ class SemanticChunker {
 ```
 
 ### Alternatives Considered
-- **Recursive text splitting**: Too rigid, breaks mid-thought
-- **Token-based chunking**: Requires tokenizer, adds complexity
-- **Pure LLM semantic chunking**: Too slow (30-60s per video)
+- **Manual prompt engineering**: Previously used approach with 200+ lines of JSON parsing code
+- **Custom tool format**: Would lock into non-standard implementation
+- **Structured output only**: Less reliable than native tool calling support
 
 ### References
-- YouTube Data API v3 (chapters in video details)
-- LangChain text splitters (pattern reference)
+- [Ollama Tool Support](https://ollama.com/blog/tool-support) - Official announcement (July 2024)
+- [Ollama API Documentation](https://github.com/ollama/ollama/blob/main/docs/api.md) - `/api/chat` endpoint with `tools` parameter
+- [Ollama Tool Models](https://ollama.com/search?c=tool) - Models with tool calling support (Qwen2.5, Llama 3.1, Mistral Nemo, etc.)
+- OpenAI Function Calling API - Format reference for tool definitions
 
 ---
 
 ## R2: Tool-Calling Implementation for Ollama
 
 ### Decision
-Implement function-calling wrapper around Ollama chat API using structured prompts with JSON response format
+Use Ollama's native tool calling API (added July 2024, v0.1.38+) with OpenAI-compatible tool definitions
 
 ### Rationale
-- **API limitation**: Ollama doesn't have native function-calling API like OpenAI
-- **Model capability**: qwen3:8B and 14B demonstrated function-calling in community tests
-- **Simulation approach**: Structured prompts → JSON tool invocation → Execute → Feed result back
-- **Reliability**: JSON schema validation ensures correct tool parameter extraction
+- **Native support**: Ollama added official tool calling API in July 2024 via `/api/chat` endpoint
+- **OpenAI compatibility**: Tool definitions follow standard JSON Schema format for easy migration
+- **Model optimization**: Models like Qwen2.5 have built-in Hermes-style tool support in tokenizer config
+- **Reliability**: Structured `tool_calls` responses eliminate manual JSON parsing (200+ lines saved)
+- **Performance**: Models fine-tuned specifically for tool calling perform better than prompt engineering
 
 ### Implementation Pattern
 ```javascript
 class ToolCallingAgent {
   constructor() {
-    this.tools = {
-      semantic_search: {
-        description: "Search video library by semantic similarity",
-        parameters: { query: "string", topK: "number", level: "string" }
+    // OpenAI-compatible tool definitions (JSON Schema format)
+    this.tools = [
+      {
+        type: "function",
+        function: {
+          name: "semantic_search",
+          description: "Search video library by semantic similarity to find relevant videos",
+          parameters: {
+            type: "object",
+            properties: {
+              query: { type: "string", description: "Search query" },
+              topK: { type: "number", description: "Number of results" },
+              level: { type: "string", enum: ["summary", "section", "chunk"] }
+            },
+            required: ["query"]
+          }
+        }
       },
-      get_detailed_chunks: {
-        description: "Get precise transcript chunks for videos",
-        parameters: { videoIds: "string[]", topic: "string", topK: "number" }
-      },
-      compare_perspectives: {
-        description: "Compare how videos discuss same topic",
-        parameters: { topic: "string", videoIds: "string[]" }
-      },
-      create_study: {
-        description: "Create new markdown study document",
-        parameters: { title: "string", content: "string", sourceVideoIds: "string[]", tags: "string[]" }
+      {
+        type: "function",
+        function: {
+          name: "get_detailed_chunks",
+          description: "Get precise transcript chunks for specific videos and topic",
+          parameters: {
+            type: "object",
+            properties: {
+              videoIds: { type: "array", items: { type: "string" } },
+              topic: { type: "string" },
+              topK: { type: "number" }
+            },
+            required: ["videoIds", "topic"]
+          }
+        }
       }
     };
   }
   
   async executeQuery(userQuery, modelTier = 3) {
-    const systemPrompt = this.buildToolPrompt();
     let messages = [
-      { role: 'system', content: systemPrompt },
       { role: 'user', content: userQuery }
     ];
     
-    let response = await OllamaAPIClient.chat({
-      model: this.getModelForTier(modelTier),
-      messages
-    });
+    // Use native Ollama tool calling API
+    let response = await OllamaAPIClient.chat(
+      this.getModelForTier(modelTier),
+      messages,
+      { tools: this.tools }
+    );
     
-    // Parse tool invocation
-    const toolCall = this.parseToolCall(response.content);
-    if (toolCall) {
-      const result = await this.executeTool(toolCall.name, toolCall.params);
-      messages.push({ role: 'assistant', content: response.content });
-      messages.push({ role: 'user', content: `Tool result: ${JSON.stringify(result)}` });
+    // Handle tool calls from model
+    if (response.message.tool_calls && response.message.tool_calls.length > 0) {
+      const toolCall = response.message.tool_calls[0]; // Execute first tool call
+      const result = await this.executeTool(
+        toolCall.function.name,
+        toolCall.function.arguments
+      );
       
-      response = await OllamaAPIClient.chat({
-        model: this.getModelForTier(modelTier),
-        messages
+      // Add tool result to conversation
+      messages.push(response.message);
+      messages.push({
+        role: 'tool',
+        content: JSON.stringify(result)
       });
+      
+      // Get final synthesized response
+      response = await OllamaAPIClient.chat(
+        this.getModelForTier(modelTier),
+        messages
+      );
     }
     
-    return response.content;
-  }
-  
-  buildToolPrompt() {
-    const toolDefs = Object.entries(this.tools).map(([name, def]) => 
-      `${name}: ${def.description}\nParameters: ${JSON.stringify(def.parameters)}`
-    ).join('\n\n');
-    
-    return `You are a research assistant with access to these tools:
-
-${toolDefs}
-
-To use a tool, respond with JSON in this format:
-{"tool": "tool_name", "params": {"param1": "value1"}}
-
-After receiving tool results, synthesize the answer for the user.`;
-  }
-  
-  parseToolCall(responseText) {
-    const jsonMatch = responseText.match(/\{.*"tool".*\}/s);
-    if (!jsonMatch) return null;
-    try {
-      return JSON.parse(jsonMatch[0]);
-    } catch (e) {
-      return null;
-    }
+    return response.message.content;
   }
   
   async executeTool(toolName, params) {
-    switch(toolName) {
+    switch (toolName) {
       case 'semantic_search':
-        return await EmbeddingStore.search(params.query, params.topK, params.level);
+        return await EmbeddingStore.search(params.query, params.topK || 5, params.level || 'summary');
       case 'get_detailed_chunks':
-        return await TranscriptChunkRepository.getChunksForVideos(params.videoIds, params.topic, params.topK);
+        return await TranscriptChunkRepository.searchByTopic(params.videoIds, params.topic, params.topK || 10);
       case 'compare_perspectives':
         return await RAGService.compareAcrossVideos(params.topic, params.videoIds);
       case 'create_study':
         return await StudyRepository.create(params);
+      case 'append_to_study':
+        return await StudyRepository.append(params.studyId, params.content, params.sourceVideoIds);
       default:
         throw new Error(`Unknown tool: ${toolName}`);
     }
@@ -173,14 +179,21 @@ After receiving tool results, synthesize the answer for the user.`;
 ```
 
 ### Alternatives Considered
-- **Cloud-based function-calling APIs**: Violates privacy constraint (no external APIs)
-- **Fine-tuning local model**: Too complex, requires training infrastructure
-- **Prompt-engineering without structure**: Less reliable, harder to parse
+- **Manual prompt engineering**: Previously used approach with 200+ lines of JSON parsing code
+- **Custom tool format**: Would lock into non-standard implementation  
+- **Structured output only**: Less reliable than native tool calling support
+- **Cloud-based APIs (OpenAI/Anthropic)**: Violates privacy constraint (local-first requirement)
 
 ### Testing Strategy
-- Unit tests for JSON parsing (valid/invalid formats)
-- Integration tests for each tool execution
-- Manual validation with real queries ("Compare power theories across videos")
+- Contract tests for OpenAI-compatible tool format (JSON Schema validation)
+- Integration tests for tool execution with real Ollama models
+- Manual validation with complex queries ("Compare power theories across videos")
+
+### References
+- [Ollama Tool Support](https://ollama.com/blog/tool-support) - Official announcement (July 2024)
+- [Ollama API Documentation](https://github.com/ollama/ollama/blob/main/docs/api.md) - `/api/chat` endpoint with `tools` parameter
+- [Ollama Tool Models](https://ollama.com/search?c=tool) - Models with tool calling support (Qwen2.5, Llama 3.1, Mistral Nemo, etc.)
+- OpenAI Function Calling API - Format reference for tool definitions
 
 ---
 
@@ -364,7 +377,7 @@ Respond with only the category name.`;
       case 'CONCEPTUAL_OVERVIEW':
         return { tier: 2, retrievalLevel: 'section', model: 'qwen3:8B' };
       case 'SYNTHESIS':
-        return { tier: 3, retrievalLevel: 'chunk', model: 'qwen2.5:14b' };
+        return { tier: 3, retrievalLevel: 'chunk', model: 'qwen3:14B' };
       default:
         return { tier: 2, retrievalLevel: 'section', model: 'qwen3:8B' };
     }
@@ -575,7 +588,7 @@ class ModelTierManager {
     this.modelConfig = {
       1: { name: 'qwen3:4b', vram: 3 },
       2: { name: 'qwen3:8B', vram: 5 },
-      3: { name: 'qwen2.5:14b', vram: 9 }
+      3: { name: 'qwen3:14B', vram: 9 }
     };
   }
   
@@ -768,7 +781,7 @@ class EmbeddingStore {
 | Area | Decision | Key Rationale |
 |------|----------|---------------|
 | Section Chunking | Heuristic (paragraphs + YouTube chapters) | Fast, leverages existing data, good enough |
-| Tool-Calling | Structured prompts + JSON parsing | Ollama has no native API, this simulates effectively |
+| Tool-Calling | Native Ollama API (OpenAI-compatible) | Official support since July 2024, eliminates manual parsing |
 | Storage Schema | v7 → v8 direct replacement, denormalized sections | Clean slate principle, no migrations needed |
 | Model Selection | LLM classification (4B) → tier routing | <1s overhead, accurate, transparent |
 | Study Storage | Markdown in IndexedDB + marked.js | Portable, readable, lightweight (20KB) |

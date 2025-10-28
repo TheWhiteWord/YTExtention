@@ -389,7 +389,7 @@ power as society abstracts from reality (Source 2, 18:32).
 **Acceptance Criteria**:
 - [ ] **Depth 1** (Qwen3:4B): Fast lookups, embedding generation, simple Q&A (<3s)
 - [ ] **Depth 2** (Qwen2.5:7B): Adaptive retrieval, re-ranking, tool-calling (<10s)
-- [ ] **Depth 3** (Qwen2.5:14B): Deep synthesis, study generation, complex tool orchestration (<30s)
+- [ ] **Depth 3** (qwen3:14B): Deep synthesis, study generation, complex tool orchestration (<30s)
 - [ ] Models lazy-loaded (only when needed)
 - [ ] User can see which model is being used (transparency)
 - [ ] User can request "Power Mode" on per-query basis to force Depth 3 for specific queries
@@ -459,7 +459,7 @@ class AgenticOrchestrator {
 ### Compatibility
 - **Ollama Versions**: Support Ollama 0.11.10+ (embeddings API)
 - **Browser Support**: Chrome 120+, Edge 120+ (Manifest V3)
-- **Model Compatibility**: Qwen3:4B (Depth 1), Qwen2.5:7B (Depth 2), Qwen2.5:14B (Depth 3)
+- **Model Compatibility**: Qwen3:4B (Depth 1), Qwen2.5:7B (Depth 2), qwen3:14B (Depth 3)
 - **Hardware**: 16GB VRAM minimum for full three-tier capability
 
 ---
@@ -712,7 +712,7 @@ difficult. (Source 1, section 4)"
 
 User: "How does this relate to civilizational decline?"
 
-[Depth 3: Qwen2.5:14B, Multi-step research, 25s]
+[Depth 3: qwen3:14B, Multi-step research, 25s]
 Tools executed:
   1. semantic_search("civilizational decline", topK=5)
   2. get_detailed_chunks(videoIds=[...], topic="lifecycle theory")

@@ -1,5 +1,10 @@
 // RAGService.js - Retrieval-Augmented Generation Context Building
-// Phase 8: Conversational Chat RAG
+// Phase 8: Conversational Chat RAG + Agentic Knowledge Synthesis (Phase 8.3)
+
+import { OllamaAPIClient } from './OllamaAPIClient.js';
+import { EmbeddingService } from './EmbeddingService.js';
+import { EmbeddingStore } from './EmbeddingStore.js';
+import { ModelTierManager } from './ModelTierManager.js';
 
 /**
  * RAGService - Context Building and Prompt Generation for RAG Pipeline
@@ -10,11 +15,19 @@
  * - Build prompts with conversation history
  * - Token budget management (8192 total, 6000 for context)
  * 
+ * Phase 8.3 (Agentic Knowledge Synthesis):
+ * - Adaptive query classification (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, SYNTHESIS)
+ * - Tiered model selection (Depth 1/2/3: qwen3:4B/7b, qwen3:14B)
+ * - Multi-level embedding retrieval (summary/section/chunk)
+ * - VRAM-aware model management (lazy loading, unloading)
+ * 
  * Boosting Algorithm (FR-022):
  * - Category match: +20% (multiplicative)
  * - Tag matches: +10% per tag, max +30%
  * - Collection match: +15%
  * - All boosts stack multiplicatively
+ * 
+ * Contract: specs/008-agentic-knowledge-synthesis/contracts/rag-service.contract.md
  */
 class RAGService {
   constructor() {
@@ -175,6 +188,376 @@ Your task:
   }
 
   // ==================== PRIVATE HELPER METHODS ====================
+
+  /**
+   * Classify user query into one of three complexity tiers (Phase 8.3)
+   * 
+   * Uses fast Depth 1 model (qwen3:4B) to analyze query intent.
+   * Classification based on query structure and semantic indicators.
+   * 
+   * @param {string} userQuery - User's natural language question
+   * @returns {Promise<{tier: number, retrievalLevel: string, model: string}>}
+   * 
+   * Classification patterns:
+   * - SIMPLE_LOOKUP: "What videos discuss X?" → Tier 1, summary search
+   * - CONCEPTUAL_OVERVIEW: "What is X?" → Tier 2, section search
+   * - SYNTHESIS: "Compare X across videos" → Tier 3, chunk search
+   * 
+   * @example
+   * const classification = await RAGService.classifyQuery("What is gerontocracy?");
+   * // Returns: { tier: 2, retrievalLevel: 'section', model: 'qwen3:8B' }
+   */
+  static async classifyQuery(userQuery) {
+    if (!userQuery || typeof userQuery !== 'string') {
+      throw new Error('userQuery must be non-empty string');
+    }
+    
+    console.log(`🤖 RAG: Classifying query: "${userQuery}"`);
+    
+    try {
+      // Ensure Depth 1 model is loaded for classification
+      await ModelTierManager.ensureModelLoaded(1);
+      
+      // Classification prompt
+      const classificationPrompt = `/no_think
+
+Classify this user query into ONE category only.
+
+Categories:
+- SIMPLE_LOOKUP: User wants to list or find videos about a topic
+  Examples: "What videos discuss X?", "Which videos mention Y?", "Find videos about Z"
+  
+- CONCEPTUAL_OVERVIEW: User wants to understand or explain a specific concept
+  Examples: "What is X?", "Explain Y", "Define Z", "Tell me about A"
+  
+- SYNTHESIS: User wants to compare, synthesize, or create new understanding
+  Examples: "Compare X across videos", "How do videos discuss Y?", "Create study about Z", "Synthesize insights on A"
+
+Query: "${userQuery}"
+
+Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNTHESIS).`;
+      
+      const ollamaClient = new OllamaAPIClient();
+      const response = await ollamaClient.generate('qwen3:4B', classificationPrompt, {
+        temperature: 0,
+        maxTokens: 10,
+        think: false
+      });
+      
+      // Strip <think> tags if present (belt-and-suspenders with think: false)
+      let rawResponse = response.response.trim();
+      rawResponse = rawResponse.replace(/<THINK>[\s\S]*?<\/THINK>/gi, '').trim();
+      
+      const category = rawResponse.toUpperCase();
+      console.log(`🤖 RAG: Classified as: ${category}`);
+      
+      return this._mapCategoryToTier(category);
+      
+    } catch (error) {
+      console.warn(`⚠️ RAG: Classification failed, using heuristic fallback - ${error.message}`);
+      return this._classifyQueryHeuristic(userQuery);
+    }
+  }
+  
+  /**
+   * Execute query with adaptive retrieval depth (Phase 8.3)
+   * 
+   * Main entry point for RAG queries. Automatically classifies query,
+   * retrieves relevant sources, generates response, and manages models.
+   * 
+   * @param {string} userQuery - User's natural language question
+   * @param {number|null} forceTier - Optional: Force specific tier (1/2/3) for Power Mode
+   * @returns {Promise<{response: string, tier: number, model: string, retrievalLevel: string, sources: Array, executionTime: number}>}
+   * 
+   * @example
+   * // Automatic tier selection
+   * const result = await RAGService.executeWithAdaptiveDepth("What is gerontocracy?");
+   * // Uses Depth 2, searches sections, returns detailed explanation
+   * 
+   * @example
+   * // Power Mode (force Depth 3)
+   * const result = await RAGService.executeWithAdaptiveDepth("What videos discuss power?", 3);
+   * // Uses Depth 3 even though query is simple
+   */
+  static async executeWithAdaptiveDepth(userQuery, forceTier = null) {
+    const startTime = Date.now();
+    
+    console.log(`🤖 RAG: Starting query execution`);
+    console.log(`🤖 RAG: Query: "${userQuery}"`);
+    console.log(`🤖 RAG: Force tier: ${forceTier || 'none (auto)'}`);
+    
+    try {
+      // Step 1: Determine tier
+      let tierConfig;
+      if (forceTier) {
+        // Power Mode: Force specific tier
+        if (![1, 2, 3].includes(forceTier)) {
+          throw new Error(`Invalid forceTier: ${forceTier}. Must be 1, 2, or 3.`);
+        }
+        tierConfig = this._getTierConfig(forceTier);
+        console.log(`🤖 RAG: Forced to Tier ${forceTier} (Power Mode)`);
+      } else {
+        // Auto-classify
+        tierConfig = await this.classifyQuery(userQuery);
+        console.log(`🤖 RAG: Auto-classified to Tier ${tierConfig.tier}`);
+      }
+      
+      const { tier, retrievalLevel, model } = tierConfig;
+      
+      // Step 2: Ensure model is loaded
+      console.log(`🤖 RAG: Loading model ${model}...`);
+      await ModelTierManager.ensureModelLoaded(tier);
+      
+      // Step 3: Generate query embedding
+      console.log(`🤖 RAG: Generating query embedding...`);
+      const queryEmbedding = await EmbeddingService.generateEmbedding(userQuery);
+      if (!queryEmbedding) {
+        throw new Error('Failed to generate query embedding');
+      }
+      
+      // Normalize query embedding
+      const normalizedQuery = EmbeddingService.normalize(queryEmbedding);
+      
+      // Step 4: Retrieve relevant sources
+      console.log(`🤖 RAG: Searching ${retrievalLevel} level (tier ${tier})...`);
+      const sources = await this._retrieveSources(normalizedQuery, retrievalLevel, tier);
+      
+      // Check for empty database
+      if (sources.length === 0) {
+        const executionTime = Date.now() - startTime;
+        return {
+          response: "No videos saved yet. Save some YouTube videos to start building your knowledge base.",
+          tier,
+          model,
+          retrievalLevel,
+          sources: [],
+          executionTime
+        };
+      }
+      
+      // Step 5: Generate response
+      console.log(`🤖 RAG: Generating response with ${model}...`);
+      const response = await this._generateResponse(userQuery, sources, model, retrievalLevel);
+      
+      // Step 6: Unload Depth 3 model if used
+      if (tier === 3) {
+        console.log(`🤖 RAG: Unloading Depth 3 model to free VRAM...`);
+        await ModelTierManager.unloadModel(3);
+      }
+      
+      const executionTime = Date.now() - startTime;
+      console.log(`✅ RAG: Query completed in ${executionTime}ms`);
+      
+      return {
+        response,
+        tier,
+        model,
+        retrievalLevel,
+        sources,
+        executionTime
+      };
+      
+    } catch (error) {
+      const executionTime = Date.now() - startTime;
+      
+      // Handle Ollama offline
+      if (error.message.includes('ECONNREFUSED') || error.message.includes('fetch failed')) {
+        console.error(`❌ RAG: Ollama not reachable`);
+        throw new Error("Ollama isn't running. Start it with: ollama serve");
+      }
+      
+      // Handle model unavailable (try fallback)
+      if (error.message.includes('model') && forceTier === null) {
+        console.warn(`⚠️ RAG: Model unavailable, attempting fallback...`);
+        const fallbackTier = tierConfig?.tier === 3 ? 2 : 1;
+        return await this.executeWithAdaptiveDepth(userQuery, fallbackTier);
+      }
+      
+      console.error(`❌ RAG: Query failed - ${error.message}`);
+      throw error;
+    }
+  }
+  
+  // Alias for contract compatibility
+  static async executeQuery(userQuery, forceTier = null) {
+    return this.executeWithAdaptiveDepth(userQuery, forceTier);
+  }
+
+  // ==================== PRIVATE HELPER METHODS ====================
+  
+  /**
+   * Map classification category to tier configuration
+   * 
+   * @param {string} category - SIMPLE_LOOKUP | CONCEPTUAL_OVERVIEW | SYNTHESIS
+   * @returns {{tier: number, retrievalLevel: string, model: string}}
+   * @private
+   */
+  static _mapCategoryToTier(category) {
+    switch (category) {
+      case 'SIMPLE_LOOKUP':
+        return { tier: 1, retrievalLevel: 'summary', model: 'qwen3:4B' };
+      
+      case 'CONCEPTUAL_OVERVIEW':
+        return { tier: 2, retrievalLevel: 'section', model: 'qwen3:8B' };
+      
+      case 'SYNTHESIS':
+        return { tier: 3, retrievalLevel: 'chunk', model: 'qwen3:14B' };
+      
+      default:
+        console.warn(`⚠️ RAG: Unknown category "${category}", defaulting to Tier 2`);
+        return { tier: 2, retrievalLevel: 'section', model: 'qwen3:8B' };
+    }
+  }
+  
+  /**
+   * Heuristic-based query classification (fallback when LLM unavailable)
+   * 
+   * @param {string} query - User query
+   * @returns {{tier: number, retrievalLevel: string, model: string}}
+   * @private
+   */
+  static _classifyQueryHeuristic(query) {
+    const lowerQuery = query.toLowerCase();
+    
+    // Synthesis indicators
+    const synthKeywords = ['compare', 'synthesize', 'create study', 'across videos', 'how do videos', 'all videos'];
+    if (synthKeywords.some(kw => lowerQuery.includes(kw))) {
+      console.log('🤖 RAG: Heuristic → SYNTHESIS');
+      return { tier: 3, retrievalLevel: 'chunk', model: 'qwen3:14B' };
+    }
+    
+    // Simple lookup indicators
+    const listKeywords = ['what videos', 'which videos', 'find videos', 'list videos', 'show videos'];
+    if (listKeywords.some(kw => lowerQuery.includes(kw))) {
+      console.log('🤖 RAG: Heuristic → SIMPLE_LOOKUP');
+      return { tier: 1, retrievalLevel: 'summary', model: 'qwen3:4B' };
+    }
+    
+    // Default to conceptual overview
+    console.log('🤖 RAG: Heuristic → CONCEPTUAL_OVERVIEW (default)');
+    return { tier: 2, retrievalLevel: 'section', model: 'qwen3:8B' };
+  }
+  
+  /**
+   * Get tier configuration by number
+   * 
+   * @param {number} tier - 1, 2, or 3
+   * @returns {{tier: number, retrievalLevel: string, model: string}}
+   * @private
+   */
+  static _getTierConfig(tier) {
+    switch (tier) {
+      case 1:
+        return { tier: 1, retrievalLevel: 'summary', model: 'qwen3:4B' };
+      case 2:
+        return { tier: 2, retrievalLevel: 'section', model: 'qwen3:8B' };
+      case 3:
+        return { tier: 3, retrievalLevel: 'chunk', model: 'qwen3:14B' };
+      default:
+        throw new Error(`Invalid tier: ${tier}`);
+    }
+  }
+  
+  /**
+   * Retrieve relevant sources from appropriate embedding level
+   * 
+   * @param {Float32Array} queryEmbedding - Normalized query embedding
+   * @param {string} retrievalLevel - 'summary' | 'section' | 'chunk'
+   * @param {number} tier - 1, 2, or 3 (determines topK)
+   * @returns {Promise<Array>} Sorted sources with scores
+   * @private
+   */
+  static async _retrieveSources(queryEmbedding, retrievalLevel, tier) {
+    // TopK varies by tier (more depth = more sources)
+    const topK = tier === 1 ? 5 : (tier === 2 ? 10 : 15);
+    
+    switch (retrievalLevel) {
+      case 'summary':
+        return await EmbeddingStore.searchSummaries(queryEmbedding, topK);
+      
+      case 'section':
+        return await EmbeddingStore.searchSections(queryEmbedding, topK);
+      
+      case 'chunk':
+        return await EmbeddingStore.searchChunks(queryEmbedding, topK);
+      
+      default:
+        throw new Error(`Invalid retrievalLevel: ${retrievalLevel}`);
+    }
+  }
+  
+  /**
+   * Generate response using LLM with retrieved context
+   * 
+   * @param {string} userQuery - Original user question
+   * @param {Array} sources - Retrieved sources (videos/sections/chunks)
+   * @param {string} model - Model name to use
+   * @param {string} retrievalLevel - 'summary' | 'section' | 'chunk'
+   * @returns {Promise<string>} Generated response
+   * @private
+   */
+  static async _generateResponse(userQuery, sources, model, retrievalLevel) {
+    // Format sources into context
+    const context = this._formatSourcesToContext(sources, retrievalLevel);
+    
+    // Build prompt
+    const prompt = `/no_think
+
+You are a helpful research assistant. Use the following sources to answer the user's question.
+
+SOURCES:
+${context}
+
+USER QUESTION: ${userQuery}
+
+Provide a clear, well-structured answer. Reference specific sources when relevant (e.g., "According to Video 1...").
+If sources don't fully answer the question, say so honestly.`;
+    
+    const ollamaClient = new OllamaAPIClient();
+    const response = await ollamaClient.generate(model, prompt, {
+      temperature: 0.7,
+      maxTokens: 1000,
+      think: false
+    });
+    
+    return response.response;
+  }
+  
+  /**
+   * Format retrieved sources into readable context string
+   * 
+   * @param {Array} sources - Retrieved sources
+   * @param {string} level - 'summary' | 'section' | 'chunk'
+   * @returns {string} Formatted context
+   * @private
+   */
+  static _formatSourcesToContext(sources, level) {
+    if (sources.length === 0) {
+      return '(No sources found)';
+    }
+    
+    switch (level) {
+      case 'summary':
+        return sources.map((src, i) => 
+          `[Video ${i + 1}] ${src.title}\n${src.summary ? src.summary.slice(0, 500) + '...' : '(No summary)'}`
+        ).join('\n\n');
+      
+      case 'section':
+        return sources.map((src, i) => 
+          `[Source ${i + 1}] ${src.videoTitle} - ${src.sectionTitle}\n${src.text}`
+        ).join('\n\n');
+      
+      case 'chunk':
+        return sources.map((src, i) => 
+          `[Chunk ${i + 1}] Video ID: ${src.videoId} @ ${Math.floor(src.startTimestamp / 60)}:${String(Math.floor(src.startTimestamp % 60)).padStart(2, '0')}\n${src.transcriptText}`
+        ).join('\n\n');
+      
+      default:
+        return sources.map((src, i) => `[Source ${i + 1}] ${JSON.stringify(src)}`).join('\n\n');
+    }
+  }
+
+  // ==================== PHASE 8.0 HELPER METHODS ====================
 
   /**
    * Format a single source for context

@@ -34,7 +34,7 @@ Before running these tests, ensure:
 1. **Ollama is running** with required models:
    ```bash
    ollama list
-   # Should show: qwen3:4b, qwen2.5:7b, qwen2.5:14b, nomic-embed-text
+   # Should show: qwen3:4b, qwen2.5:7b, qwen3:14B, nomic-embed-text
    ```
 
 2. **Extension is loaded** in Chrome:
@@ -152,7 +152,7 @@ Tests can be triggered by actual user actions:
 
 **Validates:**
 - Query classified as SYNTHESIS
-- Depth 3 tier selected (qwen2.5:14B)
+- Depth 3 tier selected (qwen3:14B)
 - Tool sequence executed:
   1. `semantic_search` for relevant videos
   2. `get_detailed_chunks` for specific excerpts
@@ -164,7 +164,7 @@ Tests can be triggered by actual user actions:
 **Success Criteria:**
 ```javascript
 ✅ Query classification: SYNTHESIS
-✅ Model tier: 3 (qwen2.5:14B)
+✅ Model tier: 3 (qwen3:14B)
 ✅ Tools executed: 4 (search, extract, compare, create)
 ✅ Study created: UUID 550e8400-e29b-41d4-a716-446655440000
 ✅ Response time: 24.8s (under 30s limit)
@@ -216,14 +216,14 @@ Tests can be triggered by actual user actions:
 
 **Validates:**
 - Query classification overridden to SYNTHESIS
-- Depth 3 tier forced (qwen2.5:14B)
+- Depth 3 tier forced (qwen3:14B)
 - Full tool-calling enabled
 - Response time &gt;3 seconds (slower than normal)
 
 **Success Criteria:**
 ```javascript
 ✅ Force tier: 3 (overriding classification)
-✅ Model loaded: qwen2.5:14B
+✅ Model loaded: qwen3:14B
 ✅ Tool-calling enabled: yes
 ✅ Response time: 8.7s (slower than Depth 1)
 ✅ Quality improvement: more detailed answer

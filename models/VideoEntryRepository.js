@@ -221,7 +221,8 @@ class VideoEntryRepository {
   }
 
   /**
-   * Create new video entry (v3 schema with category/tag references)
+   * Create new video entry (v8 schema with multi-level embeddings)
+   * T030: Extended to support sections array and youtubeChapters
    */
   async create(input) {
     const db = await this.getDatabase();
@@ -233,6 +234,16 @@ class VideoEntryRepository {
     }
 
     const now = new Date().toISOString();
+    
+    // T030: Validate sections array (3-15 sections required for v8)
+    if (input.sections) {
+      this._validateSections(input.sections);
+    }
+    
+    // T030: Validate youtubeChapters array if present
+    if (input.youtubeChapters) {
+      this._validateChapters(input.youtubeChapters);
+    }
     
     // Process tags: convert names to IDs, create if needed
     const tagIds = [];
@@ -310,6 +321,12 @@ class VideoEntryRepository {
       
       // T007: Basic video-level embedding for semantic search (Phase 8 chat requirement)
       embedding: this._validateEmbedding(input.aiInsights?.embedding),
+      
+      // T030: Multi-level embeddings (v8 schema) - sections array with embeddings
+      sections: input.sections ? this._normalizeSections(input.sections) : [],
+      
+      // T030: YouTube chapter metadata (v8 schema)
+      youtubeChapters: input.youtubeChapters || [],
       
       // T006: Advanced multi-chunk embedding fields for transcript search (Phase 7 - Google RAG pattern)
       chunkEmbeddings: this._validateChunkEmbeddings(input.chunkEmbeddings),
@@ -1328,6 +1345,134 @@ class VideoEntryRepository {
     }
     
     return chunkEmbeddings;
+  }
+
+  /**
+   * T030: Validate sections array structure and count
+   * Ensures 3-15 sections per video with valid structure
+   * 
+   * @param {Array} sections - Sections array to validate
+   * @throws {Error} If validation fails
+   * @private
+   */
+  _validateSections(sections) {
+    if (!Array.isArray(sections)) {
+      throw new Error('sections must be an array');
+    }
+    
+    if (sections.length < 3 || sections.length > 15) {
+      throw new Error(`sections array must have 3-15 elements, got ${sections.length}`);
+    }
+    
+    for (let i = 0; i < sections.length; i++) {
+      const section = sections[i];
+      
+      // Validate required fields
+      if (typeof section.sectionNumber !== 'number' || section.sectionNumber < 0) {
+        throw new Error(`Section ${i} must have non-negative sectionNumber`);
+      }
+      
+      if (!section.sectionTitle || typeof section.sectionTitle !== 'string') {
+        throw new Error(`Section ${i} must have sectionTitle string`);
+      }
+      
+      if (!section.text || typeof section.text !== 'string') {
+        throw new Error(`Section ${i} must have text string`);
+      }
+      
+      // T030: Validate text length (500-3000 chars flexible around 2000 target)
+      if (section.text.length < 500 || section.text.length > 3000) {
+        throw new Error(`Section ${i} text must be 500-3000 chars, got ${section.text.length}`);
+      }
+      
+      // Validate character offsets
+      if (typeof section.startChar !== 'number' || typeof section.endChar !== 'number') {
+        throw new Error(`Section ${i} must have startChar and endChar numbers`);
+      }
+      
+      if (section.startChar >= section.endChar) {
+        throw new Error(`Section ${i} startChar must be < endChar`);
+      }
+      
+      // T030: Validate embedding if present (must be Float32Array[768])
+      if (section.embedding !== null && section.embedding !== undefined) {
+        if (!(section.embedding instanceof Float32Array) || section.embedding.length !== 768) {
+          throw new Error(`Section ${i} embedding must be Float32Array[768] or null`);
+        }
+        
+        // Validate normalized (unit vector)
+        const norm = this._calculateNorm(section.embedding);
+        if (Math.abs(norm - 1.0) > 0.01) {
+          throw new Error(`Section ${i} embedding not normalized (||v|| = ${norm.toFixed(4)}, expected 1.0)`);
+        }
+      }
+    }
+  }
+
+  /**
+   * T030: Normalize sections array (convert Array embeddings to Float32Array)
+   * Chrome message passing deserializes TypedArrays as Arrays
+   * 
+   * @param {Array} sections - Sections array to normalize
+   * @returns {Array} Normalized sections with Float32Array embeddings
+   * @private
+   */
+  _normalizeSections(sections) {
+    return sections.map(section => ({
+      ...section,
+      embedding: section.embedding && Array.isArray(section.embedding)
+        ? new Float32Array(section.embedding)
+        : section.embedding
+    }));
+  }
+
+  /**
+   * T030: Validate YouTube chapters array
+   * Ensures ascending timestamps and valid structure
+   * 
+   * @param {Array} chapters - Chapters array to validate
+   * @throws {Error} If validation fails
+   * @private
+   */
+  _validateChapters(chapters) {
+    if (!Array.isArray(chapters)) {
+      throw new Error('youtubeChapters must be an array');
+    }
+    
+    let lastTimestamp = -1;
+    for (let i = 0; i < chapters.length; i++) {
+      const chapter = chapters[i];
+      
+      if (!chapter.title || typeof chapter.title !== 'string') {
+        throw new Error(`Chapter ${i} must have title string`);
+      }
+      
+      if (typeof chapter.startSeconds !== 'number' || chapter.startSeconds < 0) {
+        throw new Error(`Chapter ${i} must have non-negative startSeconds`);
+      }
+      
+      // Ensure ascending order
+      if (chapter.startSeconds <= lastTimestamp) {
+        throw new Error(`Chapter ${i} timestamps must be ascending (got ${chapter.startSeconds} after ${lastTimestamp})`);
+      }
+      
+      lastTimestamp = chapter.startSeconds;
+    }
+  }
+
+  /**
+   * T030: Calculate vector norm (for embedding normalization validation)
+   * 
+   * @param {Float32Array} vector - Vector to calculate norm for
+   * @returns {number} Euclidean norm
+   * @private
+   */
+  _calculateNorm(vector) {
+    let sumSquares = 0;
+    for (let i = 0; i < vector.length; i++) {
+      sumSquares += vector[i] * vector[i];
+    }
+    return Math.sqrt(sumSquares);
   }
 }
 

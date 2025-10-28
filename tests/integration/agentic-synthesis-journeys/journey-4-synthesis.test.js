@@ -185,7 +185,7 @@ async function test_synthesisQuery_depth3AndStudy() {
     const executionTime = Date.now() - startTime;
     console.log(`\n❌ FAIL (after ${executionTime}ms):`, error.message);
     console.log('\nThis test requires:');
-    console.log('1. Ollama running with qwen2.5:14B model');
+    console.log('1. Ollama running with qwen3:14B model');
     console.log('2. RAGService with chunk-level retrieval');
     console.log('3. ToolCallingAgent with create_study tool');
     console.log('4. StudyRepository.create() implemented');
@@ -235,7 +235,7 @@ async function runTest() {
   console.log('\n=== Integration Test: Journey 4 - Synthesis & Study Creation ===\n');
   console.log('PREREQUISITES:');
   console.log('1. Ollama running: ollama serve');
-  console.log('2. Model available: ollama pull qwen2.5:14B');
+  console.log('2. Model available: ollama pull qwen3:14B');
   console.log('3. At least 5 videos saved with chunk embeddings');
   console.log('4. ToolCallingAgent implemented with create_study tool');
   console.log('5. StudyRepository fully functional');

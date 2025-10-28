@@ -31,7 +31,7 @@
 - Phase 3-4: Implementation execution (manual or via tools)
 
 ## Summary
-Transform the YouTube video collection extension from a simple chat-over-videos tool into an agentic knowledge synthesis engine. The feature enables multi-level embeddings (summary, sections, transcript chunks) for precise retrieval, implements a tool-calling research agent that orchestrates complex queries across multiple videos, and provides study document management for capturing and iterating on synthesized knowledge. Primary technical approach: extend IndexedDB schema to v8 with multi-level embeddings, implement tiered model architecture (Qwen3:4B/qwen3:8B/Qwen2.5:14B) with adaptive retrieval depth classification, and create tool-calling framework for semantic search, chunk extraction, and perspective comparison.
+Transform the YouTube video collection extension from a simple chat-over-videos tool into an agentic knowledge synthesis engine. The feature enables multi-level embeddings (summary, sections, transcript chunks) for precise retrieval, implements a tool-calling research agent that orchestrates complex queries across multiple videos, and provides study document management for capturing and iterating on synthesized knowledge. Primary technical approach: extend IndexedDB schema to v8 with multi-level embeddings, implement tiered model architecture (Qwen3:4B/qwen3:8B/qwen3:14B) with adaptive retrieval depth classification, and create tool-calling framework for semantic search, chunk extraction, and perspective comparison.
 
 ## Technical Context
 **Language/Version**: Vanilla JavaScript ES6+ (no TypeScript, no build tools)  
@@ -164,40 +164,67 @@ class SemanticChunker {
 - Pure LLM semantic chunking (too slow)
 
 ### R2: Tool-Calling Implementation for Ollama
-**Decision**: Implement function-calling wrapper around Ollama chat API using structured prompts
+**Decision**: Use Ollama's native tool calling API (added July 2024, v0.1.38+) with OpenAI-compatible tool definitions
 **Rationale**:
-- Ollama doesn't have native function-calling API like OpenAI
-- Structured prompts with JSON response format can simulate tool-calling
-- qwen3:8B and 14B have demonstrated function-calling capability in community tests
-- Format: System prompt defines available tools → Model responds with JSON tool invocation → Extension executes tool → Result fed back to model
+- Ollama added official tool calling API in July 2024 via `/api/chat` endpoint
+- Tool definitions follow standard JSON Schema format (OpenAI-compatible)
+- Models like Qwen2.5 have built-in Hermes-style tool support in tokenizer config
+- Eliminates ~200 lines of manual JSON parsing code (more reliable)
+- Models fine-tuned specifically for tool calling perform better than prompt engineering
 **Implementation Pattern**:
 ```javascript
 class ToolCallingAgent {
-  async executeQuery(userQuery, availableTools) {
-    const systemPrompt = this.buildToolPrompt(availableTools);
-    let response = await OllamaAPIClient.chat({
-      model: 'qwen2.5:14b',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userQuery }
-      ]
-    });
+  async executeQuery(userQuery, modelTier = 3) {
+    // OpenAI-compatible tool definitions
+    const tools = [
+      {
+        type: "function",
+        function: {
+          name: "semantic_search",
+          description: "Search video library by semantic similarity",
+          parameters: {
+            type: "object",
+            properties: {
+              query: { type: "string" },
+              topK: { type: "number" },
+              level: { type: "string", enum: ["summary", "section", "chunk"] }
+            },
+            required: ["query"]
+          }
+        }
+      }
+      // ... other tools
+    ];
     
-    // Parse tool invocation from response
-    const toolCall = this.parseToolCall(response);
-    if (toolCall) {
-      const result = await this.executeTool(toolCall.name, toolCall.params);
-      // Feed result back for synthesis
+    // Use native tool calling API
+    let response = await OllamaAPIClient.chat(
+      this.getModelForTier(modelTier),
+      [{ role: 'user', content: userQuery }],
+      { tools }
+    );
+    
+    // Handle tool calls from model
+    if (response.message.tool_calls?.length > 0) {
+      const toolCall = response.message.tool_calls[0];
+      const result = await this.executeTool(
+        toolCall.function.name,
+        toolCall.function.arguments
+      );
+      // Synthesize final response with tool results
       response = await this.synthesizeWithResult(userQuery, result);
     }
-    return response;
+    return response.message.content;
   }
 }
 ```
 **Alternatives considered**:
-- Cloud-based function-calling APIs (violates privacy constraint)
-- Fine-tuning local model for function calling (too complex, out of scope)
-- Prompt-engineering only without structured format (less reliable)
+- Manual prompt engineering with JSON parsing (previous approach, eliminated 200+ lines)
+- Custom tool format (would lock into non-standard implementation)
+- Cloud-based APIs (violates privacy constraint)
+**References**:
+- [Ollama Tool Support](https://ollama.com/blog/tool-support) (July 2024)
+- [Ollama API Docs](https://github.com/ollama/ollama/blob/main/docs/api.md)
+- [Supported Models](https://ollama.com/search?c=tool) (Qwen2.5, Llama 3.1, Mistral Nemo, etc.)
 
 ### R3: Multi-Level Embedding Storage Schema
 **Decision**: Extend VideoEntry with `sections` array, extend TranscriptChunk with `embedding` field

@@ -210,4 +210,173 @@ export class EmbeddingService {
     
     return isNormalized;
   }
+  
+  /**
+   * Generate embeddings at all three levels for a video
+   * 
+   * Phase 8 multi-level embedding strategy:
+   * - Level 1 (Summary): Full video summary embedding for fast lookup
+   * - Level 2 (Sections): Semantic sections for conceptual queries
+   * - Level 3 (Chunks): Precise transcript chunks for deep synthesis
+   * 
+   * @param {Object} videoData - Video content to embed
+   * @param {string} videoData.summary - 5000-15000 char AI-generated summary
+   * @param {Array<{text: string}>} videoData.sections - Pre-chunked semantic sections (3-15 items)
+   * @param {Array<{transcriptText: string}>} videoData.transcriptChunks - Pre-chunked transcripts (30-sec segments)
+   * @returns {Promise<{summaryEmbedding: Float32Array, sectionEmbeddings: Float32Array[], chunkEmbeddings: Float32Array[]}>}
+   * @throws {Error} If videoData is invalid, Ollama unavailable, or embedding generation fails
+   * 
+   * @example
+   * const videoData = {
+   *   summary: "Long summary about gerontocracy...",
+   *   sections: [
+   *     { text: "Introduction to gerontocracy..." },
+   *     { text: "Economic mechanisms..." }
+   *   ],
+   *   transcriptChunks: [
+   *     { transcriptText: "Welcome to this exploration..." },
+   *     { transcriptText: "The term gerontocracy..." }
+   *   ]
+   * };
+   * 
+   * const embeddings = await EmbeddingService.generateMultiLevelEmbeddings(videoData);
+   * // Returns: { summaryEmbedding: Float32Array[768], sectionEmbeddings: [...], chunkEmbeddings: [...] }
+   */
+  static async generateMultiLevelEmbeddings(videoData) {
+    // Validate input
+    if (!videoData || typeof videoData !== 'object') {
+      throw new Error('videoData must be an object');
+    }
+    
+    if (!videoData.summary || typeof videoData.summary !== 'string') {
+      throw new Error('videoData.summary must be non-empty string');
+    }
+    
+    if (!Array.isArray(videoData.sections) || videoData.sections.length < 3 || videoData.sections.length > 15) {
+      throw new Error('videoData.sections must have 3-15 items');
+    }
+    
+    if (!Array.isArray(videoData.transcriptChunks) || videoData.transcriptChunks.length < 1) {
+      throw new Error('videoData.transcriptChunks must have at least 1 item');
+    }
+    
+    console.log(`🔢 Multi-level embedding: Generating for ${videoData.sections.length} sections, ${videoData.transcriptChunks.length} chunks`);
+    const startTime = Date.now();
+    
+    try {
+      // Level 1: Summary embedding
+      console.log('🔢 Level 1: Generating summary embedding...');
+      const summaryEmbedding = await this.generateEmbedding(videoData.summary);
+      if (!summaryEmbedding) {
+        throw new Error('Failed to generate summary embedding');
+      }
+      
+      // Normalize summary embedding
+      const normalizedSummary = this.normalize(summaryEmbedding);
+      
+      // Level 2: Section embeddings
+      console.log(`🔢 Level 2: Generating ${videoData.sections.length} section embeddings...`);
+      const sectionEmbeddings = [];
+      for (let i = 0; i < videoData.sections.length; i++) {
+        const section = videoData.sections[i];
+        if (!section.text || typeof section.text !== 'string') {
+          throw new Error(`Section ${i} has invalid text field`);
+        }
+        
+        const embedding = await this.generateEmbedding(section.text);
+        if (!embedding) {
+          throw new Error(`Failed to generate embedding for section ${i}`);
+        }
+        
+        sectionEmbeddings.push(this.normalize(embedding));
+      }
+      
+      // Level 3: Chunk embeddings
+      console.log(`🔢 Level 3: Generating ${videoData.transcriptChunks.length} chunk embeddings...`);
+      const chunkEmbeddings = [];
+      for (let i = 0; i < videoData.transcriptChunks.length; i++) {
+        const chunk = videoData.transcriptChunks[i];
+        if (!chunk.transcriptText || typeof chunk.transcriptText !== 'string') {
+          throw new Error(`Chunk ${i} has invalid transcriptText field`);
+        }
+        
+        const embedding = await this.generateEmbedding(chunk.transcriptText);
+        if (!embedding) {
+          throw new Error(`Failed to generate embedding for chunk ${i}`);
+        }
+        
+        chunkEmbeddings.push(this.normalize(embedding));
+      }
+      
+      const elapsed = Date.now() - startTime;
+      console.log(`✅ Multi-level embedding: Generated ${1 + sectionEmbeddings.length + chunkEmbeddings.length} embeddings in ${elapsed}ms`);
+      
+      return {
+        summaryEmbedding: normalizedSummary,
+        sectionEmbeddings,
+        chunkEmbeddings
+      };
+      
+    } catch (error) {
+      console.error(`❌ Multi-level embedding: Generation failed - ${error.message}`);
+      
+      // Re-throw with context
+      if (error.message.includes('ECONNREFUSED') || error.message.includes('fetch failed')) {
+        throw new Error('Ollama server not reachable - ensure Ollama is running at http://127.0.0.1:11434');
+      }
+      
+      if (error.message.includes('model') || error.message.includes('embeddinggemma')) {
+        throw new Error('embeddinggemma model not found - run: ollama pull embeddinggemma');
+      }
+      
+      throw error;
+    }
+  }
+  
+  /**
+   * Normalize an embedding vector to unit length
+   * 
+   * For normalized vectors (||v|| = 1.0), cosine similarity = dot product.
+   * This optimization makes similarity search 20-30% faster.
+   * 
+   * @param {number[]|Float32Array} embedding - Raw embedding vector (768 dimensions)
+   * @returns {Float32Array} Normalized embedding where ||v|| = 1.0
+   * @throws {Error} If embedding is invalid (wrong length or zero vector)
+   * 
+   * @example
+   * const rawEmbedding = await ollamaClient.embed(text);
+   * const normalized = EmbeddingService.normalize(rawEmbedding);
+   * // Now: dotProduct(normalized, query) === cosineSimilarity(rawEmbedding, rawQuery)
+   */
+  static normalize(embedding) {
+    // Validate input
+    if (!embedding || (!Array.isArray(embedding) && !(embedding instanceof Float32Array))) {
+      throw new Error('Embedding must be array or Float32Array');
+    }
+    
+    if (embedding.length !== EMBEDDING_DIMENSIONS) {
+      throw new Error(`Embedding must have ${EMBEDDING_DIMENSIONS} dimensions, got ${embedding.length}`);
+    }
+    
+    // Compute magnitude
+    let sumSquares = 0;
+    for (let i = 0; i < embedding.length; i++) {
+      sumSquares += embedding[i] * embedding[i];
+    }
+    
+    const magnitude = Math.sqrt(sumSquares);
+    
+    // Check for zero vector
+    if (magnitude === 0 || !isFinite(magnitude)) {
+      throw new Error('Zero vector cannot be normalized');
+    }
+    
+    // Normalize to unit vector
+    const normalized = new Float32Array(embedding.length);
+    for (let i = 0; i < embedding.length; i++) {
+      normalized[i] = embedding[i] / magnitude;
+    }
+    
+    return normalized;
+  }
 }
