@@ -17,26 +17,24 @@
 
 /**
  * Validate Conversation object before save
- * 
- * @param {Object} conversation - Conversation object to validate
- * @returns {Object} { valid: boolean, errors: string[] }
- * 
- * @example
- * const result = validateConversation({
- *   sessionId: 'abc-123-def-456',
- *   createdAt: Date.now(),
- *   lastMessageAt: Date.now(),
- *   messageCount: 0,
- *   status: 'active'
- * });
- * if (!result.valid) {
+   * 
+   * @param {Object} conversation - Conversation object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   * 
+   * @example
+   * const result = validateConversation({
+   *   sessionId: 'abc-123-def-456',
+   *   createdAt: Date.now(),
+   *   lastMessageAt: Date.now(),
+   *   messageCount: 0,
+   *   status: 'active'
+   * });
+   * if (!result.valid) {
  *   console.error('Validation errors:', result.errors);
  * }
  */
 export function validateConversation(conversation) {
-  const errors = [];
-  
-  // Required fields
+  const errors = [];  // Required fields
   if (!conversation.sessionId || typeof conversation.sessionId !== 'string') {
     errors.push('sessionId is required and must be string');
   } else {
@@ -87,21 +85,21 @@ export function validateConversation(conversation) {
   };
 }
 
-/**
- * Validate Message object before save
- * 
- * @param {Object} message - Message object to validate
- * @returns {Object} { valid: boolean, errors: string[] }
- * 
- * @example
- * const result = validateMessage({
- *   messageId: crypto.randomUUID(),
- *   sessionId: 'abc-123',
- *   senderType: 'user',
- *   content: 'What is this video about?',
- *   timestamp: Date.now()
- * });
- */
+  /**
+   * Validate Message object before save
+   * 
+   * @param {Object} message - Message object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   * 
+   * @example
+   * const result = validateMessage({
+   *   messageId: crypto.randomUUID(),
+   *   sessionId: 'abc-123',
+   *   senderType: 'user',
+   *   content: 'What is this video about?',
+   *   timestamp: Date.now()
+   * });
+   */
 export function validateMessage(message) {
   const errors = [];
   
@@ -181,24 +179,24 @@ export function validateMessage(message) {
   };
 }
 
-/**
- * Validate TranscriptChunk object before save
- * 
- * @param {Object} chunk - TranscriptChunk object to validate
- * @returns {Object} { valid: boolean, errors: string[] }
- * 
- * @example
- * const result = validateTranscriptChunk({
- *   videoId: 'abc123',
- *   chunkNumber: 0,
- *   transcriptText: 'This is the transcript text...',
- *   startTimestamp: 0,
- *   endTimestamp: 30,
- *   embedding: new Float32Array(768),
- *   extractionDate: Date.now(),
- *   language: 'en'
- * });
- */
+  /**
+   * Validate TranscriptChunk object before save
+   * 
+   * @param {Object} chunk - TranscriptChunk object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   * 
+   * @example
+   * const result = validateTranscriptChunk({
+   *   videoId: 'abc123',
+   *   chunkNumber: 0,
+   *   transcriptText: 'This is the transcript text...',
+   *   startTimestamp: 0,
+   *   endTimestamp: 30,
+   *   embedding: new Float32Array(768),
+   *   extractionDate: Date.now(),
+   *   language: 'en'
+   * });
+   */
 export function validateTranscriptChunk(chunk) {
   const errors = [];
   
@@ -279,21 +277,21 @@ export function validateTranscriptChunk(chunk) {
   };
 }
 
-/**
- * Validate Source object (used in AI message sources)
- * 
- * @param {Object} source - Source object to validate
- * @returns {Object} { valid: boolean, errors: string[] }
- * 
- * @example
- * const result = validateSource({
- *   videoId: 'abc123',
- *   chunkNumber: 5,
- *   chunkType: 'summary',
- *   score: 0.87,
- *   reRankScore: 95
- * });
- */
+  /**
+   * Validate Source object (used in AI message sources)
+   * 
+   * @param {Object} source - Source object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   * 
+   * @example
+   * const result = validateSource({
+   *   videoId: 'abc123',
+   *   chunkNumber: 5,
+   *   chunkType: 'summary',
+   *   score: 0.87,
+   *   reRankScore: 95
+   * });
+   */
 export function validateSource(source) {
   const errors = [];
   
@@ -352,12 +350,12 @@ export function validateSource(source) {
   };
 }
 
-/**
- * Validate QueryContext object (ephemeral, not persisted)
- * 
- * @param {Object} context - QueryContext object to validate
- * @returns {Object} { valid: boolean, errors: string[] }
- */
+  /**
+   * Validate QueryContext object (ephemeral, not persisted)
+   * 
+   * @param {Object} context - QueryContext object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   */
 export function validateQueryContext(context) {
   const errors = [];
   
@@ -397,12 +395,12 @@ export function validateQueryContext(context) {
   };
 }
 
-/**
- * Validate ChatResponse object (return value from ChatService)
- * 
- * @param {Object} response - ChatResponse object to validate
- * @returns {Object} { valid: boolean, errors: string[] }
- */
+  /**
+   * Validate ChatResponse object (return value from ChatService)
+   * 
+   * @param {Object} response - ChatResponse object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   */
 export function validateChatResponse(response) {
   const errors = [];
   
@@ -453,18 +451,18 @@ export function validateChatResponse(response) {
   };
 }
 
-/**
- * Validate VideoEntry object with v8 multi-level embeddings (Phase 8)
- * 
- * @param {Object} entry - VideoEntry object to validate
- * @returns {Object} { valid: boolean, errors: string[] }
- * 
- * @example
- * const result = validateVideoEntry({
- *   youtubeId: 'abc123xyz',
- *   title: 'Video Title',
- *   embedding: new Float32Array(768),
- *   sections: [
+  /**
+   * Validate VideoEntry object with v8 multi-level embeddings (Phase 8)
+   * 
+   * @param {Object} entry - VideoEntry object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   * 
+   * @example
+   * const result = validateVideoEntry({
+   *   youtubeId: 'abc123xyz',
+   *   title: 'Video Title',
+   *   embedding: new Float32Array(768),
+   *   sections: [
  *     { sectionNumber: 0, sectionTitle: 'Intro', text: 'text...', embedding: new Float32Array(768), startChar: 0, endChar: 2000 }
  *   ]
  * });
@@ -555,17 +553,17 @@ export function validateVideoEntry(entry) {
   };
 }
 
-/**
- * Validate Study object (Phase 8 v8 schema)
- * 
- * @param {Object} study - Study object to validate
- * @returns {Object} { valid: boolean, errors: string[] }
- * 
- * @example
- * const result = validateStudy({
- *   studyId: crypto.randomUUID(),
- *   title: 'Power Dynamics',
- *   content: '# Study content...',
+  /**
+   * Validate Study object (Phase 8 v8 schema)
+   * 
+   * @param {Object} study - Study object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   * 
+   * @example
+   * const result = validateStudy({
+   *   studyId: crypto.randomUUID(),
+   *   title: 'Power Dynamics',
+   *   content: '# Study content...',
  *   sourceVideoIds: ['abc', 'def'],
  *   tags: ['philosophy'],
  *   version: 1,
@@ -654,64 +652,64 @@ export function validateStudy(study) {
   };
 }
 
-/**
- * Helper to validate UUID v4 format
- * 
- * @param {string} uuid - UUID string to validate
- * @returns {boolean} True if valid UUID v4
- */
+  /**
+   * Helper to validate UUID v4 format
+   * 
+   * @param {string} uuid - UUID string to validate
+   * @returns {boolean} True if valid UUID v4
+   */
 export function isValidUUID(uuid) {
   const regex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   return regex.test(uuid);
 }
 
-/**
- * Batch validation helper
- * Validates multiple entities at once and returns combined results
- * 
- * @param {Array<{type: string, data: Object}>} entities - Entities to validate
- * @returns {Object} { valid: boolean, results: Array<{type, valid, errors}> }
- * 
- * @example
- * const result = batchValidate([
- *   { type: 'conversation', data: conversation },
- *   { type: 'message', data: message }
- * ]);
- */
+  /**
+   * Batch validation helper
+   * Validates multiple entities at once and returns combined results
+   * 
+   * @param {Array<{type: string, data: Object}>} entities - Entities to validate
+   * @returns {Object} { valid: boolean, results: Array<{type, valid, errors}> }
+   * 
+   * @example
+   * const result = batchValidate([
+   *   { type: 'conversation', data: conversation },
+   *   { type: 'message', data: message }
+   * ]);
+   */
 export function batchValidate(entities) {
-  const validators = {
-    conversation: validateConversation,
-    message: validateMessage,
-    transcriptChunk: validateTranscriptChunk,
-    source: validateSource,
-    queryContext: validateQueryContext,
-    chatResponse: validateChatResponse,
-    videoEntry: validateVideoEntry,
-    study: validateStudy
-  };
-  
-  const results = entities.map(({ type, data }) => {
-    const validator = validators[type];
-    if (!validator) {
+    const validators = {
+      conversation: validateConversation,
+      message: validateMessage,
+      transcriptChunk: validateTranscriptChunk,
+      source: validateSource,
+      queryContext: validateQueryContext,
+      chatResponse: validateChatResponse,
+      videoEntry: validateVideoEntry,
+      study: validateStudy
+    };
+    
+    const results = entities.map(({ type, data }) => {
+      const validator = validators[type];
+      if (!validator) {
+        return {
+          type,
+          valid: false,
+          errors: [`Unknown entity type: ${type}`]
+        };
+      }
+      
+      const result = validator(data);
       return {
         type,
-        valid: false,
-        errors: [`Unknown entity type: ${type}`]
+        valid: result.valid,
+        errors: result.errors
       };
-    }
+    });
     
-    const result = validator(data);
+    const allValid = results.every(r => r.valid);
+    
     return {
-      type,
-      valid: result.valid,
-      errors: result.errors
+      valid: allValid,
+      results
     };
-  });
-  
-  const allValid = results.every(r => r.valid);
-  
-  return {
-    valid: allValid,
-    results
-  };
-}
+  }

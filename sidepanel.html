@@ -552,6 +552,76 @@
       background: var(--yt-shelf-surface-secondary);
       border-radius: var(--yt-shelf-radius-md);
     }
+
+    /* Studies Tab Styles */
+    .studies-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--yt-shelf-space-3);
+    }
+
+    .study-card {
+      padding: var(--yt-shelf-space-4);
+      background: var(--yt-shelf-surface-primary);
+      border: 1px solid var(--yt-shelf-gray-100);
+      border-radius: var(--yt-shelf-radius-md);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .study-card:hover {
+      border-color: var(--yt-shelf-primary);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+
+    .study-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      margin-bottom: var(--yt-shelf-space-2);
+    }
+
+    .study-card-title {
+      font-weight: var(--yt-shelf-font-weight-semibold);
+      font-size: var(--yt-shelf-font-size-base);
+      line-height: 1.4;
+      color: var(--yt-shelf-gray-800);
+      flex: 1;
+    }
+
+    .study-card-version {
+      font-size: var(--yt-shelf-font-size-xs);
+      color: var(--yt-shelf-gray-500);
+      padding: 2px 6px;
+      background: var(--yt-shelf-gray-100);
+      border-radius: var(--yt-shelf-radius-sm);
+      margin-left: var(--yt-shelf-space-2);
+    }
+
+    .study-card-excerpt {
+      font-size: var(--yt-shelf-font-size-sm);
+      color: var(--yt-shelf-gray-600);
+      line-height: 1.5;
+      margin-bottom: var(--yt-shelf-space-3);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .study-card-meta {
+      display: flex;
+      gap: var(--yt-shelf-space-3);
+      font-size: var(--yt-shelf-font-size-xs);
+      color: var(--yt-shelf-gray-500);
+    }
+
+    .study-card-meta-item {
+      display: flex;
+      align-items: center;
+      gap: var(--yt-shelf-space-1);
+    }
   </style>
 </head>
 <body>
@@ -582,6 +652,7 @@
       <button class="sidepanel-tab active" data-tab="save">💾 Save</button>
       <button class="sidepanel-tab" data-tab="library">📚 Library</button>
       <button class="sidepanel-tab" data-tab="collections">📁 Collections</button>
+      <button class="sidepanel-tab" data-tab="studies">📖 Studies</button>
       <button class="sidepanel-tab" data-tab="chat">💬 Chat</button>
       <button class="sidepanel-tab" data-tab="settings" style="display: none;">⚙️ Settings</button>
     </div>
@@ -889,6 +960,35 @@
         <div class="processing-indicator" id="collectionsProcessing">
           <div class="processing-spinner"></div>
           <span>Loading collections...</span>
+        </div>
+      </div>
+
+      <!-- Studies Tab -->
+      <div class="tab-pane" id="studiesTabPane">
+        <div class="yt-shelf-mb-4">
+          <p class="yt-shelf-text-sm yt-shelf-text-gray-600">
+            Browse and manage your AI-generated study documents.
+          </p>
+        </div>
+
+        <!-- Studies Grid -->
+        <div id="studiesGrid" class="studies-grid">
+          <!-- Study cards will be rendered here -->
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="studiesEmptyState" style="display: none;">
+          <div class="empty-state-icon">📖</div>
+          <div>No studies yet</div>
+          <div style="margin-top: var(--yt-shelf-space-2); font-size: var(--yt-shelf-font-size-sm);">
+            Use the Chat feature to synthesize knowledge from your videos
+          </div>
+        </div>
+
+        <!-- Loading indicator -->
+        <div class="processing-indicator" id="studiesProcessing">
+          <div class="processing-spinner"></div>
+          <span>Loading studies...</span>
         </div>
       </div>
 

@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Study Viewer - YouTube Knowledge Shelf</title>
+  
+  <!-- Design System CSS -->
+  <link rel="stylesheet" href="styles/design-system.css">
+  
+  <!-- Study Viewer Specific Styles -->
+  <style>
+    :root {
+      --study-viewer-max-width: 900px;
+      --study-viewer-padding: 48px;
+      --study-viewer-padding-mobile: 24px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--yt-shelf-font-family);
+      font-size: var(--yt-shelf-font-size-base);
+      color: var(--yt-shelf-gray-800);
+      background: var(--yt-shelf-surface-secondary);
+      line-height: 1.6;
+    }
+
+    /* Main Container */
+    .study-viewer-page {
+      max-width: var(--study-viewer-max-width);
+      margin: 0 auto;
+      padding: var(--study-viewer-padding);
+      background: var(--yt-shelf-surface-primary);
+      min-height: 100vh;
+    }
+
+    @media (max-width: 768px) {
+      .study-viewer-page {
+        padding: var(--study-viewer-padding-mobile);
+      }
+    }
+
+    /* Loading State */
+    .study-viewer-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 400px;
+      gap: var(--yt-shelf-space-4);
+    }
+
+    .study-viewer-loading__spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid var(--yt-shelf-gray-200);
+      border-top-color: var(--yt-shelf-primary);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .study-viewer-loading__text {
+      font-size: var(--yt-shelf-font-size-lg);
+      color: var(--yt-shelf-gray-600);
+    }
+
+    /* Study Viewer Component Styles */
+    .study-viewer__header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: var(--yt-shelf-space-6);
+      margin-bottom: var(--yt-shelf-space-8);
+      padding-bottom: var(--yt-shelf-space-6);
+      border-bottom: 2px solid var(--yt-shelf-gray-100);
+    }
+
+    .study-viewer__title {
+      flex: 1;
+      font-size: var(--yt-shelf-font-size-3xl);
+      font-weight: var(--yt-shelf-font-weight-bold);
+      color: var(--yt-shelf-gray-900);
+      margin: 0;
+      line-height: 1.2;
+    }
+
+    .study-viewer__actions {
+      flex-shrink: 0;
+    }
+
+    .study-viewer__export-btn {
+      display: flex;
+      align-items: center;
+      gap: var(--yt-shelf-space-2);
+      white-space: nowrap;
+    }
+
+    .study-viewer__export-btn svg {
+      flex-shrink: 0;
+    }
+
+    /* Metadata Section */
+    .study-viewer__metadata {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: var(--yt-shelf-space-4);
+      margin-bottom: var(--yt-shelf-space-8);
+      padding: var(--yt-shelf-space-4);
+      background: var(--yt-shelf-surface-secondary);
+      border-radius: var(--yt-shelf-radius-md);
+    }
+
+    .study-viewer__meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: var(--yt-shelf-space-1);
+    }
+
+    .study-viewer__meta-label {
+      font-size: var(--yt-shelf-font-size-xs);
+      font-weight: var(--yt-shelf-font-weight-semibold);
+      color: var(--yt-shelf-gray-500);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .study-viewer__meta-value {
+      font-size: var(--yt-shelf-font-size-base);
+      color: var(--yt-shelf-gray-900);
+      font-weight: var(--yt-shelf-font-weight-medium);
+    }
+
+    /* Content Section */
+    .study-viewer__content {
+      margin-bottom: var(--yt-shelf-space-8);
+      line-height: 1.8;
+    }
+
+    .study-viewer__content h1,
+    .study-viewer__content h2,
+    .study-viewer__content h3,
+    .study-viewer__content h4,
+    .study-viewer__content h5,
+    .study-viewer__content h6 {
+      margin-top: var(--yt-shelf-space-8);
+      margin-bottom: var(--yt-shelf-space-4);
+      font-weight: var(--yt-shelf-font-weight-bold);
+      color: var(--yt-shelf-gray-900);
+      line-height: 1.3;
+    }
+
+    .study-viewer__content h1 {
+      font-size: var(--yt-shelf-font-size-2xl);
+      border-bottom: 2px solid var(--yt-shelf-gray-100);
+      padding-bottom: var(--yt-shelf-space-3);
+    }
+
+    .study-viewer__content h2 {
+      font-size: var(--yt-shelf-font-size-xl);
+    }
+
+    .study-viewer__content h3 {
+      font-size: var(--yt-shelf-font-size-lg);
+    }
+
+    .study-viewer__content p {
+      margin-bottom: var(--yt-shelf-space-4);
+    }
+
+    .study-viewer__content ul,
+    .study-viewer__content ol {
+      margin-bottom: var(--yt-shelf-space-4);
+      padding-left: var(--yt-shelf-space-6);
+    }
+
+    .study-viewer__content li {
+      margin-bottom: var(--yt-shelf-space-2);
+    }
+
+    .study-viewer__content blockquote,
+    .study-viewer__quote {
+      margin: var(--yt-shelf-space-4) 0;
+      padding: var(--yt-shelf-space-4) var(--yt-shelf-space-5);
+      background: var(--yt-shelf-primary-light);
+      border-left: 4px solid var(--yt-shelf-primary);
+      border-radius: var(--yt-shelf-radius-sm);
+    }
+
+    .study-viewer__content blockquote p:last-child,
+    .study-viewer__quote p:last-child {
+      margin-bottom: 0;
+    }
+
+    .study-viewer__content pre,
+    .study-viewer__code-block {
+      margin-bottom: var(--yt-shelf-space-4);
+      padding: var(--yt-shelf-space-4);
+      background: var(--yt-shelf-gray-900);
+      color: var(--yt-shelf-gray-50);
+      border-radius: var(--yt-shelf-radius-md);
+      overflow-x: auto;
+      font-family: 'Monaco', 'Menlo', 'Consolas', monospace;
+      font-size: var(--yt-shelf-font-size-sm);
+      line-height: 1.6;
+    }
+
+    .study-viewer__content code,
+    .study-viewer__code-inline {
+      padding: 2px 6px;
+      background: var(--yt-shelf-gray-100);
+      color: var(--yt-shelf-primary);
+      border-radius: var(--yt-shelf-radius-sm);
+      font-family: 'Monaco', 'Menlo', 'Consolas', monospace;
+      font-size: 0.9em;
+    }
+
+    .study-viewer__content pre code {
+      padding: 0;
+      background: transparent;
+      color: inherit;
+    }
+
+    .study-viewer__content a,
+    .study-viewer__external-link {
+      color: var(--yt-shelf-primary);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+      transition: border-color 0.2s ease;
+    }
+
+    .study-viewer__content a:hover,
+    .study-viewer__external-link:hover {
+      border-bottom-color: var(--yt-shelf-primary);
+    }
+
+    .study-viewer__youtube-timestamp {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      background: var(--yt-shelf-primary-light);
+      border-radius: var(--yt-shelf-radius-sm);
+      font-weight: var(--yt-shelf-font-weight-medium);
+    }
+
+    .study-viewer__content hr {
+      margin: var(--yt-shelf-space-8) 0;
+      border: 0;
+      border-top: 1px solid var(--yt-shelf-gray-200);
+    }
+
+    /* Sources Section */
+    .study-viewer__sources {
+      margin-bottom: var(--yt-shelf-space-8);
+      padding: var(--yt-shelf-space-6);
+      background: var(--yt-shelf-surface-secondary);
+      border-radius: var(--yt-shelf-radius-md);
+    }
+
+    .study-viewer__sources-heading {
+      font-size: var(--yt-shelf-font-size-lg);
+      font-weight: var(--yt-shelf-font-weight-bold);
+      margin-bottom: var(--yt-shelf-space-4);
+      color: var(--yt-shelf-gray-900);
+    }
+
+    .study-viewer__sources-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--yt-shelf-space-3);
+    }
+
+    .study-viewer__source-item {
+      display: flex;
+    }
+
+    .study-viewer__source-link {
+      display: flex;
+      align-items: center;
+      gap: var(--yt-shelf-space-2);
+      padding: var(--yt-shelf-space-3);
+      background: var(--yt-shelf-surface-primary);
+      border: 1px solid var(--yt-shelf-gray-100);
+      border-radius: var(--yt-shelf-radius-sm);
+      text-decoration: none;
+      color: var(--yt-shelf-gray-800);
+      transition: all 0.2s ease;
+      flex: 1;
+    }
+
+    .study-viewer__source-link:hover {
+      background: var(--yt-shelf-gray-50);
+      border-color: var(--yt-shelf-primary);
+      color: var(--yt-shelf-primary);
+      transform: translateX(4px);
+    }
+
+    .study-viewer__source-link svg {
+      flex-shrink: 0;
+      color: var(--yt-shelf-primary);
+    }
+
+    /* Tags Section */
+    .study-viewer__tags {
+      margin-bottom: var(--yt-shelf-space-8);
+    }
+
+    .study-viewer__tags-heading {
+      font-size: var(--yt-shelf-font-size-lg);
+      font-weight: var(--yt-shelf-font-weight-bold);
+      margin-bottom: var(--yt-shelf-space-4);
+      color: var(--yt-shelf-gray-900);
+    }
+
+    .study-viewer__tags-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--yt-shelf-space-2);
+    }
+
+    .study-viewer__tag {
+      padding: var(--yt-shelf-space-2) var(--yt-shelf-space-3);
+      background: var(--yt-shelf-primary-light);
+      color: var(--yt-shelf-primary-dark);
+      border-radius: var(--yt-shelf-radius-sm);
+      font-size: var(--yt-shelf-font-size-sm);
+      font-weight: var(--yt-shelf-font-weight-medium);
+    }
+
+    /* Footer Section */
+    .study-viewer__footer {
+      margin-top: var(--yt-shelf-space-12);
+      padding-top: var(--yt-shelf-space-6);
+      border-top: 2px solid var(--yt-shelf-gray-100);
+    }
+
+    .study-viewer__history-heading {
+      font-size: var(--yt-shelf-font-size-lg);
+      font-weight: var(--yt-shelf-font-weight-bold);
+      margin-bottom: var(--yt-shelf-space-4);
+      color: var(--yt-shelf-gray-900);
+    }
+
+    .study-viewer__history-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .study-viewer__history-item {
+      display: grid;
+      grid-template-columns: auto 1fr auto auto;
+      gap: var(--yt-shelf-space-3);
+      align-items: center;
+      padding: var(--yt-shelf-space-3);
+      margin-bottom: var(--yt-shelf-space-2);
+      background: var(--yt-shelf-surface-secondary);
+      border-radius: var(--yt-shelf-radius-sm);
+      font-size: var(--yt-shelf-font-size-sm);
+    }
+
+    .study-viewer__history-version {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      background: var(--yt-shelf-primary);
+      color: white;
+      border-radius: 50%;
+      font-weight: var(--yt-shelf-font-weight-bold);
+      font-size: var(--yt-shelf-font-size-sm);
+    }
+
+    .study-viewer__history-operation {
+      font-weight: var(--yt-shelf-font-weight-medium);
+      color: var(--yt-shelf-gray-900);
+    }
+
+    .study-viewer__history-date {
+      color: var(--yt-shelf-gray-600);
+    }
+
+    .study-viewer__history-details {
+      color: var(--yt-shelf-gray-500);
+      font-size: var(--yt-shelf-font-size-xs);
+    }
+
+    /* Error State */
+    .study-viewer__error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 400px;
+      gap: var(--yt-shelf-space-4);
+      text-align: center;
+    }
+
+    .study-viewer__error-icon {
+      font-size: 64px;
+    }
+
+    .study-viewer__error-title {
+      font-size: var(--yt-shelf-font-size-2xl);
+      font-weight: var(--yt-shelf-font-weight-bold);
+      color: var(--yt-shelf-gray-900);
+      margin: 0;
+    }
+
+    .study-viewer__error-message {
+      font-size: var(--yt-shelf-font-size-base);
+      color: var(--yt-shelf-gray-600);
+      margin: 0;
+      max-width: 400px;
+    }
+
+    .study-viewer__error-retry {
+      margin-top: var(--yt-shelf-space-4);
+    }
+
+    /* Button Styles */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--yt-shelf-space-3) var(--yt-shelf-space-5);
+      font-size: var(--yt-shelf-font-size-base);
+      font-weight: var(--yt-shelf-font-weight-medium);
+      border: none;
+      border-radius: var(--yt-shelf-radius-md);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-decoration: none;
+    }
+
+    .btn--primary {
+      background: var(--yt-shelf-primary);
+      color: white;
+    }
+
+    .btn--primary:hover:not(:disabled) {
+      background: var(--yt-shelf-primary-hover);
+      transform: translateY(-1px);
+      box-shadow: var(--yt-shelf-shadow-md);
+    }
+
+    .btn--secondary {
+      background: var(--yt-shelf-surface-primary);
+      color: var(--yt-shelf-gray-800);
+      border: 1px solid var(--yt-shelf-gray-200);
+    }
+
+    .btn--secondary:hover:not(:disabled) {
+      background: var(--yt-shelf-gray-50);
+      border-color: var(--yt-shelf-gray-300);
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn--error {
+      background: var(--yt-shelf-error);
+      color: white;
+    }
+
+    /* Responsive Design */
+    @media (max-width: 768px) {
+      .study-viewer__header {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .study-viewer__title {
+        font-size: var(--yt-shelf-font-size-2xl);
+      }
+
+      .study-viewer__export-btn {
+        justify-content: center;
+      }
+
+      .study-viewer__metadata {
+        grid-template-columns: 1fr;
+      }
+
+      .study-viewer__history-item {
+        grid-template-columns: auto 1fr;
+        gap: var(--yt-shelf-space-2);
+      }
+
+      .study-viewer__history-date,
+      .study-viewer__history-details {
+        grid-column: 2;
+      }
+    }
+
+    /* Print Styles */
+    @media print {
+      body {
+        background: white;
+      }
+
+      .study-viewer-page {
+        padding: 0;
+        max-width: 100%;
+      }
+
+      .study-viewer__actions {
+        display: none;
+      }
+
+      .study-viewer__source-link,
+      .study-viewer__external-link {
+        color: var(--yt-shelf-gray-800);
+        border-bottom: 1px solid var(--yt-shelf-gray-300);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="study-viewer-page">
+    <!-- Loading State (shown initially) -->
+    <div id="loading-state" class="study-viewer-loading">
+      <div class="study-viewer-loading__spinner"></div>
+      <div class="study-viewer-loading__text">Loading study...</div>
+    </div>
+
+    <!-- Study Content Container (populated by StudyViewer.js) -->
+    <div id="study-content" style="display: none;"></div>
+  </div>
+
+  <!-- Dependencies -->
+  <script src="lib/marked.min.js"></script>
+  <script src="lib/idb-compat.js"></script>
+  <script src="models/validators.js"></script>
+  <script src="models/BaseRepository.js"></script>
+  <script src="models/StudyRepository.js"></script>
+  <script src="lib/StudyViewer.js"></script>
+
+  <!-- Initialize Study Viewer -->
+  <script>
+    (async function() {
+      'use strict';
+
+      console.log('[study-viewer.html] Initializing...');
+
+      try {
+        // Get study ID from URL query parameter
+        const urlParams = new URLSearchParams(window.location.search);
+        const studyId = urlParams.get('id');
+
+        console.log('[study-viewer.html] Study ID from URL:', studyId);
+
+        if (!studyId) {
+          throw new Error('No study ID provided. Add ?id=<study-id> to the URL.');
+        }
+
+        // Validate UUID format
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if (!uuidRegex.test(studyId)) {
+          throw new Error('Invalid study ID format. Expected UUID v4.');
+        }
+
+        // Get DOM elements
+        const loadingState = document.getElementById('loading-state');
+        const contentContainer = document.getElementById('study-content');
+
+        // Initialize StudyViewer component
+        console.log('[study-viewer.html] Creating StudyViewer instance...');
+        const viewer = new StudyViewer({
+          container: contentContainer,
+          studyId: studyId,
+          
+          // Callback: Export completed
+          onExport: (study) => {
+            console.log('[study-viewer.html] Study exported:', study.title);
+          },
+          
+          // Callback: Source link clicked
+          onSourceClick: (videoId, event) => {
+            console.log('[study-viewer.html] Source clicked:', videoId);
+            // Default behavior: open YouTube link in new tab (handled by target="_blank")
+          },
+          
+          // Callback: Error occurred
+          onError: (error) => {
+            console.error('[study-viewer.html] Error:', error);
+            // Error is displayed by StudyViewer component
+          }
+        });
+
+        // Render the study
+        console.log('[study-viewer.html] Rendering study...');
+        await viewer.render();
+
+        // Hide loading, show content
+        loadingState.style.display = 'none';
+        contentContainer.style.display = 'block';
+
+        // Update page title with study title
+        if (viewer.study && viewer.study.title) {
+          document.title = `${viewer.study.title} - Study Viewer`;
+        }
+
+        console.log('[study-viewer.html] ✅ Initialization complete!');
+
+      } catch (error) {
+        console.error('[study-viewer.html] ❌ Initialization failed:', error);
+
+        // Display error state
+        const loadingState = document.getElementById('loading-state');
+        loadingState.innerHTML = `
+          <div class="study-viewer__error">
+            <div class="study-viewer__error-icon">⚠️</div>
+            <h2 class="study-viewer__error-title">Failed to Load Study</h2>
+            <p class="study-viewer__error-message">${error.message}</p>
+            <button class="btn btn--primary study-viewer__error-retry" onclick="location.reload()">
+              Reload Page
+            </button>
+          </div>
+        `;
+      }
+    })();
+  </script>
+</body>
+</html>

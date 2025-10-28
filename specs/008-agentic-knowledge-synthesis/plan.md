@@ -41,7 +41,8 @@ Transform the YouTube video collection extension from a simple chat-over-videos 
 **Target Platform**: Chrome 120+ / Edge 120+ (Manifest V3 extensions)  
 **Project Type**: single (Chrome extension with service-oriented architecture)  
 **Performance Goals**: Simple queries <3s, factual queries <10s, synthesis <30s; video save <2min; 50 tokens/sec (4B), 10-15 tokens/sec (7B), 3-5 tokens/sec (14B)  
-**Constraints**: <50MB IndexedDB for 100 videos, 16GB VRAM total (Depth 1: 3GB, Depth 2: 5GB, Depth 3: 9GB), zero build process (instant edit-reload), local AI only (no cloud APIs)  
+**Constraints**: <50MB IndexedDB for 100 videos, 16GB VRAM total (Depth 1: 3GB, Depth 2: 5GB, Depth 3: 9GB), zero build process (instant edit-reload cycles), local AI only (no cloud APIs)  
+**UI Architecture**: Side panel for library management (compact lists). New browser tabs for detailed views (studies, potentially future features) to enable multitasking without cluttering the panel.
 **Scale/Scope**: 100+ videos with multi-level embeddings, 100+ study documents, 3-tier model architecture (4B/7B/14B), tool-calling agent with 5 core tools
 
 ## Constitution Check
@@ -95,7 +96,7 @@ models/                    # Data models and repositories
 lib/                       # UI components and utilities
 ├── idb-compat.js          # IndexedDB wrapper (existing)
 ├── ChatUI.js              # EXTEND: Tool execution feedback
-└── StudyViewer.js         # NEW: Markdown rendering
+└── StudyViewer.js         # NEW: Markdown rendering for study tab viewer
 
 tests/                     # Validation tests
 ├── contract/              # API contract tests
@@ -465,11 +466,12 @@ The /tasks command will generate tasks following this structure:
    - T018: Extend TranscriptChunkRepository for chunk embeddings [P]
 
 5. **UI Component Tasks**:
-   - T019: Create StudyViewer component with markdown rendering
-   - T020: Add Studies tab to sidepanel
-   - T021: Extend ChatUI to show model tier indicator
-   - T022: Extend ChatUI to show multi-step tool execution progress
-   - T023: Add Power Mode toggle to chat interface
+   - T037: Create StudyViewer component with markdown rendering for new tab
+   - T038: Add Studies library tab to sidepanel
+   - T039: Add study card navigation and new tab opening
+   - T040: Create study-viewer.html page for detailed viewing
+   - T041: Extend ChatUI to show model tier indicator
+   - T042: Extend ChatUI to show progress and Power Mode toggle
 
 6. **Integration Tasks** (linking components):
    - T024: Integrate multi-level embedding generation into video save workflow

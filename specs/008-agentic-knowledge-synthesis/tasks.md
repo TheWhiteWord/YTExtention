@@ -137,27 +137,31 @@
 
 ### Video Save Workflow
 
-- [ ] **T033** Update `background.js` - Integrate `SemanticChunker` and `EmbeddingService.generateMultiLevelEmbeddings()` into video save workflow after summary generation
+- [x] **T033** Update `background.js` - Integrate `SemanticChunker` and `EmbeddingService.generateMultiLevelEmbeddings()` into video save workflow after summary generation
 
-- [ ] **T034** Update `background.js` - Store multi-level embeddings in VideoEntry.sections and TranscriptChunk.embedding fields via extended repositories
+- [x] **T034** Update `background.js` - Store multi-level embeddings in VideoEntry.sections and TranscriptChunk.embedding fields via extended repositories
 
 ### Chat Service Integration
 
-- [ ] **T035** Extend `services/ChatService.js` - Replace `askQuestion()` with `RAGService.executeWithAdaptiveDepth()` for automatic tier selection based on query classification
+- [x] **T035** Extend `services/ChatService.js` - Replace `askQuestion()` with `RAGService.executeWithAdaptiveDepth()` for automatic tier selection based on query classification
 
-- [ ] **T036** Extend `services/ChatService.js` - Add tool-calling integration by calling `ToolCallingAgent.executeQuery()` for SYNTHESIS tier (Depth 3) queries
+- [x] **T036** Extend `services/ChatService.js` - Add tool-calling integration by calling `ToolCallingAgent.executeQuery()` for SYNTHESIS tier (Depth 3) queries
 
 ### UI Components
 
-- [ ] **T037** [P] Create `lib/StudyViewer.js` - Implement markdown rendering using marked.js library, display study metadata (title, version, sources), add export button handler
+- [x] **T037** [P] Create `lib/StudyViewer.js` - Implement markdown rendering using marked.js library, display study metadata (title, version, sources), add export button handler (for the new tab viewer)
 
-- [ ] **T038** Update `sidepanel.html` - Add "Studies" tab next to Chat and Videos tabs, include container for study list and viewer
+- [x] **T038** Update `sidepanel.html` - Add "Studies" tab next to Chat and Videos tabs, include container for study library (list of study cards, no full viewer)
 
-- [ ] **T039** Update `sidepanel.js` - Add Studies tab navigation, render study cards (title, excerpt, source count, last modified), handle study card clicks to open viewer
+- [x] **T039** Update `sidepanel.js` - Add Studies tab navigation, render study cards (title, excerpt, source count, last modified), handle study card clicks to open study in new tab
 
-- [ ] **T040** Update `lib/ChatUI.js` - Add model tier indicator showing "Thinking with Qwen 4B/7B/14B...", display multi-step tool execution progress ("Searching 10 videos...", "Extracting chunks...", "Comparing...")
+- [x] **T040** Create `study-viewer.html` - New HTML page for detailed study viewing/editing in a browser tab, include container for StudyViewer component
 
-- [ ] **T041** Update `lib/ChatUI.js` - Add Power Mode toggle button ("/power" command or UI button) to force Depth 3 tier for specific queries
+- [x] **T041** Update `lib/ChatUI.js` - Add model tier indicator showing "Thinking with Qwen 4B/7B/14B...", display multi-step tool execution progress ("Searching 10 videos...", "Extracting chunks...", "Comparing...")
+
+- [x] **T042** Update `lib/ChatUI.js` - Add Power Mode toggle button ("/power" command or UI button) to force Depth 3 tier for specific queries
+
+**UI Design**: Studies tab in side panel serves as library. Detailed study viewer opens in new browser tab for better space and multitasking (e.g., chat remains open).
 
 ---
 

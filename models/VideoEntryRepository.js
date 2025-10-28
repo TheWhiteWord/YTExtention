@@ -10,7 +10,7 @@ import { PromptTemplates } from '../services/PromptTemplates.js';
 class VideoEntryRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 7; // Updated for Phase 8 conversational chat (fixed schema)
+    this.version = 8; // Phase 8: Added studies store, fixed collections store creation
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.aiCoordinator = new AICoordinator();

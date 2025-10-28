@@ -25,7 +25,7 @@
  */
 
 import { BaseRepository } from './BaseRepository.js';
-import { validateStudy, isValidUUID } from './validators.js';
+import { validateStudy } from './validators.js';
 
 /**
  * Repository for managing study documents
@@ -56,7 +56,7 @@ import { validateStudy, isValidUUID } from './validators.js';
  */
 export class StudyRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 8); // v8 schema with studies support
+    super('YouTubeCollections', 8); // Phase 8: Added studies store, fixed collections store creation
   }
 
   /**
@@ -139,8 +139,11 @@ export class StudyRepository extends BaseRepository {
       }
 
       // Save to database
+      console.log('[StudyRepository] Saving study to database...', study);
       const db = await this.getDatabase();
+      console.log('[StudyRepository] Database connection obtained');
       await db.add('studies', study);
+      console.log('[StudyRepository] Study added to database');
 
       this._log('create', `Study created successfully: ${studyId}`);
       return studyId;
@@ -172,7 +175,7 @@ export class StudyRepository extends BaseRepository {
 
     try {
       // Validate parameters
-      if (!studyId || !isValidUUID(studyId)) {
+      if (!studyId || !window.isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
       if (!additionalContent || typeof additionalContent !== 'string') {
@@ -262,7 +265,7 @@ export class StudyRepository extends BaseRepository {
     this._log('get', 'Retrieving study', { studyId });
 
     try {
-      if (!studyId || !isValidUUID(studyId)) {
+      if (!studyId || !window.isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
 
@@ -297,7 +300,7 @@ export class StudyRepository extends BaseRepository {
     this._log('delete', 'Deleting study', { studyId });
 
     try {
-      if (!studyId || !isValidUUID(studyId)) {
+      if (!studyId || !window.isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
 
@@ -460,6 +463,3 @@ ${study.tags.length > 0 ? `## Tags\n\n${study.tags.map(tag => `\`${tag}\``).join
     }
   }
 }
-
-// Export singleton instance for convenience
-export default new StudyRepository();

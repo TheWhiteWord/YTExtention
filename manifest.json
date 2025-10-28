@@ -46,9 +46,12 @@
         "icons/*",
         "content-scripts/*",
         "services/*",
-        "lib/*"
+        "lib/*",
+        "study-viewer.html",
+        "styles/*",
+        "models/*"
       ],
-      "matches": ["https://www.youtube.com/*"]
+      "matches": ["https://www.youtube.com/*", "<all_urls>"]
     }
   ]
 }

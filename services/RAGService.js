@@ -5,6 +5,7 @@ import { OllamaAPIClient } from './OllamaAPIClient.js';
 import { EmbeddingService } from './EmbeddingService.js';
 import { EmbeddingStore } from './EmbeddingStore.js';
 import { ModelTierManager } from './ModelTierManager.js';
+import { ToolCallingAgent } from './ToolCallingAgent.js';
 
 /**
  * RAGService - Context Building and Prompt Generation for RAG Pipeline
@@ -267,6 +268,7 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
    * 
    * @param {string} userQuery - User's natural language question
    * @param {number|null} forceTier - Optional: Force specific tier (1/2/3) for Power Mode
+   * @param {Array} conversationHistory - Previous messages for context (optional)
    * @returns {Promise<{response: string, tier: number, model: string, retrievalLevel: string, sources: Array, executionTime: number}>}
    * 
    * @example
@@ -279,7 +281,7 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
    * const result = await RAGService.executeWithAdaptiveDepth("What videos discuss power?", 3);
    * // Uses Depth 3 even though query is simple
    */
-  static async executeWithAdaptiveDepth(userQuery, forceTier = null) {
+  static async executeWithAdaptiveDepth(userQuery, forceTier = null, conversationHistory = []) {
     const startTime = Date.now();
     
     console.log(`🤖 RAG: Starting query execution`);
@@ -337,7 +339,7 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
       
       // Step 5: Generate response
       console.log(`🤖 RAG: Generating response with ${model}...`);
-      const response = await this._generateResponse(userQuery, sources, model, retrievalLevel);
+      const response = await this._generateResponse(userQuery, sources, model, retrievalLevel, conversationHistory);
       
       // Step 6: Unload Depth 3 model if used
       if (tier === 3) {
@@ -493,22 +495,46 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
    * @param {Array} sources - Retrieved sources (videos/sections/chunks)
    * @param {string} model - Model name to use
    * @param {string} retrievalLevel - 'summary' | 'section' | 'chunk'
+   * @param {Array} conversationHistory - Previous messages for context
    * @returns {Promise<string>} Generated response
    * @private
    */
-  static async _generateResponse(userQuery, sources, model, retrievalLevel) {
+  static async _generateResponse(userQuery, sources, model, retrievalLevel, conversationHistory = []) {
+    // For chunk level (tier 3), use tool-calling agent for synthesis
+    if (retrievalLevel === 'chunk') {
+      const agent = new ToolCallingAgent();
+      const result = await agent.executeQuery(userQuery, 3);
+      return result.response;
+    }
+    
+    // For summary/section levels, use standard RAG
     // Format sources into context
     const context = this._formatSourcesToContext(sources, retrievalLevel);
     
-    // Build prompt
-    const prompt = `/no_think
+    // Build prompt with conversation history
+    let prompt = `/no_think
 
 You are a helpful research assistant. Use the following sources to answer the user's question.
 
 SOURCES:
 ${context}
 
-USER QUESTION: ${userQuery}
+`;
+
+    // Add conversation history if present
+    if (conversationHistory && conversationHistory.length > 0) {
+      prompt += 'Conversation history:\n';
+      for (const msg of conversationHistory) {
+        if (msg.senderType === 'user') {
+          prompt += `User: ${msg.content}\n`;
+        } else if (msg.senderType === 'ai') {
+          prompt += `AI: ${msg.content}\n`;
+        }
+      }
+      prompt += '\n';
+    }
+
+    prompt += `USER QUESTION: ${userQuery}
 
 Provide a clear, well-structured answer. Reference specific sources when relevant (e.g., "According to Video 1...").
 If sources don't fully answer the question, say so honestly.`;

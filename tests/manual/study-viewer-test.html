@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyViewer Component Test - Phase 8</title>
+  
+  <!-- Design System CSS -->
+  <link rel="stylesheet" href="../../styles/design-system.css">
+  
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--yt-shelf-surface-secondary);
+      font-family: var(--yt-shelf-font-family);
+    }
+
+    .test-container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .test-header {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      box-shadow: var(--yt-shelf-shadow-md);
+    }
+
+    .test-header h1 {
+      margin: 0 0 10px 0;
+      color: var(--yt-shelf-gray-800);
+    }
+
+    .test-controls {
+      display: flex;
+      gap: 10px;
+      margin-top: 15px;
+    }
+
+    .test-log {
+      background: #1a1a1a;
+      color: #00ff00;
+      padding: 15px;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 12px;
+      max-height: 200px;
+      overflow-y: auto;
+      margin-bottom: 20px;
+    }
+
+    .viewer-container {
+      background: white;
+      border-radius: 12px;
+      box-shadow: var(--yt-shelf-shadow-lg);
+      min-height: 400px;
+    }
+
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    .btn-primary {
+      background: var(--yt-shelf-primary);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: var(--yt-shelf-primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--yt-shelf-gray-200);
+      color: var(--yt-shelf-gray-700);
+    }
+
+    .btn-secondary:hover {
+      background: var(--yt-shelf-gray-300);
+    }
+  </style>
+</head>
+<body>
+  <div class="test-container">
+    <div class="test-header">
+      <h1>📚 StudyViewer Component Test</h1>
+      <p>Testing T037: Markdown rendering, metadata display, source links, and export functionality</p>
+      
+      <div class="test-controls">
+        <button class="btn btn-primary" onclick="testCase1()">Test Case 1: Basic Study</button>
+        <button class="btn btn-primary" onclick="testCase2()">Test Case 2: Rich Markdown</button>
+        <button class="btn btn-primary" onclick="testCase3()">Test Case 3: Multi-Version</button>
+        <button class="btn btn-secondary" onclick="clearViewer()">Clear</button>
+      </div>
+    </div>
+
+    <div class="test-log" id="test-log">
+      &gt; Test console ready. Click a test case to begin...
+    </div>
+
+    <div class="viewer-container" id="viewer-container">
+      <div style="padding: 40px; text-align: center; color: #999;">
+        <h2>No study loaded</h2>
+        <p>Click a test case button above to render a study</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- marked.js Library -->
+  <script src="../../lib/marked.min.js"></script>
+  
+  <!-- Load dependencies in order (no ES6 modules to avoid CORS) -->
+  <script src="../../lib/idb-compat.js"></script>
+  <script src="../../models/validators.js"></script>
+  <script src="../../models/BaseRepository.js"></script>
+  <script src="../../models/StudyRepository.js"></script>
+  <script src="../../lib/StudyViewer.js"></script>
+
+  <!-- Test Script -->
+  <script>
+    window.currentViewer = null;
+
+    // Logging utility
+    function log(message, type = 'info') {
+      const logEl = document.getElementById('test-log');
+      const timestamp = new Date().toLocaleTimeString();
+      const icon = type === 'error' ? '❌' : type === 'success' ? '✅' : '>';
+      logEl.innerHTML += `\n${icon} [${timestamp}] ${message}`;
+      logEl.scrollTop = logEl.scrollHeight;
+      console.log(`[Test] ${message}`);
+    }
+    window.log = log;
+
+    // Test Case 1: Basic Study
+    async function testCase1() {
+      try {
+        log('TEST CASE 1: Creating basic study...');
+        
+        // Create test study
+        const studyId = await window.StudyRepository.create({
+          title: 'Power Dynamics Synthesis',
+          content: `# Power Dynamics Synthesis
+
+## Framework Comparison
+
+### 1. Class-Based Power
+
+Power flows through a finance-intelligence-religion nexus:
+
+> "The elite create a middle class that functions as rent seekers, enforcing the system on behalf of the rulers while extracting value from workers."
+
+This framework sees society as hierarchical layers where each class serves specific control functions.
+
+### 2. Generational Power
+
+Gerontocracy emerges as elderly accumulate assets:
+
+> "In gerontocracies, young people are used for prisons and wars while the elderly monopolize wealth through property and pensions."
+
+Unlike class-based models, this emphasizes age cohorts rather than economic position.`,
+          sourceVideoIds: ['abc123xyz', 'def456uvw', 'ghi789rst'],
+          tags: ['philosophy', 'power', 'society']
+        });
+
+        log(`Study created: ${studyId}`, 'success');
+
+        // Render study
+        const container = document.getElementById('viewer-container');
+        window.currentViewer = new window.StudyViewer({
+          container: container,
+          studyId: studyId,
+          onExport: (study) => log(`Export completed: ${study.title}`, 'success'),
+          onSourceClick: (videoId) => log(`Source clicked: ${videoId}`),
+          onError: (error) => log(`Error: ${error.message}`, 'error')
+        });
+
+        await window.currentViewer.render();
+        log('Render complete - Check metadata, sources, tags, and content', 'success');
+
+      } catch (error) {
+        log(`Test failed: ${error.message}`, 'error');
+        console.error(error);
+      }
+    }
+    window.testCase1 = testCase1;
+
+    // Test Case 2: Rich Markdown
+    async function testCase2() {
+      try {
+        log('TEST CASE 2: Creating study with rich markdown...');
+        
+        const studyId = await window.StudyRepository.create({
+          title: 'Advanced Markdown Test',
+          content: `# Markdown Feature Test
+
+## Typography
+
+Normal paragraph with **bold**, *italic*, and \`inline code\`.
+
+### Lists
+
+#### Unordered List
+- First item
+- Second item
+  - Nested item
+  - Another nested
+
+#### Ordered List
+1. First step
+2. Second step
+3. Third step
+
+## Code Blocks
+
+\`\`\`javascript
+function hello() {
+  console.log("Hello from code block!");
+}
+\`\`\`
+
+## Blockquotes
+
+> This is a blockquote with citation.
+> 
+> It can span multiple lines.
+
+## Links
+
+- External link: [YouTube](https://youtube.com)
+- Video link: [Watch Video](https://youtube.com/watch?v=abc123) at 12:34
+
+## Horizontal Rule
+
+---
+
+## Tables
+
+| Feature | Status |
+|---------|--------|
+| Headers | ✅ |
+| Lists | ✅ |
+| Code | ✅ |`,
+          sourceVideoIds: ['test123'],
+          tags: ['markdown', 'test']
+        });
+
+        log(`Study created: ${studyId}`, 'success');
+
+        const container = document.getElementById('viewer-container');
+        window.currentViewer = new window.StudyViewer({
+          container: container,
+          studyId: studyId
+        });
+
+        await window.currentViewer.render();
+        log('Rich markdown rendered - Verify all formatting', 'success');
+
+      } catch (error) {
+        log(`Test failed: ${error.message}`, 'error');
+        console.error(error);
+      }
+    }
+    window.testCase2 = testCase2;
+
+    // Test Case 3: Multi-Version Study
+    async function testCase3() {
+      try {
+        log('TEST CASE 3: Creating study with version history...');
+        
+        // Create initial study
+        const studyId = await window.StudyRepository.create({
+          title: 'Evolving Study Document',
+          content: `# Initial Version
+
+This is the first version of the study.`,
+          sourceVideoIds: ['v1'],
+          tags: ['test']
+        });
+
+        log(`Study created: ${studyId}`, 'success');
+
+        // Append content (version 2)
+        await new Promise(resolve => setTimeout(resolve, 100));
+        await window.StudyRepository.append(
+          studyId,
+          `## Added Section (Version 2)
+
+This content was added in the second version.`,
+          ['v2']
+        );
+        log('Appended to version 2', 'success');
+
+        // Append more content (version 3)
+        await new Promise(resolve => setTimeout(resolve, 100));
+        await window.StudyRepository.append(
+          studyId,
+          `## Third Version Addition
+
+Even more content in version 3!`,
+          ['v3', 'v4']
+        );
+        log('Appended to version 3', 'success');
+
+        // Render study
+        const container = document.getElementById('viewer-container');
+        window.currentViewer = new window.StudyViewer({
+          container: container,
+          studyId: studyId
+        });
+
+        await window.currentViewer.render();
+        log('Multi-version study rendered - Check version history', 'success');
+
+      } catch (error) {
+        log(`Test failed: ${error.message}`, 'error');
+        console.error(error);
+      }
+    }
+    window.testCase3 = testCase3;
+
+    // Clear viewer
+    function clearViewer() {
+      if (window.currentViewer) {
+        window.currentViewer.destroy();
+        window.currentViewer = null;
+      }
+      const container = document.getElementById('viewer-container');
+      container.innerHTML = `
+        <div style="padding: 40px; text-align: center; color: #999;">
+          <h2>No study loaded</h2>
+          <p>Click a test case button above to render a study</p>
+        </div>
+      `;
+      log('Viewer cleared');
+    }
+    window.clearViewer = clearViewer;
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+      log('StudyViewer test page loaded');
+      log('marked.js: ' + (typeof marked !== 'undefined' ? '✅ loaded' : '❌ NOT FOUND'));
+      log('StudyRepository: ' + (typeof window.StudyRepository !== 'undefined' ? '✅ loaded' : '❌ NOT FOUND'));
+      log('StudyViewer: ' + (typeof window.StudyViewer !== 'undefined' ? '✅ loaded' : '❌ NOT FOUND'));
+      log('Ready to test! Click a test case button above.');
+    });
+  </script>
+</body>
+</html>

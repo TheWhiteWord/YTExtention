@@ -108,13 +108,13 @@ Transform the extension from a "find which video discussed X" tool into a knowle
    **When** user requests "Create study document"  
    **Then** system generates markdown document with title, comparison framework, citations with timestamps, source links, and saves to Studies collection
 
-2. **Given** user has existing study "Power Dynamics.md" (version 1)  
+3. **Given** user has existing study "Power Dynamics.md" (version 1)  
    **When** user watches 3 new videos and asks "Add section on economic decline to Power Dynamics study"  
    **Then** system retrieves relevant chunks from new videos, generates new section with citations, appends to existing study, increments version to 2, and tracks change history
 
 3. **Given** user views Studies tab in sidepanel  
    **When** user selects a study  
-   **Then** system displays full markdown-rendered content with clickable YouTube source links and export button
+   **Then** system opens the study in a new browser tab for detailed viewing/editing with full markdown rendering, clickable YouTube source links, and export button
 
 #### Scenario 3: Tool-Calling Agent Orchestration
 1. **Given** user asks complex research question "How do videos discuss the relationship between gerontocracy and economic systems?"  
@@ -195,6 +195,7 @@ Transform the extension from a "find which video discussed X" tool into a knowle
 - **FR-023**: System MUST use tiered model architecture (Depth 1: Qwen3:4B <3s, Depth 2: qwen3:8B <10s, Depth 3: qwen3:14B <30s) with model-task assignment based on performance testing
 - **FR-024**: System MUST display to user which model tier is currently active (transparency)
 - **FR-025**: Users MUST be able to request "Power Mode" on a per-query basis to force highest-capability model (Depth 3: 14B) for specific queries
+- **FR-026**: System MUST open study documents in new browser tabs for detailed viewing and editing, while keeping the side panel available for chat and library management
 
 ### Non-Functional Requirements
 
@@ -224,6 +225,7 @@ Transform the extension from a "find which video discussed X" tool into a knowle
 - **NFR-013**: Users MUST see real-time progress feedback during multi-step tool execution (e.g., "Searching 10 videos... Extracting chunks...")
 - **NFR-014**: Error messages MUST be human-readable and actionable (e.g., "Ollama isn't running. Start it with: ollama serve")
 - **NFR-015**: Study documents MUST render markdown formatting correctly in sidepanel viewer
+- **NFR-018**: Study viewer in new tab MUST provide full-screen editing space without impacting side panel performance or layout
 
 ### Key Entities *(data structures involved)*
 

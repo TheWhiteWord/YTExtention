@@ -10,7 +10,7 @@ import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
  * @description
  * Abstract base class for all repository implementations.
  * Handles common database connection logic, version management,
- * and provides extension points for store-specific setup.
+ * and provides extension points for store-specific schema setup.
  * 
  * Key features:
  * - Unified database connection handling

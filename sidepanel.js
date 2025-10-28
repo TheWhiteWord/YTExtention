@@ -47,6 +47,7 @@ import PerformanceLogger from './lib/PerformanceLogger.js';
 import { ChatService } from './services/ChatService.js';
 import { ChatUI } from './lib/ChatUI.js';
 import { ConversationManager } from './lib/ConversationManager.js';
+import { StudyRepository } from './models/StudyRepository.js';
 
 class SidePanelInterface {
   constructor() {
@@ -65,6 +66,7 @@ class SidePanelInterface {
     this.categoryRepository = new CategoryRepository();
     this.tagRepository = new TagRepository();
     this.collectionRepository = new CollectionRepository();
+    this.studyRepository = new StudyRepository();
     this.naturalLanguageValue = '';
     this.promptSuggestions = [];
     this.aiProcessing = false;
@@ -158,7 +160,11 @@ class SidePanelInterface {
       // Detail view elements
       detailViewPane: document.getElementById('detailViewPane'),
       detailViewContent: document.getElementById('detailViewContent'),
-      backToLibraryBtn: document.getElementById('backToLibraryBtn')
+      backToLibraryBtn: document.getElementById('backToLibraryBtn'),
+      // Studies elements
+      studiesGrid: document.getElementById('studiesGrid'),
+      studiesEmptyState: document.getElementById('studiesEmptyState'),
+      studiesProcessing: document.getElementById('studiesProcessing')
     };
     
     this.init();
@@ -1098,6 +1104,9 @@ class SidePanelInterface {
       case 'collections':
         this.loadCollections();
         break;
+      case 'studies':
+        this.loadStudies();
+        break;
       case 'chat':
         this.initChatSession();
         break;
@@ -1700,6 +1709,133 @@ class SidePanelInterface {
   displayChatResponse(data) {
     // Handle incoming chat responses
     this.addChatMessage(data.answer, 'assistant');
+  }
+
+  // ==================== STUDIES FUNCTIONALITY (T038-T039) ====================
+
+  /**
+   * Load all studies from the database and render study cards
+   * Called when switching to Studies tab
+   */
+  async loadStudies() {
+    try {
+      this.showProcessing('studiesProcessing');
+      const grid = this.elements.studiesGrid;
+      const emptyState = this.elements.studiesEmptyState;
+
+      if (!grid || !emptyState) {
+        console.error('Studies UI elements not found');
+        return;
+      }
+
+      // Get all studies sorted by lastModified DESC
+      const studies = await this.studyRepository.getAll();
+
+      // Show/hide empty state
+      if (studies.length === 0) {
+        grid.style.display = 'none';
+        emptyState.style.display = 'block';
+        this.hideProcessing('studiesProcessing');
+        return;
+      }
+
+      grid.style.display = 'grid';
+      emptyState.style.display = 'none';
+
+      // Render study cards
+      grid.innerHTML = studies.map(study => this.createStudyCard(study)).join('');
+
+      // Add click handlers
+      this.addStudyCardHandlers(grid);
+
+      this.hideProcessing('studiesProcessing');
+    } catch (error) {
+      console.error('❌ Error loading studies:', error);
+      this.hideProcessing('studiesProcessing');
+      this.showError('Failed to load studies: ' + error.message);
+    }
+  }
+
+  /**
+   * Create HTML for a study card
+   * @param {Object} study - Study object from repository
+   * @returns {string} HTML string
+   */
+  createStudyCard(study) {
+    const excerpt = this.extractExcerpt(study.content);
+    const sourceCount = study.sourceVideoIds?.length || 0;
+    const lastModified = this.formatDate(study.lastModified);
+
+    return `
+      <div class="study-card" data-study-id="${study.studyId}">
+        <div class="study-card-header">
+          <div class="study-card-title">${this.escapeHtml(study.title)}</div>
+          <div class="study-card-version">v${study.version}</div>
+        </div>
+        <div class="study-card-excerpt">${this.escapeHtml(excerpt)}</div>
+        <div class="study-card-meta">
+          <div class="study-card-meta-item">
+            <span>📹</span>
+            <span>${sourceCount} source${sourceCount !== 1 ? 's' : ''}</span>
+          </div>
+          <div class="study-card-meta-item">
+            <span>🕒</span>
+            <span>${lastModified}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * Extract first ~100 chars from markdown content as excerpt
+   * @param {string} content - Markdown content
+   * @returns {string} Plain text excerpt
+   */
+  extractExcerpt(content) {
+    if (!content) return 'No content available';
+
+    // Remove markdown headers, links, etc.
+    const plainText = content
+      .replace(/^#+\s+/gm, '') // Remove headers
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // Remove links
+      .replace(/[*_~`]/g, '') // Remove formatting
+      .replace(/\n+/g, ' ') // Replace newlines with spaces
+      .trim();
+
+    // Return first 100 chars
+    return plainText.length > 100 
+      ? plainText.substring(0, 100) + '...' 
+      : plainText;
+  }
+
+  /**
+   * Add click handlers to study cards to open study in new tab
+   * @param {HTMLElement} container - Grid container element
+   */
+  addStudyCardHandlers(container) {
+    container.querySelectorAll('.study-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const studyId = card.dataset.studyId;
+        if (studyId) {
+          this.openStudyInNewTab(studyId);
+        }
+      });
+    });
+  }
+
+  /**
+   * Open study viewer in a new browser tab
+   * @param {string} studyId - Study UUID
+   */
+  openStudyInNewTab(studyId) {
+    // Create URL for study viewer page
+    const studyViewerUrl = chrome.runtime.getURL(`study-viewer.html?id=${studyId}`);
+    
+    // Open in new tab
+    chrome.tabs.create({ url: studyViewerUrl });
+    
+    console.log('📖 Opened study in new tab:', studyId);
   }
 
   // ==================== CHAT FUNCTIONALITY (T023) ====================

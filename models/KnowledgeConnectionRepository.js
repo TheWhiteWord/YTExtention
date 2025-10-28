@@ -15,7 +15,7 @@
 class KnowledgeConnectionRepository {
   constructor() {
     this.dbName = 'YouTubeCollections';
-    this.version = 7; // Phase 8: Fixed conversation store schema
+    this.version = 8; // Phase 8: Added studies store, fixed collections store creation
   }
 
   /**

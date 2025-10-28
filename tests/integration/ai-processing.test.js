@@ -27,7 +27,7 @@
 
 import { AICoordinator } from '../../services/AICoordinator.js';
 import { AIModelSelector } from '../../services/AIModelSelector.js';
-import { AIPromptTemplates } from '../../services/AIPromptTemplates.js';
+import { PromptTemplates } from '../../services/PromptTemplates.js';
 
 /**
  * Mock Ollama API for testing

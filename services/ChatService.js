@@ -133,6 +133,7 @@ class ChatService {
    * @param {string} options.model - Model to use (default: 'qwen3:4b')
    * @param {number} options.temperature - Temperature (0-1, default: 0.7)
    * @param {number} options.topK - Top-K results (3-10, default: 5)
+   * @param {number} options.forceTier - Force specific tier (1/2/3) for Power Mode
    * @returns {Promise<ChatResponse>}
    * 
    * @throws {ValidationError} - Invalid question (empty, too long)
@@ -153,7 +154,8 @@ class ChatService {
       onStreamChunk = null,
       model = this.chatModel,
       temperature = this.defaultTemperature,
-      topK = this.topK
+      topK = this.topK,
+      forceTier = null
     } = options;
     
     // === PHASE 2: CHECK PREREQUISITES ===
@@ -189,89 +191,7 @@ class ChatService {
     );
     
     try {
-      // === PHASE 4: GENERATE QUERY EMBEDDING ===
-      if (onProgress) onProgress('embedding');
-      
-      if (this.debug) {
-        console.log('[ChatService] Generating query embedding...');
-      }
-      
-      const queryEmbedding = await EmbeddingService.generateEmbedding(question);
-      if (!queryEmbedding) {
-        throw new Error('Failed to generate query embedding');
-      }
-      
-      // === PHASE 5: SEMANTIC SEARCH ===
-      if (onProgress) onProgress('search');
-      
-      if (this.debug) {
-        console.log('[ChatService] Searching video library...');
-      }
-      
-      const searchResults = await EmbeddingStore.findSimilar(
-        queryEmbedding,
-        this.candidatesForReRank,
-        this.minSimilarity
-      );
-      
-      if (!searchResults || searchResults.length === 0) {
-        throw new NoMatchesError(this.minSimilarity);
-      }
-      
-      // === PHASE 6: METADATA BOOSTING ===
-      const queryContext = await this._buildQueryContext(question, activeSessionId);
-      
-      // Convert search results to format expected by metadata boosting
-      const scoresForBoosting = searchResults.map(result => ({
-        videoId: result.video.youtubeId,
-        score: result.similarityScore,
-        category: result.video.category,
-        tags: result.video.tags,
-        collectionId: result.video.collectionId || null
-      }));
-      
-      const boostedScores = this.ragService.applyMetadataBoosting(scoresForBoosting, queryContext);
-      
-      // Merge boosted scores back into search results
-      const boostedResults = searchResults.map((result, index) => ({
-        ...result,
-        boostedScore: boostedScores[index].boostedScore
-      }));
-      
-      // Sort by boosted score
-      boostedResults.sort((a, b) => b.boostedScore - a.boostedScore);
-      
-      // === PHASE 7: RE-RANKING ===
-      if (this.debug) {
-        console.log(`[ChatService] Re-ranking top ${boostedResults.length} candidates...`);
-      }
-      
-      // Convert to Source format for re-ranking
-      const candidates = boostedResults.map(result => ({
-        videoId: result.video.youtubeId,
-        title: result.video.title,
-        channelTitle: result.video.channelTitle,
-        chunkNumber: result.matchedChunkIndex,
-        chunkType: 'summary', // Phase 8 Tier 2: Summary only (no transcripts yet)
-        chunkText: result.matchedChunk,
-        score: result.similarityScore,
-        timestamp: null // No timestamps for summary chunks
-      }));
-      
-      const reRankedSources = await this.reRankingService.reRank(
-        question,
-        candidates,
-        topK
-      );
-      
-      if (this.debug) {
-        console.log(`[ChatService] Re-ranked to top ${reRankedSources.length} sources`);
-      }
-      
-      // === PHASE 8: BUILD CONTEXT ===
-      const context = this.ragService.buildContext(reRankedSources, 6000);
-      
-      // Get conversation history
+      // === PHASE 4: GET CONVERSATION HISTORY ===
       const conversationHistory = await this.conversationManager.getConversationHistory(
         activeSessionId,
         10 // Last 10 messages or summary
@@ -282,48 +202,61 @@ class ChatService {
         msg.senderType === 'user' || msg.senderType === 'ai'
       );
       
-      const prompt = this.ragService.buildPrompt(context, question, relevantHistory);
+      // === PHASE 5: EXECUTE ADAPTIVE RAG ===
+      if (onProgress) onProgress('processing');
       
       if (this.debug) {
-        console.log('[ChatService] Prompt length:', prompt.length, 'chars');
+        console.log('[ChatService] Executing adaptive RAG...');
       }
       
-      // === PHASE 9: STREAMING RESPONSE ===
-      if (onProgress) onProgress('streaming');
+      const result = await RAGService.executeWithAdaptiveDepth(question, forceTier, relevantHistory);
       
-      if (this.debug) {
-        console.log('[ChatService] Streaming response from Ollama...');
-      }
+      const answerText = result.response;
       
-      const answerText = await this._streamResponse(prompt, {
-        model,
-        temperature,
-        onStreamChunk
-      });
-      
-      // === PHASE 10: SAVE AI RESPONSE ===
+      // === PHASE 6: SAVE AI RESPONSE ===
       const aiMessage = await this.conversationManager.addMessage(
         activeSessionId,
         'ai',
         answerText,
-        reRankedSources
+        result.sources
       );
       
-      // === PHASE 11: BUILD RESPONSE ===
+      // === PHASE 7: BUILD RESPONSE ===
       const totalLatency = performance.now() - startTime;
       
       const response = {
         messageId: aiMessage.messageId,
         sessionId: activeSessionId,
         answer: answerText,
-        sources: reRankedSources,
+        sources: result.sources,
         conversationContext: relevantHistory,
         metadata: {
           latency: Math.round(totalLatency),
           tokenCount: this._estimateTokens(answerText),
-          model: model
+          model: result.model,
+          tier: result.tier,
+          retrievalLevel: result.retrievalLevel
         }
       };
+      
+      // Simulate streaming if callback provided
+      if (onStreamChunk) {
+        // Split answer into chunks for simulated streaming
+        const words = answerText.split(' ');
+        let currentChunk = '';
+        for (const word of words) {
+          currentChunk += word + ' ';
+          if (currentChunk.length > 50) { // Stream in ~50 char chunks
+            onStreamChunk(currentChunk);
+            currentChunk = '';
+            // Small delay for visual effect
+            await new Promise(resolve => setTimeout(resolve, 10));
+          }
+        }
+        if (currentChunk) {
+          onStreamChunk(currentChunk);
+        }
+      }
       
       if (this.debug) {
         console.log(`[ChatService] ✅ Complete in ${totalLatency.toFixed(0)}ms`);

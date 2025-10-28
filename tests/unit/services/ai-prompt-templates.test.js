@@ -1,7 +1,7 @@
 // ai-prompt-templates.test.js - Unit tests for AIPromptTemplates service
 // Tests new category, tags, and regeneration prompts
 
-import { AIPromptTemplates } from '../../../services/AIPromptTemplates.js';
+import { PromptTemplates } from '../../../services/PromptTemplates.js';
 
 /**
  * Test Suite: AIPromptTemplates New Features (Task 029)
@@ -9,7 +9,7 @@ import { AIPromptTemplates } from '../../../services/AIPromptTemplates.js';
 class AIPromptTemplatesTestSuite {
   constructor() {
     this.tests = [];
-    this.templates = new AIPromptTemplates();
+    this.templates = new PromptTemplates();
   }
 
   /**

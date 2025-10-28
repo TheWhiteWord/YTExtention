@@ -13,6 +13,8 @@ import { SaveDataValidator } from './lib/SaveDataValidator.js';
 import { PreviewDataTransformer } from './lib/PreviewDataTransformer.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
 import { EmbeddingStore } from './services/EmbeddingStore.js';
+import { SemanticChunker } from './services/SemanticChunker.js';
+import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js';
 
 /**
  * Session-only embedding cache for performance optimization
@@ -182,6 +184,7 @@ class YouTubeCollectionsBackground {
       this.collectionRepo = new CollectionRepository();
       this.categoryRepo = new CategoryRepository();
       this.tagRepo = new TagRepository();
+      this.transcriptChunkRepo = new TranscriptChunkRepository();
       
     } catch (error) {
       console.error('❌ Repository initialization failed:', error);
@@ -189,6 +192,7 @@ class YouTubeCollectionsBackground {
       this.collectionRepo = null;
       this.categoryRepo = null;
       this.tagRepo = null;
+      this.transcriptChunkRepo = null;
     }
   }
 
@@ -200,7 +204,7 @@ class YouTubeCollectionsBackground {
   async initializeDatabase() {
     return new Promise((resolve, reject) => {
       const dbName = 'YouTubeCollections';
-      const version = 7; // Phase 8: Fixed conversation store schema (sessionId keyPath) - forced migration
+      const version = 8; // Phase 8: Added studies store, fixed collections store creation
       
       const request = indexedDB.open(dbName, version);
       
@@ -297,28 +301,13 @@ class YouTubeCollectionsBackground {
         }
         
         // Phase 8: Conversational Chat stores
-        // v5→v6→v7 migration: Fix conversation store schema
-        if (oldVersion < 7 && oldVersion >= 5) {
-          console.log(`🔄 Migrating v${oldVersion}→v7: Fixing conversation store schema...`);
-          
-          // Delete and recreate conversations store with correct keyPath
-          if (db.objectStoreNames.contains('conversations')) {
-            db.deleteObjectStore('conversations');
-            console.log('🗑️ Deleted old conversations store');
-          }
-          
-          if (db.objectStoreNames.contains('messages')) {
-            db.deleteObjectStore('messages');
-            console.log('🗑️ Deleted old messages store');
-          }
-          
-          if (db.objectStoreNames.contains('transcriptChunks')) {
-            db.deleteObjectStore('transcriptChunks');
-            console.log('🗑️ Deleted old transcriptChunks store');
-          }
+        // v7→v8 migration: Add studies store, ensure all stores exist
+        if (oldVersion < 8) {
+          console.log(`🔄 Migrating v${oldVersion}→v8: Adding studies store and ensuring all stores...`);
         }
         
-        // Create conversations store (v5+, fixed in v6)
+        // Ensure all stores exist (idempotent - checks before creating)
+        
         if (!db.objectStoreNames.contains('conversations')) {
           const store = db.createObjectStore('conversations', { keyPath: 'sessionId' });
           store.createIndex('createdAt', 'createdAt', { unique: false });
@@ -340,6 +329,15 @@ class YouTubeCollectionsBackground {
           store.createIndex('videoId', 'videoId', { unique: false });
           store.createIndex('extractionDate', 'extractionDate', { unique: false });
           console.log('✅ TranscriptChunks store created (Phase 8)');
+        }
+        
+        // Create studies store (Phase 8)
+        if (!db.objectStoreNames.contains('studies')) {
+          const store = db.createObjectStore('studies', { keyPath: 'studyId' });
+          store.createIndex('title', 'title', { unique: false });
+          store.createIndex('createdDate', 'createdDate', { unique: false });
+          store.createIndex('lastModified', 'lastModified', { unique: false });
+          console.log('✅ Studies store created (Phase 8)');
         }
         
         console.log('✅ Database schema setup complete');
@@ -1184,6 +1182,56 @@ Format your response clearly.`;
         await this.putInStore('insights', insights);
         console.log('✨ AI insights saved for:', videoEntry.title);
         console.log('📊 Summary preview:', result.response.substring(0, 150) + '...');
+
+        // Generate multi-level embeddings after summary is saved
+        try {
+          this.aiStatusManager?.handleProcessingUpdate({
+            processingId,
+            status: 'processing',
+            progress: 90,
+            currentTask: 'generateEmbeddings',
+            message: 'Generating semantic embeddings...'
+          });
+
+          // Get transcript chunks if available
+          const transcriptChunks = await this.transcriptChunkRepo.getByVideoId(videoEntry.videoEntryId);
+          
+          // Chunk the summary into sections
+          const sections = await this.semanticChunker.chunkSummary(insights.summary, {
+            videoTitle: videoEntry.title,
+            chapters: videoEntry.chapters || []
+          });
+          
+          // Generate multi-level embeddings
+          const embeddings = await this.embeddingService.generateMultiLevelEmbeddings({
+            summary: insights.summary,
+            sections: sections,
+            chunks: transcriptChunks
+          });
+          
+          // Update video entry with sections
+          await this.videoRepo.update(videoEntry.videoEntryId, {
+            sections: embeddings.sections
+          });
+          
+          // Update transcript chunks with embeddings
+          if (transcriptChunks.length > 0) {
+            for (const chunk of transcriptChunks) {
+              const chunkEmbedding = embeddings.chunks.find(c => c.id === chunk.id);
+              if (chunkEmbedding) {
+                await this.transcriptChunkRepo.updateChunk(chunk.id, {
+                  embedding: chunkEmbedding.embedding
+                });
+              }
+            }
+          }
+
+          console.log('✨ Multi-level embeddings generated and stored');
+        } catch (embeddingError) {
+          console.error('❌ Error generating embeddings:', embeddingError);
+          // Don't fail the entire process for embedding errors
+        }
+
         this.aiStatusManager?.handleProcessingUpdate({
           processingId,
           status: 'complete',
@@ -1246,6 +1294,56 @@ Format your response clearly.`;
 
                 await this.putInStore('insights', insights);
                 console.log('✨ AI insights saved with fallback model:', videoEntry.title);
+
+                // Generate multi-level embeddings after summary is saved
+                try {
+                  this.aiStatusManager?.handleProcessingUpdate({
+                    processingId,
+                    status: 'processing',
+                    progress: 90,
+                    currentTask: 'generateEmbeddings',
+                    message: 'Generating semantic embeddings...'
+                  });
+
+                  // Get transcript chunks if available
+                  const transcriptChunks = await this.transcriptChunkRepo.getByVideoId(videoEntry.videoEntryId);
+                  
+                  // Chunk the summary into sections
+                  const sections = await this.semanticChunker.chunkSummary(insights.summary, {
+                    videoTitle: videoEntry.title,
+                    chapters: videoEntry.chapters || []
+                  });
+                  
+                  // Generate multi-level embeddings
+                  const embeddings = await this.embeddingService.generateMultiLevelEmbeddings({
+                    summary: insights.summary,
+                    sections: sections,
+                    chunks: transcriptChunks
+                  });
+                  
+                  // Update video entry with sections
+                  await this.videoRepo.update(videoEntry.videoEntryId, {
+                    sections: embeddings.sections
+                  });
+                  
+                  // Update transcript chunks with embeddings
+                  if (transcriptChunks.length > 0) {
+                    for (const chunk of transcriptChunks) {
+                      const chunkEmbedding = embeddings.chunks.find(c => c.id === chunk.id);
+                      if (chunkEmbedding) {
+                        await this.transcriptChunkRepo.updateChunk(chunk.id, {
+                          embedding: chunkEmbedding.embedding
+                        });
+                      }
+                    }
+                  }
+
+                  console.log('✨ Multi-level embeddings generated and stored');
+                } catch (embeddingError) {
+                  console.error('❌ Error generating embeddings:', embeddingError);
+                  // Don't fail the entire process for embedding errors
+                }
+
                 this.aiStatusManager?.handleProcessingUpdate({
                   processingId,
                   status: 'complete',
@@ -1302,6 +1400,56 @@ Format your response clearly.`;
 
               await this.putInStore('insights', insights);
               console.log('✨ AI insights saved with simplified request:', videoEntry.title);
+
+              // Generate multi-level embeddings after summary is saved
+              try {
+                this.aiStatusManager?.handleProcessingUpdate({
+                  processingId,
+                  status: 'processing',
+                  progress: 90,
+                  currentTask: 'generateEmbeddings',
+                  message: 'Generating semantic embeddings...'
+                });
+
+                // Get transcript chunks if available
+                const transcriptChunks = await this.transcriptChunkRepo.getByVideoId(videoEntry.videoEntryId);
+                
+                // Chunk the summary into sections
+                const sections = await this.semanticChunker.chunkSummary(insights.summary, {
+                  videoTitle: videoEntry.title,
+                  chapters: videoEntry.chapters || []
+                });
+                
+                // Generate multi-level embeddings
+                const embeddings = await this.embeddingService.generateMultiLevelEmbeddings({
+                  summary: insights.summary,
+                  sections: sections,
+                  chunks: transcriptChunks
+                });
+                
+                // Update video entry with sections
+                await this.videoRepo.update(videoEntry.videoEntryId, {
+                  sections: embeddings.sections
+                });
+                
+                // Update transcript chunks with embeddings
+                if (transcriptChunks.length > 0) {
+                  for (const chunk of transcriptChunks) {
+                    const chunkEmbedding = embeddings.chunks.find(c => c.id === chunk.id);
+                    if (chunkEmbedding) {
+                      await this.transcriptChunkRepo.updateChunk(chunk.id, {
+                        embedding: chunkEmbedding.embedding
+                      });
+                    }
+                  }
+                }
+
+                console.log('✨ Multi-level embeddings generated and stored');
+              } catch (embeddingError) {
+                console.error('❌ Error generating embeddings:', embeddingError);
+                // Don't fail the entire process for embedding errors
+              }
+
               this.aiStatusManager?.handleProcessingUpdate({
                 processingId,
                 status: 'complete',
@@ -1358,6 +1506,56 @@ Format your response clearly.`;
 
                   await this.putInStore('insights', insights);
                   console.log('✨ AI insights saved with fallback for 403:', videoEntry.title);
+
+                  // Generate multi-level embeddings after summary is saved
+                  try {
+                    this.aiStatusManager?.handleProcessingUpdate({
+                      processingId,
+                      status: 'processing',
+                      progress: 90,
+                      currentTask: 'generateEmbeddings',
+                      message: 'Generating semantic embeddings...'
+                    });
+
+                    // Get transcript chunks if available
+                    const transcriptChunks = await this.transcriptChunkRepo.getByVideoId(videoEntry.videoEntryId);
+                    
+                    // Chunk the summary into sections
+                    const sections = await this.semanticChunker.chunkSummary(insights.summary, {
+                      videoTitle: videoEntry.title,
+                      chapters: videoEntry.chapters || []
+                    });
+                    
+                    // Generate multi-level embeddings
+                    const embeddings = await this.embeddingService.generateMultiLevelEmbeddings({
+                      summary: insights.summary,
+                      sections: sections,
+                      chunks: transcriptChunks
+                    });
+                    
+                    // Update video entry with sections
+                    await this.videoRepo.update(videoEntry.videoEntryId, {
+                      sections: embeddings.sections
+                    });
+                    
+                    // Update transcript chunks with embeddings
+                    if (transcriptChunks.length > 0) {
+                      for (const chunk of transcriptChunks) {
+                        const chunkEmbedding = embeddings.chunks.find(c => c.id === chunk.id);
+                        if (chunkEmbedding) {
+                          await this.transcriptChunkRepo.updateChunk(chunk.id, {
+                            embedding: chunkEmbedding.embedding
+                          });
+                        }
+                      }
+                    }
+
+                    console.log('✨ Multi-level embeddings generated and stored');
+                  } catch (embeddingError) {
+                    console.error('❌ Error generating embeddings:', embeddingError);
+                    // Don't fail the entire process for embedding errors
+                  }
+
                   this.aiStatusManager?.handleProcessingUpdate({
                     processingId,
                     status: 'complete',
