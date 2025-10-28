@@ -129,6 +129,10 @@
 
 ---
 
+[PASSING TESTS and STATUS: refer to `tests/contract/agentic-synthesis-contracts/STATUS.md` for implementation details]
+
+---
+
 ## Phase 3.4: Integration
 
 ### Video Save Workflow
