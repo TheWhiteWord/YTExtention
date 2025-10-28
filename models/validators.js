@@ -454,6 +454,218 @@ export function validateChatResponse(response) {
 }
 
 /**
+ * Validate VideoEntry object with v8 multi-level embeddings (Phase 8)
+ * 
+ * @param {Object} entry - VideoEntry object to validate
+ * @returns {Object} { valid: boolean, errors: string[] }
+ * 
+ * @example
+ * const result = validateVideoEntry({
+ *   youtubeId: 'abc123xyz',
+ *   title: 'Video Title',
+ *   embedding: new Float32Array(768),
+ *   sections: [
+ *     { sectionNumber: 0, sectionTitle: 'Intro', text: 'text...', embedding: new Float32Array(768), startChar: 0, endChar: 2000 }
+ *   ]
+ * });
+ */
+export function validateVideoEntry(entry) {
+  const errors = [];
+  
+  // Required fields
+  if (!entry.youtubeId || typeof entry.youtubeId !== 'string') {
+    errors.push('youtubeId is required and must be string');
+  } else if (entry.youtubeId.length !== 11) {
+    errors.push('youtubeId must be 11 characters (YouTube ID format)');
+  }
+  
+  if (!entry.title || typeof entry.title !== 'string') {
+    errors.push('title is required and must be string');
+  }
+  
+  // Summary embedding validation
+  if (!(entry.embedding instanceof Float32Array)) {
+    errors.push('embedding must be Float32Array');
+  } else if (entry.embedding.length !== 768) {
+    errors.push(`embedding must be 768 dimensions, got ${entry.embedding.length}`);
+  } else {
+    // Validate normalization (L2 norm should be ~1.0)
+    const norm = Math.sqrt(
+      entry.embedding.reduce((sum, val) => sum + val * val, 0)
+    );
+    if (Math.abs(norm - 1.0) > 0.01) {
+      errors.push(`embedding should be normalized (L2 norm = 1.0), got ${norm.toFixed(4)}`);
+    }
+  }
+  
+  // Sections validation (v8 new field)
+  if (!Array.isArray(entry.sections)) {
+    errors.push('sections must be array');
+  } else if (entry.sections.length < 3 || entry.sections.length > 15) {
+    errors.push(`sections array must have 3-15 elements, got ${entry.sections.length}`);
+  } else {
+    entry.sections.forEach((section, i) => {
+      if (typeof section.sectionNumber !== 'number' || section.sectionNumber !== i) {
+        errors.push(`sections[${i}].sectionNumber must be ${i}`);
+      }
+      if (!section.sectionTitle || typeof section.sectionTitle !== 'string') {
+        errors.push(`sections[${i}].sectionTitle is required`);
+      }
+      if (!section.text || typeof section.text !== 'string') {
+        errors.push(`sections[${i}].text is required`);
+      } else if (section.text.length < 500 || section.text.length > 3000) {
+        errors.push(`sections[${i}].text must be 500-3000 chars, got ${section.text.length}`);
+      }
+      if (!(section.embedding instanceof Float32Array)) {
+        errors.push(`sections[${i}].embedding must be Float32Array`);
+      } else if (section.embedding.length !== 768) {
+        errors.push(`sections[${i}].embedding must be 768 dimensions`);
+      }
+      if (typeof section.startChar !== 'number' || typeof section.endChar !== 'number') {
+        errors.push(`sections[${i}] must have startChar and endChar numbers`);
+      } else if (section.startChar >= section.endChar) {
+        errors.push(`sections[${i}].startChar must be < endChar`);
+      }
+    });
+  }
+  
+  // YouTube chapters validation (optional)
+  if (entry.youtubeChapters !== undefined && entry.youtubeChapters !== null) {
+    if (!Array.isArray(entry.youtubeChapters)) {
+      errors.push('youtubeChapters must be array or null');
+    } else {
+      entry.youtubeChapters.forEach((chapter, i) => {
+        if (!chapter.title || typeof chapter.title !== 'string') {
+          errors.push(`youtubeChapters[${i}].title is required`);
+        }
+        if (typeof chapter.startSeconds !== 'number' || chapter.startSeconds < 0) {
+          errors.push(`youtubeChapters[${i}].startSeconds must be non-negative number`);
+        }
+        // Validate ascending order
+        if (i > 0 && chapter.startSeconds <= entry.youtubeChapters[i-1].startSeconds) {
+          errors.push(`youtubeChapters[${i}].startSeconds must be > previous chapter`);
+        }
+      });
+    }
+  }
+  
+  return {
+    valid: errors.length === 0,
+    errors
+  };
+}
+
+/**
+ * Validate Study object (Phase 8 v8 schema)
+ * 
+ * @param {Object} study - Study object to validate
+ * @returns {Object} { valid: boolean, errors: string[] }
+ * 
+ * @example
+ * const result = validateStudy({
+ *   studyId: crypto.randomUUID(),
+ *   title: 'Power Dynamics',
+ *   content: '# Study content...',
+ *   sourceVideoIds: ['abc', 'def'],
+ *   tags: ['philosophy'],
+ *   version: 1,
+ *   changeHistory: [{ timestamp: Date.now(), operation: 'create', contentLength: 100, videosAdded: [] }]
+ * });
+ */
+export function validateStudy(study) {
+  const errors = [];
+  
+  // UUID validation
+  if (!study.studyId || typeof study.studyId !== 'string') {
+    errors.push('studyId is required and must be string');
+  } else {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(study.studyId)) {
+      errors.push('studyId must be valid UUID v4');
+    }
+  }
+  
+  // Title validation
+  if (!study.title || typeof study.title !== 'string') {
+    errors.push('title is required and must be string');
+  } else if (study.title.length > 200) {
+    errors.push('title cannot exceed 200 characters');
+  }
+  
+  // Content validation
+  if (typeof study.content !== 'string') {
+    errors.push('content must be string');
+  } else if (study.content.length > 100000) {
+    errors.push('content cannot exceed 100KB');
+  }
+  
+  // Source videos validation
+  if (!Array.isArray(study.sourceVideoIds)) {
+    errors.push('sourceVideoIds must be array');
+  } else if (study.sourceVideoIds.length === 0) {
+    errors.push('Study must reference at least one video');
+  }
+  
+  // Tags validation
+  if (!Array.isArray(study.tags)) {
+    errors.push('tags must be array');
+  } else if (study.tags.length > 10) {
+    errors.push('Too many tags (max 10)');
+  } else {
+    study.tags.forEach((tag, i) => {
+      if (typeof tag !== 'string' || tag.length > 30) {
+        errors.push(`tags[${i}] must be string ≤30 chars`);
+      }
+    });
+  }
+  
+  // Version validation
+  if (typeof study.version !== 'number' || study.version < 1) {
+    errors.push('version must be positive number');
+  }
+  
+  // Change history validation
+  if (!Array.isArray(study.changeHistory)) {
+    errors.push('changeHistory must be array');
+  } else if (study.changeHistory.length === 0) {
+    errors.push('changeHistory cannot be empty');
+  } else if (study.version !== study.changeHistory.length) {
+    errors.push('version number must match changeHistory length');
+  } else {
+    study.changeHistory.forEach((change, i) => {
+      if (typeof change.timestamp !== 'number') {
+        errors.push(`changeHistory[${i}].timestamp must be number`);
+      }
+      if (!['create', 'append', 'edit'].includes(change.operation)) {
+        errors.push(`changeHistory[${i}].operation must be create/append/edit`);
+      }
+      if (typeof change.contentLength !== 'number') {
+        errors.push(`changeHistory[${i}].contentLength must be number`);
+      }
+      if (!Array.isArray(change.videosAdded)) {
+        errors.push(`changeHistory[${i}].videosAdded must be array`);
+      }
+    });
+  }
+  
+  return {
+    valid: errors.length === 0,
+    errors
+  };
+}
+
+/**
+ * Helper to validate UUID v4 format
+ * 
+ * @param {string} uuid - UUID string to validate
+ * @returns {boolean} True if valid UUID v4
+ */
+export function isValidUUID(uuid) {
+  const regex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  return regex.test(uuid);
+}
+
+/**
  * Batch validation helper
  * Validates multiple entities at once and returns combined results
  * 
@@ -473,7 +685,9 @@ export function batchValidate(entities) {
     transcriptChunk: validateTranscriptChunk,
     source: validateSource,
     queryContext: validateQueryContext,
-    chatResponse: validateChatResponse
+    chatResponse: validateChatResponse,
+    videoEntry: validateVideoEntry,
+    study: validateStudy
   };
   
   const results = entities.map(({ type, data }) => {
