@@ -61,6 +61,7 @@ Every saved video MUST become part of a queryable knowledge base that transforms
 - Maintain sophisticated AI service architecture (2000+ lines) using vanilla JavaScript for instant edit-reload-test cycles without compilation overhead.
 - Preserve and enhance the converted TypeScript functionality while maintaining zero build complexity and instant development feedback.
 - Document learning patterns, AI prompt effectiveness, and user knowledge synthesis outcomes in project specifications for continuous improvement.
+- **Write clean, direct implementations without backward compatibility layers.** Extension is in active development with no deployed users—avoid migration scripts, wrapper functions, and versioning logic. Delete and rebuild test data when schema changes. Add compatibility only after production deployment with real users.
 
 ## Governance
 
