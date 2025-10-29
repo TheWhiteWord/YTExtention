@@ -587,9 +587,10 @@ If sources don't fully answer the question, say so honestly.`;
         ).join('\n\n');
       
       case 'chunk':
-        return sources.map((src, i) => 
-          `[Chunk ${i + 1}] Video ID: ${src.videoId} @ ${Math.floor(src.startTimestamp / 60)}:${String(Math.floor(src.startTimestamp % 60)).padStart(2, '0')}\n${src.transcriptText}`
-        ).join('\n\n');
+        return sources.map((src, i) => {
+          const timestamp = `${Math.floor(src.startTimestamp / 60)}:${String(Math.floor(src.startTimestamp % 60)).padStart(2, '0')}`;
+          return `[Chunk ${i + 1}] ${src.videoTitle || 'Video'} @ ${timestamp}\n${src.transcriptText}`;
+        }).join('\n\n');
       
       default:
         return sources.map((src, i) => `[Source ${i + 1}] ${JSON.stringify(src)}`).join('\n\n');

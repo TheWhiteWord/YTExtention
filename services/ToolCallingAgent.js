@@ -56,7 +56,7 @@ export class ToolCallingAgent {
         type: "function",
         function: {
           name: "semantic_search",
-          description: "Search video library by semantic similarity to find relevant videos",
+          description: "Search video library by semantic similarity to find relevant videos. Returns array of results with {youtubeId, videoTitle, channelTitle, score}. Use the youtubeId values in subsequent tool calls.",
           parameters: {
             type: "object",
             properties: {
@@ -72,11 +72,11 @@ export class ToolCallingAgent {
         type: "function",
         function: {
           name: "get_detailed_chunks",
-          description: "Get precise transcript chunks with timestamps for specific videos",
+          description: "Get precise transcript chunks with timestamps for specific videos. IMPORTANT: Use actual youtubeId values from semantic_search results, not placeholder IDs.",
           parameters: {
             type: "object",
             properties: {
-              videoIds: { type: "array", items: { type: "string" }, description: "Array of video IDs to retrieve chunks from" },
+              videoIds: { type: "array", items: { type: "string" }, description: "Array of ACTUAL video IDs from semantic_search results (youtubeId field) - never use placeholders like 'videoId1'" },
               topic: { type: "string", description: "Topic to focus chunk retrieval on" },
               topK: { type: "integer", description: "Number of chunks per video (default: 5)" }
             },
@@ -88,12 +88,12 @@ export class ToolCallingAgent {
         type: "function",
         function: {
           name: "compare_perspectives",
-          description: "Compare how multiple videos discuss the same topic or concept",
+          description: "Compare how multiple videos discuss the same topic or concept. IMPORTANT: Use actual youtubeId values from semantic_search results, not placeholder IDs.",
           parameters: {
             type: "object",
             properties: {
               topic: { type: "string", description: "Topic or concept to compare across videos" },
-              videoIds: { type: "array", items: { type: "string" }, description: "Video IDs to compare (if empty, searches for relevant videos)" }
+              videoIds: { type: "array", items: { type: "string" }, description: "ACTUAL video IDs from semantic_search results (youtubeId field) - never use placeholders like 'videoId1'. If empty, will search for relevant videos." }
             },
             required: ["topic"]
           }
@@ -103,16 +103,16 @@ export class ToolCallingAgent {
         type: "function",
         function: {
           name: "create_study",
-          description: "Create a new markdown study document with synthesized knowledge",
+          description: "Create a new markdown study document with synthesized knowledge. MUST be called when user explicitly asks to 'create a study' or 'make a study'. This saves the study to the Studies tab for later reference.",
           parameters: {
             type: "object",
             properties: {
               title: { type: "string", description: "Study title" },
-              content: { type: "string", description: "Markdown-formatted study content" },
-              sourceVideoIds: { type: "array", items: { type: "string" }, description: "Video IDs referenced in study" },
+              content: { type: "string", description: "Markdown-formatted study content with actual video titles and data from tool responses" },
+              sourceVideoIds: { type: "array", items: { type: "string" }, description: "(Optional) YouTube video IDs referenced in study. If omitted, uses videos from compare_perspectives call." },
               tags: { type: "array", items: { type: "string" }, description: "Tags for study categorization (max 10)" }
             },
-            required: ["title", "content", "sourceVideoIds"]
+            required: ["title", "content"]
           }
         }
       },
@@ -171,6 +171,17 @@ export class ToolCallingAgent {
     const executionLog = [];
     const toolsUsed = [];
     let messages = [
+      {
+        role: 'system',
+        content: 'You are a knowledge synthesis assistant. When using tools:\n\n' +
+                 'WORKFLOW:\n' +
+                 '1. Use semantic_search to find relevant videos\n' +
+                 '2. Extract youtubeId from each result (11-char strings like "dQw4w9WgXcQ")\n' +
+                 '3. Pass those youtubeId values to compare_perspectives or get_detailed_chunks\n' +
+                 '4. When user asks to "create a study", call create_study with title and content\n' +
+                 '5. sourceVideoIds is optional - system tracks videos automatically\n\n' +
+                 'Use actual video titles and quotes from tool responses in your analysis.'
+      },
       { role: 'user', content: userQuery }
     ];
     
@@ -215,10 +226,16 @@ export class ToolCallingAgent {
           const toolParams = toolCall.function.arguments;
           
           console.log(`🤖 ToolAgent: Tool call detected: ${toolName}`);
+          console.log(`📋 ToolAgent: Tool params:`, toolParams);
           toolsUsed.push(toolName);
           
           // Execute tool
           const toolResult = await this.executeTool(toolName, toolParams);
+          
+          // Log first result to help debug ID issues
+          if (toolName === 'semantic_search' && Array.isArray(toolResult) && toolResult.length > 0) {
+            console.log(`📋 ToolAgent: semantic_search returned ${toolResult.length} results. First result:`, toolResult[0]);
+          }
           
           executionLog.push({
             iteration: toolCallCount + 1,
@@ -391,16 +408,36 @@ export class ToolCallingAgent {
         throw new Error(`Invalid level: ${level}. Must be 'summary', 'section', or 'chunk'.`);
     }
     
-    // Format results for LLM consumption
-    return results.map(r => ({
-      videoId: r.videoId || r.youtubeId,
-      title: r.title || r.videoTitle,
-      score: r.score,
-      ...(r.sectionTitle && { sectionTitle: r.sectionTitle }),
-      ...(r.text && { text: r.text }),
-      ...(r.transcriptText && { transcriptText: r.transcriptText }),
-      ...(r.startTimestamp !== undefined && { timestamp: r.startTimestamp })
-    }));
+    // Get video metadata to enrich results
+    const videoMetadataMap = {};
+    const uniqueVideoIds = [...new Set(results.map(r => r.videoId || r.youtubeId).filter(Boolean))];
+    for (const videoId of uniqueVideoIds) {
+      const video = await this.videoEntryRepo.findById(videoId);
+      if (video) {
+        videoMetadataMap[videoId] = {
+          title: video.title,
+          channelTitle: video.channelTitle,
+          youtubeId: video.youtubeId
+        };
+      }
+    }
+    
+    // Format results for LLM consumption with video metadata
+    return results.map(r => {
+      const videoId = r.videoId || r.youtubeId;
+      const metadata = videoMetadataMap[videoId] || {};
+      
+      return {
+        youtubeId: metadata.youtubeId,
+        videoTitle: metadata.title || r.title || r.videoTitle || 'Unknown Video',
+        channelTitle: metadata.channelTitle || 'Unknown Channel',
+        score: r.score,
+        ...(r.sectionTitle && { sectionTitle: r.sectionTitle }),
+        ...(r.text && { text: r.text }),
+        ...(r.transcriptText && { transcriptText: r.transcriptText }),
+        ...(r.startTimestamp !== undefined && { timestamp: r.startTimestamp })
+      };
+    });
   }
   
   /**
@@ -418,10 +455,29 @@ export class ToolCallingAgent {
       throw new Error('get_detailed_chunks requires "videoIds" array parameter');
     }
     
+    // Convert YouTube IDs (11-char) to internal UUIDs if needed
+    const allVideos = await this.videoEntryRepo.getAll();
+    const youtubeIdMap = new Map(allVideos.map(v => [v.youtubeId, v.videoEntryId]));
+    
+    const internalVideoIds = videoIds.map(id => {
+      // If it's an 11-char YouTube ID, convert to internal UUID
+      if (id.length === 11 && youtubeIdMap.has(id)) {
+        const internalId = youtubeIdMap.get(id);
+        console.log(`🔄 Converting ${id} → ${internalId.slice(0, 8)}...`);
+        return internalId;
+      }
+      // Otherwise assume it's already an internal UUID
+      return id;
+    }).filter(Boolean); // Remove any nulls
+    
+    if (internalVideoIds.length === 0) {
+      throw new Error(`get_detailed_chunks: No valid video IDs found. Received: ${JSON.stringify(videoIds)}`);
+    }
+    
     const chunks = [];
     
-    for (const videoId of videoIds) {
-      // Get all chunks for this video
+    for (const videoId of internalVideoIds) {
+      // Get all chunks for this video (using internal UUID)
       const videoChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoId);
       
       if (videoChunks.length === 0) {
@@ -448,9 +504,26 @@ export class ToolCallingAgent {
       }
     }
     
-    // Format for LLM
+    // Get video metadata for context
+    const videoMetadataMap = {};
+    const uniqueVideoIds = [...new Set(chunks.map(c => c.videoId))];
+    for (const videoId of uniqueVideoIds) {
+      const video = await this.videoEntryRepo.findById(videoId);
+      if (video) {
+        videoMetadataMap[videoId] = {
+          title: video.title,
+          channelTitle: video.channelTitle,
+          youtubeId: video.youtubeId
+        };
+      }
+    }
+    
+    // Format for LLM with video metadata and internal videoId for grouping
     return chunks.map(c => ({
-      videoId: c.videoId,
+      videoId: c.videoId, // Keep internal ID for grouping in compare_perspectives
+      videoTitle: videoMetadataMap[c.videoId]?.title || 'Unknown Video',
+      channelTitle: videoMetadataMap[c.videoId]?.channelTitle || 'Unknown Channel',
+      youtubeId: videoMetadataMap[c.videoId]?.youtubeId,
       chunkNumber: c.chunkNumber,
       text: c.transcriptText,
       timestamp: c.startTimestamp,
@@ -474,11 +547,57 @@ export class ToolCallingAgent {
       throw new Error('compare_perspectives requires "topic" parameter');
     }
     
-    // If videoIds not provided, search for relevant videos
+    // Convert videoIds to internal UUIDs if needed
     let targetVideoIds = videoIds;
+    let videoMetadataFromSearch = {};
+    
+    // Fetch all videos once for ID conversion and metadata
+    const allVideos = await this.videoEntryRepo.getAll();
+    const youtubeIdMap = new Map(allVideos.map(v => [v.youtubeId, v.videoEntryId]));
+    const uuidToVideoMap = new Map(allVideos.map(v => [v.videoEntryId, v]));
+    
     if (!targetVideoIds || targetVideoIds.length === 0) {
+      // No videoIds provided, search for relevant videos
       const searchResults = await this._toolSemanticSearch({ query: topic, topK: 5, level: 'section' });
-      targetVideoIds = [...new Set(searchResults.map(r => r.videoId))]; // Unique video IDs
+      
+      // Extract internal video IDs and store metadata
+      for (const result of searchResults) {
+        const video = allVideos.find(v => v.youtubeId === result.youtubeId);
+        if (video) {
+          videoMetadataFromSearch[video.videoEntryId] = {
+            title: result.videoTitle,
+            channelTitle: result.channelTitle,
+            youtubeId: result.youtubeId
+          };
+        }
+      }
+      
+      targetVideoIds = Object.keys(videoMetadataFromSearch); // Internal UUIDs
+    } else {
+      // VideoIds provided by AI - convert YouTube IDs to internal UUIDs
+      targetVideoIds = targetVideoIds.map(id => {
+        if (id.length === 11 && youtubeIdMap.has(id)) {
+          // It's a YouTube ID, convert to internal UUID
+          const internalId = youtubeIdMap.get(id);
+          const video = uuidToVideoMap.get(internalId);
+          if (video) {
+            // Cache metadata for later use
+            videoMetadataFromSearch[internalId] = {
+              title: video.title,
+              channelTitle: video.channelTitle,
+              youtubeId: video.youtubeId
+            };
+          }
+          console.log(`🔄 Converting ${id} → ${internalId.slice(0, 8)}...`);
+          return internalId;
+        }
+        // Already an internal UUID
+        return id;
+      }).filter(Boolean); // Remove nulls
+    }
+    
+    if (targetVideoIds.length === 0) {
+      throw new Error(`compare_perspectives: No valid video IDs after conversion. Original: ${JSON.stringify(videoIds)}`);
     }
     
     // Get detailed chunks for each video on this topic
@@ -497,26 +616,48 @@ export class ToolCallingAgent {
       byVideo[chunk.videoId].push(chunk);
     }
     
-    // Get video metadata
-    const videoMetadata = {};
+    // Get video metadata (merge with pre-fetched data from search)
+    const videoMetadata = { ...videoMetadataFromSearch };
     for (const videoId of targetVideoIds) {
-      const video = await this.videoEntryRepo.findById(videoId);
-      if (video) {
-        videoMetadata[videoId] = {
-          title: video.title,
-          channelTitle: video.channelTitle
-        };
+      if (!videoMetadata[videoId]) {
+        const video = await this.videoEntryRepo.findById(videoId);
+        if (video) {
+          videoMetadata[videoId] = {
+            title: video.title,
+            channelTitle: video.channelTitle,
+            youtubeId: video.youtubeId
+          };
+        }
       }
     }
     
+    // Build perspectives array with actual video metadata
+    const perspectives = [];
+    for (const [videoId, chunks] of Object.entries(byVideo)) {
+      const metadata = videoMetadata[videoId];
+      if (metadata && chunks.length > 0) {
+        perspectives.push({
+          videoTitle: metadata.title,
+          channelTitle: metadata.channelTitle,
+          youtubeId: metadata.youtubeId,
+          relevantChunks: chunks.map(c => ({
+            chunkNumber: c.chunkNumber,
+            text: c.text,
+            timestamp: c.timestamp,
+            formattedTime: c.formattedTime,
+            ...(c.relevanceScore && { relevanceScore: c.relevanceScore })
+          }))
+        });
+      }
+    }
+    
+    // Store video IDs for potential study creation (so AI doesn't need to specify sourceVideoIds)
+    this.lastCompareVideos = targetVideoIds;
+    
     return {
       topic,
-      videosCompared: targetVideoIds.length,
-      perspectives: Object.entries(byVideo).map(([videoId, chunks]) => ({
-        videoId,
-        ...videoMetadata[videoId],
-        relevantChunks: chunks
-      }))
+      videosCompared: perspectives.length,
+      perspectives
     };
   }
   
@@ -531,21 +672,42 @@ export class ToolCallingAgent {
   async _toolCreateStudy(params) {
     const { title, content, sourceVideoIds, tags = [] } = params;
     
-    if (!title || !content || !sourceVideoIds) {
-      throw new Error('create_study requires "title", "content", and "sourceVideoIds" parameters');
+    if (!title || !content) {
+      throw new Error('create_study requires "title" and "content" parameters');
+    }
+
+    // If sourceVideoIds not provided, try to extract from lastCompareVideos (set by compare_perspectives)
+    let videoIdsToUse = sourceVideoIds || this.lastCompareVideos || [];
+    
+    // If sourceVideoIds contains youtubeIds (11-char strings), convert to internal IDs
+    // Fetch all videos once (optimize for bulk conversion)
+    const allVideos = await this.videoEntryRepo.getAll();
+    const youtubeIdMap = new Map(allVideos.map(v => [v.youtubeId, v.videoEntryId]));
+    
+    const internalIds = [];
+    for (const id of videoIdsToUse) {
+      // Check if it's a YouTube ID (11 chars) or internal UUID
+      if (id.length === 11 && youtubeIdMap.has(id)) {
+        // It's a YouTube ID, convert to internal UUID
+        internalIds.push(youtubeIdMap.get(id));
+      } else if (id.length > 11) {
+        // It's already an internal UUID
+        internalIds.push(id);
+      }
+      // Skip invalid IDs (neither 11-char YouTube ID nor valid UUID)
     }
 
     const studyId = await this.studyRepo.create({
       title,
       content,
-      sourceVideoIds,
+      sourceVideoIds: internalIds,
       tags
     });
     
     return {
       studyId,
       title,
-      sourceCount: sourceVideoIds.length,
+      sourceCount: internalIds.length,
       contentLength: content.length,
       message: `Study "${title}" created successfully. You can find it in the Studies tab.`
     };

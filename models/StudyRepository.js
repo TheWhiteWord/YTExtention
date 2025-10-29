@@ -343,7 +343,7 @@ export class StudyRepository extends BaseRepository {
       }
 
       // Format markdown with metadata header
-      const markdown = this._formatForExport(study);
+      const markdown = await this._formatForExport(study);
 
       // Create blob and trigger download
       const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
@@ -380,9 +380,26 @@ export class StudyRepository extends BaseRepository {
    * @param {Object} study - Study object
    * @returns {string} Formatted markdown string
    */
-  _formatForExport(study) {
+  async _formatForExport(study) {
     const createdDate = new Date(study.createdDate).toLocaleDateString();
     const modifiedDate = new Date(study.lastModified).toLocaleDateString();
+
+    // Get video titles and YouTube IDs for sources
+    const videoEntryRepo = new (await import('./VideoEntryRepository.js')).VideoEntryRepository();
+    const sourceLinks = await Promise.all(
+      study.sourceVideoIds.map(async (uuid) => {
+        try {
+          const video = await videoEntryRepo.findById(uuid);
+          if (video && video.youtubeId) {
+            return `- [${video.title}](https://youtube.com/watch?v=${video.youtubeId})`;
+          }
+          return `- Video (ID not found)`;
+        } catch (err) {
+          console.warn(`Failed to fetch video ${uuid}:`, err);
+          return `- Video (ID not found)`;
+        }
+      })
+    );
 
     const header = `# ${study.title}
 
@@ -392,7 +409,7 @@ export class StudyRepository extends BaseRepository {
 
 ## Sources
 
-${study.sourceVideoIds.map(id => `- [Video ${id}](https://youtube.com/watch?v=${id})`).join('\n')}
+${sourceLinks.join('\n')}
 
 ${study.tags.length > 0 ? `## Tags\n\n${study.tags.map(tag => `\`${tag}\``).join(', ')}\n` : ''}
 ---
