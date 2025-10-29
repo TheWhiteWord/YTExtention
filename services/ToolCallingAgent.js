@@ -224,6 +224,7 @@ export class ToolCallingAgent {
             iteration: toolCallCount + 1,
             toolName,
             params: toolParams,
+            result: toolResult,  // Store full result for metadata extraction
             resultSummary: typeof toolResult === 'string' 
               ? toolResult.slice(0, 100) + '...'
               : `${Array.isArray(toolResult) ? toolResult.length : 1} items`
@@ -260,10 +261,19 @@ export class ToolCallingAgent {
       
       console.log(`✅ ToolAgent: Query completed with ${toolsUsed.length} tool calls`);
       
+      // Extract studyId from create_study tool results (if any)
+      const createStudyResult = executionLog.find(log => log.toolName === 'create_study');
+      const studyId = createStudyResult?.result?.studyId || null;
+      
+      if (studyId) {
+        console.log(`📚 ToolAgent: Study created with ID: ${studyId}`);
+      }
+      
       return {
         response: finalResponse,
         toolsUsed,
-        executionLog
+        executionLog,
+        studyId  // Include studyId for UI to auto-open study viewer
       };
       
     } catch (error) {

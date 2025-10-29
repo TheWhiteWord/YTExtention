@@ -230,6 +230,7 @@ class ChatService {
         answer: answerText,
         sources: result.sources,
         conversationContext: relevantHistory,
+        studyId: result.studyId || null,  // Include studyId if study was created
         metadata: {
           latency: Math.round(totalLatency),
           tokenCount: this._estimateTokens(answerText),

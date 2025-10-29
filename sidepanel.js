@@ -1949,6 +1949,12 @@ class SidePanelInterface {
       // Update session ID for follow-ups
       this.currentChatSessionId = response.sessionId;
       
+      // Auto-open study viewer if a study was created
+      if (response.studyId) {
+        console.log('📚 Study created, opening viewer:', response.studyId);
+        this.openStudyInNewTab(response.studyId);
+      }
+      
       console.log('✅ Chat response complete:', response.metadata);
       
     } catch (error) {

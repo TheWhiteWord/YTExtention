@@ -339,7 +339,7 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
       
       // Step 5: Generate response
       console.log(`🤖 RAG: Generating response with ${model}...`);
-      const response = await this._generateResponse(userQuery, sources, model, retrievalLevel, conversationHistory);
+      const responseData = await this._generateResponse(userQuery, sources, model, retrievalLevel, conversationHistory);
       
       // Step 6: Unload Depth 3 model if used
       if (tier === 3) {
@@ -351,12 +351,13 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
       console.log(`✅ RAG: Query completed in ${executionTime}ms`);
       
       return {
-        response,
+        response: responseData.response,
         tier,
         model,
         retrievalLevel,
         sources,
-        executionTime
+        executionTime,
+        studyId: responseData.studyId || null  // Include studyId if study was created
       };
       
     } catch (error) {
@@ -504,7 +505,11 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
     if (retrievalLevel === 'chunk') {
       const agent = new ToolCallingAgent();
       const result = await agent.executeQuery(userQuery, 3);
-      return result.response;
+      // Return both response and studyId (if study was created)
+      return {
+        response: result.response,
+        studyId: result.studyId || null
+      };
     }
     
     // For summary/section levels, use standard RAG
@@ -546,7 +551,8 @@ If sources don't fully answer the question, say so honestly.`;
       think: false
     });
     
-    return response.response;
+    // Return just response string (no studyId for non-agentic tiers)
+    return { response: response.response, studyId: null };
   }
   
   /**
