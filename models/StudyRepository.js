@@ -25,7 +25,7 @@
  */
 
 import { BaseRepository } from './BaseRepository.js';
-import { validateStudy } from './validators.js';
+import { validateStudy, isValidUUID } from './validators.js';
 
 /**
  * Repository for managing study documents
@@ -175,7 +175,7 @@ export class StudyRepository extends BaseRepository {
 
     try {
       // Validate parameters
-      if (!studyId || !window.isValidUUID(studyId)) {
+      if (!studyId || !isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
       if (!additionalContent || typeof additionalContent !== 'string') {
@@ -265,7 +265,7 @@ export class StudyRepository extends BaseRepository {
     this._log('get', 'Retrieving study', { studyId });
 
     try {
-      if (!studyId || !window.isValidUUID(studyId)) {
+      if (!studyId || !isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
 
@@ -300,7 +300,7 @@ export class StudyRepository extends BaseRepository {
     this._log('delete', 'Deleting study', { studyId });
 
     try {
-      if (!studyId || !window.isValidUUID(studyId)) {
+      if (!studyId || !isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
 

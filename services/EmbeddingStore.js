@@ -346,8 +346,12 @@ export class EmbeddingStore {
       const score = this.dotProduct(queryEmbedding, embedding);
       
       return {
-        videoId: video.youtubeId,
+        videoId: video.videoEntryId,  // Use videoEntryId (internal UUID) not youtubeId
         videoTitle: video.title,
+        channelTitle: video.channelTitle,
+        description: video.description,
+        summary: video.summary,
+        summaryText: video.summaryText,
         score
       };
     });
@@ -406,7 +410,7 @@ export class EmbeddingStore {
         for (const section of video.sections) {
           if (section.embedding && (section.embedding instanceof Float32Array || Array.isArray(section.embedding)) && section.embedding.length === 768) {
             allSections.push({
-              videoId: video.youtubeId,
+              videoId: video.videoEntryId,  // Use videoEntryId (internal UUID) not youtubeId
               videoTitle: video.title,
               sectionNumber: section.sectionNumber,
               sectionTitle: section.sectionTitle,

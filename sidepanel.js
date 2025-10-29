@@ -1894,7 +1894,19 @@ class SidePanelInterface {
     // Clear input immediately
     input.value = '';
     
-    // Render user message
+    // Parse /power command
+    let actualQuestion = question;
+    let forceTier = null;
+    
+    if (question.trim().startsWith('/power ')) {
+      forceTier = 3; // Force Depth 3 (14B model)
+      actualQuestion = question.trim().substring('/power '.length).trim();
+      console.log('🔥 Power Mode enabled - forcing Depth 3');
+      console.log('🔥 Original query:', question);
+      console.log('🔥 Cleaned query:', actualQuestion);
+    }
+    
+    // Render user message (show original question with /power command)
     this.chatUI.renderUserMessage(question);
     
     // Prepare streaming controller
@@ -1907,9 +1919,10 @@ class SidePanelInterface {
       // Start AI message streaming
       streamingController = this.chatUI.renderAIMessageStreaming();
       
-      // Call ChatService with progress callbacks
-      const response = await this.chatService.askQuestion(question, {
+      // Call ChatService with progress callbacks (use cleaned question)
+      const response = await this.chatService.askQuestion(actualQuestion, {
         sessionId: this.currentChatSessionId,
+        forceTier: forceTier, // Pass Power Mode override
         
         // Progress callback: Update progress indicator
         onProgress: (phase) => {

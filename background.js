@@ -119,6 +119,9 @@ class YouTubeCollectionsBackground {
     this.collectionRepo = null;
     this.categoryRepo = null;
     this.tagRepo = null;
+    this.transcriptChunkRepo = null;
+    this.embeddingService = null;
+    // Note: SemanticChunker uses only static methods, no instance needed
     this.messaging = null;
     this.aiCoordinator = null;
     this.aiStatusManager = new AIStatusManager({
@@ -186,6 +189,12 @@ class YouTubeCollectionsBackground {
       this.tagRepo = new TagRepository();
       this.transcriptChunkRepo = new TranscriptChunkRepository();
       
+      // Initialize Phase 008 services for multi-level embeddings
+      this.embeddingService = new EmbeddingService();
+      // Note: SemanticChunker uses only static methods, no instance needed
+      
+      console.log('✅ Services initialized: EmbeddingService (SemanticChunker is static)');
+      
     } catch (error) {
       console.error('❌ Repository initialization failed:', error);
       this.videoRepo = null;
@@ -193,6 +202,7 @@ class YouTubeCollectionsBackground {
       this.categoryRepo = null;
       this.tagRepo = null;
       this.transcriptChunkRepo = null;
+      this.embeddingService = null;
     }
   }
 
@@ -997,6 +1007,73 @@ class YouTubeCollectionsBackground {
         console.log('⚠️ No transcript data available for chunk processing');
       }
       
+      // 8. Generate multi-level embeddings (Phase 008 - Agentic Knowledge Synthesis)
+      // This runs ALWAYS, regardless of AI insights status
+      if (transformed.aiInsights?.summary) {
+        console.log('📊 Generating multi-level embeddings (summary → sections → chunks)...');
+        try {
+          // Get transcript chunks if available
+          const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(entry.videoEntryId);
+          
+          // Chunk the summary into sections
+          console.log('🔪 Chunking summary into sections...');
+          const sections = await SemanticChunker.chunkSummary(
+            transformed.aiInsights.summary, 
+            entry.chapters || []
+          );
+          console.log(`✅ Generated ${sections.length} sections from summary`);
+          
+          // Generate multi-level embeddings
+          console.log('🧠 Generating embeddings for all levels...');
+          const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
+            summary: transformed.aiInsights.summary,
+            sections: sections,
+            transcriptChunks: transcriptChunks
+          });
+          console.log(`✅ Generated embeddings: ${embeddings.sectionEmbeddings.length} sections, ${embeddings.chunkEmbeddings.length} chunks`);
+          
+          // Attach embeddings to sections
+          const sectionsWithEmbeddings = sections.map((section, i) => ({
+            ...section,
+            embedding: embeddings.sectionEmbeddings[i]
+          }));
+          
+          // Update video entry with sections (including embeddings)
+          await this.videoRepo.update(entry.videoEntryId, {
+            sections: sectionsWithEmbeddings
+          });
+          console.log('✅ Sections saved to video entry');
+          
+          // Update transcript chunks with embeddings (if not already done in saveTranscriptChunks)
+          if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
+            for (let i = 0; i < transcriptChunks.length; i++) {
+              const chunk = transcriptChunks[i];
+              const chunkEmbedding = embeddings.chunkEmbeddings[i];
+              if (chunkEmbedding && !chunk.embedding) { // Only update if not already embedded
+                await this.transcriptChunkRepo.updateChunk(chunk.id, {
+                  embedding: chunkEmbedding
+                });
+              }
+            }
+            console.log('✅ Chunk embeddings updated');
+          }
+
+          console.log('✨ Multi-level embeddings generated and stored successfully');
+        } catch (embeddingError) {
+          console.error('❌ Error generating multi-level embeddings:', embeddingError);
+          console.error('Stack trace:', embeddingError.stack);
+          console.error('Service state:', {
+            embeddingService: !!this.embeddingService,
+            transcriptChunkRepo: !!this.transcriptChunkRepo,
+            semanticChunkerAvailable: typeof SemanticChunker !== 'undefined'
+          });
+          saveLogger.error('❌', 'Multi-level embedding generation failed', embeddingError.message);
+          // Don't throw - video is already saved, embeddings are enhancement
+        }
+      } else {
+        console.log('⚠️ No AI summary available, skipping multi-level embeddings');
+      }
+      
       saveLogger.groupEnd();
 
       // Trigger AI processing in background if needed
@@ -1337,33 +1414,40 @@ Format your response clearly.`;
           });
 
           // Get transcript chunks if available
-          const transcriptChunks = await this.transcriptChunkRepo.getByVideoId(videoEntry.videoEntryId);
+          const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
           
           // Chunk the summary into sections
-          const sections = await this.semanticChunker.chunkSummary(insights.summary, {
-            videoTitle: videoEntry.title,
-            chapters: videoEntry.chapters || []
-          });
+          const sections = await SemanticChunker.chunkSummary(
+            insights.summary,
+            videoEntry.chapters || []
+          );
           
           // Generate multi-level embeddings
-          const embeddings = await this.embeddingService.generateMultiLevelEmbeddings({
+          const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
             summary: insights.summary,
             sections: sections,
-            chunks: transcriptChunks
+            transcriptChunks: transcriptChunks
           });
+          
+          // Attach embeddings to sections
+          const sectionsWithEmbeddings = sections.map((section, i) => ({
+            ...section,
+            embedding: embeddings.sectionEmbeddings[i]
+          }));
           
           // Update video entry with sections
           await this.videoRepo.update(videoEntry.videoEntryId, {
-            sections: embeddings.sections
+            sections: sectionsWithEmbeddings
           });
           
           // Update transcript chunks with embeddings
-          if (transcriptChunks.length > 0) {
-            for (const chunk of transcriptChunks) {
-              const chunkEmbedding = embeddings.chunks.find(c => c.id === chunk.id);
-              if (chunkEmbedding) {
+          if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
+            for (let i = 0; i < transcriptChunks.length; i++) {
+              const chunk = transcriptChunks[i];
+              const chunkEmbedding = embeddings.chunkEmbeddings[i];
+              if (chunkEmbedding && !chunk.embedding) {
                 await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                  embedding: chunkEmbedding.embedding
+                  embedding: chunkEmbedding
                 });
               }
             }
@@ -1372,6 +1456,12 @@ Format your response clearly.`;
           console.log('✨ Multi-level embeddings generated and stored');
         } catch (embeddingError) {
           console.error('❌ Error generating embeddings:', embeddingError);
+          console.error('Stack trace:', embeddingError.stack);
+          console.error('Service state:', {
+            embeddingService: !!this.embeddingService,
+            semanticChunker: !!this.semanticChunker,
+            transcriptChunkRepo: !!this.transcriptChunkRepo
+          });
           // Don't fail the entire process for embedding errors
         }
 
@@ -1449,33 +1539,40 @@ Format your response clearly.`;
                   });
 
                   // Get transcript chunks if available
-                  const transcriptChunks = await this.transcriptChunkRepo.getByVideoId(videoEntry.videoEntryId);
+                  const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
                   
                   // Chunk the summary into sections
-                  const sections = await this.semanticChunker.chunkSummary(insights.summary, {
-                    videoTitle: videoEntry.title,
-                    chapters: videoEntry.chapters || []
-                  });
+                  const sections = await SemanticChunker.chunkSummary(
+                    insights.summary,
+                    videoEntry.chapters || []
+                  );
                   
                   // Generate multi-level embeddings
-                  const embeddings = await this.embeddingService.generateMultiLevelEmbeddings({
+                  const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
                     summary: insights.summary,
                     sections: sections,
-                    chunks: transcriptChunks
+                    transcriptChunks: transcriptChunks
                   });
+                  
+                  // Attach embeddings to sections
+                  const sectionsWithEmbeddings = sections.map((section, i) => ({
+                    ...section,
+                    embedding: embeddings.sectionEmbeddings[i]
+                  }));
                   
                   // Update video entry with sections
                   await this.videoRepo.update(videoEntry.videoEntryId, {
-                    sections: embeddings.sections
+                    sections: sectionsWithEmbeddings
                   });
                   
                   // Update transcript chunks with embeddings
-                  if (transcriptChunks.length > 0) {
-                    for (const chunk of transcriptChunks) {
-                      const chunkEmbedding = embeddings.chunks.find(c => c.id === chunk.id);
-                      if (chunkEmbedding) {
+                  if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
+                    for (let i = 0; i < transcriptChunks.length; i++) {
+                      const chunk = transcriptChunks[i];
+                      const chunkEmbedding = embeddings.chunkEmbeddings[i];
+                      if (chunkEmbedding && !chunk.embedding) {
                         await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                          embedding: chunkEmbedding.embedding
+                          embedding: chunkEmbedding
                         });
                       }
                     }
@@ -1555,33 +1652,40 @@ Format your response clearly.`;
                 });
 
                 // Get transcript chunks if available
-                const transcriptChunks = await this.transcriptChunkRepo.getByVideoId(videoEntry.videoEntryId);
+                const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
                 
                 // Chunk the summary into sections
-                const sections = await this.semanticChunker.chunkSummary(insights.summary, {
-                  videoTitle: videoEntry.title,
-                  chapters: videoEntry.chapters || []
-                });
+                const sections = await SemanticChunker.chunkSummary(
+                  insights.summary,
+                  videoEntry.chapters || []
+                );
                 
                 // Generate multi-level embeddings
-                const embeddings = await this.embeddingService.generateMultiLevelEmbeddings({
+                const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
                   summary: insights.summary,
                   sections: sections,
-                  chunks: transcriptChunks
+                  transcriptChunks: transcriptChunks
                 });
+                
+                // Attach embeddings to sections
+                const sectionsWithEmbeddings = sections.map((section, i) => ({
+                  ...section,
+                  embedding: embeddings.sectionEmbeddings[i]
+                }));
                 
                 // Update video entry with sections
                 await this.videoRepo.update(videoEntry.videoEntryId, {
-                  sections: embeddings.sections
+                  sections: sectionsWithEmbeddings
                 });
                 
                 // Update transcript chunks with embeddings
-                if (transcriptChunks.length > 0) {
-                  for (const chunk of transcriptChunks) {
-                    const chunkEmbedding = embeddings.chunks.find(c => c.id === chunk.id);
-                    if (chunkEmbedding) {
+                if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
+                  for (let i = 0; i < transcriptChunks.length; i++) {
+                    const chunk = transcriptChunks[i];
+                    const chunkEmbedding = embeddings.chunkEmbeddings[i];
+                    if (chunkEmbedding && !chunk.embedding) {
                       await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                        embedding: chunkEmbedding.embedding
+                        embedding: chunkEmbedding
                       });
                     }
                   }
@@ -1661,33 +1765,40 @@ Format your response clearly.`;
                     });
 
                     // Get transcript chunks if available
-                    const transcriptChunks = await this.transcriptChunkRepo.getByVideoId(videoEntry.videoEntryId);
+                    const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
                     
                     // Chunk the summary into sections
-                    const sections = await this.semanticChunker.chunkSummary(insights.summary, {
-                      videoTitle: videoEntry.title,
-                      chapters: videoEntry.chapters || []
-                    });
+                    const sections = await SemanticChunker.chunkSummary(
+                      insights.summary,
+                      videoEntry.chapters || []
+                    );
                     
                     // Generate multi-level embeddings
-                    const embeddings = await this.embeddingService.generateMultiLevelEmbeddings({
+                    const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
                       summary: insights.summary,
                       sections: sections,
-                      chunks: transcriptChunks
+                      transcriptChunks: transcriptChunks
                     });
+                    
+                    // Attach embeddings to sections
+                    const sectionsWithEmbeddings = sections.map((section, i) => ({
+                      ...section,
+                      embedding: embeddings.sectionEmbeddings[i]
+                    }));
                     
                     // Update video entry with sections
                     await this.videoRepo.update(videoEntry.videoEntryId, {
-                      sections: embeddings.sections
+                      sections: sectionsWithEmbeddings
                     });
                     
                     // Update transcript chunks with embeddings
-                    if (transcriptChunks.length > 0) {
-                      for (const chunk of transcriptChunks) {
-                        const chunkEmbedding = embeddings.chunks.find(c => c.id === chunk.id);
-                        if (chunkEmbedding) {
+                    if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
+                      for (let i = 0; i < transcriptChunks.length; i++) {
+                        const chunk = transcriptChunks[i];
+                        const chunkEmbedding = embeddings.chunkEmbeddings[i];
+                        if (chunkEmbedding && !chunk.embedding) {
                           await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                            embedding: chunkEmbedding.embedding
+                            embedding: chunkEmbedding
                           });
                         }
                       }

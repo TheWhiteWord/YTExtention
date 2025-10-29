@@ -505,6 +505,8 @@ class VideoEntryRepository {
       // T006: Update multi-chunk embedding fields (Phase 7 - Google RAG pattern)
       chunkEmbeddings: updates.chunkEmbeddings !== undefined ? this._validateChunkEmbeddings(updates.chunkEmbeddings) : existing.chunkEmbeddings,
       chunkTexts: updates.chunkTexts !== undefined ? updates.chunkTexts : existing.chunkTexts,
+      // T008: Update multi-level sections (Phase 8 - Agentic Knowledge Synthesis)
+      sections: updates.sections !== undefined ? this._normalizeSections(updates.sections) : (existing.sections || []),
       // Update AI insights
       aiInsights: {
         ...existing.aiInsights,

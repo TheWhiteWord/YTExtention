@@ -248,8 +248,8 @@ export class EmbeddingService {
       throw new Error('videoData.summary must be non-empty string');
     }
     
-    if (!Array.isArray(videoData.sections) || videoData.sections.length < 3 || videoData.sections.length > 15) {
-      throw new Error('videoData.sections must have 3-15 items');
+    if (!Array.isArray(videoData.sections) || videoData.sections.length < 1) {
+      throw new Error('videoData.sections must have at least 1 item');
     }
     
     if (!Array.isArray(videoData.transcriptChunks) || videoData.transcriptChunks.length < 1) {

@@ -56,7 +56,46 @@ Before running these tests, ensure:
 
 ## How to Run
 
-### Method 1: Test Runner (Recommended)
+### 🚀 Method 1: Quick Test (RECOMMENDED FOR FIRST-TIME TESTING)
+
+**Best for:** Quick verification after implementing Phase 3.3-3.4
+
+1. **Open `quick-test.html`** in Chrome (as extension page)
+   - Navigate to: `chrome-extension://[YOUR-EXTENSION-ID]/tests/integration/agentic-synthesis-journeys/quick-test.html`
+   - Or drag the file into Chrome browser
+   
+2. **Click "Check System Status"** 
+   - Verifies: Database, Ollama, Services
+   - Shows: Video count, model availability
+   
+3. **Run Quick Tests**
+   - Click test buttons for Depth 1/2/3
+   - See immediate results in output panel
+   
+4. **Try Custom Queries**
+   - Type your own questions
+   - Test with your actual video content
+
+**Benefits:** Interactive UI, instant feedback, easy debugging
+
+---
+
+### 📋 Method 2: Manual Testing Guide
+
+**Best for:** Thorough end-to-end validation
+
+1. **Open `MANUAL-TESTING-GUIDE.md`**
+2. **Follow step-by-step instructions** for each test scenario
+3. **Use actual extension sidepanel** (real user experience)
+4. **Record results** using provided template
+
+**Benefits:** Tests real user workflows, catches UI issues, validates performance
+
+---
+
+### 🧪 Method 3: Automated Test Runner
+
+**Best for:** Regression testing, CI/CD validation
 
 1. Open `tests/integration/run-integration-tests.html` in Chrome
 2. Click individual test buttons or "Run All Tests"
@@ -64,7 +103,11 @@ Before running these tests, ensure:
 
 **Note:** Tests run sequentially with 1s delay between each
 
-### Method 2: Individual Test Files
+---
+
+### 🔧 Method 4: Individual Test Files
+
+**Best for:** Debugging specific scenarios
 
 Open any test file directly in browser console:
 
@@ -73,7 +116,11 @@ Open any test file directly in browser console:
 runJourney2SimpleLookupTest();
 ```
 
-### Method 3: During Development
+---
+
+### 🎯 Method 5: Real User Testing
+
+**Best for:** Final validation before release
 
 Tests can be triggered by actual user actions:
 - **Journey 1:** Save a YouTube video (tests run automatically)
@@ -83,6 +130,29 @@ Tests can be triggered by actual user actions:
 - **Journey 5:** Append to an existing study
 - **Journey 6:** Export a study to markdown
 - **Journey 7:** Use "/power" command
+
+---
+
+## 🎯 Recommended Testing Flow
+
+```
+1. First Time Testing:
+   ├─ Run quick-test.html → Verify system ready
+   ├─ Test Depth 1/2/3 → Check basic functionality
+   └─ Check console logs → Identify issues
+
+2. Thorough Validation:
+   ├─ Follow MANUAL-TESTING-GUIDE.md
+   ├─ Test all 7 user journeys
+   └─ Record results
+
+3. Regression Testing:
+   ├─ Run automated test runner
+   └─ Verify all tests pass
+
+4. Final Check:
+   └─ Real user testing in sidepanel
+```
 
 ## Test Details
 

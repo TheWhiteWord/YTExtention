@@ -564,13 +564,15 @@ If sources don't fully answer the question, say so honestly.`;
     
     switch (level) {
       case 'summary':
+        // searchSummaries returns: { videoId, videoTitle, score }
+        // We need to display title and summary text
         return sources.map((src, i) => 
-          `[Video ${i + 1}] ${src.title}\n${src.summary ? src.summary.slice(0, 500) + '...' : '(No summary)'}`
+          `[Video ${i + 1}] ${src.videoTitle || src.title || 'Untitled'}\n${src.summary ? src.summary.slice(0, 500) + '...' : src.summaryText ? src.summaryText.slice(0, 500) + '...' : '(No summary available)'}`
         ).join('\n\n');
       
       case 'section':
         return sources.map((src, i) => 
-          `[Source ${i + 1}] ${src.videoTitle} - ${src.sectionTitle}\n${src.text}`
+          `[Source ${i + 1}] ${src.videoTitle} - ${src.sectionTitle}\n${src.sectionText || src.text || '(No text)'}`
         ).join('\n\n');
       
       case 'chunk':

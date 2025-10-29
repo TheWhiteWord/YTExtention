@@ -43,7 +43,12 @@ import { TranscriptChunkRepository } from '../models/TranscriptChunkRepository.j
 import { StudyRepository } from '../models/StudyRepository.js';
 
 export class ToolCallingAgent {
-  constructor() {
+  constructor(videoEntryRepo, transcriptChunkRepo, studyRepo) {
+    // Repository instances (create if not provided - for ease of use)
+    this.videoEntryRepo = videoEntryRepo || new VideoEntryRepository();
+    this.transcriptChunkRepo = transcriptChunkRepo || new TranscriptChunkRepository();
+    this.studyRepo = studyRepo || new StudyRepository();
+    
     // Tool definitions in OpenAI-compatible format
     // https://ollama.com/blog/tool-support
     this.tools = [
@@ -407,7 +412,7 @@ export class ToolCallingAgent {
     
     for (const videoId of videoIds) {
       // Get all chunks for this video
-      const videoChunks = await TranscriptChunkRepository.getChunksForVideo(videoId);
+      const videoChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoId);
       
       if (videoChunks.length === 0) {
         continue;
@@ -485,7 +490,7 @@ export class ToolCallingAgent {
     // Get video metadata
     const videoMetadata = {};
     for (const videoId of targetVideoIds) {
-      const video = await VideoEntryRepository.get(videoId);
+      const video = await this.videoEntryRepo.findById(videoId);
       if (video) {
         videoMetadata[videoId] = {
           title: video.title,
@@ -519,8 +524,8 @@ export class ToolCallingAgent {
     if (!title || !content || !sourceVideoIds) {
       throw new Error('create_study requires "title", "content", and "sourceVideoIds" parameters');
     }
-    
-    const studyId = await StudyRepository.create({
+
+    const studyId = await this.studyRepo.create({
       title,
       content,
       sourceVideoIds,
@@ -550,10 +555,8 @@ export class ToolCallingAgent {
     if (!studyId || !additionalContent) {
       throw new Error('append_to_study requires "studyId" and "additionalContent" parameters');
     }
-    
-    const updatedStudy = await StudyRepository.append(studyId, additionalContent, newVideoIds);
-    
-    return {
+
+    const updatedStudy = await this.studyRepo.append(studyId, additionalContent, newVideoIds);    return {
       studyId: updatedStudy.studyId,
       title: updatedStudy.title,
       version: updatedStudy.version,
