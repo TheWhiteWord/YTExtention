@@ -203,13 +203,13 @@ class ChatService {
       );
       
       // === PHASE 5: EXECUTE ADAPTIVE RAG ===
-      if (onProgress) onProgress('processing');
+      if (onProgress) onProgress('analyzing');
       
       if (this.debug) {
         console.log('[ChatService] Executing adaptive RAG...');
       }
       
-      const result = await RAGService.executeWithAdaptiveDepth(question, forceTier, relevantHistory);
+      const result = await RAGService.executeWithAdaptiveDepth(question, forceTier, relevantHistory, onProgress);
       
       const answerText = result.response;
       

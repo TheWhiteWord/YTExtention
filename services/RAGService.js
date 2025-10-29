@@ -281,7 +281,7 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
    * const result = await RAGService.executeWithAdaptiveDepth("What videos discuss power?", 3);
    * // Uses Depth 3 even though query is simple
    */
-  static async executeWithAdaptiveDepth(userQuery, forceTier = null, conversationHistory = []) {
+  static async executeWithAdaptiveDepth(userQuery, forceTier = null, conversationHistory = [], onProgress = null) {
     const startTime = Date.now();
     
     console.log(`🤖 RAG: Starting query execution`);
@@ -290,6 +290,8 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
     
     try {
       // Step 1: Determine tier
+      if (onProgress) onProgress('classifying');
+      
       let tierConfig;
       if (forceTier) {
         // Power Mode: Force specific tier
@@ -307,10 +309,12 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
       const { tier, retrievalLevel, model } = tierConfig;
       
       // Step 2: Ensure model is loaded
+      if (onProgress) onProgress('loading-model');
       console.log(`🤖 RAG: Loading model ${model}...`);
       await ModelTierManager.ensureModelLoaded(tier);
       
       // Step 3: Generate query embedding
+      if (onProgress) onProgress('searching');
       console.log(`🤖 RAG: Generating query embedding...`);
       const queryEmbedding = await EmbeddingService.generateEmbedding(userQuery);
       if (!queryEmbedding) {
@@ -338,6 +342,7 @@ Respond with ONLY the category name (SIMPLE_LOOKUP, CONCEPTUAL_OVERVIEW, or SYNT
       }
       
       // Step 5: Generate response
+      if (onProgress) onProgress('generating');
       console.log(`🤖 RAG: Generating response with ${model}...`);
       const responseData = await this._generateResponse(userQuery, sources, model, retrievalLevel, conversationHistory);
       
