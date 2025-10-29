@@ -33,7 +33,6 @@ class Summarizer {
     
     try {
       const { source, strategy } = this._selectSourceAndStrategy(videoData);
-      console.log(`📊 Summary strategy: ${strategy} (source: ${source})`);
       
       let summary, chapterSummaries, summaryConfidence;
       const summarySources = [source];
@@ -55,7 +54,6 @@ class Summarizer {
         summaryConfidence = result.confidence;
       }
       
-      console.log(`✅ Summary generated (${strategy}): ${summary?.substring(0, 100)}...`);
       
       return {
         summary,
@@ -84,8 +82,6 @@ class Summarizer {
    * @returns {Promise<Object>} Chapter summaries and final summary
    */
   async summarizeByChapters(chapters, transcript) {
-    console.log(`📊 Chapter-aware: Processing ${chapters.length} chapters`);
-    console.log(`📊 Chapters:`, chapters.map(c => c.title));
     
     // Validate chapter quality
     const avgChapterLength = this._calculateAvgChapterLength(chapters);
@@ -96,7 +92,6 @@ class Summarizer {
     
     // Split transcript by chapters
     const chapterSegments = this._splitTranscriptByChapters(chapters, transcript);
-    console.log(`📊 Chapter segments created: ${chapterSegments.length}`);
     
     // Parallel summarization with concurrency control
     const chapterTasks = chapterSegments.map((segment, index) => ({
@@ -124,7 +119,6 @@ class Summarizer {
     });
     
     const chapterSummaries = chapterResults.filter(r => r !== null);
-    console.log(`📊 Chapter summaries generated: ${chapterSummaries.length} (expected ${chapters.length})`);
     
     // Synthesize final summary from chapter summaries
     const finalSummary = await this._synthesizeFinalSummary(chapterSummaries);
@@ -442,7 +436,6 @@ Provide a concise summary (3-5 sentences) capturing the main points.`;
       lengthGuidance = '65-85 sentences (comprehensive coverage of dense content)';
     }
     
-    console.log(`📏 Final synthesis: ${sectionCount} sections, ${totalChars} chars → "${lengthGuidance}"`);
     
     const prompt = `/no_think
 
@@ -464,11 +457,8 @@ Create a DETAILED summary that:
 
 Begin your response with the summary now:`;
     
-    console.log('🔧 Final synthesis prompt:', prompt.substring(0, 300) + '...');
     const response = await this._callOllama(prompt);
-    console.log('🤖 Ollama raw response:', response);
     const extracted = this._extractSummaryText(response);
-    console.log('✅ Extracted summary:', extracted);
     return extracted;
   }
 
@@ -603,18 +593,14 @@ Summary:`;
    * @private
    */
   _extractSummaryText(text) {
-    console.log('🔍 Extraction input length:', text.length);
     
     // With think=false API parameter, Qwen3 should not output <think> blocks at all
     // But keep cleaning logic as defensive measure in case of older Ollama versions
     let cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-    console.log('🧹 After removing think blocks (if any) length:', cleaned.length);
     
     // Remove common prefixes like "Summary:", "Overview:", etc.
     cleaned = cleaned.replace(/^(?:summary|overview|description|about)[:\s]*/i, '').trim();
-    console.log('🧹 After removing prefixes length:', cleaned.length);
     
-    console.log('📝 Returning full cleaned text');
     return this._ensureProperSentence(cleaned);
   }
 

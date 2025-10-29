@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Inspect Transcript Chunks (v8)</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 900px;
+      margin: 40px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #1a1a1a;
+      margin-top: 0;
+    }
+    button {
+      background: #1976d2;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+      margin: 5px;
+    }
+    button:hover {
+      background: #0d47a1;
+    }
+    button.danger {
+      background: #d32f2f;
+    }
+    button.danger:hover {
+      background: #b71c1c;
+    }
+    pre {
+      background: #f9f9f9;
+      padding: 15px;
+      border-radius: 4px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .section {
+      margin: 20px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔍 Transcript Chunks Inspector (Database v8)</h1>
+    
+    <div class="section">
+      <button onclick="inspectChunks()">📊 Inspect Chunks</button>
+      <button onclick="inspectVideos()">📹 Inspect Videos</button>
+      <button class="danger" onclick="clearAllChunks()">🗑️ Clear All Chunks</button>
+    </div>
+
+    <pre id="output">Click "Inspect Chunks" to view transcript chunks...</pre>
+  </div>
+
+  <script>
+    const DB_NAME = 'YouTubeCollections';
+    const DB_VERSION = 8; // CRITICAL: Must match extension version
+
+    function log(message) {
+      const output = document.getElementById('output');
+      output.textContent = message;
+    }
+
+    async function openDatabase() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        
+        request.onsuccess = () => {
+          resolve(request.result);
+        };
+        
+        request.onerror = () => {
+          reject(new Error(`Failed to open database: ${request.error}`));
+        };
+        
+        request.onupgradeneeded = (event) => {
+          // This should NOT happen if extension already created v8
+          log(`⚠️ WARNING: Database upgrade triggered from v${event.oldVersion} to v${event.newVersion}\n\nThis means the database was not properly initialized by the extension!`);
+        };
+      });
+    }
+
+    async function inspectChunks() {
+      try {
+        log('📊 Inspecting transcript chunks...\n');
+        
+        const db = await openDatabase();
+        
+        // Check if store exists
+        if (!db.objectStoreNames.contains('transcriptChunks')) {
+          log('❌ ERROR: transcriptChunks store does not exist!\n\nDatabase version: ' + db.version);
+          db.close();
+          return;
+        }
+        
+        const tx = db.transaction(['transcriptChunks'], 'readonly');
+        const store = tx.objectStore('transcriptChunks');
+        const chunks = await new Promise((resolve, reject) => {
+          const request = store.getAll();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        
+        db.close();
+        
+        let report = '==================================================\n';
+        report += `📊 TRANSCRIPT CHUNKS INSPECTION (Database v${db.version})\n`;
+        report += '==================================================\n\n';
+        
+        report += `📹 TOTAL CHUNKS: ${chunks.length}\n\n`;
+        
+        if (chunks.length === 0) {
+          report += '✅ No transcript chunks found (database is clean)\n';
+          log(report);
+          return;
+        }
+        
+        // Group by videoId
+        const byVideo = {};
+        for (const chunk of chunks) {
+          const videoId = chunk.videoId || 'undefined';
+          if (!byVideo[videoId]) {
+            byVideo[videoId] = [];
+          }
+          byVideo[videoId].push(chunk);
+        }
+        
+        report += `📊 VIDEOS WITH CHUNKS: ${Object.keys(byVideo).length}\n\n`;
+        
+        // Report each video
+        for (const [videoId, videoChunks] of Object.entries(byVideo)) {
+          videoChunks.sort((a, b) => a.chunkNumber - b.chunkNumber);
+          
+          report += `Video: "${videoId}"\n`;
+          report += `  Chunks: ${videoChunks.length}\n`;
+          
+          // Sample first chunk
+          const chunk0 = videoChunks[0];
+          if (chunk0) {
+            report += `  Sample chunk 0:\n`;
+            report += `    Text: "${chunk0.transcriptText?.substring(0, 100)}..."\n`;
+            report += `    Timestamps: ${chunk0.startTimestamp}s - ${chunk0.endTimestamp}s\n`;
+            report += `    Embedding: ${chunk0.embedding ? '✅ ' + chunk0.embedding.length + '-dim' : '❌ Missing'}\n`;
+          }
+          
+          // Sample middle chunk
+          const chunk34 = videoChunks[34];
+          if (chunk34) {
+            report += `  Sample chunk 34:\n`;
+            report += `    Text: "${chunk34.transcriptText?.substring(0, 100)}..."\n`;
+            report += `    Timestamps: ${chunk34.startTimestamp}s - ${chunk34.endTimestamp}s\n`;
+            report += `    Embedding: ${chunk34.embedding ? '✅ ' + chunk34.embedding.length + '-dim' : '❌ Missing'}\n`;
+          }
+          
+          report += '\n';
+        }
+        
+        report += '==================================================\n';
+        report += '📊 SUMMARY:\n';
+        report += `  Total Chunks: ${chunks.length}\n`;
+        report += `  Chunks with Embeddings: ${chunks.filter(c => c.embedding).length}\n`;
+        report += `  Videos: ${Object.keys(byVideo).length}\n`;
+        report += '==================================================\n';
+        
+        log(report);
+        
+      } catch (error) {
+        log(`❌ ERROR: ${error.message}\n\n${error.stack}`);
+      }
+    }
+
+    async function inspectVideos() {
+      try {
+        log('📹 Inspecting video entries...\n');
+        
+        const db = await openDatabase();
+        
+        if (!db.objectStoreNames.contains('videoEntries')) {
+          log('❌ ERROR: videoEntries store does not exist!');
+          db.close();
+          return;
+        }
+        
+        const tx = db.transaction(['videoEntries'], 'readonly');
+        const store = tx.objectStore('videoEntries');
+        const videos = await new Promise((resolve, reject) => {
+          const request = store.getAll();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        
+        db.close();
+        
+        let report = '==================================================\n';
+        report += `📹 VIDEO LIBRARY INSPECTION (Database v${db.version})\n`;
+        report += '==================================================\n\n';
+        
+        report += `📊 TOTAL VIDEOS: ${videos.length}\n\n`;
+        
+        if (videos.length === 0) {
+          report += '✅ No videos found (database is empty)\n';
+          log(report);
+          return;
+        }
+        
+        for (const video of videos) {
+          report += `Video: "${video.title?.substring(0, 80)}..."\n`;
+          report += `  ID: ${video.videoEntryId}\n`;
+          report += `  YouTube ID: ${video.youtubeId}\n`;
+          report += `  Has Embedding: ${video.aiInsights?.hasEmbedding ? '✅' : '❌'}\n`;
+          report += `  Has Chunks: ${video.aiInsights?.hasChunkEmbeddings ? '✅ (' + video.aiInsights?.chunkCount + ')' : '❌'}\n`;
+          report += `  Has Transcript: ${video.transcript ? '✅ (' + video.transcript.length + ' segments)' : '❌'}\n`;
+          report += '\n';
+        }
+        
+        report += '==================================================\n';
+        
+        log(report);
+        
+      } catch (error) {
+        log(`❌ ERROR: ${error.message}\n\n${error.stack}`);
+      }
+    }
+
+    async function clearAllChunks() {
+      if (!confirm('⚠️ This will DELETE ALL transcript chunks!\n\nAre you sure?')) {
+        return;
+      }
+      
+      try {
+        log('🗑️ Clearing all transcript chunks...\n');
+        
+        const db = await openDatabase();
+        
+        const tx = db.transaction(['transcriptChunks'], 'readwrite');
+        const store = tx.objectStore('transcriptChunks');
+        
+        await new Promise((resolve, reject) => {
+          const request = store.clear();
+          request.onsuccess = () => resolve();
+          request.onerror = () => reject(request.error);
+        });
+        
+        db.close();
+        
+        log('✅ All transcript chunks cleared!\n\nRun "Inspect Chunks" to verify.');
+        
+      } catch (error) {
+        log(`❌ ERROR: ${error.message}\n\n${error.stack}`);
+      }
+    }
+  </script>
+</body>
+</html>

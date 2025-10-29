@@ -2937,6 +2937,9 @@ class SidePanelInterface {
     const select = this.elements.saveCollection;
     if (!select) return;
 
+    // Preserve the current selection before repopulating
+    const previousValue = select.value;
+
     select.innerHTML = '';
 
     this.collections.forEach(collection => {
@@ -2952,6 +2955,11 @@ class SidePanelInterface {
     newOption.value = 'new';
     newOption.textContent = '➕ Create New Collection...';
     select.appendChild(newOption);
+
+    // Restore the previous selection if it still exists
+    if (previousValue && Array.from(select.options).some(opt => opt.value === previousValue)) {
+      select.value = previousValue;
+    }
   }
 
   setupAIEnhancementsForSave() {
@@ -3716,22 +3724,11 @@ class SidePanelInterface {
 
     // T028: Use cached extraction data (no re-extraction)
     // All metadata already extracted during loadCurrentVideo() via Priority 1+2+3
-    console.log('✅ Using cached extraction data for Final Review Modal');
-    console.log('   Video ID:', this.videoData.youtubeId);
-    console.log('   Title:', this.videoData.title?.substring(0, 60));
-    console.log('   Description length:', this.videoData.description?.length || 0);
 
     // T032: Mark database write start (will be measured in handlePreviewSave)
     this.performanceLogger.mark('dbWriteStart');
 
     // T028: Gather form data using cached extraction (transcript extraction happens in background)
-    console.log('🔍 Preparing formData - checking this.videoData:', {
-      hasTranscript: !!this.videoData.transcript,
-      transcriptType: Array.isArray(this.videoData.transcript) ? 'Array' : typeof this.videoData.transcript,
-      transcriptSegments: Array.isArray(this.videoData.transcript) ? this.videoData.transcript.length : 'N/A',
-      hasChapters: !!this.videoData.chapters
-    });
-    
     const formData = {
       metadata: {
         youtubeId: this.videoData.youtubeId,
@@ -4043,14 +4040,7 @@ class SidePanelInterface {
    */
   async handlePreviewSave(data) {
     const isEditMode = !!this.currentVideoEntryId;
-    console.log(`💾 ${isEditMode ? 'Updating' : 'Saving'} from preview modal...`, data);
-    console.log('📦 Data from PreviewModal.getData():', JSON.stringify({
-      hasSummary: !!data.summary,
-      summaryLength: data.summary?.length || 0,
-      suggestedCategory: data.suggestedCategory,
-      generatedTagsCount: data.generatedTags?.length || 0,
-      generatedTags: data.generatedTags
-    }, null, 2));
+    console.log(`💾 ${isEditMode ? 'Updating' : 'Saving'} video...`);
 
     const saveBtn = this.elements.saveSubmitBtn;
     const saveText = this.elements.saveSubmitText;
@@ -4067,21 +4057,9 @@ class SidePanelInterface {
       // In edit mode, videoData may be null, so use data.metadata if available
       const sourceData = data.metadata || this.videoData;
       
-      console.log('🔍 Checking transcript in save data:');
-      console.log('   data.metadata exists:', !!data.metadata);
-      console.log('   data.metadata.transcript:', data.metadata?.transcript ? `Array(${data.metadata.transcript.length})` : data.metadata?.transcript);
-      console.log('   sourceData.transcript:', sourceData?.transcript ? `Array(${sourceData.transcript.length})` : sourceData?.transcript);
-      
       if (!sourceData) {
         throw new Error('No video metadata available');
       }
-
-      console.log('🔍 Source data for save:');
-      console.log('   youtubeId:', sourceData.youtubeId);
-      console.log('   durationSeconds:', sourceData.durationSeconds, 'type:', typeof sourceData.durationSeconds);
-      console.log('   thumbnailUrl:', sourceData.thumbnailUrl);
-      console.log('   channelTitle:', sourceData.channelTitle);
-      console.log('   All sourceData keys:', Object.keys(sourceData));
 
       // Prepare formData matching SaveDataValidator.validateInput() expectations
       // Structure: { metadata, userInputs, aiInsights }

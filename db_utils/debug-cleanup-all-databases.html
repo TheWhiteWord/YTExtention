@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Complete Database Cleanup</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 900px;
+      margin: 40px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #1a1a1a;
+      margin-top: 0;
+    }
+    .section {
+      margin: 20px 0;
+      padding: 15px;
+      background: #f9f9f9;
+      border-radius: 4px;
+    }
+    button {
+      background: #1976d2;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+      margin: 5px;
+    }
+    button:hover {
+      background: #0d47a1;
+    }
+    button.danger {
+      background: #d32f2f;
+    }
+    button.danger:hover {
+      background: #b71c1c;
+    }
+    button.warning {
+      background: #f57c00;
+    }
+    button.warning:hover {
+      background: #e65100;
+    }
+    pre {
+      background: #f0f0f0;
+      padding: 15px;
+      border-radius: 4px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.5;
+      max-height: 500px;
+    }
+    .info {
+      color: #1565c0;
+    }
+    .success {
+      color: #2e7d32;
+    }
+    .warning {
+      color: #f57c00;
+    }
+    .error {
+      color: #c62828;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🧹 Complete Database Cleanup Tool</h1>
+    
+    <div class="section">
+      <h2>Step 1: Scan All Databases</h2>
+      <p>This will list all IndexedDB databases in this browser origin, including old versions.</p>
+      <button onclick="scanAllDatabases()">🔍 Scan All Databases</button>
+    </div>
+
+    <div class="section">
+      <h2>Step 2: Inspect Each Version</h2>
+      <p>Once scanned, you can inspect individual database versions to see what data they contain.</p>
+      <button onclick="inspectVersion(1)">Inspect v1</button>
+      <button onclick="inspectVersion(2)">Inspect v2</button>
+      <button onclick="inspectVersion(3)">Inspect v3</button>
+      <button onclick="inspectVersion(4)">Inspect v4</button>
+      <button onclick="inspectVersion(5)">Inspect v5</button>
+      <button onclick="inspectVersion(6)">Inspect v6</button>
+      <button onclick="inspectVersion(7)">Inspect v7</button>
+      <button onclick="inspectVersion(8)">Inspect v8 (Current)</button>
+    </div>
+
+    <div class="section">
+      <h2>Step 3: Nuclear Cleanup</h2>
+      <p class="warning">⚠️ WARNING: This will delete ALL versions of the YouTubeCollections database and recreate only v8.</p>
+      <button class="danger" onclick="nuclearCleanup()">🔥 DELETE ALL & Recreate v8</button>
+      <button class="warning" onclick="deleteAllVersionsOnly()">🗑️ DELETE ALL (No Recreate)</button>
+    </div>
+
+    <pre id="output">Click "Scan All Databases" to begin...</pre>
+  </div>
+
+  <script>
+    const DB_NAME = 'YouTubeCollections';
+    const CURRENT_VERSION = 8;
+
+    function log(message, type = 'info') {
+      const output = document.getElementById('output');
+      output.textContent = message;
+      output.className = type;
+    }
+
+    async function scanAllDatabases() {
+      try {
+        log('🔍 Scanning all IndexedDB databases...\n', 'info');
+        
+        if (!indexedDB.databases) {
+          log('❌ ERROR: Browser does not support indexedDB.databases() API\n\nThis feature requires Chrome 119+ or Edge 119+\n\nAlternative: Use Chrome DevTools → Application → Storage → IndexedDB', 'error');
+          return;
+        }
+        
+        const databases = await indexedDB.databases();
+        
+        let report = '==================================================\n';
+        report += `📊 ALL INDEXEDDB DATABASES\n`;
+        report += '==================================================\n\n';
+        
+        if (databases.length === 0) {
+          report += '✅ No databases found.\n';
+          log(report, 'success');
+          return;
+        }
+        
+        report += `Found ${databases.length} database(s):\n\n`;
+        
+        let ytCollectionsVersions = [];
+        
+        for (const db of databases) {
+          const isYTCollections = db.name === DB_NAME;
+          const isCurrent = isYTCollections && db.version === CURRENT_VERSION;
+          
+          report += `${isYTCollections ? '🎯' : '📦'} ${db.name}\n`;
+          report += `   Version: ${db.version || 'unknown'}`;
+          
+          if (isCurrent) {
+            report += ' ✅ CURRENT VERSION';
+          } else if (isYTCollections) {
+            report += ' ⚠️ OLD VERSION - Should be deleted';
+            ytCollectionsVersions.push(db.version);
+          }
+          
+          report += '\n\n';
+        }
+        
+        report += '==================================================\n';
+        
+        if (ytCollectionsVersions.length > 0) {
+          report += `\n⚠️ WARNING: Found ${ytCollectionsVersions.length} old version(s) of ${DB_NAME}:\n`;
+          report += `   Versions: ${ytCollectionsVersions.join(', ')}\n\n`;
+          report += `These may contain orphaned data and should be deleted.\n`;
+          report += `Use "DELETE ALL & Recreate v8" to clean everything.\n`;
+        } else {
+          const hasCurrentVersion = databases.some(db => db.name === DB_NAME && db.version === CURRENT_VERSION);
+          if (hasCurrentVersion) {
+            report += `\n✅ Only current version (v${CURRENT_VERSION}) exists. Database is clean!\n`;
+          } else {
+            report += `\n⚠️ No ${DB_NAME} database found. Extension may need to be loaded.\n`;
+          }
+        }
+        
+        log(report, ytCollectionsVersions.length > 0 ? 'warning' : 'success');
+        
+      } catch (error) {
+        log(`❌ ERROR: ${error.message}\n\n${error.stack}`, 'error');
+      }
+    }
+
+    async function inspectVersion(version) {
+      try {
+        log(`🔍 Inspecting ${DB_NAME} v${version}...\n`, 'info');
+        
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open(DB_NAME, version);
+          
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(new Error(`Failed to open v${version}: ${request.error}`));
+          
+          request.onupgradeneeded = (event) => {
+            // If upgrade triggered, this version doesn't exist yet
+            event.target.transaction.abort();
+            reject(new Error(`Version ${version} does not exist (would trigger upgrade from v${event.oldVersion})`));
+          };
+        });
+        
+        let report = '==================================================\n';
+        report += `📊 ${DB_NAME} v${version} INSPECTION\n`;
+        report += '==================================================\n\n';
+        
+        const stores = Array.from(db.objectStoreNames);
+        report += `Object Stores (${stores.length}):\n`;
+        
+        if (stores.length === 0) {
+          report += '  (none)\n\n';
+        } else {
+          for (const storeName of stores) {
+            // Count records in each store
+            const tx = db.transaction([storeName], 'readonly');
+            const store = tx.objectStore(storeName);
+            const count = await new Promise((resolve, reject) => {
+              const request = store.count();
+              request.onsuccess = () => resolve(request.result);
+              request.onerror = () => resolve('?');
+            });
+            
+            report += `  📁 ${storeName}: ${count} record(s)\n`;
+          }
+          report += '\n';
+        }
+        
+        // Special check for transcriptChunks
+        if (stores.includes('transcriptChunks')) {
+          const tx = db.transaction(['transcriptChunks'], 'readonly');
+          const store = tx.objectStore('transcriptChunks');
+          const chunks = await new Promise((resolve, reject) => {
+            const request = store.getAll();
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => resolve([]);
+          });
+          
+          const byVideo = {};
+          for (const chunk of chunks) {
+            const videoId = chunk.videoId || 'undefined';
+            if (!byVideo[videoId]) byVideo[videoId] = 0;
+            byVideo[videoId]++;
+          }
+          
+          report += `🧩 Transcript Chunks Breakdown:\n`;
+          report += `   Total: ${chunks.length}\n`;
+          report += `   Videos: ${Object.keys(byVideo).length}\n`;
+          for (const [videoId, count] of Object.entries(byVideo)) {
+            report += `     - ${videoId}: ${count} chunks\n`;
+          }
+          report += '\n';
+        }
+        
+        // Special check for videoEntries
+        if (stores.includes('videoEntries')) {
+          const tx = db.transaction(['videoEntries'], 'readonly');
+          const store = tx.objectStore('videoEntries');
+          const videos = await new Promise((resolve, reject) => {
+            const request = store.getAll();
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => resolve([]);
+          });
+          
+          report += `📹 Video Entries:\n`;
+          if (videos.length === 0) {
+            report += `   (none)\n\n`;
+          } else {
+            for (const video of videos) {
+              report += `   - "${video.title?.substring(0, 60)}..."\n`;
+              report += `     ID: ${video.videoEntryId || video.youtubeId}\n`;
+            }
+            report += '\n';
+          }
+        }
+        
+        report += '==================================================\n';
+        
+        if (version !== CURRENT_VERSION && stores.length > 0) {
+          report += `\n⚠️ This is an OLD version with ${stores.length} store(s) and data.\n`;
+          report += `Recommend deletion to clean up orphaned data.\n`;
+        }
+        
+        db.close();
+        
+        log(report, version === CURRENT_VERSION ? 'success' : 'warning');
+        
+      } catch (error) {
+        log(`ℹ️ Version ${version} does not exist or cannot be opened:\n\n${error.message}`, 'info');
+      }
+    }
+
+    async function deleteAllVersionsOnly() {
+      if (!confirm(`🗑️ DELETE ALL VERSIONS\n\nThis will DELETE the entire "${DB_NAME}" database (all versions).\n\nYou will need to reload the extension to recreate it.\n\nContinue?`)) {
+        return;
+      }
+      
+      try {
+        log('🗑️ Deleting all versions of the database...\n', 'warning');
+        
+        const request = indexedDB.deleteDatabase(DB_NAME);
+        
+        request.onsuccess = () => {
+          log(`✅ Database "${DB_NAME}" completely deleted!\n\nAll versions removed. Reload the extension at chrome://extensions/ to recreate v${CURRENT_VERSION}.`, 'success');
+        };
+        
+        request.onerror = () => {
+          log(`❌ Error deleting database: ${request.error}`, 'error');
+        };
+        
+        request.onblocked = () => {
+          log(`⚠️ Database deletion BLOCKED!\n\nClose all:\n- Extension sidepanels\n- Extension popups\n- DevTools windows\n- Other tabs using the database\n\nThen try again.`, 'error');
+        };
+        
+      } catch (error) {
+        log(`❌ ERROR: ${error.message}`, 'error');
+      }
+    }
+
+    async function nuclearCleanup() {
+      if (!confirm(`🔥 NUCLEAR CLEANUP\n\nThis will:\n1. DELETE the entire "${DB_NAME}" database (ALL versions)\n2. Wait for cleanup\n3. Recreate ONLY v${CURRENT_VERSION} with fresh schema\n\nALL DATA WILL BE LOST.\n\nContinue?`)) {
+        return;
+      }
+      
+      try {
+        log('🔥 Step 1/4: Deleting all database versions...\n', 'warning');
+        
+        const deleteRequest = indexedDB.deleteDatabase(DB_NAME);
+        
+        deleteRequest.onsuccess = async () => {
+          log('🔥 Step 2/4: Database deleted. Clearing caches...\n', 'info');
+          
+          // Clear caches
+          if ('caches' in window) {
+            try {
+              const cacheNames = await caches.keys();
+              await Promise.all(cacheNames.map(name => caches.delete(name)));
+            } catch (e) {
+              console.warn('Could not clear caches:', e);
+            }
+          }
+          
+          log('🔥 Step 3/4: Waiting for cleanup (2 seconds)...\n', 'info');
+          
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          
+          log('🔥 Step 4/4: Creating fresh v8 database...\n', 'info');
+          
+          createFreshV8Database();
+        };
+        
+        deleteRequest.onerror = () => {
+          log(`❌ Error deleting database: ${deleteRequest.error}\n\nTry:\n1. Close all extension tabs/sidepanels\n2. Disable extension\n3. Re-enable extension\n4. Try again`, 'error');
+        };
+        
+        deleteRequest.onblocked = () => {
+          log(`⚠️ Database deletion BLOCKED!\n\nClose all:\n- Extension sidepanels\n- Extension popups  \n- DevTools windows\n- Other tabs using the database\n\nThen try again.`, 'error');
+        };
+        
+      } catch (error) {
+        log(`❌ ERROR: ${error.message}`, 'error');
+      }
+    }
+
+    function createFreshV8Database() {
+      const request = indexedDB.open(DB_NAME, CURRENT_VERSION);
+      
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        
+        log(`🔧 Creating v${CURRENT_VERSION} schema...\n`, 'info');
+        
+        try {
+          // videoEntries store
+          if (!db.objectStoreNames.contains('videoEntries')) {
+            const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
+            store.createIndex('byYoutubeId', 'youtubeId', { unique: true });
+            store.createIndex('byUpdatedAt', 'updatedAt');
+            store.createIndex('byWatchStatus', 'watchStatus');
+            store.createIndex('byCollection', 'collections', { multiEntry: true });
+            store.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
+            store.createIndex('byBookmark', 'uiMetadata.bookmarked');
+            store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
+          }
+          
+          // collections store
+          if (!db.objectStoreNames.contains('collections')) {
+            const store = db.createObjectStore('collections', { keyPath: 'collectionId' });
+            store.createIndex('byName', 'name', { unique: true });
+            store.createIndex('byUpdatedAt', 'updatedAt');
+            store.createIndex('byParentId', 'hierarchy.parentId');
+            store.createIndex('byLevel', 'hierarchy.level');
+          }
+          
+          // categories store
+          if (!db.objectStoreNames.contains('categories')) {
+            const store = db.createObjectStore('categories', { keyPath: 'categoryId' });
+            store.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+            store.createIndex('byUsageCount', 'usageCount');
+            store.createIndex('byCreatedAt', 'createdAt');
+            store.createIndex('byCreatedBy', 'createdBy');
+          }
+          
+          // tags store
+          if (!db.objectStoreNames.contains('tags')) {
+            const store = db.createObjectStore('tags', { keyPath: 'tagId' });
+            store.createIndex('byNormalizedName', 'normalizedName', { unique: true });
+            store.createIndex('byUsageCount', 'usageCount');
+            store.createIndex('byLastUsed', 'lastUsed');
+            store.createIndex('byCreatedBy', 'createdBy');
+          }
+          
+          // userQueries store
+          if (!db.objectStoreNames.contains('userQueries')) {
+            const store = db.createObjectStore('userQueries', { keyPath: 'queryId' });
+            store.createIndex('bySession', 'sessionId');
+            store.createIndex('byIntent', 'intent');
+            store.createIndex('byCreatedAt', 'createdAt');
+          }
+          
+          // knowledgeConnections store
+          if (!db.objectStoreNames.contains('knowledgeConnections')) {
+            const store = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
+            store.createIndex('bySource', 'sourceVideoId');
+            store.createIndex('byTarget', 'targetVideoId');
+            store.createIndex('byStrength', 'relationship.strength');
+            store.createIndex('byType', 'connectionType');
+          }
+          
+          // uiState store
+          if (!db.objectStoreNames.contains('uiState')) {
+            const store = db.createObjectStore('uiState', { keyPath: 'userId' });
+            store.createIndex('byLastActive', 'lastActive');
+          }
+          
+          // preferences store
+          if (!db.objectStoreNames.contains('preferences')) {
+            db.createObjectStore('preferences', { keyPath: 'id' });
+          }
+          
+          // conversations store (Phase 8)
+          if (!db.objectStoreNames.contains('conversations')) {
+            const store = db.createObjectStore('conversations', { keyPath: 'sessionId' });
+            store.createIndex('createdAt', 'createdAt', { unique: false });
+            store.createIndex('status', 'status', { unique: false });
+            store.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
+          }
+          
+          // messages store (Phase 8)
+          if (!db.objectStoreNames.contains('messages')) {
+            const store = db.createObjectStore('messages', { keyPath: 'messageId' });
+            store.createIndex('sessionId', 'sessionId', { unique: false });
+            store.createIndex('timestamp', 'timestamp', { unique: false });
+            store.createIndex('senderType', 'senderType', { unique: false });
+          }
+          
+          // transcriptChunks store (Phase 8)
+          if (!db.objectStoreNames.contains('transcriptChunks')) {
+            const store = db.createObjectStore('transcriptChunks', { keyPath: ['videoId', 'chunkNumber'] });
+            store.createIndex('videoId', 'videoId', { unique: false });
+            store.createIndex('extractionDate', 'extractionDate', { unique: false });
+          }
+          
+          // studies store (Phase 8)
+          if (!db.objectStoreNames.contains('studies')) {
+            const store = db.createObjectStore('studies', { keyPath: 'studyId' });
+            store.createIndex('byCreatedAt', 'createdAt');
+            store.createIndex('byUpdatedAt', 'updatedAt');
+            store.createIndex('byStatus', 'status');
+          }
+          
+        } catch (error) {
+          log(`❌ Error creating stores: ${error.message}`, 'error');
+        }
+      };
+      
+      request.onsuccess = (event) => {
+        const db = event.target.result;
+        const stores = Array.from(db.objectStoreNames);
+        
+        let report = `✅ Database v${CURRENT_VERSION} created successfully!\n\n`;
+        report += `Object Stores (${stores.length}):\n`;
+        stores.forEach(store => {
+          report += `  ✅ ${store}\n`;
+        });
+        report += `\n==================================================\n`;
+        report += `🎉 CLEANUP COMPLETE!\n`;
+        report += `==================================================\n\n`;
+        report += `All old database versions deleted.\n`;
+        report += `Fresh v${CURRENT_VERSION} database created.\n\n`;
+        report += `Next steps:\n`;
+        report += `1. Reload extension at chrome://extensions/\n`;
+        report += `2. Open sidepanel and save a video\n`;
+        report += `3. Verify chunks are created correctly\n`;
+        
+        db.close();
+        
+        log(report, 'success');
+      };
+      
+      request.onerror = () => {
+        log(`❌ Error creating database: ${request.error}`, 'error');
+      };
+    }
+
+    // Auto-scan on load
+    window.addEventListener('load', () => {
+      setTimeout(() => scanAllDatabases(), 100);
+    });
+  </script>
+</body>
+</html>

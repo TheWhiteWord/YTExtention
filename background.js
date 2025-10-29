@@ -984,13 +984,15 @@ class YouTubeCollectionsBackground {
       // 7. Save transcript chunks with embeddings (depth 3 search)
       if (transformed.transcript) {
         console.log('📝 Starting transcript chunk processing...');
-        this.saveTranscriptChunks(entry.videoEntryId, transformed.transcript)
-          .then(() => console.log('✅ Transcript chunk processing complete'))
-          .catch(err => {
-            console.error('❌ Transcript chunk saving failed:', err);
-            console.error('Stack trace:', err.stack);
-            saveLogger.error('❌', 'Transcript chunk saving failed', err.message);
-          });
+        try {
+          await this.saveTranscriptChunks(entry.videoEntryId, transformed.transcript);
+          console.log('✅ Transcript chunk processing complete');
+        } catch (err) {
+          console.error('❌ Transcript chunk saving failed:', err);
+          console.error('Stack trace:', err.stack);
+          saveLogger.error('❌', 'Transcript chunk saving failed', err.message);
+          // Don't throw - video is already saved, chunks are optional for now
+        }
       } else {
         console.log('⚠️ No transcript data available for chunk processing');
       }
@@ -1025,6 +1027,13 @@ class YouTubeCollectionsBackground {
   async saveTranscriptChunks(videoEntryId, transcript) {
     try {
       console.log(`📝 Saving transcript chunks for video ${videoEntryId}...`);
+      
+      // Check if chunks already exist for this video to prevent duplicates
+      const existingChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntryId);
+      if (existingChunks && existingChunks.length > 0) {
+        console.log(`⚠️ Transcript chunks already exist for video ${videoEntryId} (${existingChunks.length} chunks), skipping...`);
+        return;
+      }
       
       // Extract transcript segments with timestamps
       let transcriptSegments = [];
@@ -1086,8 +1095,6 @@ class YouTubeCollectionsBackground {
         });
       }
 
-      console.log(`📊 Created ${chunks.length} transcript chunks (avg ${Math.round(transcriptText.length / chunks.length)} chars/chunk)`);
-
       // Generate embeddings for each chunk using static method
       const embeddedChunks = [];
       
@@ -1108,17 +1115,12 @@ class YouTubeCollectionsBackground {
             extractionDate: Date.now(),
             language: 'en' // TODO: Detect language
           });
-          
-          if ((i + 1) % 10 === 0) {
-            console.log(`🔢 Generated ${i + 1}/${chunks.length} embeddings...`);
-          }
         } catch (error) {
-          console.error(`❌ Failed to generate embedding for chunk ${i}:`, error);
-          // Continue with other chunks even if one fails
+          console.error(`❌ Chunk ${i} embedding failed:`, error.message);
         }
       }
 
-      console.log(`✅ Generated ${embeddedChunks.length}/${chunks.length} embeddings`);
+      console.log(`✅ Generated ${embeddedChunks.length}/${chunks.length} transcript chunk embeddings`);
 
       // Save chunks to database
       let savedCount = 0;
@@ -1127,11 +1129,13 @@ class YouTubeCollectionsBackground {
           await this.transcriptChunkRepo.saveChunk(chunk);
           savedCount++;
         } catch (error) {
-          console.error(`❌ Failed to save chunk ${chunk.chunkNumber}:`, error);
+          console.error(`❌ Chunk ${chunk.chunkNumber} save failed:`, error.message);
         }
       }
 
-      console.log(`✅ Saved ${savedCount}/${embeddedChunks.length} transcript chunks with embeddings`);
+      if (savedCount > 0) {
+        console.log(`✅ Saved ${savedCount} transcript chunks`);
+      }
 
     } catch (error) {
       console.error('❌ Error saving transcript chunks:', error);

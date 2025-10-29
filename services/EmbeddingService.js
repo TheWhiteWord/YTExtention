@@ -137,7 +137,6 @@ export class EmbeddingService {
     }
 
     const avgChunkSize = Math.round(text.length / chunks.length);
-    console.log(`🔢 Embedding: Split ${text.length} chars → ${chunks.length} chunks (avg ${avgChunkSize} chars/chunk)`);
     
     return chunks.length > 0 ? chunks : [text];
   }
@@ -159,7 +158,6 @@ export class EmbeddingService {
       return [];
     }
 
-    console.log(`🔢 Embedding: Generating ${chunks.length} chunk embeddings...`);
     const startTime = Date.now();
 
     const embeddings = [];
@@ -177,7 +175,6 @@ export class EmbeddingService {
     }
 
     const elapsed = Date.now() - startTime;
-    console.log(`🔢 Embedding: Generated ${successCount}/${chunks.length} embeddings in ${elapsed}ms (${Math.round(elapsed / chunks.length)}ms/chunk)`);
 
     return embeddings;
   }
@@ -206,7 +203,6 @@ export class EmbeddingService {
     const magnitude = Math.sqrt(sumSquares);
     
     const isNormalized = Math.abs(magnitude - 1.0) < 0.01;
-    console.log(`🔢 Embedding: magnitude=${magnitude.toFixed(4)}, normalized=${isNormalized}`);
     
     return isNormalized;
   }
@@ -260,7 +256,6 @@ export class EmbeddingService {
       throw new Error('videoData.transcriptChunks must have at least 1 item');
     }
     
-    console.log(`🔢 Multi-level embedding: Generating for ${videoData.sections.length} sections, ${videoData.transcriptChunks.length} chunks`);
     const startTime = Date.now();
     
     try {
@@ -309,7 +304,6 @@ export class EmbeddingService {
       }
       
       const elapsed = Date.now() - startTime;
-      console.log(`✅ Multi-level embedding: Generated ${1 + sectionEmbeddings.length + chunkEmbeddings.length} embeddings in ${elapsed}ms`);
       
       return {
         summaryEmbedding: normalizedSummary,

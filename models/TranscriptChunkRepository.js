@@ -74,7 +74,6 @@ export class TranscriptChunkRepository extends BaseRepository {
     try {
       await db.put('transcriptChunks', chunk);
       
-      this._log('saveChunk', `Saved chunk ${chunk.videoId}[${chunk.chunkNumber}] with embedding`);
       return chunk;
       
     } catch (error) {
