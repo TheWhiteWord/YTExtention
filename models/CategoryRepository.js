@@ -26,7 +26,7 @@ import { Category } from './Category.js';
  */
 export class CategoryRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 7); // Phase 8: Updated to match conversational chat schema
+    super('YouTubeCollections', 8); // Phase 8: Added studies store, fixed collections store creation
   }
 
   /**

@@ -385,7 +385,11 @@ class VideoEntryRepository {
       console.log('✅ Enhanced video entry created:', videoEntry.title);
       console.log('📊 AI Insights stored:', JSON.stringify({
         suggestedCategoryId: videoEntry.aiInsights.suggestedCategoryId,
-        suggestedTagIds: videoEntry.aiInsights.suggestedTagIds
+        suggestedTagIds: videoEntry.aiInsights.suggestedTagIds,
+        hasEmbedding: !!videoEntry.embedding,
+        embeddingDimensions: videoEntry.embedding?.length || 0,
+        hasChunkEmbeddings: !!videoEntry.chunkEmbeddings,
+        chunkCount: videoEntry.chunkEmbeddings?.length || 0
       }, null, 2));
     } catch (error) {
       console.error('❌ Failed to save video entry to IndexedDB:', error);
@@ -1324,12 +1328,18 @@ class VideoEntryRepository {
       return null; // Empty array treated as null
     }
     
-    // Validate each embedding
+    // Validate each embedding (convert Arrays to Float32Array for Chrome message passing)
+    const validatedEmbeddings = [];
     for (let i = 0; i < chunkEmbeddings.length; i++) {
-      const embedding = chunkEmbeddings[i];
+      let embedding = chunkEmbeddings[i];
+      
+      // Convert Array to Float32Array (Chrome message passing deserializes TypedArrays as Arrays)
+      if (Array.isArray(embedding)) {
+        embedding = new Float32Array(embedding);
+      }
       
       if (!(embedding instanceof Float32Array)) {
-        throw new Error(`Chunk embedding ${i} must be Float32Array`);
+        throw new Error(`Chunk embedding ${i} must be Float32Array or Array, got ${typeof embedding} (${embedding?.constructor?.name})`);
       }
       
       if (embedding.length !== 768) {
@@ -1342,9 +1352,11 @@ class VideoEntryRepository {
           throw new Error(`Invalid value in chunk ${i} at index ${j}: ${embedding[j]}`);
         }
       }
+      
+      validatedEmbeddings.push(embedding);
     }
     
-    return chunkEmbeddings;
+    return validatedEmbeddings;
   }
 
   /**

@@ -17,7 +17,7 @@ import { BaseRepository } from './BaseRepository.js';
 
 export class TranscriptChunkRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 7);
+    super('YouTubeCollections', 8); // Phase 8: Added studies store, fixed collections store creation
   }
 
   /**

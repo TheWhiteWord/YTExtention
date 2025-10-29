@@ -3683,6 +3683,37 @@ class SidePanelInterface {
       await this.initPreviewModal();
     }
 
+    // T008: Extract transcript BEFORE creating formData (required for depth 3 semantic search)
+    // Only extract if not already cached
+    if (!this.videoData.transcript) {
+      try {
+        console.log('📝 Extracting transcript for depth 3 semantic search...');
+        const [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (currentTab) {
+          const transcriptResponse = await chrome.tabs.sendMessage(currentTab.id, {
+            kind: 'extract-video-metadata',
+            payload: { 
+              timestamp: new Date().toISOString(),
+              includeTranscript: true,
+              includeChapters: true
+            }
+          });
+          
+          if (transcriptResponse?.success && transcriptResponse.data) {
+            this.videoData.transcript = transcriptResponse.data.transcript || null;
+            this.videoData.chapters = transcriptResponse.data.chapters || null;
+            console.log('✅ Transcript extracted:', {
+              segments: this.videoData.transcript?.length || 0,
+              chapters: this.videoData.chapters?.length || 0
+            });
+          }
+        }
+      } catch (error) {
+        console.warn('⚠️ Failed to extract transcript:', error);
+        // Continue without transcript
+      }
+    }
+
     // T028: Use cached extraction data (no re-extraction)
     // All metadata already extracted during loadCurrentVideo() via Priority 1+2+3
     console.log('✅ Using cached extraction data for Final Review Modal');
@@ -3694,6 +3725,13 @@ class SidePanelInterface {
     this.performanceLogger.mark('dbWriteStart');
 
     // T028: Gather form data using cached extraction (transcript extraction happens in background)
+    console.log('🔍 Preparing formData - checking this.videoData:', {
+      hasTranscript: !!this.videoData.transcript,
+      transcriptType: Array.isArray(this.videoData.transcript) ? 'Array' : typeof this.videoData.transcript,
+      transcriptSegments: Array.isArray(this.videoData.transcript) ? this.videoData.transcript.length : 'N/A',
+      hasChapters: !!this.videoData.chapters
+    });
+    
     const formData = {
       metadata: {
         youtubeId: this.videoData.youtubeId,
@@ -4029,6 +4067,11 @@ class SidePanelInterface {
       // In edit mode, videoData may be null, so use data.metadata if available
       const sourceData = data.metadata || this.videoData;
       
+      console.log('🔍 Checking transcript in save data:');
+      console.log('   data.metadata exists:', !!data.metadata);
+      console.log('   data.metadata.transcript:', data.metadata?.transcript ? `Array(${data.metadata.transcript.length})` : data.metadata?.transcript);
+      console.log('   sourceData.transcript:', sourceData?.transcript ? `Array(${sourceData.transcript.length})` : sourceData?.transcript);
+      
       if (!sourceData) {
         throw new Error('No video metadata available');
       }
@@ -4053,7 +4096,10 @@ class SidePanelInterface {
           thumbnailUrl: sourceData.thumbnailUrl || 
                        `https://img.youtube.com/vi/${sourceData.youtubeId}/maxresdefault.jpg`,
           canonicalUrl: sourceData.canonicalUrl || 
-                       `https://www.youtube.com/watch?v=${sourceData.youtubeId}`
+                       `https://www.youtube.com/watch?v=${sourceData.youtubeId}`,
+          // Include transcript and chapters for depth 3 semantic search
+          transcript: sourceData.transcript || null,
+          chapters: sourceData.chapters || null
         },
         userInputs: {
           collections: data.collections || [this.elements.saveCollection.value],
@@ -4117,12 +4163,13 @@ class SidePanelInterface {
             2500 // Balanced chunk size (~625 tokens, 31% of 2K limit)
           );
           
-          // Filter out failed embeddings
+          // Filter out failed embeddings and convert Float32Array to Array for Chrome message passing
           const validEmbeddings = [];
           const validChunks = [];
           for (let i = 0; i < embeddings.length; i++) {
             if (embeddings[i] !== null) {
-              validEmbeddings.push(embeddings[i]);
+              // Convert Float32Array to regular Array (Chrome doesn't preserve TypedArray types)
+              validEmbeddings.push(Array.from(embeddings[i]));
               validChunks.push(chunks[i]);
             }
           }

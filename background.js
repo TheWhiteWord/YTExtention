@@ -980,6 +980,21 @@ class YouTubeCollectionsBackground {
       }
 
       saveLogger.success(`Video saved successfully: ${entry.title}`, { videoEntryId: entry.videoEntryId });
+      
+      // 7. Save transcript chunks with embeddings (depth 3 search)
+      if (transformed.transcript) {
+        console.log('📝 Starting transcript chunk processing...');
+        this.saveTranscriptChunks(entry.videoEntryId, transformed.transcript)
+          .then(() => console.log('✅ Transcript chunk processing complete'))
+          .catch(err => {
+            console.error('❌ Transcript chunk saving failed:', err);
+            console.error('Stack trace:', err.stack);
+            saveLogger.error('❌', 'Transcript chunk saving failed', err.message);
+          });
+      } else {
+        console.log('⚠️ No transcript data available for chunk processing');
+      }
+      
       saveLogger.groupEnd();
 
       // Trigger AI processing in background if needed
@@ -997,6 +1012,130 @@ class YouTubeCollectionsBackground {
       saveLogger.error('❌', 'Save workflow failed', error.message);
       saveLogger.groupEnd();
       return { success: false, errors: [error.message] };
+    }
+  }
+
+  /**
+   * Save transcript chunks with embeddings for depth 3 semantic search
+   * Chunks the transcript, generates embeddings, and saves to transcriptChunks store
+   * 
+   * @param {string} videoEntryId - Video entry ID
+   * @param {Array|string} transcript - Transcript data (array of segments or text)
+   */
+  async saveTranscriptChunks(videoEntryId, transcript) {
+    try {
+      console.log(`📝 Saving transcript chunks for video ${videoEntryId}...`);
+      
+      // Extract transcript segments with timestamps
+      let transcriptSegments = [];
+      if (Array.isArray(transcript)) {
+        transcriptSegments = transcript.map(seg => ({
+          text: seg.text || seg,
+          start: seg.start || 0,
+          duration: seg.duration || 0
+        }));
+      } else if (typeof transcript === 'string') {
+        // Plain string without timestamps
+        transcriptSegments = [{ text: transcript, start: 0, duration: 0 }];
+      } else {
+        console.warn('⚠️ Invalid transcript format, skipping chunk saving');
+        return;
+      }
+
+      const transcriptText = transcriptSegments.map(seg => seg.text).join(' ');
+      
+      if (!transcriptText || transcriptText.length < 100) {
+        console.log('⚠️ Transcript too short, skipping chunk saving');
+        return;
+      }
+
+      // Chunk the transcript (500-1000 chars per chunk for optimal embedding)
+      const chunkSize = 800;
+      const chunks = [];
+      let currentChunk = { text: '', segments: [], chunkNumber: 0 };
+      let chunkNumber = 0;
+      
+      // Group segments into chunks by character count
+      for (const segment of transcriptSegments) {
+        const segmentText = segment.text;
+        
+        // If adding this segment would exceed chunk size, finalize current chunk
+        if (currentChunk.text.length > 0 && currentChunk.text.length + segmentText.length > chunkSize) {
+          chunks.push({
+            chunkNumber: chunkNumber++,
+            text: currentChunk.text.trim(),
+            startTimestamp: currentChunk.segments[0]?.start || 0,
+            endTimestamp: (currentChunk.segments[currentChunk.segments.length - 1]?.start || 0) + 
+                         (currentChunk.segments[currentChunk.segments.length - 1]?.duration || 0.1)
+          });
+          currentChunk = { text: segmentText, segments: [segment], chunkNumber };
+        } else {
+          currentChunk.text += (currentChunk.text ? ' ' : '') + segmentText;
+          currentChunk.segments.push(segment);
+        }
+      }
+      
+      // Add final chunk
+      if (currentChunk.text.trim()) {
+        chunks.push({
+          chunkNumber: chunkNumber++,
+          text: currentChunk.text.trim(),
+          startTimestamp: currentChunk.segments[0]?.start || 0,
+          endTimestamp: (currentChunk.segments[currentChunk.segments.length - 1]?.start || 0) + 
+                       (currentChunk.segments[currentChunk.segments.length - 1]?.duration || 0.1)
+        });
+      }
+
+      console.log(`📊 Created ${chunks.length} transcript chunks (avg ${Math.round(transcriptText.length / chunks.length)} chars/chunk)`);
+
+      // Generate embeddings for each chunk using static method
+      const embeddedChunks = [];
+      
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
+        
+        try {
+          // Generate embedding for this chunk using static method
+          const embedding = await EmbeddingService.generateEmbedding(chunk.text);
+          
+          embeddedChunks.push({
+            videoId: videoEntryId,
+            chunkNumber: chunk.chunkNumber,
+            transcriptText: chunk.text,
+            startTimestamp: chunk.startTimestamp,
+            endTimestamp: chunk.endTimestamp,
+            embedding: embedding,
+            extractionDate: Date.now(),
+            language: 'en' // TODO: Detect language
+          });
+          
+          if ((i + 1) % 10 === 0) {
+            console.log(`🔢 Generated ${i + 1}/${chunks.length} embeddings...`);
+          }
+        } catch (error) {
+          console.error(`❌ Failed to generate embedding for chunk ${i}:`, error);
+          // Continue with other chunks even if one fails
+        }
+      }
+
+      console.log(`✅ Generated ${embeddedChunks.length}/${chunks.length} embeddings`);
+
+      // Save chunks to database
+      let savedCount = 0;
+      for (const chunk of embeddedChunks) {
+        try {
+          await this.transcriptChunkRepo.saveChunk(chunk);
+          savedCount++;
+        } catch (error) {
+          console.error(`❌ Failed to save chunk ${chunk.chunkNumber}:`, error);
+        }
+      }
+
+      console.log(`✅ Saved ${savedCount}/${embeddedChunks.length} transcript chunks with embeddings`);
+
+    } catch (error) {
+      console.error('❌ Error saving transcript chunks:', error);
+      throw error;
     }
   }
 
