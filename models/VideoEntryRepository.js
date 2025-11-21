@@ -627,6 +627,14 @@ class VideoEntryRepository extends BaseRepository {
   }
 
   /**
+   * Get all video entries
+   */
+  async getAll() {
+    const db = await this.getDatabase();
+    return await db.getAll('videoEntries');
+  }
+
+  /**
    * Search videos (full text search from original)
    */
   async search(query, filters = {}) {
@@ -833,3 +841,5 @@ class VideoEntryRepository extends BaseRepository {
     return videos.filter(v => v !== null && v !== undefined);
   }
 }
+
+export { VideoEntryRepository };

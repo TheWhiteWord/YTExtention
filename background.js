@@ -1141,9 +1141,7 @@ class YouTubeCollectionsBackground {
               const chunk = transcriptChunks[i];
               const chunkEmbedding = embeddings.chunkEmbeddings[i];
               if (chunkEmbedding && !chunk.embedding) { // Only update if not already embedded
-                await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                  embedding: chunkEmbedding
-                });
+                await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
               }
             }
             console.log('✅ Chunk embeddings updated');
@@ -1537,9 +1535,7 @@ Format your response clearly.`;
               const chunk = transcriptChunks[i];
               const chunkEmbedding = embeddings.chunkEmbeddings[i];
               if (chunkEmbedding && !chunk.embedding) {
-                await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                  embedding: chunkEmbedding
-                });
+                await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
               }
             }
           }
@@ -1656,9 +1652,7 @@ Format your response clearly.`;
                       const chunk = transcriptChunks[i];
                       const chunkEmbedding = embeddings.chunkEmbeddings[i];
                       if (chunkEmbedding && !chunk.embedding) {
-                        await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                          embedding: chunkEmbedding
-                        });
+                        await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
                       }
                     }
                   }
@@ -1769,9 +1763,7 @@ Format your response clearly.`;
                     const chunk = transcriptChunks[i];
                     const chunkEmbedding = embeddings.chunkEmbeddings[i];
                     if (chunkEmbedding && !chunk.embedding) {
-                      await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                        embedding: chunkEmbedding
-                      });
+                      await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
                     }
                   }
                 }
@@ -1882,9 +1874,7 @@ Format your response clearly.`;
                         const chunk = transcriptChunks[i];
                         const chunkEmbedding = embeddings.chunkEmbeddings[i];
                         if (chunkEmbedding && !chunk.embedding) {
-                          await this.transcriptChunkRepo.updateChunk(chunk.id, {
-                            embedding: chunkEmbedding
-                          });
+                          await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
                         }
                       }
                     }
