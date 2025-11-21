@@ -97,7 +97,7 @@ export class SaveTab {
     });
     
     // Initialize modal
-    await this.previewModal.init();
+    // PreviewModal initializes itself in constructor
     this.sidePanel.previewModal = this.previewModal; // Expose to sidePanel if needed
   }
 

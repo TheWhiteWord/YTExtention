@@ -141,6 +141,21 @@ class SidePanelInterface {
     this.init();
   }
 
+  async initChatComponents() {
+    // Initialize chat tab if available
+    if (this.chatTab) {
+      // Chat tab initialization is handled in its own init method
+      // but we can do any cross-component setup here if needed
+      console.log('Chat components initialized');
+    }
+    
+    // Initialize agent tab if available
+    if (this.agentTab) {
+      // Agent tab initialization is handled in its own init method
+      console.log('Agent components initialized');
+    }
+  }
+
   async init() {
     console.log('Initializing Side Panel Interface...');
     
@@ -347,6 +362,14 @@ class SidePanelInterface {
     document.getElementById('settingsBtn').addEventListener('click', 
       () => this.openSettings()
     );
+
+    // Mode toggle
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const mode = e.target.dataset.mode;
+        this.switchTab(mode);
+      });
+    });
   }
 
   setupMessaging() {
@@ -557,8 +580,6 @@ class SidePanelInterface {
     if (connected) {
       indicator.classList.add('ai-status-indicator--connected');
       text.textContent = 'AI Features: Active';
-      // Enable chat interface if AI is available
-      this.enableChatInterface();
     } else {
       indicator.classList.add('ai-status-indicator--disconnected');
       text.textContent = 'AI Features: Ollama Not Connected';
@@ -595,13 +616,31 @@ class SidePanelInterface {
   }
 
   switchTab(tabName) {
+    // Handle Mode Toggle Visibility
+    const modeToggleContainer = document.getElementById('modeToggleContainer');
+    const isAiMode = tabName === 'chat' || tabName === 'agent';
+    
+    if (modeToggleContainer) {
+      modeToggleContainer.style.display = isAiMode ? 'flex' : 'none';
+    }
+
     // Update active tab button
     document.querySelectorAll('.sidepanel-tab').forEach(tab => {
       tab.classList.remove('active');
-      if (tab.dataset.tab === tabName) {
+      // If in AI mode (chat or agent), keep the "Chat" tab active
+      if (isAiMode && tab.dataset.tab === 'chat') {
+        tab.classList.add('active');
+      } else if (tab.dataset.tab === tabName) {
         tab.classList.add('active');
       }
     });
+
+    // Update active mode button if in AI mode
+    if (isAiMode) {
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === tabName);
+      });
+    }
 
     // Update active tab pane
     document.querySelectorAll('.tab-pane').forEach(pane => {
