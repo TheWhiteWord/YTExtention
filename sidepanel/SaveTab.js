@@ -21,8 +21,19 @@ export class SaveTab {
 
   async init() {
     this.setupEventListeners();
+    this.setupMessageListeners();
     this.setupFormStatePreservation();
     await this.initPreviewModal();
+  }
+
+  setupMessageListeners() {
+    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      if (message.kind === 'ai-progress') {
+        if (this.previewModal && this.previewModal.isOpenState()) {
+          this.previewModal.setLoading(true, message.payload.message);
+        }
+      }
+    });
   }
 
   async checkYouTubeContext() {
@@ -37,15 +48,6 @@ export class SaveTab {
       }
     } catch (error) {
       console.error('Error checking YouTube context:', error);
-    }
-  }
-
-  async checkYouTubeContextForUrlChange(tabId, changeInfo, tab) {
-    if (tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
-      console.log('📺 URL changed to YouTube video, reloading data');
-      await this.loadCurrentVideo(tab);
-    } else {
-      this.showSaveNotYoutube();
     }
   }
 
@@ -93,7 +95,10 @@ export class SaveTab {
     this.previewModal = new PreviewModal({
       onSave: (data) => this.handlePreviewSave(data),
       onCancel: () => this.handlePreviewCancel(),
-      onRegenerate: (field, feedback) => this.handlePreviewRegenerate(field, feedback)
+      onRegenerate: (field, feedback) => this.handlePreviewRegenerate(field, feedback),
+      categoryRepository: this.sidePanel.categoryRepository,
+      tagRepository: this.sidePanel.tagRepository,
+      collectionRepository: this.sidePanel.collectionRepository
     });
     
     // Initialize modal
@@ -107,7 +112,12 @@ export class SaveTab {
       
       // Extract video ID
       const url = new URL(tab.url);
-      const videoId = url.searchParams.get('v');
+      let videoId = url.searchParams.get('v');
+      
+      // Handle short URLs
+      if (!videoId && tab.url.includes('youtu.be/')) {
+        videoId = url.pathname.slice(1);
+      }
       
       if (!videoId) {
         this.showSaveNotYoutube();
@@ -125,6 +135,7 @@ export class SaveTab {
 
       if (metadata) {
         this.videoData = metadata;
+        this.videoData.youtubeId = videoId;
         this.videoData.isSaved = response?.saved || false;
         this.videoData.savedEntryId = response?.entryId || null;
         
@@ -157,6 +168,7 @@ export class SaveTab {
     if (this.elements.saveVideoThumbnail) {
       const thumbnailUrl = videoData.thumbnailUrl || `https://img.youtube.com/vi/${videoData.youtubeId}/mqdefault.jpg`;
       this.elements.saveVideoThumbnail.src = thumbnailUrl;
+      this.elements.saveVideoThumbnail.style.display = 'block';
     }
 
     // Update button state if already saved
@@ -187,7 +199,7 @@ export class SaveTab {
     // Add default collections
     this.sidePanel.collections.forEach(collection => {
       const option = document.createElement('option');
-      option.value = collection.id;
+      option.value = collection.collectionId || collection.id;
       option.textContent = collection.name;
       select.appendChild(option);
     });
@@ -254,6 +266,65 @@ export class SaveTab {
     
     await this.previewModal.populate(formData);
     this.previewModal.open();
+
+    // Trigger AI generation if connected
+    if (this.sidePanel.ollamaStatus.connected) {
+      this.generatePreviewInsights(this.videoData);
+    }
+  }
+
+  async generatePreviewInsights(videoData) {
+    if (!this.previewModal || !this.previewModal.isOpenState()) return;
+
+    // Don't block the UI, just show loading in the AI sections if possible
+    // But PreviewModal.setLoading covers the whole modal. 
+    // Maybe we just let it run in background and update fields?
+    // The user said "missing generated elements", so they probably want to see them appear.
+    
+    // Let's show a non-blocking loading state if possible, or just the banner
+    this.previewModal.showBanner('info', 'Generating AI insights...');
+
+    try {
+      const response = await this.sidePanel.sendMessage({
+        kind: 'generate-preview-insights',
+        payload: {
+          videoMetadata: videoData,
+          userContext: {
+            naturalInput: this.elements.saveNaturalLanguageInput?.value || ''
+          }
+        }
+      });
+
+      if (response.success && response.insights) {
+        this.previewModal.hideBanner();
+        
+        // Update local video data with transcript if returned
+        if (response.transcript && this.videoData) {
+          console.log(`📝 Updating local video data with fetched transcript (${response.transcript.length} segments)`);
+          this.videoData.transcript = response.transcript;
+        }
+        
+        if (response.insights.summary) {
+          this.previewModal.setSummary(response.insights.summary);
+        }
+        
+        if (response.insights.suggestedCategoryName) {
+          this.previewModal.setAISuggestedCategory(response.insights.suggestedCategoryName);
+        }
+        
+        if (response.insights.suggestedTagNames) {
+          this.previewModal.setAISuggestedTags(response.insights.suggestedTagNames);
+        }
+        
+        this.previewModal.showBanner('success', 'AI insights generated!');
+        setTimeout(() => this.previewModal.hideBanner(), 3000);
+      }
+    } catch (error) {
+      console.error('Error generating preview insights:', error);
+      this.previewModal.showBanner('error', 'Failed to generate AI insights');
+    } finally {
+      this.previewModal.setLoading(false);
+    }
   }
 
   async handlePreviewSave(data) {
@@ -265,24 +336,46 @@ export class SaveTab {
       
       const sourceData = data.metadata || this.videoData;
       
+      // Construct aiInsights from flat data
+      const aiInsights = {
+        summary: data.summary,
+        suggestedCategory: data.suggestedCategory,
+        generatedTags: data.generatedTags,
+        confidence: data.confidence,
+        ollamaModel: data.ollamaModel,
+        processingStatus: data.processingStatus,
+        lastProcessed: data.lastProcessed,
+        promptVersion: data.promptVersion
+      };
+
+      // Construct userInputs from flat data
+      const userInputs = {
+        collections: data.collections,
+        tags: data.generatedTags, // In the new UI, tags are unified
+        notes: data.notes,
+        naturalLanguageInput: this.elements.saveNaturalLanguageInput?.value || '',
+        findConnections: this.elements.saveAiConnections?.checked || false
+      };
+
       // Prepare save payload
       const saveData = {
-        video: {
-          id: sourceData.youtubeId,
+        metadata: {
+          youtubeId: sourceData.youtubeId,
           title: sourceData.title,
           channelTitle: sourceData.channelTitle,
           description: sourceData.description,
           publishedAt: sourceData.publishedAt,
-          duration: sourceData.durationSeconds,
+          durationSeconds: sourceData.durationSeconds,
           thumbnailUrl: sourceData.thumbnailUrl,
-          url: sourceData.canonicalUrl
+          canonicalUrl: sourceData.canonicalUrl,
+          transcript: sourceData.transcript || this.videoData?.transcript // Ensure transcript is passed
         },
         collection: data.collections[0], // Primary collection
         collections: data.collections,
-        tags: data.userInputs.tags, // User tags
-        notes: data.userInputs.notes,
-        aiInsights: data.aiInsights, // AI data
-        userInputs: data.userInputs, // Raw inputs
+        tags: data.generatedTags, // Unified tags
+        notes: data.notes,
+        aiInsights: aiInsights,
+        userInputs: userInputs,
         savedAt: new Date().toISOString()
       };
 
@@ -312,6 +405,7 @@ export class SaveTab {
         // Wait briefly
         await new Promise(resolve => setTimeout(resolve, 800));
         
+        this.previewModal.markAsSaved(); // Mark as saved to prevent "unsaved changes" dialog
         this.previewModal.close();
         this.clearSaveForm();
         
@@ -523,10 +617,21 @@ export class SaveTab {
     this.elements.saveCollection.value = newCollection.id;
 
     try {
-      await this.sidePanel.sendMessage({
+      const response = await this.sidePanel.sendMessage({
         kind: 'create-collection',
         payload: newCollection
       });
+
+      if (response && response.success && response.collection) {
+        // Update the temporary collection with the real one from DB
+        const index = this.sidePanel.collections.findIndex(c => c.id === newCollection.id);
+        if (index !== -1) {
+          this.sidePanel.collections[index] = response.collection;
+          // Refresh dropdown to use the correct collectionId
+          await this.populateSaveCollections();
+          this.elements.saveCollection.value = response.collection.collectionId;
+        }
+      }
     } catch (error) {
       console.error('Error creating collection:', error);
     }

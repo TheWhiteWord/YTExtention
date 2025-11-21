@@ -4,6 +4,7 @@
 import { BaseRepository } from './BaseRepository.js';
 import { CategoryRepository } from './CategoryRepository.js';
 import { TagRepository } from './TagRepository.js';
+import { TranscriptChunkRepository } from './TranscriptChunkRepository.js';
 import { AICoordinator } from '../services/archive/AICoordinator.js';
 import { PromptTemplates } from '../services/PromptTemplates.js';
 
@@ -12,6 +13,7 @@ class VideoEntryRepository extends BaseRepository {
     super('YouTubeCollections', 9); // Phase 8: Added optimization indexes (v9)
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
+    this.transcriptChunkRepo = new TranscriptChunkRepository();
     this.aiCoordinator = new AICoordinator();
     this.promptTemplates = new PromptTemplates();
   }
@@ -393,6 +395,46 @@ class VideoEntryRepository extends BaseRepository {
       
       return videoEntry;
     }, input);
+  }
+
+  /**
+   * Delete a video entry and clean up related data
+   * @param {string} videoEntryId 
+   */
+  async delete(videoEntryId) {
+    return this._executeWithRetry('delete', async () => {
+      const db = await this.getDatabase();
+      
+      // Get video first to clean up tags/categories
+      const video = await this.findById(videoEntryId);
+      if (!video) {
+        console.warn(`Video entry ${videoEntryId} not found, nothing to delete`);
+        return false;
+      }
+
+      // Decrement tag usage
+      if (video.tags && Array.isArray(video.tags)) {
+        for (const tagId of video.tags) {
+          await this.tagRepo.decrementUsage(tagId);
+        }
+      }
+
+      // Decrement category usage
+      if (video.aiInsights?.suggestedCategoryId) {
+        await this.categoryRepo.decrementUsage(video.aiInsights.suggestedCategoryId);
+      }
+
+      // Delete transcript chunks
+      if (this.transcriptChunkRepo) {
+         await this.transcriptChunkRepo.deleteChunks(video.videoEntryId);
+      }
+
+      // Delete the video entry
+      await db.delete('videoEntries', videoEntryId);
+      
+      console.log(`🗑️ Deleted video entry: ${video.title}`);
+      return true;
+    });
   }
 
   /**
@@ -839,6 +881,98 @@ class VideoEntryRepository extends BaseRepository {
     
     const videos = await Promise.all(promises);
     return videos.filter(v => v !== null && v !== undefined);
+  }
+
+  /**
+   * Simple UUID v4 alternative
+   */
+  generateId() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      const r = Math.random() * 16 | 0;
+      const v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  }
+
+  /**
+   * Validate embedding format (Float32Array or Array)
+   * @private
+   */
+  _validateEmbedding(embedding) {
+    if (!embedding) return null;
+    
+    if (embedding instanceof Float32Array) {
+      return embedding;
+    }
+    
+    if (Array.isArray(embedding)) {
+      // Check if it's a valid number array
+      if (embedding.length > 0 && typeof embedding[0] === 'number') {
+        return new Float32Array(embedding);
+      }
+    }
+    
+    return null;
+  }
+
+  /**
+   * Validate chunk embeddings format
+   * @private
+   */
+  _validateChunkEmbeddings(chunkEmbeddings) {
+    if (!chunkEmbeddings || !Array.isArray(chunkEmbeddings)) return null;
+    
+    return chunkEmbeddings.map(chunk => ({
+      ...chunk,
+      embedding: this._validateEmbedding(chunk.embedding)
+    })).filter(chunk => chunk.embedding !== null);
+  }
+
+  /**
+   * Validate sections array
+   * @private
+   */
+  _validateSections(sections) {
+    if (!Array.isArray(sections)) {
+      throw new Error('Sections must be an array');
+    }
+    // Basic validation, can be expanded
+    return true;
+  }
+
+  /**
+   * Validate chapters array
+   * @private
+   */
+  _validateChapters(chapters) {
+    if (!Array.isArray(chapters)) {
+      throw new Error('Chapters must be an array');
+    }
+    return true;
+  }
+
+  /**
+   * Normalize sections (ensure embeddings are valid)
+   * @private
+   */
+  _normalizeSections(sections) {
+    if (!Array.isArray(sections)) return [];
+    
+    return sections.map(section => ({
+      ...section,
+      embedding: this._validateEmbedding(section.embedding)
+    }));
+  }
+
+  /**
+   * Calculate watch status based on percentage
+   * @param {number} percent 
+   */
+  calculateWatchStatus(percent) {
+    if (percent <= 0) return 'unwatched';
+    if (percent < 10) return 'to-watch';
+    if (percent < 100) return 'watching';
+    return 'watched';
   }
 }
 

@@ -56,7 +56,7 @@ import { validateStudy, isValidUUID } from './validators.js';
  */
 export class StudyRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 8); // Phase 8: Added studies store, fixed collections store creation
+    super('YouTubeCollections', 9); // Phase 8: Added optimization indexes (v9)
   }
 
   /**

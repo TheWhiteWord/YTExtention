@@ -16,7 +16,7 @@ import { BaseRepository } from './BaseRepository.js';
 
 class UserQueryRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 8); // Phase 8: Added studies store, fixed collections store creation
+    super('YouTubeCollections', 9); // Phase 8: Added optimization indexes (v9)
   }
 
   /**

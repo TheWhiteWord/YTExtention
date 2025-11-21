@@ -6,6 +6,7 @@ import { VideoEntryRepository } from './models/VideoEntryRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
 import { CategoryRepository } from './models/CategoryRepository.js';
 import { TagRepository } from './models/TagRepository.js';
+import { StudyRepository } from './models/StudyRepository.js';
 import { AIStatusManager } from './lib/AIStatusManager.js';
 // import { AICoordinator } from './services/AICoordinator.js';
 import { SaveWorkflowLogger } from './lib/SaveWorkflowLogger.js';
@@ -16,7 +17,8 @@ import { EmbeddingStore } from './services/EmbeddingStore.js';
 import { SemanticChunker } from './services/SemanticChunker.js';
 import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js';
 import PipelineOrchestrator from './services/PipelineOrchestrator.js';
-import { StudyRepository } from './models/StudyRepository.js';
+import { Summarizer } from './services/Summarizer.js';
+import { PromptTemplates } from './services/PromptTemplates.js';
 import { OllamaAPIClient } from './services/OllamaAPIClient.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
@@ -204,6 +206,10 @@ class YouTubeCollectionsBackground {
       this.ragService = new RAGService();
       this.connectionDiscovery = new ConnectionDiscovery();
       this.embeddingStore = new EmbeddingStore();
+      
+      // Initialize Summarizer and PromptTemplates for extensive AI processing
+      this.summarizer = new Summarizer();
+      this.promptTemplates = new PromptTemplates();
 
       this.pipelineOrchestrator = new PipelineOrchestrator({
         embeddingStore: this.embeddingStore,
@@ -490,6 +496,32 @@ class YouTubeCollectionsBackground {
           sendResponse(videosResponse);
           break;
 
+        case 'get-video-details': {
+          const videoId = message.payload?.videoId;
+          if (!videoId) {
+            throw new Error('Missing videoId for get-video-details');
+          }
+          
+          // Use repository to find video by ID (handles both UUID and YouTube ID if needed)
+          // Try UUID first
+          let videoDetails = await this.videoRepo.findById(videoId);
+          
+          // If not found, try by YouTube ID
+          if (!videoDetails) {
+            videoDetails = await this.videoRepo.findByYoutubeId(videoId);
+          }
+          
+          if (videoDetails) {
+            sendResponse({ 
+              success: true, 
+              video: JSON.parse(JSON.stringify(videoDetails)) 
+            });
+          } else {
+            sendResponse({ success: false, error: 'Video not found' });
+          }
+          break;
+        }
+
         case 'search-videos':
           const searchResults = await this.searchVideos(message.payload?.query, message.payload?.filters);
           sendResponse({ success: true, results: searchResults });
@@ -503,75 +535,113 @@ class YouTubeCollectionsBackground {
         case 'generate-preview-insights': {
           // Generate AI insights for preview modal before saving
           const videoMetadata = message.payload?.videoMetadata;
+          const userContext = message.payload?.userContext || {};
+          
           if (!videoMetadata) {
             throw new Error('Missing videoMetadata for generate-preview-insights');
           }
 
           const processingId = `preview-${videoMetadata.youtubeId}-${Date.now()}`;
           
-          // Ensure AICoordinator is initialized
-          /*
-          if (!this.aiCoordinator) {
-            this.aiCoordinator = new AICoordinator();
-          }
-          */
-
-          // Prepare video data for AICoordinator
-          const videoData = {
-            youtubeId: videoMetadata.youtubeId,
-            title: videoMetadata.title,
-            channelTitle: videoMetadata.channelTitle,
-            description: videoMetadata.description || '',
-            duration: videoMetadata.duration,
-            publishedAt: videoMetadata.publishedAt,
-            transcript: videoMetadata.transcript || null,
-            chapters: videoMetadata.chapters || null
+          // Helper to send progress updates
+          const sendProgress = (message) => {
+            chrome.runtime.sendMessage({
+              kind: 'ai-progress',
+              payload: { message }
+            }).catch(() => {}); // Ignore errors if sidepanel closed
           };
 
-          const options = {
-            generateSummary: true,
-            generateCategory: true,
-            generateTags: true,
-            guidance: message.payload?.userContext?.naturalInput || '',
-            onProgress: (progress, stage, data) => {
-              // Send progress updates back to sidepanel via runtime message
-              chrome.runtime.sendMessage({
-                kind: 'ai-preview-progress',
-                payload: {
-                  processingId,
-                  progress,
-                  stage,
-                  data
-                }
-              }).catch(() => {
-                // Sidepanel might not be listening, that's ok
-              });
-            }
-          };
-
+          // Check if Ollama is available
           try {
-            /*
-            const result = await this.aiCoordinator.processVideo(videoData, options);
-            
-            // Transform result to match expected preview insights format
-            const insights = {
-              summary: result.aiInsights.summary,
-              suggestedCategory: result.aiInsights.suggestedCategory,
-              generatedTags: result.aiInsights.generatedTags || [],
-              confidence: result.aiInsights.confidence || 0,
-              processingStatus: result.aiInsights.processingStatus,
-              ollamaModel: result.aiInsights.ollamaModel,
-              errorMessage: result.aiInsights.errorMessage
-            };
+             sendProgress('Checking AI availability...');
+             const availableModels = await this.getOllamaModels();
+             if (!availableModels || availableModels.length === 0) {
+                throw new Error('Ollama not connected or no models available');
+             }
+             
+             // 1. Enrich metadata with transcript if missing
+             let transcript = videoMetadata.transcript;
+             if (!transcript) {
+               console.log('📝 Transcript missing in metadata, attempting to fetch from tab...');
+               sendProgress('Fetching video transcript...');
+               transcript = await this._fetchTranscriptFromTab(videoMetadata.youtubeId);
+               if (transcript) {
+                 console.log(`✅ Fetched transcript with ${transcript.length} segments`);
+                 videoMetadata.transcript = transcript;
+                 sendProgress(`Transcript fetched (${transcript.length} segments)...`);
+               } else {
+                 console.log('⚠️ Could not fetch transcript, proceeding with description only');
+                 sendProgress('Transcript unavailable, using description...');
+               }
+             }
 
-            sendResponse({ 
-              success: true, 
-              insights,
-              processingId,
-              metadata: result.processingMetadata
-            });
-            */
-            throw new Error("AICoordinator archived. Preview insights unavailable.");
+             // 2. Generate Summary using Summarizer (Extensive Implementation)
+             console.log('🧠 Generating extensive summary...');
+             sendProgress('Generating smart summary...');
+             const summaryResult = await this.summarizer.generateSummary(videoMetadata);
+             const summary = summaryResult.summary;
+             console.log('✅ Summary generated');
+
+             // 3. Generate Category using PromptTemplates
+             console.log('🏷️ Generating category...');
+             sendProgress('Analyzing category...');
+             // Get existing categories for context
+             const existingCategories = await this.categoryRepo.getAll();
+             const categoryNames = existingCategories.map(c => c.name);
+             
+             const categoryPrompt = this.promptTemplates.generateCategoryPrompt(videoMetadata, {
+               summary: summary,
+               existingCategories: categoryNames
+             });
+             
+             const categoryResponse = await this.ollamaClient.generate(this.summarizer.model, categoryPrompt, {
+               temperature: 0.3
+             });
+             
+             const suggestedCategoryName = this.promptTemplates.parseCategoryResponse(categoryResponse.response);
+             console.log(`✅ Category suggested: ${suggestedCategoryName}`);
+
+             // 4. Generate Tags using PromptTemplates
+             console.log('🏷️ Generating tags...');
+             sendProgress('Generating relevant tags...');
+             // Get existing tags for context
+             const existingTags = await this.tagRepo.getAll();
+             const tagNames = existingTags.map(t => t.name);
+             
+             const tagsPrompt = this.promptTemplates.generateTagsPrompt(videoMetadata, {
+               summary: summary,
+               category: suggestedCategoryName,
+               existingTags: tagNames,
+               userTags: userContext.naturalInput ? [] : [], // Could extract from natural input
+               maxTags: 8
+             });
+             
+             const tagsResponse = await this.ollamaClient.generate(this.summarizer.model, tagsPrompt, {
+               temperature: 0.5
+             });
+             
+             const suggestedTagNames = this.promptTemplates.parseTagsResponse(tagsResponse.response);
+             console.log(`✅ Tags suggested: ${suggestedTagNames.join(', ')}`);
+
+             const insights = {
+                summary: summary,
+                suggestedCategory: null, // ID is unknown, pass name to be handled by UI
+                suggestedCategoryName: suggestedCategoryName,
+                generatedTags: [], // IDs are unknown
+                suggestedTagNames: suggestedTagNames,
+                confidence: summaryResult.summaryConfidence || 0.8,
+                processingStatus: 'complete',
+                ollamaModel: this.summarizer.model,
+                metadata: summaryResult.metadata
+              };
+
+              sendResponse({ 
+                success: true, 
+                insights,
+                processingId,
+                transcript: transcript // Return transcript so UI can store it
+              });
+
           } catch (error) {
             console.error('❌ Failed to generate preview insights:', error);
             sendResponse({ 
@@ -987,6 +1057,26 @@ class YouTubeCollectionsBackground {
           sendResponse({ success: true });
           break;
 
+        case 'check-video-saved':
+          const { videoId } = message.payload;
+          if (!videoId) {
+            sendResponse({ success: false, error: 'Missing videoId' });
+            return;
+          }
+          
+          try {
+            const existingEntry = await this.videoRepo.findByYoutubeId(videoId);
+            sendResponse({ 
+              success: true, 
+              saved: !!existingEntry,
+              entryId: existingEntry ? existingEntry.videoEntryId : null
+            });
+          } catch (error) {
+            console.error('Error checking video saved status:', error);
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+
         default:
           console.log('Unknown message kind:', message.kind);
           sendResponse({ error: 'Unknown message kind' });
@@ -1386,12 +1476,39 @@ class YouTubeCollectionsBackground {
     }
   }
 
+  /**
+   * Helper to save AI insights to video entry
+   * @private
+   */
+  async _saveInsightsToVideo(videoId, insights) {
+    if (!this.videoRepo || !videoId) {
+      console.warn('⚠️ Cannot save insights: missing repo or videoId');
+      return;
+    }
+    
+    try {
+      await this.videoRepo.update(videoId, {
+        aiInsights: {
+          summary: insights.summary,
+          summaryGeneratedAt: insights.generatedAt,
+          ollamaModel: insights.model,
+          processingStatus: 'complete',
+          lastProcessed: new Date().toISOString()
+        }
+      });
+      console.log('✨ AI insights saved for video:', videoId);
+    } catch (err) {
+      console.warn('⚠️ Could not update video entry with insights (might be a test video):', err.message);
+    }
+  }
+
   async processVideoWithAI(videoEntry, context = {}) {
-    const processingId = context.processingId || `video-${videoEntry?.id || Date.now()}`;
+    const videoId = videoEntry?.videoEntryId || videoEntry?.id;
+    const processingId = context.processingId || `video-${videoId || Date.now()}`;
     const triggerSource = context.trigger || 'manual';
     const startTime = Date.now();
 
-    this.activeProcessing.set(processingId, { videoEntryId: videoEntry?.id });
+    this.activeProcessing.set(processingId, { videoEntryId: videoId });
 
     try {
       console.log('🤖 Processing video with AI...');
@@ -1401,7 +1518,7 @@ class YouTubeCollectionsBackground {
         status: 'processing',
         progress: 5,
         stage: 'initializing',
-        videoEntryId: videoEntry?.id,
+        videoEntryId: videoId,
         title: videoEntry?.title,
         metadata: { trigger: triggerSource }
       });
@@ -1502,7 +1619,7 @@ Format your response clearly.`;
         console.log('🎉 Ollama response received, length:', result.response?.length || 0);
         
         const insights = {
-          videoId: videoEntry.id,
+          videoId: videoId,
           summary: result.response,
           generatedAt: new Date().toISOString(),
           model: selectedModel,
@@ -1517,7 +1634,7 @@ Format your response clearly.`;
           message: 'Storing AI insights...'
         });
 
-        await this.putInStore('insights', insights);
+        await this._saveInsightsToVideo(videoId, insights);
         console.log('✨ AI insights saved for:', videoEntry.title);
         console.log('📊 Summary preview:', result.response.substring(0, 150) + '...');
 
@@ -1591,6 +1708,9 @@ Format your response clearly.`;
           message: 'AI analysis complete.'
         });
         
+        // Save insights directly to video entry
+        await this._saveInsightsToVideo(videoId, insights);
+        
         return insights;
       } else {
         const errorText = await response.text();
@@ -1627,7 +1747,7 @@ Format your response clearly.`;
                 console.log('✅ Fallback model worked!');
                 
                 const insights = {
-                  videoId: videoEntry.id,
+                  videoId: videoId,
                   summary: fallbackResult.response,
                   generatedAt: new Date().toISOString(),
                   model: fallbackModel,
@@ -1635,7 +1755,7 @@ Format your response clearly.`;
                   fallbackUsed: true
                 };
 
-                await this.putInStore('insights', insights);
+                await this._saveInsightsToVideo(videoId, insights);
                 console.log('✨ AI insights saved with fallback model:', videoEntry.title);
 
                 // Generate multi-level embeddings after summary is saved
@@ -1738,7 +1858,7 @@ Format your response clearly.`;
               console.log('✅ Simplified request succeeded!');
               
               const insights = {
-                videoId: videoEntry.id,
+                videoId: videoId,
                 summary: retryResult.response,
                 generatedAt: new Date().toISOString(),
                 model: selectedModel,
@@ -1746,7 +1866,7 @@ Format your response clearly.`;
                 simplifiedRequest: true
               };
 
-              await this.putInStore('insights', insights);
+              await this._saveInsightsToVideo(videoId, insights);
               console.log('✨ AI insights saved with simplified request:', videoEntry.title);
 
               // Generate multi-level embeddings after summary is saved
@@ -1848,7 +1968,7 @@ Format your response clearly.`;
                   console.log('✅ Fallback model worked for 403!');
                   
                   const insights = {
-                    videoId: videoEntry.id,
+                    videoId: videoId,
                     summary: fallbackResult.response,
                     generatedAt: new Date().toISOString(),
                     model: fallbackModel,
@@ -1857,7 +1977,7 @@ Format your response clearly.`;
                     originalError: '403 Forbidden'
                   };
 
-                  await this.putInStore('insights', insights);
+                  await this._saveInsightsToVideo(videoId, insights);
                   console.log('✨ AI insights saved with fallback for 403:', videoEntry.title);
 
                   // Generate multi-level embeddings after summary is saved
@@ -2061,7 +2181,7 @@ Format your response clearly.`;
         })
         .filter(conn => conn.score > 0.2)
         .sort((a, b) => b.score - a.score)
-        .slice(0, options.maxSuggestions || 5);
+        .slice(0, options.maxSuggestions ||  5);
 
       console.log(`🎯 Found ${connections.length} connections`);
       return { suggestions: connections };
@@ -2332,30 +2452,32 @@ Format your response clearly.`;
         throw new Error('Invalid import data format');
       }
 
+      const db = await this.videoRepo.getDatabase();
+
       // Import collections first
       if (data.collections) {
         for (const collection of data.collections) {
-          await this.putInStore('collections', collection);
+          await db.put('collections', collection);
         }
       }
 
       // Import videos
       if (data.videos) {
         for (const video of data.videos) {
-          await this.putInStore('videos', video);
+          await db.put('videoEntries', video);
         }
       }
 
-      // Import insights
+      // Import insights (deprecated store, but handle if present)
       if (data.insights) {
-        for (const insight of data.insights) {
-          await this.putInStore('insights', insight);
-        }
+        // Insights are now embedded in videoEntries.
+        // If importing old data, we might need to migrate, but for now just ignore or log.
+        console.log('⚠️ Skipping standalone insights import (now embedded in videos)');
       }
 
       // Import preferences
       if (data.preferences) {
-        await this.putInStore('preferences', data.preferences);
+        await db.put('preferences', data.preferences);
       }
 
       console.log('✅ Data imported successfully');
@@ -2647,159 +2769,97 @@ Format your response clearly.`;
     return [];
   }
 
-  // Settings and Data Management Methods
-  async getStats() {
+  /**
+   * Helper to fetch transcript from active tab if missing
+   * @private
+   */
+  async _fetchTranscriptFromTab(videoId) {
     try {
-      await this.ensureDatabaseReady();
+      // Try to find the tab with this video
+      const tabs = await chrome.tabs.query({ url: `*://www.youtube.com/watch?v=${videoId}*` });
       
-      const videos = await this.getVideos();
-      const collections = await this.getCollections();
+      if (tabs.length > 0) {
+        // Prefer active tab if multiple
+        const activeTab = tabs.find(t => t.active) || tabs[0];
+        return await this._requestTranscriptFromTab(activeTab.id, videoId);
+      }
       
-      // Count AI insights (videos with insights)
-      const videosWithInsights = videos.filter(v => v.insights || v.summary).length;
+      // Fallback: check current active tab even if URL match isn't perfect (e.g. playlist)
+      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (activeTab && activeTab.url.includes(videoId)) {
+        return await this._requestTranscriptFromTab(activeTab.id, videoId);
+      }
       
-      // Count connections (videos with connections array)
-      const totalConnections = videos.reduce((sum, v) => 
-        sum + (v.connections?.length || 0), 0
+      return null;
+    } catch (error) {
+      console.warn('Failed to fetch transcript from tab:', error);
+      return null;
+    }
+  }
+
+  async _requestTranscriptFromTab(tabId, videoId) {
+    try {
+      // Use a timeout promise to prevent hanging
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Transcript request timeout')), 5000)
       );
-
-      return {
-        totalVideos: videos.length,
-        totalCollections: collections.length,
-        aiInsights: videosWithInsights,
-        connections: totalConnections
-      };
-    } catch (error) {
-      console.error('Error getting stats:', error);
-      return {
-        totalVideos: 0,
-        totalCollections: 0,
-        aiInsights: 0,
-        connections: 0
-      };
-    }
-  }
-
-  async exportAllData() {
-    try {
-      await this.ensureDatabaseReady();
       
-      const videos = await this.getVideos();
-      const collections = await this.getCollections();
-      const settings = await chrome.storage.sync.get(null);
-
-      return {
-        version: '1.0',
-        exportDate: new Date().toISOString(),
-        videos,
-        collections,
-        settings
-      };
-    } catch (error) {
-      console.error('Error exporting data:', error);
-      throw error;
-    }
-  }
-
-  async importAllData(data) {
-    try {
-      if (!data || !data.version) {
-        throw new Error('Invalid import data format');
-      }
-
-      // MUST use repositories for data integrity
-      if (!this.videoRepo || !this.collectionRepo) {
-        throw new Error('Repositories not initialized. Please reload the extension.');
-      }
-
-      // Import videos
-      if (data.videos && Array.isArray(data.videos)) {
-        for (const video of data.videos) {
-          try {
-            await this.videoRepo.create(video);
-          } catch (error) {
-            console.warn(`Failed to import video ${video.videoEntryId || video.id}:`, error.message);
+      const requestPromise = new Promise((resolve) => {
+        chrome.tabs.sendMessage(tabId, { 
+          kind: 'extract-transcript',
+          payload: { videoId }
+        }, (response) => {
+          if (chrome.runtime.lastError) {
+            console.warn('Tab message error:', chrome.runtime.lastError);
+            resolve({ error: chrome.runtime.lastError });
+          } else {
+            resolve(response);
           }
-        }
-        console.log(`Imported ${data.videos.length} videos`);
-      }
-
-      // Import collections
-      if (data.collections && Array.isArray(data.collections)) {
-        for (const collection of data.collections) {
-          try {
-            await this.collectionRepo.create(collection);
-          } catch (error) {
-            console.warn(`Failed to import collection ${collection.collectionId || collection.id}:`, error.message);
-          }
-        }
-        console.log(`Imported ${data.collections.length} collections`);
-      }
-
-      // Import settings
-      if (data.settings) {
-        await chrome.storage.sync.set(data.settings);
-        console.log('Imported settings');
-      }
-
-      return true;
-    } catch (error) {
-      console.error('Error importing data:', error);
-      throw error;
-    }
-  }
-
-  async clearCacheData() {
-    try {
-      // Clear any cached AI responses
-      await chrome.storage.local.remove(['aiCache', 'ollamaCache']);
-      console.log('Cache cleared');
-      return true;
-    } catch (error) {
-      console.error('Error clearing cache:', error);
-      throw error;
-    }
-  }
-
-  async handleAgentCommand(message, sendResponse) {
-    const { command } = message.payload;
-    
-    if (!this.pipelineOrchestrator) {
-      sendResponse({ success: false, error: { message: 'Pipeline Orchestrator not initialized' } });
-      return;
-    }
-
-    try {
-      // Send immediate response to acknowledge receipt
-      // The actual result will be sent via runtime messages
-      sendResponse({ success: true });
-
-      // Execute command with progress callback
-      const result = await this.pipelineOrchestrator.executeAgentCommand(command, (progress) => {
-        chrome.runtime.sendMessage({
-          kind: 'agent-progress',
-          payload: progress
-        }).catch(() => {}); // Ignore errors if sidepanel is closed
+        });
       });
-
-      // Send final result
-      chrome.runtime.sendMessage({
-        kind: 'agent-progress',
-        payload: {
-          status: 'complete',
-          result: result
+      
+      let response = await Promise.race([requestPromise, timeoutPromise]);
+      
+      // If connection failed, try to inject content script and retry
+      if (response && response.error && response.error.message && 
+          response.error.message.includes('Receiving end does not exist')) {
+        console.log('🔄 Content script missing, attempting to inject...');
+        
+        try {
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            files: ['content.js']
+          });
+          
+          // Wait a moment for script to initialize
+          await new Promise(resolve => setTimeout(resolve, 500));
+          
+          console.log('🔄 Retrying transcript request...');
+          response = await new Promise((resolve) => {
+            chrome.tabs.sendMessage(tabId, { 
+              kind: 'extract-transcript',
+              payload: { videoId }
+            }, (resp) => {
+              if (chrome.runtime.lastError) {
+                console.warn('Retry failed:', chrome.runtime.lastError);
+                resolve(null);
+              } else {
+                resolve(resp);
+              }
+            });
+          });
+        } catch (injectError) {
+          console.error('❌ Failed to inject content script:', injectError);
         }
-      }).catch(() => {});
-
+      }
+      
+      if (response && response.success && response.data) {
+        return response.data.segments; // Array of {text, start, duration}
+      }
+      return null;
     } catch (error) {
-      console.error('Agent command failed:', error);
-      chrome.runtime.sendMessage({
-        kind: 'agent-progress',
-        payload: {
-          status: 'error',
-          details: error.message
-        }
-      }).catch(() => {});
+      console.warn(`Transcript request to tab ${tabId} failed:`, error);
+      return null;
     }
   }
 }

@@ -92,6 +92,27 @@ class SidePanelInterface {
       aiStatusIndicator: document.getElementById('aiStatusIndicator'),
       aiStatusText: document.getElementById('aiStatusText'),
       aiStatusBanner: document.getElementById('aiStatusBanner'),
+      
+      // Save Tab Elements
+      saveNotYoutube: document.getElementById('save-not-youtube'),
+      saveVideoForm: document.getElementById('save-video-form'),
+      saveVideoTitle: document.getElementById('save-video-title'),
+      saveVideoChannel: document.getElementById('save-video-channel'),
+      saveVideoThumbnail: document.getElementById('save-video-thumbnail'),
+      saveCollection: document.getElementById('save-collection'),
+      saveTags: document.getElementById('save-tags'),
+      saveNotes: document.getElementById('save-notes'),
+      saveNaturalLanguageInput: document.getElementById('save-natural-language-input'),
+      saveAiConnections: document.getElementById('save-ai-connections'),
+      saveCancelBtn: document.getElementById('save-cancel-btn'),
+      saveSubmitBtn: document.getElementById('save-submit-btn'),
+      saveStatus: document.getElementById('save-status'),
+      saveAiStatusNotice: document.getElementById('save-ai-status-notice'),
+      saveAiStatusText: document.getElementById('save-ai-status-text'),
+      saveAiStatusDetails: document.getElementById('save-ai-status-details'),
+      saveAiProcessingStatus: document.getElementById('save-ai-processing-status'),
+      saveAiStatus: document.getElementById('save-ai-processing-status'),
+
       searchInput: document.getElementById('searchInput'),
       searchResults: document.getElementById('searchResults'),
       collectionsGrid: document.getElementById('collectionsGrid'),
@@ -239,21 +260,29 @@ class SidePanelInterface {
     
     if (chrome.tabs && chrome.tabs.onUpdated) {
       chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-        // Only react if we're on the Save tab and URL actually changed
-        if (this.currentTab === 'save' && changeInfo.url) {
+        // Only react if we're on the Save tab
+        if (this.currentTab !== 'save') return;
+
+        // Trigger on URL change OR status complete (page loaded)
+        if (changeInfo.url || changeInfo.status === 'complete') {
+          // Only proceed if this is the active tab and it's YouTube
+          if (!tab.active) return;
+          if (!tab.url || (!tab.url.includes('youtube.com/watch') && !tab.url.includes('youtu.be/'))) return;
+
           const now = Date.now();
           if (now - lastUrlChangeTime < URL_CHANGE_THROTTLE) {
-            return; // Throttled - skip if too soon after last change
+            return; // Throttled
           }
           lastUrlChangeTime = now;
           
-          console.log('🔄 Processing URL change, reloading video data...');
-          this.saveTab.videoDataLoaded = false; // Reset to allow reload
-          this.saveTab.videoData = null; // Clear old video data
-          // Small delay to let page start loading
+          console.log('🔄 YouTube navigation detected, reloading video data...');
+          this.saveTab.videoDataLoaded = false;
+          this.saveTab.videoData = null;
+          
+          // Wait for DOM to settle (longer delay for reliability)
           setTimeout(() => {
-            this.saveTab.checkYouTubeContextForUrlChange();
-          }, 300);
+            this.saveTab.checkYouTubeContext();
+          }, 500);
         }
       });
     }
@@ -277,7 +306,7 @@ class SidePanelInterface {
           this.saveTab.videoData = null; // Clear old video data
           // Small delay to ensure tab is ready
           setTimeout(() => {
-            this.saveTab.checkYouTubeContextForUrlChange();
+            this.saveTab.checkYouTubeContext();
           }, 300);
         }
       });
@@ -455,6 +484,10 @@ class SidePanelInterface {
           
         case 'chat-response':
           this.displayChatResponse(message.data);
+          break;
+
+        case 'ai-progress':
+          // Handled by SaveTab listener, ignore here to prevent warning
           break;
 
         case 'chat-stream-chunk':
@@ -812,15 +845,50 @@ class SidePanelInterface {
       const results = await chrome.scripting.executeScript({
         target: { tabId },
         function: () => {
-          const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string');
-          const channelElement = document.querySelector('#owner #channel-name a');
-          const descElement = document.querySelector('#description-text');
+          const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string') || document.querySelector('h1.title yt-formatted-string');
+          const channelElement = document.querySelector('#owner #channel-name a') || document.querySelector('ytd-channel-name a');
+          const descElement = document.querySelector('#description-text') || document.querySelector('#description-inline-expander');
           
+          const getThumbnail = () => {
+            const link = document.querySelector('link[rel="image_src"]');
+            if (link) return link.href;
+            const meta = document.querySelector('meta[property="og:image"]');
+            if (meta) return meta.content;
+            return document.querySelector('video')?.poster || '';
+          };
+
+          const getDuration = () => {
+             const meta = document.querySelector('meta[itemprop="duration"]');
+             if (!meta) return 0;
+             const duration = meta.content; // PT1H2M3S
+             const match = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+             if (!match) return 0;
+             
+             const hours = (parseInt(match[1]) || 0);
+             const minutes = (parseInt(match[2]) || 0);
+             const seconds = (parseInt(match[3]) || 0);
+             
+             return (hours * 3600) + (minutes * 60) + seconds;
+          };
+
+          const getPublishedAt = () => {
+            const meta = document.querySelector('meta[itemprop="datePublished"]');
+            return meta ? meta.content : new Date().toISOString();
+          };
+
+          const getCanonicalUrl = () => {
+            const link = document.querySelector('link[rel="canonical"]');
+            return link ? link.href : window.location.href;
+          };
+
           return {
             title: titleElement?.textContent?.trim() || document.title,
-            channel: channelElement?.textContent?.trim() || 'Unknown Channel',
+            channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
             description: descElement?.textContent?.trim() || '',
-            thumbnail: document.querySelector('video')?.poster || ''
+            thumbnailUrl: getThumbnail(),
+            durationSeconds: getDuration(),
+            publishedAt: getPublishedAt(),
+            canonicalUrl: getCanonicalUrl()
           };
         }
       });

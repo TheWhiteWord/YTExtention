@@ -570,7 +570,7 @@ export class EmbeddingStore {
    */
   static async openDatabase() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('YouTubeCollections', 8);
+      const request = indexedDB.open('YouTubeCollections', 9);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

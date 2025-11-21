@@ -287,9 +287,8 @@ export class EmbeddingService {
       throw new Error('videoData.sections must have at least 1 item');
     }
     
-    if (!Array.isArray(videoData.transcriptChunks) || videoData.transcriptChunks.length < 1) {
-      throw new Error('videoData.transcriptChunks must have at least 1 item');
-    }
+    // Optional: transcriptChunks (may be empty if no transcript available)
+    const hasTranscriptChunks = Array.isArray(videoData.transcriptChunks) && videoData.transcriptChunks.length > 0;
     
     const startTime = Date.now();
     
@@ -321,21 +320,25 @@ export class EmbeddingService {
         sectionEmbeddings.push(this.normalize(embedding));
       }
       
-      // Level 3: Chunk embeddings
-      console.log(`🔢 Level 3: Generating ${videoData.transcriptChunks.length} chunk embeddings...`);
+      // Level 3: Chunk embeddings (only if transcript chunks exist)
       const chunkEmbeddings = [];
-      for (let i = 0; i < videoData.transcriptChunks.length; i++) {
-        const chunk = videoData.transcriptChunks[i];
-        if (!chunk.transcriptText || typeof chunk.transcriptText !== 'string') {
-          throw new Error(`Chunk ${i} has invalid transcriptText field`);
+      if (hasTranscriptChunks) {
+        console.log(`🔢 Level 3: Generating ${videoData.transcriptChunks.length} chunk embeddings...`);
+        for (let i = 0; i < videoData.transcriptChunks.length; i++) {
+          const chunk = videoData.transcriptChunks[i];
+          if (!chunk.transcriptText || typeof chunk.transcriptText !== 'string') {
+            throw new Error(`Chunk ${i} has invalid transcriptText field`);
+          }
+          
+          const embedding = await this.generateEmbedding(chunk.transcriptText);
+          if (!embedding) {
+            throw new Error(`Failed to generate embedding for chunk ${i}`);
+          }
+          
+          chunkEmbeddings.push(this.normalize(embedding));
         }
-        
-        const embedding = await this.generateEmbedding(chunk.transcriptText);
-        if (!embedding) {
-          throw new Error(`Failed to generate embedding for chunk ${i}`);
-        }
-        
-        chunkEmbeddings.push(this.normalize(embedding));
+      } else {
+        console.log('🔢 Level 3: Skipping chunk embeddings (no transcript chunks provided)');
       }
       
       const elapsed = Date.now() - startTime;
