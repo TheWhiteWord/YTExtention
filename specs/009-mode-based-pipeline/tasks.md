@@ -653,19 +653,19 @@ tests/
 
 ### 5.3 Error Handling
 
-- [ ] **T085** [P] Implement all error codes from contracts
+- [x] **T085** [P] Implement all error codes from contracts
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Implement: All error codes from contracts (EMPTY_MESSAGE, INVALID_CONTEXT_ITEM, etc.)
   - Return: { error: { code, message, recoverable } }
   - 📖 **Reference**: [Error Cases in Contracts](./contracts/PipelineOrchestrator.md#error-cases)
 
-- [ ] **T086** Add error boundaries to UI
+- [x] **T086** Add error boundaries to UI
   - Files: `/media/theww/AI/Code/AI/YTExtention/lib/ChatUI.js`, `sidepanel.js`
   - Catch: Promise rejections from orchestrator
   - Display: User-friendly error messages (not stack traces)
   - Offer: Retry button for recoverable errors
 
-- [ ] **T087** Handle LLM unavailability gracefully
+- [x] **T087** Handle LLM unavailability gracefully
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Detect: OllamaAPIClient connection failures
   - Message: "⚠️ AI service unavailable. Check that Ollama is running."

@@ -104,7 +104,7 @@ export class StudyRepository extends BaseRepository {
   async create({ title, content, sourceVideoIds, tags }) {
     this._log('create', 'Creating new study', { title, sourceCount: sourceVideoIds.length });
 
-    try {
+    return this._executeWithRetry('create', async () => {
       // Validate input parameters
       this._validateCreateParams({ title, content, sourceVideoIds, tags });
 
@@ -147,10 +147,7 @@ export class StudyRepository extends BaseRepository {
 
       this._log('create', `Study created successfully: ${studyId}`);
       return studyId;
-
-    } catch (error) {
-      this._handleError('create', error, { title, sourceVideoIds });
-    }
+    }, { title, content, sourceVideoIds, tags });
   }
 
   /**
@@ -173,7 +170,7 @@ export class StudyRepository extends BaseRepository {
   async append(studyId, additionalContent, newVideoIds = []) {
     this._log('append', 'Appending content to study', { studyId, newVideos: newVideoIds.length });
 
-    try {
+    return this._executeWithRetry('append', async () => {
       // Validate parameters
       if (!studyId || !isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
@@ -216,10 +213,7 @@ export class StudyRepository extends BaseRepository {
 
       this._log('append', `Study updated to version ${study.version}`);
       return study;
-
-    } catch (error) {
-      this._handleError('append', error, { studyId, contentLength: additionalContent?.length });
-    }
+    }, { studyId, additionalContent, newVideoIds });
   }
 
   /**
@@ -299,7 +293,7 @@ export class StudyRepository extends BaseRepository {
   async delete(studyId) {
     this._log('delete', 'Deleting study', { studyId });
 
-    try {
+    return this._executeWithRetry('delete', async () => {
       if (!studyId || !isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
@@ -315,10 +309,7 @@ export class StudyRepository extends BaseRepository {
       await db.delete('studies', studyId);
 
       this._log('delete', 'Study deleted successfully');
-
-    } catch (error) {
-      this._handleError('delete', error, { studyId });
-    }
+    }, { studyId });
   }
 
   /**

@@ -1,16 +1,15 @@
 // VideoEntryRepository.js - Converted from TypeScript backend
 // All CRUD operations preserved, just vanilla JavaScript syntax
 
-import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
+import { BaseRepository } from './BaseRepository.js';
 import { CategoryRepository } from './CategoryRepository.js';
 import { TagRepository } from './TagRepository.js';
 import { AICoordinator } from '../services/archive/AICoordinator.js';
 import { PromptTemplates } from '../services/PromptTemplates.js';
 
-class VideoEntryRepository {
+class VideoEntryRepository extends BaseRepository {
   constructor() {
-    this.dbName = 'YouTubeCollections';
-    this.version = 8; // Phase 8: Added studies store, fixed collections store creation
+    super('YouTubeCollections', 8); // Phase 8: Added studies store, fixed collections store creation
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.aiCoordinator = new AICoordinator();
@@ -18,50 +17,10 @@ class VideoEntryRepository {
   }
 
   /**
-   * Initialize repository (compatibility method for tests)
-   */
-  async initialize() {
-    await this.getDatabase();
-  }
-
-  /**
-   * Get database connection (v3 enhanced schema with categories and tags)
-   * Uses native IndexedDB for Service Worker compatibility
-   */
-  async getDatabase() {
-    // Use mock for Node.js testing environment
-    if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
-      const self = this;
-      return await globalThis.mockIDB.openDB(this.dbName, this.version, {
-        upgrade(db, oldVersion, newVersion) {
-          self._setupDatabase(db, oldVersion, newVersion);
-        }
-      });
-    }
-    
-    // Use native IndexedDB for Service Worker (no dynamic import)
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, this.version);
-      
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        // Wrap in compatibility layer for idb-like API
-        resolve(new IDBDatabaseWrapper(request.result));
-      };
-      
-      request.onupgradeneeded = (event) => {
-        console.log('🔧 VideoEntryRepository.onupgradeneeded - initializing database schema');
-        const db = event.target.result;
-        this._setupDatabase(db, event.oldVersion, event.newVersion);
-      };
-    });
-  }
-
-  /**
    * Setup database schema (extracted for reuse)
    * Handles v5 schema with conversations, messages, and transcriptChunks stores
    */
-  _setupDatabase(db, oldVersion, newVersion) {
+  _setupStores(db, oldVersion, newVersion) {
     console.log(`📊 Setting up VideoEntry database v${newVersion} (from v${oldVersion})`);
     
     // Create videoEntries store with enhanced v3 schema
@@ -225,185 +184,187 @@ class VideoEntryRepository {
    * T030: Extended to support sections array and youtubeChapters
    */
   async create(input) {
-    const db = await this.getDatabase();
-    
-    // Check for existing entry with same YouTube ID (deduplication)
-    const existing = await this.findByYoutubeId(input.youtubeId);
-    if (existing) {
-      throw new Error(`Video with YouTube ID ${input.youtubeId} already exists`);
-    }
+    return this._executeWithRetry('create', async () => {
+      const db = await this.getDatabase();
+      
+      // Check for existing entry with same YouTube ID (deduplication)
+      const existing = await this.findByYoutubeId(input.youtubeId);
+      if (existing) {
+        throw new Error(`Video with YouTube ID ${input.youtubeId} already exists`);
+      }
 
-    const now = new Date().toISOString();
-    
-    // T030: Validate sections array (3-15 sections required for v8)
-    if (input.sections) {
-      this._validateSections(input.sections);
-    }
-    
-    // T030: Validate youtubeChapters array if present
-    if (input.youtubeChapters) {
-      this._validateChapters(input.youtubeChapters);
-    }
-    
-    // Process tags: convert names to IDs, create if needed
-    const tagIds = [];
-    if (input.tags && Array.isArray(input.tags)) {
-      for (const tagName of input.tags) {
-        const tag = await this.tagRepo.getOrCreate(tagName);
-        tagIds.push(tag.tagId);
-        await this.tagRepo.incrementUsage(tag.tagId);
+      const now = new Date().toISOString();
+      
+      // T030: Validate sections array (3-15 sections required for v8)
+      if (input.sections) {
+        this._validateSections(input.sections);
       }
-    }
-    
-    // Process AI-generated category: convert name to ID, create if needed
-    let suggestedCategoryId = null;
-    if (input.aiInsights?.suggestedCategory) {
-      if (typeof input.aiInsights.suggestedCategory === 'number') {
-        // Already a numeric ID
-        suggestedCategoryId = input.aiInsights.suggestedCategory;
-      } else if (typeof input.aiInsights.suggestedCategory === 'string' && !isNaN(input.aiInsights.suggestedCategory)) {
-        // Numeric string ID, convert to number
-        suggestedCategoryId = Number(input.aiInsights.suggestedCategory);
-      } else if (typeof input.aiInsights.suggestedCategory === 'string') {
-        // It's a name, convert to ID
-        const category = await this.categoryRepo.getOrCreate(input.aiInsights.suggestedCategory);
-        suggestedCategoryId = category.categoryId;
-        await this.categoryRepo.incrementUsage(category.categoryId);
+      
+      // T030: Validate youtubeChapters array if present
+      if (input.youtubeChapters) {
+        this._validateChapters(input.youtubeChapters);
       }
-    }
-    
-    // Process AI-generated tags: convert names to IDs, create if needed
-    const generatedTagIds = [];
-    if (input.aiInsights?.generatedTags && Array.isArray(input.aiInsights.generatedTags)) {
-      for (const tagNameOrId of input.aiInsights.generatedTags) {
-        if (typeof tagNameOrId === 'number') {
-          // Already a numeric ID
-          generatedTagIds.push(tagNameOrId);
-        } else if (typeof tagNameOrId === 'string' && !isNaN(tagNameOrId)) {
-          // Numeric string ID, convert to number
-          generatedTagIds.push(Number(tagNameOrId));
-        } else {
-          // It's a name, convert to ID
-          const tag = await this.tagRepo.getOrCreate(tagNameOrId);
-          generatedTagIds.push(tag.tagId);
+      
+      // Process tags: convert names to IDs, create if needed
+      const tagIds = [];
+      if (input.tags && Array.isArray(input.tags)) {
+        for (const tagName of input.tags) {
+          const tag = await this.tagRepo.getOrCreate(tagName);
+          tagIds.push(tag.tagId);
           await this.tagRepo.incrementUsage(tag.tagId);
         }
       }
-    }
-    
-    const videoEntry = {
-      videoEntryId: this.generateId(),
-      youtubeId: input.youtubeId,
-      canonicalUrl: input.canonicalUrl,
-      title: input.title,
-      channelTitle: input.channelTitle,
-      description: input.description || '',
-      publishedAt: input.publishedAt,
-      durationSeconds: input.durationSeconds,
-      thumbnailUrl: input.thumbnailUrl,
-      tags: tagIds, // Store tag IDs instead of names
-      collections: input.collections || [],
-      notes: input.notes || '',
-      watchStatus: 'unwatched',
-      watchPercent: 0,
-      lastWatchedAt: null,
-      insightBundleId: null,
-      syncState: 'dirty',
       
-      // T053 fields (Phase 7 preparation)
-      filteredDescription: input.filteredDescription ?? null,
-      descriptionFilteredAt: input.descriptionFilteredAt ?? null,
-      transcript: input.transcript ?? null,
-      transcriptLanguage: input.transcriptLanguage ?? null,
-      transcriptAutoGenerated: input.transcriptAutoGenerated ?? null,
-      transcriptExtractedAt: input.transcriptExtractedAt ?? null,
-      chapters: input.chapters ?? null,
-      
-      // T007: Basic video-level embedding for semantic search (Phase 8 chat requirement)
-      embedding: this._validateEmbedding(input.aiInsights?.embedding),
-      
-      // T030: Multi-level embeddings (v8 schema) - sections array with embeddings
-      sections: input.sections ? this._normalizeSections(input.sections) : [],
-      
-      // T030: YouTube chapter metadata (v8 schema)
-      youtubeChapters: input.youtubeChapters || [],
-      
-      // T006: Advanced multi-chunk embedding fields for transcript search (Phase 7 - Google RAG pattern)
-      chunkEmbeddings: this._validateChunkEmbeddings(input.chunkEmbeddings),
-      chunkTexts: input.chunkTexts ?? null,
-      
-      // Enhanced v3 fields
-      aiInsights: {
-        summary: input.aiInsights?.summary || null,
-        summaryConfidence: input.aiInsights?.summaryConfidence || null,
-        summarySources: input.aiInsights?.summarySources || [],
-        summaryGeneratedAt: input.aiInsights?.summaryGeneratedAt || null,
-        chapterSummaries: input.aiInsights?.chapterSummaries || null,
-        suggestedCategoryId: suggestedCategoryId, // Category ID (converted from name)
-        suggestedTagIds: generatedTagIds, // Tag IDs (converted from names)
-        directionalSummaries: {
-          technical: null,
-          educational: null,
-          business: null,
-          research: null,
-          personal: null,
-          creative: null,
-          ...(input.aiInsights?.directionalSummaries || {})
-        },
-        confidence: input.aiInsights?.confidence || 0,
-        processingStatus: input.aiInsights?.processingStatus || (input.aiInsights?.summary ? 'complete' : 'offline'),
-        lastProcessed: input.aiInsights?.lastProcessed || (input.aiInsights?.summary ? new Date().toISOString() : null),
-        ollamaModel: input.aiInsights?.ollamaModel || null,
-        promptVersion: input.aiInsights?.promptVersion || null,
-        errorMessage: input.aiInsights?.errorMessage || null
-      },
-      
-      connections: {
-        relatedVideos: input.connections?.relatedVideos || [],
-        similarityScores: input.connections?.similarityScores || {},
-        learningPath: {
-          prerequisites: input.connections?.learningPath?.prerequisites || [],
-          nextSteps: input.connections?.learningPath?.nextSteps || []
+      // Process AI-generated category: convert name to ID, create if needed
+      let suggestedCategoryId = null;
+      if (input.aiInsights?.suggestedCategory) {
+        if (typeof input.aiInsights.suggestedCategory === 'number') {
+          // Already a numeric ID
+          suggestedCategoryId = input.aiInsights.suggestedCategory;
+        } else if (typeof input.aiInsights.suggestedCategory === 'string' && !isNaN(input.aiInsights.suggestedCategory)) {
+          // Numeric string ID, convert to number
+          suggestedCategoryId = Number(input.aiInsights.suggestedCategory);
+        } else if (typeof input.aiInsights.suggestedCategory === 'string') {
+          // It's a name, convert to ID
+          const category = await this.categoryRepo.getOrCreate(input.aiInsights.suggestedCategory);
+          suggestedCategoryId = category.categoryId;
+          await this.categoryRepo.incrementUsage(category.categoryId);
         }
-      },
+      }
       
-      uiMetadata: {
-        lastViewed: null,
-        viewCount: 0,
-        searchKeywords: input.uiMetadata?.searchKeywords || [],
-        bookmarked: input.bookmarked || input.uiMetadata?.bookmarked || false,
-        editHistory: []
-      },
+      // Process AI-generated tags: convert names to IDs, create if needed
+      const generatedTagIds = [];
+      if (input.aiInsights?.generatedTags && Array.isArray(input.aiInsights.generatedTags)) {
+        for (const tagNameOrId of input.aiInsights.generatedTags) {
+          if (typeof tagNameOrId === 'number') {
+            // Already a numeric ID
+            generatedTagIds.push(tagNameOrId);
+          } else if (typeof tagNameOrId === 'string' && !isNaN(tagNameOrId)) {
+            // Numeric string ID, convert to number
+            generatedTagIds.push(Number(tagNameOrId));
+          } else {
+            // It's a name, convert to ID
+            const tag = await this.tagRepo.getOrCreate(tagNameOrId);
+            generatedTagIds.push(tag.tagId);
+            await this.tagRepo.incrementUsage(tag.tagId);
+          }
+        }
+      }
       
-      // Timestamps
-      createdAt: now,
-      updatedAt: now
-    };
+      const videoEntry = {
+        videoEntryId: this.generateId(),
+        youtubeId: input.youtubeId,
+        canonicalUrl: input.canonicalUrl,
+        title: input.title,
+        channelTitle: input.channelTitle,
+        description: input.description || '',
+        publishedAt: input.publishedAt,
+        durationSeconds: input.durationSeconds,
+        thumbnailUrl: input.thumbnailUrl,
+        tags: tagIds, // Store tag IDs instead of names
+        collections: input.collections || [],
+        notes: input.notes || '',
+        watchStatus: 'unwatched',
+        watchPercent: 0,
+        lastWatchedAt: null,
+        insightBundleId: null,
+        syncState: 'dirty',
+        
+        // T053 fields (Phase 7 preparation)
+        filteredDescription: input.filteredDescription ?? null,
+        descriptionFilteredAt: input.descriptionFilteredAt ?? null,
+        transcript: input.transcript ?? null,
+        transcriptLanguage: input.transcriptLanguage ?? null,
+        transcriptAutoGenerated: input.transcriptAutoGenerated ?? null,
+        transcriptExtractedAt: input.transcriptExtractedAt ?? null,
+        chapters: input.chapters ?? null,
+        
+        // T007: Basic video-level embedding for semantic search (Phase 8 chat requirement)
+        embedding: this._validateEmbedding(input.aiInsights?.embedding),
+        
+        // T030: Multi-level embeddings (v8 schema) - sections array with embeddings
+        sections: input.sections ? this._normalizeSections(input.sections) : [],
+        
+        // T030: YouTube chapter metadata (v8 schema)
+        youtubeChapters: input.youtubeChapters || [],
+        
+        // T006: Advanced multi-chunk embedding fields for transcript search (Phase 7 - Google RAG pattern)
+        chunkEmbeddings: this._validateChunkEmbeddings(input.chunkEmbeddings),
+        chunkTexts: input.chunkTexts ?? null,
+        
+        // Enhanced v3 fields
+        aiInsights: {
+          summary: input.aiInsights?.summary || null,
+          summaryConfidence: input.aiInsights?.summaryConfidence || null,
+          summarySources: input.aiInsights?.summarySources || [],
+          summaryGeneratedAt: input.aiInsights?.summaryGeneratedAt || null,
+          chapterSummaries: input.aiInsights?.chapterSummaries || null,
+          suggestedCategoryId: suggestedCategoryId, // Category ID (converted from name)
+          suggestedTagIds: generatedTagIds, // Tag IDs (converted from names)
+          directionalSummaries: {
+            technical: null,
+            educational: null,
+            business: null,
+            research: null,
+            personal: null,
+            creative: null,
+            ...(input.aiInsights?.directionalSummaries || {})
+          },
+          confidence: input.aiInsights?.confidence || 0,
+          processingStatus: input.aiInsights?.processingStatus || (input.aiInsights?.summary ? 'complete' : 'offline'),
+          lastProcessed: input.aiInsights?.lastProcessed || (input.aiInsights?.summary ? new Date().toISOString() : null),
+          ollamaModel: input.aiInsights?.ollamaModel || null,
+          promptVersion: input.aiInsights?.promptVersion || null,
+          errorMessage: input.aiInsights?.errorMessage || null
+        },
+        
+        connections: {
+          relatedVideos: input.connections?.relatedVideos || [],
+          similarityScores: input.connections?.similarityScores || {},
+          learningPath: {
+            prerequisites: input.connections?.learningPath?.prerequisites || [],
+            nextSteps: input.connections?.learningPath?.nextSteps || []
+          }
+        },
+        
+        uiMetadata: {
+          lastViewed: null,
+          viewCount: 0,
+          searchKeywords: input.uiMetadata?.searchKeywords || [],
+          bookmarked: input.bookmarked || input.uiMetadata?.bookmarked || false,
+          editHistory: []
+        },
+        
+        // Timestamps
+        createdAt: now,
+        updatedAt: now
+      };
 
-    try {
-      await db.put('videoEntries', videoEntry);
-      console.log('✅ Enhanced video entry created:', videoEntry.title);
-      console.log('📊 AI Insights stored:', JSON.stringify({
-        suggestedCategoryId: videoEntry.aiInsights.suggestedCategoryId,
-        suggestedTagIds: videoEntry.aiInsights.suggestedTagIds,
-        hasEmbedding: !!videoEntry.embedding,
-        embeddingDimensions: videoEntry.embedding?.length || 0,
-        hasChunkEmbeddings: !!videoEntry.chunkEmbeddings,
-        chunkCount: videoEntry.chunkEmbeddings?.length || 0
-      }, null, 2));
-    } catch (error) {
-      console.error('❌ Failed to save video entry to IndexedDB:', error);
-      console.error('📊 VideoEntry structure:', {
-        hasEmbedding: !!videoEntry.embedding,
-        embeddingType: videoEntry.embedding?.constructor?.name,
-        embeddingLength: videoEntry.embedding?.length,
-        hasChunkEmbeddings: !!videoEntry.chunkEmbeddings,
-        chunkEmbeddingsCount: videoEntry.chunkEmbeddings?.length
-      });
-      throw new Error(`IndexedDB write failed: ${error.message}`);
-    }
-    
-    return videoEntry;
+      try {
+        await db.put('videoEntries', videoEntry);
+        console.log('✅ Enhanced video entry created:', videoEntry.title);
+        console.log('📊 AI Insights stored:', JSON.stringify({
+          suggestedCategoryId: videoEntry.aiInsights.suggestedCategoryId,
+          suggestedTagIds: videoEntry.aiInsights.suggestedTagIds,
+          hasEmbedding: !!videoEntry.embedding,
+          embeddingDimensions: videoEntry.embedding?.length || 0,
+          hasChunkEmbeddings: !!videoEntry.chunkEmbeddings,
+          chunkCount: videoEntry.chunkEmbeddings?.length || 0
+        }, null, 2));
+      } catch (error) {
+        console.error('❌ Failed to save video entry to IndexedDB:', error);
+        console.error('📊 VideoEntry structure:', {
+          hasEmbedding: !!videoEntry.embedding,
+          embeddingType: videoEntry.embedding?.constructor?.name,
+          embeddingLength: videoEntry.embedding?.length,
+          hasChunkEmbeddings: !!videoEntry.chunkEmbeddings,
+          chunkEmbeddingsCount: videoEntry.chunkEmbeddings?.length
+        });
+        throw new Error(`IndexedDB write failed: ${error.message}`);
+      }
+      
+      return videoEntry;
+    }, input);
   }
 
   /**
@@ -469,92 +430,94 @@ class VideoEntryRepository {
    * Update video entry (v3 with joined data cleanup)
    */
   async update(videoEntryId, updates) {
-    const db = await this.getDatabase();
-    
-    // Get raw video entry without joined data
-    const existing = await db.get('videoEntries', videoEntryId);
-    if (!existing) {
-      throw new Error(`Video entry ${videoEntryId} not found`);
-    }
-
-    // Build updated entry carefully - preserve key fields that shouldn't change
-    const updatedEntry = {
-      ...existing,
-      // Preserve primary key and unique fields
-      videoEntryId: existing.videoEntryId,
-      youtubeId: existing.youtubeId,
-      // Update metadata fields (excluding youtubeId which shouldn't change)
-      title: updates.metadata?.title ?? existing.title,
-      channelTitle: updates.metadata?.channelTitle ?? existing.channelTitle,
-      channelId: updates.metadata?.channelId ?? existing.channelId,
-      description: updates.metadata?.description ?? existing.description,
-      publishedAt: updates.metadata?.publishedAt ?? existing.publishedAt,
-      durationSeconds: updates.metadata?.durationSeconds ?? existing.durationSeconds,
-      thumbnailUrl: updates.metadata?.thumbnailUrl ?? existing.thumbnailUrl,
-      canonicalUrl: updates.metadata?.canonicalUrl ?? existing.canonicalUrl,
-      // Update T053 fields
-      filteredDescription: updates.filteredDescription ?? existing.filteredDescription,
-      descriptionFilteredAt: updates.descriptionFilteredAt ?? existing.descriptionFilteredAt,
-      transcript: updates.transcript ?? existing.transcript,
-      transcriptLanguage: updates.transcriptLanguage ?? existing.transcriptLanguage,
-      transcriptAutoGenerated: updates.transcriptAutoGenerated ?? existing.transcriptAutoGenerated,
-      transcriptExtractedAt: updates.transcriptExtractedAt ?? existing.transcriptExtractedAt,
-      chapters: updates.chapters ?? existing.chapters,
-      // T007: Update video-level embedding field (Phase 8 chat requirement)
-      embedding: updates.aiInsights?.embedding !== undefined ? this._validateEmbedding(updates.aiInsights.embedding) : existing.embedding,
-      // T006: Update multi-chunk embedding fields (Phase 7 - Google RAG pattern)
-      chunkEmbeddings: updates.chunkEmbeddings !== undefined ? this._validateChunkEmbeddings(updates.chunkEmbeddings) : existing.chunkEmbeddings,
-      chunkTexts: updates.chunkTexts !== undefined ? updates.chunkTexts : existing.chunkTexts,
-      // T008: Update multi-level sections (Phase 8 - Agentic Knowledge Synthesis)
-      sections: updates.sections !== undefined ? this._normalizeSections(updates.sections) : (existing.sections || []),
-      // Update AI insights
-      aiInsights: {
-        ...existing.aiInsights,
-        summary: updates.aiInsights?.summary ?? existing.aiInsights?.summary,
-        summaryConfidence: updates.aiInsights?.summaryConfidence ?? existing.aiInsights?.summaryConfidence,
-        summarySources: updates.aiInsights?.summarySources ?? existing.aiInsights?.summarySources,
-        summaryGeneratedAt: updates.aiInsights?.summaryGeneratedAt ?? existing.aiInsights?.summaryGeneratedAt,
-        chapterSummaries: updates.aiInsights?.chapterSummaries ?? existing.aiInsights?.chapterSummaries,
-        confidence: updates.aiInsights?.confidence ?? existing.aiInsights?.confidence,
-        processingStatus: updates.aiInsights?.processingStatus ?? existing.aiInsights?.processingStatus,
-        ollamaModel: updates.aiInsights?.ollamaModel ?? existing.aiInsights?.ollamaModel,
-        lastProcessed: updates.aiInsights?.lastProcessed ?? existing.aiInsights?.lastProcessed,
-        promptVersion: updates.aiInsights?.promptVersion ?? existing.aiInsights?.promptVersion,
-        // Map field names: suggestedCategory (from modal) -> suggestedCategoryId (database)
-        suggestedCategoryId: updates.aiInsights?.suggestedCategory ?? existing.aiInsights?.suggestedCategoryId,
-        // Map field names: generatedTags (from modal) -> suggestedTagIds (database)
-        suggestedTagIds: updates.aiInsights?.generatedTags ?? existing.aiInsights?.suggestedTagIds
-      },
-      // Update user inputs
-      userInputs: {
-        ...existing.userInputs,
-        ...updates.userInputs,
-        tags: updates.userInputs?.tags ?? existing.userInputs?.tags ?? [],
-        notes: updates.userInputs?.notes ?? existing.userInputs?.notes ?? '',
-        watchStatus: updates.userInputs?.watchStatus ?? existing.userInputs?.watchStatus ?? 'to-watch'
-      },
-      // Update collections
-      collections: updates.collections ?? updates.userInputs?.collections ?? existing.collections ?? [],
-      // Update timestamps
-      updatedAt: new Date().toISOString(),
-      syncState: 'dirty' // Mark for sync
-    };
-    
-    // Remove joined data fields (not stored in database)
-    delete updatedEntry.tagDetails;
-    delete updatedEntry.aiInsights?.suggestedCategoryDetails;
-    delete updatedEntry.aiInsights?.generatedTagDetails;
-
-    // Update watch status based on percentage (original logic)
-    if (updates.watchPercent !== undefined) {
-      updatedEntry.watchStatus = this.calculateWatchStatus(updates.watchPercent);
-      if (updates.watchPercent > existing.watchPercent) {
-        updatedEntry.lastWatchedAt = new Date().toISOString();
+    return this._executeWithRetry('update', async () => {
+      const db = await this.getDatabase();
+      
+      // Get raw video entry without joined data
+      const existing = await db.get('videoEntries', videoEntryId);
+      if (!existing) {
+        throw new Error(`Video entry ${videoEntryId} not found`);
       }
-    }
 
-    await db.put('videoEntries', updatedEntry);
-    return updatedEntry;
+      // Build updated entry carefully - preserve key fields that shouldn't change
+      const updatedEntry = {
+        ...existing,
+        // Preserve primary key and unique fields
+        videoEntryId: existing.videoEntryId,
+        youtubeId: existing.youtubeId,
+        // Update metadata fields (excluding youtubeId which shouldn't change)
+        title: updates.metadata?.title ?? existing.title,
+        channelTitle: updates.metadata?.channelTitle ?? existing.channelTitle,
+        channelId: updates.metadata?.channelId ?? existing.channelId,
+        description: updates.metadata?.description ?? existing.description,
+        publishedAt: updates.metadata?.publishedAt ?? existing.publishedAt,
+        durationSeconds: updates.metadata?.durationSeconds ?? existing.durationSeconds,
+        thumbnailUrl: updates.metadata?.thumbnailUrl ?? existing.thumbnailUrl,
+        canonicalUrl: updates.metadata?.canonicalUrl ?? existing.canonicalUrl,
+        // Update T053 fields
+        filteredDescription: updates.filteredDescription ?? existing.filteredDescription,
+        descriptionFilteredAt: updates.descriptionFilteredAt ?? existing.descriptionFilteredAt,
+        transcript: updates.transcript ?? existing.transcript,
+        transcriptLanguage: updates.transcriptLanguage ?? existing.transcriptLanguage,
+        transcriptAutoGenerated: updates.transcriptAutoGenerated ?? existing.transcriptAutoGenerated,
+        transcriptExtractedAt: updates.transcriptExtractedAt ?? existing.transcriptExtractedAt,
+        chapters: updates.chapters ?? existing.chapters,
+        // T007: Update video-level embedding field (Phase 8 chat requirement)
+        embedding: updates.aiInsights?.embedding !== undefined ? this._validateEmbedding(updates.aiInsights.embedding) : existing.embedding,
+        // T006: Update multi-chunk embedding fields (Phase 7 - Google RAG pattern)
+        chunkEmbeddings: updates.chunkEmbeddings !== undefined ? this._validateChunkEmbeddings(updates.chunkEmbeddings) : existing.chunkEmbeddings,
+        chunkTexts: updates.chunkTexts !== undefined ? updates.chunkTexts : existing.chunkTexts,
+        // T008: Update multi-level sections (Phase 8 - Agentic Knowledge Synthesis)
+        sections: updates.sections !== undefined ? this._normalizeSections(updates.sections) : (existing.sections || []),
+        // Update AI insights
+        aiInsights: {
+          ...existing.aiInsights,
+          summary: updates.aiInsights?.summary ?? existing.aiInsights?.summary,
+          summaryConfidence: updates.aiInsights?.summaryConfidence ?? existing.aiInsights?.summaryConfidence,
+          summarySources: updates.aiInsights?.summarySources ?? existing.aiInsights?.summarySources,
+          summaryGeneratedAt: updates.aiInsights?.summaryGeneratedAt ?? existing.aiInsights?.summaryGeneratedAt,
+          chapterSummaries: updates.aiInsights?.chapterSummaries ?? existing.aiInsights?.chapterSummaries,
+          confidence: updates.aiInsights?.confidence ?? existing.aiInsights?.confidence,
+          processingStatus: updates.aiInsights?.processingStatus ?? existing.aiInsights?.processingStatus,
+          ollamaModel: updates.aiInsights?.ollamaModel ?? existing.aiInsights?.ollamaModel,
+          lastProcessed: updates.aiInsights?.lastProcessed ?? existing.aiInsights?.lastProcessed,
+          promptVersion: updates.aiInsights?.promptVersion ?? existing.aiInsights?.promptVersion,
+          // Map field names: suggestedCategory (from modal) -> suggestedCategoryId (database)
+          suggestedCategoryId: updates.aiInsights?.suggestedCategory ?? existing.aiInsights?.suggestedCategoryId,
+          // Map field names: generatedTags (from modal) -> suggestedTagIds (database)
+          suggestedTagIds: updates.aiInsights?.generatedTags ?? existing.aiInsights?.suggestedTagIds
+        },
+        // Update user inputs
+        userInputs: {
+          ...existing.userInputs,
+          ...updates.userInputs,
+          tags: updates.userInputs?.tags ?? existing.userInputs?.tags ?? [],
+          notes: updates.userInputs?.notes ?? existing.userInputs?.notes ?? '',
+          watchStatus: updates.userInputs?.watchStatus ?? existing.userInputs?.watchStatus ?? 'to-watch'
+        },
+        // Update collections
+        collections: updates.collections ?? updates.userInputs?.collections ?? existing.collections ?? [],
+        // Update timestamps
+        updatedAt: new Date().toISOString(),
+        syncState: 'dirty' // Mark for sync
+      };
+      
+      // Remove joined data fields (not stored in database)
+      delete updatedEntry.tagDetails;
+      delete updatedEntry.aiInsights?.suggestedCategoryDetails;
+      delete updatedEntry.aiInsights?.generatedTagDetails;
+
+      // Update watch status based on percentage (original logic)
+      if (updates.watchPercent !== undefined) {
+        updatedEntry.watchStatus = this.calculateWatchStatus(updates.watchPercent);
+        if (updates.watchPercent > existing.watchPercent) {
+          updatedEntry.lastWatchedAt = new Date().toISOString();
+        }
+      }
+
+      await db.put('videoEntries', updatedEntry);
+      return updatedEntry;
+    }, { videoEntryId, updates });
   }
 
   /**
@@ -705,45 +668,47 @@ class VideoEntryRepository {
    * Delete video entry (v3 with category/tag cleanup)
    */
   async delete(videoEntryId) {
-    const db = await this.getDatabase();
-    
-    // Get video entry to clean up references
-    const video = await db.get('videoEntries', videoEntryId);
-    if (video) {
-      // Decrement category usage
-      if (video.aiInsights?.suggestedCategory) {
-        try {
-          await this.categoryRepo.decrementUsage(video.aiInsights.suggestedCategory);
-        } catch (error) {
-          console.warn('Failed to decrement category usage on delete:', error.message);
-        }
-      }
+    return this._executeWithRetry('delete', async () => {
+      const db = await this.getDatabase();
       
-      // Decrement user tag usage
-      if (video.tags && Array.isArray(video.tags)) {
-        for (const tagId of video.tags) {
+      // Get video entry to clean up references
+      const video = await db.get('videoEntries', videoEntryId);
+      if (video) {
+        // Decrement category usage
+        if (video.aiInsights?.suggestedCategory) {
           try {
-            await this.tagRepo.decrementUsage(tagId);
+            await this.categoryRepo.decrementUsage(video.aiInsights.suggestedCategory);
           } catch (error) {
-            console.warn('Failed to decrement tag usage on delete:', error.message);
+            console.warn('Failed to decrement category usage on delete:', error.message);
+          }
+        }
+        
+        // Decrement user tag usage
+        if (video.tags && Array.isArray(video.tags)) {
+          for (const tagId of video.tags) {
+            try {
+              await this.tagRepo.decrementUsage(tagId);
+            } catch (error) {
+              console.warn('Failed to decrement tag usage on delete:', error.message);
+            }
+          }
+        }
+        
+        // Decrement AI-generated tag usage
+        if (video.aiInsights?.generatedTags && Array.isArray(video.aiInsights.generatedTags)) {
+          for (const tagId of video.aiInsights.generatedTags) {
+            try {
+              await this.tagRepo.decrementUsage(tagId);
+            } catch (error) {
+              console.warn('Failed to decrement generated tag usage on delete:', error.message);
+            }
           }
         }
       }
       
-      // Decrement AI-generated tag usage
-      if (video.aiInsights?.generatedTags && Array.isArray(video.aiInsights.generatedTags)) {
-        for (const tagId of video.aiInsights.generatedTags) {
-          try {
-            await this.tagRepo.decrementUsage(tagId);
-          } catch (error) {
-            console.warn('Failed to decrement generated tag usage on delete:', error.message);
-          }
-        }
-      }
-    }
-    
-    await db.delete('videoEntries', videoEntryId);
-    return true;
+      await db.delete('videoEntries', videoEntryId);
+      return true;
+    }, { videoEntryId });
   }
 
   /**

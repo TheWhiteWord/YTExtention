@@ -206,4 +206,59 @@ export class BaseRepository {
     }
     throw this._createError(operation, error.message, error);
   }
+
+  /**
+   * Execute an operation with retry logic and localStorage backup
+   * 
+   * @protected
+   * @param {string} operation - Operation name (e.g., 'create', 'update')
+   * @param {Function} func - Async function to execute
+   * @param {Object} [data] - Data to persist to localStorage in case of failure
+   * @param {string} [key] - Unique key for localStorage (optional, generated if not provided)
+   * @returns {Promise<*>} Result of the function
+   */
+  async _executeWithRetry(operation, func, data = null, key = null) {
+    const maxRetries = 3;
+    const baseDelay = 500; // ms
+    let lastError;
+
+    // Generate backup key if data is provided
+    const backupKey = data ? (key || `backup_${this.constructor.name}_${operation}_${Date.now()}`) : null;
+
+    // Save to localStorage before attempting
+    if (backupKey && data) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(backupKey, JSON.stringify(data));
+        }
+      } catch (e) {
+        console.warn('Failed to save backup to localStorage:', e);
+      }
+    }
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        const result = await func();
+        
+        // Success! Remove backup
+        if (backupKey && typeof localStorage !== 'undefined') {
+          localStorage.removeItem(backupKey);
+        }
+        
+        return result;
+      } catch (error) {
+        lastError = error;
+        console.warn(`${this.constructor.name}.${operation} failed (attempt ${attempt}/${maxRetries}):`, error.message);
+        
+        if (attempt < maxRetries) {
+          // Exponential backoff
+          const delay = baseDelay * Math.pow(2, attempt - 1);
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+    }
+
+    // All retries failed
+    this._handleError(operation, lastError, { backupKey });
+  }
 }

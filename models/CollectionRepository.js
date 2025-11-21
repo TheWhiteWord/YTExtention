@@ -1,56 +1,11 @@
 // CollectionRepository.js - Converted from TypeScript (260 lines preserved)
 // CRUD operations for collections with name uniqueness enforcement
 
-import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
+import { BaseRepository } from './BaseRepository.js';
 
-class CollectionRepository {
+class CollectionRepository extends BaseRepository {
   constructor() {
-    this.dbName = 'YouTubeCollections';
-    this.version = 8;
-  }
-
-  /**
-   * Initialize repository (compatibility method for tests)
-   */
-  async initialize() {
-    await this.getDatabase();
-  }
-
-  /**
-   * Get database connection (v2 enhanced schema with hierarchy support)
-   * Uses native IndexedDB for Service Worker compatibility
-   * NOTE: Schema is initialized by background.js, not here
-   */
-  async getDatabase() {
-    // Use mock for Node.js testing environment
-    if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
-      const self = this;
-      return await globalThis.mockIDB.openDB(this.dbName, this.version, {
-        upgrade(db, oldVersion, newVersion) {
-          // Only setup schema in test environment
-          self._setupDatabase(db, oldVersion, newVersion);
-        }
-      });
-    }
-    
-    // Use native IndexedDB for Service Worker (no dynamic import)
-    // background.js handles schema initialization, we just connect
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, this.version);
-      
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        // Wrap in compatibility layer for idb-like API
-        resolve(new IDBDatabaseWrapper(request.result));
-      };
-      
-      // Setup schema if database is being created or upgraded
-      request.onupgradeneeded = (event) => {
-        console.log('🔧 CollectionRepository.onupgradeneeded - initializing database schema');
-        const db = event.target.result;
-        this._setupDatabase(db, event.oldVersion, event.newVersion);
-      };
-    });
+    super('YouTubeCollections', 8);
   }
 
   /**
@@ -58,7 +13,7 @@ class CollectionRepository {
    * IMPORTANT: This must create ALL stores since CollectionRepository and VideoEntryRepository
    * share the same database name and version
    */
-  _setupDatabase(db, oldVersion, newVersion) {
+  _setupStores(db, oldVersion, newVersion) {
     console.log(`📊 Setting up complete YouTubeCollections database schema v${newVersion}`);
     
     // Create collections store with enhanced v2 schema
@@ -143,82 +98,84 @@ class CollectionRepository {
    * Create new collection (enhanced with v2 schema support)
    */
   async create(input) {
-    const db = await this.getDatabase();
-    
-    // Check for existing collection with same name (case-insensitive)
-    const existing = await this.findByName(input.name);
-    if (existing) {
-      throw new Error(`Collection with name "${input.name}" already exists`);
-    }
-
-    // Validate parent collection if specified
-    if (input.parentId) {
-      const parent = await this.findById(input.parentId);
-      if (!parent) {
-        throw new Error(`Parent collection ${input.parentId} not found`);
+    return this._executeWithRetry('create', async () => {
+      const db = await this.getDatabase();
+      
+      // Check for existing collection with same name (case-insensitive)
+      const existing = await this.findByName(input.name);
+      if (existing) {
+        throw new Error(`Collection with name "${input.name}" already exists`);
       }
-    }
 
-    const now = new Date().toISOString();
-    const collection = {
-      // Original v1 fields (preserved)
-      collectionId: this.generateId(),
-      name: input.name.trim(),
-      description: input.description?.trim() || '',
-      color: input.color || '#3B82F6',
-      sortOrder: input.sortOrder || 'recent',
-      syncState: 'dirty',
-      
-      // Enhanced v2 fields (included by default)
-      hierarchy: {
-        parentId: input.parentId || null,
-        childIds: [],
-        path: input.parentId ? '' : input.name.trim(), // Will be calculated
-        level: 0 // Will be calculated
-      },
-      
-      aiMetadata: {
-        suggestedTags: input.suggestedTags || [],
-        topicSummary: null,
-        learningOutcomes: [],
-        difficulty: null,
-        estimatedDuration: 0,
-        completionRate: 0
-      },
-      
-      analytics: {
-        accessCount: 0,
-        lastAccessed: null,
-        averageRating: 0,
-        completionMetrics: {
-          videosWatched: 0,
-          totalVideos: 0,
-          progressPercentage: 0
+      // Validate parent collection if specified
+      if (input.parentId) {
+        const parent = await this.findById(input.parentId);
+        if (!parent) {
+          throw new Error(`Parent collection ${input.parentId} not found`);
         }
-      },
+      }
+
+      const now = new Date().toISOString();
+      const collection = {
+        // Original v1 fields (preserved)
+        collectionId: this.generateId(),
+        name: input.name.trim(),
+        description: input.description?.trim() || '',
+        color: input.color || '#3B82F6',
+        sortOrder: input.sortOrder || 'recent',
+        syncState: 'dirty',
+        
+        // Enhanced v2 fields (included by default)
+        hierarchy: {
+          parentId: input.parentId || null,
+          childIds: [],
+          path: input.parentId ? '' : input.name.trim(), // Will be calculated
+          level: 0 // Will be calculated
+        },
+        
+        aiMetadata: {
+          suggestedTags: input.suggestedTags || [],
+          topicSummary: null,
+          learningOutcomes: [],
+          difficulty: null,
+          estimatedDuration: 0,
+          completionRate: 0
+        },
+        
+        analytics: {
+          accessCount: 0,
+          lastAccessed: null,
+          averageRating: 0,
+          completionMetrics: {
+            videosWatched: 0,
+            totalVideos: 0,
+            progressPercentage: 0
+          }
+        },
+        
+        // Timestamps
+        createdAt: now,
+        updatedAt: now
+      };
+
+      // Calculate hierarchy path and level
+      if (input.parentId) {
+        const parent = await this.findById(input.parentId);
+        collection.hierarchy.level = (parent.hierarchy?.level || 0) + 1;
+        collection.hierarchy.path = `${parent.hierarchy?.path || parent.name}/${collection.name}`;
+      }
+
+      await db.add('collections', collection);
       
-      // Timestamps
-      createdAt: now,
-      updatedAt: now
-    };
-
-    // Calculate hierarchy path and level
-    if (input.parentId) {
-      const parent = await this.findById(input.parentId);
-      collection.hierarchy.level = (parent.hierarchy?.level || 0) + 1;
-      collection.hierarchy.path = `${parent.hierarchy?.path || parent.name}/${collection.name}`;
-    }
-
-    await db.add('collections', collection);
-    
-    // Update parent's childIds if this is a subcollection
-    if (input.parentId) {
-      await this.addChildCollection(input.parentId, collection.collectionId);
-    }
-    
-    console.log('Enhanced collection created:', collection.name, 
-                collection.hierarchy.level > 0 ? `(level ${collection.hierarchy.level})` : '(root)');
-    return collection;
+      // Update parent's childIds if this is a subcollection
+      if (input.parentId) {
+        await this.addChildCollection(input.parentId, collection.collectionId);
+      }
+      
+      console.log('Enhanced collection created:', collection.name, 
+                  collection.hierarchy.level > 0 ? `(level ${collection.hierarchy.level})` : '(root)');
+      return collection;
+    }, input);
   }
 
   /**
@@ -251,49 +208,53 @@ class CollectionRepository {
    * Update collection
    */
   async update(collectionId, updates) {
-    const db = await this.getDatabase();
-    
-    const existing = await this.findById(collectionId);
-    if (!existing) {
-      throw new Error(`Collection ${collectionId} not found`);
-    }
-
-    // Check name uniqueness if name is being updated
-    if (updates.name && updates.name !== existing.name) {
-      const nameConflict = await this.findByName(updates.name);
-      if (nameConflict && nameConflict.collectionId !== collectionId) {
-        throw new Error(`Collection with name "${updates.name}" already exists`);
+    return this._executeWithRetry('update', async () => {
+      const db = await this.getDatabase();
+      
+      const existing = await this.findById(collectionId);
+      if (!existing) {
+        throw new Error(`Collection ${collectionId} not found`);
       }
-    }
 
-    const updatedCollection = {
-      ...existing,
-      ...updates,
-      name: updates.name?.trim() || existing.name,
-      description: updates.description?.trim() ?? existing.description,
-      updatedAt: new Date().toISOString(),
-      syncState: 'dirty'
-    };
+      // Check name uniqueness if name is being updated
+      if (updates.name && updates.name !== existing.name) {
+        const nameConflict = await this.findByName(updates.name);
+        if (nameConflict && nameConflict.collectionId !== collectionId) {
+          throw new Error(`Collection with name "${updates.name}" already exists`);
+        }
+      }
 
-    await db.put('collections', updatedCollection);
-    return updatedCollection;
+      const updatedCollection = {
+        ...existing,
+        ...updates,
+        name: updates.name?.trim() || existing.name,
+        description: updates.description?.trim() ?? existing.description,
+        updatedAt: new Date().toISOString(),
+        syncState: 'dirty'
+      };
+
+      await db.put('collections', updatedCollection);
+      return updatedCollection;
+    }, { collectionId, updates });
   }
 
   /**
    * Delete collection
    */
   async delete(collectionId) {
-    const db = await this.getDatabase();
-    
-    const collection = await this.findById(collectionId);
-    if (!collection) {
-      throw new Error(`Collection ${collectionId} not found`);
-    }
+    return this._executeWithRetry('delete', async () => {
+      const db = await this.getDatabase();
+      
+      const collection = await this.findById(collectionId);
+      if (!collection) {
+        throw new Error(`Collection ${collectionId} not found`);
+      }
 
-    // TODO: Handle cascade deletion of VideoCollectionLinks
-    await db.delete('collections', collectionId);
-    console.log('Collection deleted:', collection.name);
-    return true;
+      // TODO: Handle cascade deletion of VideoCollectionLinks
+      await db.delete('collections', collectionId);
+      console.log('Collection deleted:', collection.name);
+      return true;
+    });
   }
 
   /**

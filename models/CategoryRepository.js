@@ -72,37 +72,39 @@ export class CategoryRepository extends BaseRepository {
    * @throws {Error} If validation fails
    */
   async create(name, options = {}) {
-    // Check for existing category (deduplication)
-    const existing = await this.findByName(name);
-    if (existing) {
-      console.log(`📌 Category "${name}" already exists, returning existing`);
-      return existing;
-    }
-
-    // Create and validate category entity
-    const category = Category.create({
-      name,
-      description: options.description,
-      color: options.color,
-      icon: options.icon,
-      createdBy: options.createdBy,
-      usageCount: 0
-    });
-
-    // Store in database
-    const db = await this.getDatabase();
-    try {
-      await db.add('categories', category.toObject());
-      console.log(`✅ Category created: "${category.name}" (${category.categoryId})`);
-      return category;
-    } catch (error) {
-      // Handle unique constraint violation (race condition)
-      if (error.name === 'ConstraintError') {
-        console.log(`⚠️ Race condition detected, returning existing category`);
-        return await this.findByName(name);
+    return this._executeWithRetry('create', async () => {
+      // Check for existing category (deduplication)
+      const existing = await this.findByName(name);
+      if (existing) {
+        console.log(`📌 Category "${name}" already exists, returning existing`);
+        return existing;
       }
-      throw error;
-    }
+
+      // Create and validate category entity
+      const category = Category.create({
+        name,
+        description: options.description,
+        color: options.color,
+        icon: options.icon,
+        createdBy: options.createdBy,
+        usageCount: 0
+      });
+
+      // Store in database
+      const db = await this.getDatabase();
+      try {
+        await db.add('categories', category.toObject());
+        console.log(`✅ Category created: "${category.name}" (${category.categoryId})`);
+        return category;
+      } catch (error) {
+        // Handle unique constraint violation (race condition)
+        if (error.name === 'ConstraintError') {
+          console.log(`⚠️ Race condition detected, returning existing category`);
+          return await this.findByName(name);
+        }
+        throw error;
+      }
+    }, { name, options });
   }
 
   /**
@@ -194,33 +196,35 @@ export class CategoryRepository extends BaseRepository {
    * @throws {Error} If category not found or validation fails
    */
   async update(categoryId, updates) {
-    const db = await this.getDatabase();
-    
-    const existing = await this.findById(categoryId);
-    if (!existing) {
-      throw new Error(`Category ${categoryId} not found`);
-    }
-
-    // Check name uniqueness if name is being updated
-    if (updates.name && !Category.areNamesEquivalent(updates.name, existing.name)) {
-      const nameConflict = await this.findByName(updates.name);
-      if (nameConflict && nameConflict.categoryId !== categoryId) {
-        throw new Error(`Category with name "${updates.name}" already exists`);
+    return this._executeWithRetry('update', async () => {
+      const db = await this.getDatabase();
+      
+      const existing = await this.findById(categoryId);
+      if (!existing) {
+        throw new Error(`Category ${categoryId} not found`);
       }
-    }
 
-    // Validate updates
-    const validated = Category.validateUpdate(updates);
+      // Check name uniqueness if name is being updated
+      if (updates.name && !Category.areNamesEquivalent(updates.name, existing.name)) {
+        const nameConflict = await this.findByName(updates.name);
+        if (nameConflict && nameConflict.categoryId !== categoryId) {
+          throw new Error(`Category with name "${updates.name}" already exists`);
+        }
+      }
 
-    // Merge updates with existing data
-    const updated = Category.fromObject({
-      ...existing.toObject(),
-      ...validated
-    });
+      // Validate updates
+      const validated = Category.validateUpdate(updates);
 
-    await db.put('categories', updated.toObject());
-    console.log(`✅ Category updated: "${updated.name}"`);
-    return updated;
+      // Merge updates with existing data
+      const updated = Category.fromObject({
+        ...existing.toObject(),
+        ...validated
+      });
+
+      await db.put('categories', updated.toObject());
+      console.log(`✅ Category updated: "${updated.name}"`);
+      return updated;
+    }, { categoryId, updates });
   }
 
   /**
@@ -231,22 +235,24 @@ export class CategoryRepository extends BaseRepository {
    * @throws {Error} If category is still in use
    */
   async delete(categoryId) {
-    const db = await this.getDatabase();
-    
-    const category = await this.findById(categoryId);
-    if (!category) {
-      return false;
-    }
+    return this._executeWithRetry('delete', async () => {
+      const db = await this.getDatabase();
+      
+      const category = await this.findById(categoryId);
+      if (!category) {
+        return false;
+      }
 
-    if (category.usageCount > 0) {
-      throw new Error(
-        `Cannot delete category "${category.name}" - still used by ${category.usageCount} video(s)`
-      );
-    }
+      if (category.usageCount > 0) {
+        throw new Error(
+          `Cannot delete category "${category.name}" - still used by ${category.usageCount} video(s)`
+        );
+      }
 
-    await db.delete('categories', categoryId);
-    console.log(`✅ Category deleted: "${category.name}"`);
-    return true;
+      await db.delete('categories', categoryId);
+      console.log(`✅ Category deleted: "${category.name}"`);
+      return true;
+    }, { categoryId });
   }
 
   /**

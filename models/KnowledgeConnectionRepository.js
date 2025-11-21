@@ -12,178 +12,164 @@
  * Target: Chrome Extension MV3, IndexedDB, Vanilla JavaScript
  */
 
-class KnowledgeConnectionRepository {
+import { BaseRepository } from './BaseRepository.js';
+
+class KnowledgeConnectionRepository extends BaseRepository {
   constructor() {
-    this.dbName = 'YouTubeCollections';
-    this.version = 8; // Phase 8: Added studies store, fixed collections store creation
+    super('YouTubeCollections', 8); // Phase 8: Added studies store, fixed collections store creation
   }
 
   /**
-   * Initialize repository (compatibility method for tests)
+   * Setup database schema (extracted for reuse)
    */
-  async initialize() {
-    await this.getDatabase();
-  }
-
-  /**
-   * Get database connection (v2 enhanced schema)
-   */
-  async getDatabase() {
-    let openDB;
+  _setupStores(db, oldVersion, newVersion) {
+    console.log(`📊 Setting up KnowledgeConnection database v${newVersion}`);
     
-    // Use mock for Node.js testing environment
-    if (typeof window === 'undefined' && typeof globalThis !== 'undefined' && globalThis.mockIDB) {
-      openDB = globalThis.mockIDB.openDB;
-    } else {
-      const idb = await import('https://cdn.skypack.dev/idb');
-      openDB = idb.openDB;
+    // The main VideoEntryRepository handles the complete schema setup
+    // This is just a safety check in case KnowledgeConnection is accessed first
+    if (!db.objectStoreNames.contains('knowledgeConnections')) {
+      const connectionStore = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
+      connectionStore.createIndex('bySource', 'sourceVideoId');
+      connectionStore.createIndex('byTarget', 'targetVideoId');
+      connectionStore.createIndex('byStrength', 'relationship.strength');
+      connectionStore.createIndex('byType', 'connectionType');
     }
-    
-    return await openDB(this.dbName, 2, {
-      upgrade(db, oldVersion, newVersion) {
-        console.log(`📊 Setting up KnowledgeConnection database v${newVersion}`);
-        
-        // The main VideoEntryRepository handles the complete schema setup
-        // This is just a safety check in case KnowledgeConnection is accessed first
-        if (!db.objectStoreNames.contains('knowledgeConnections')) {
-          const connectionStore = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
-          connectionStore.createIndex('bySource', 'sourceVideoId');
-          connectionStore.createIndex('byTarget', 'targetVideoId');
-          connectionStore.createIndex('byStrength', 'relationship.strength');
-          connectionStore.createIndex('byType', 'connectionType');
-        }
-      }
-    });
   }
 
   /**
    * Create new knowledge connection
    */
   async create(input) {
-    const db = await this.getDatabase();
-    
-    // Validate required fields
-    if (!input.sourceVideoId || !input.targetVideoId) {
-      throw new Error('Source and target video IDs are required');
-    }
-    
-    if (input.sourceVideoId === input.targetVideoId) {
-      throw new Error('Source and target video IDs cannot be the same (no self-references)');
-    }
-    
-    if (!input.connectionType || !['topical', 'sequential', 'complementary', 'contrasting'].includes(input.connectionType)) {
-      throw new Error('Valid connection type is required (topical, sequential, complementary, contrasting)');
-    }
-    
-    if (typeof input.similarityScore !== 'number' || input.similarityScore < 0 || input.similarityScore > 1) {
-      throw new Error('Similarity score must be a number between 0 and 1');
-    }
+    return this._executeWithRetry('create', async () => {
+      const db = await this.getDatabase();
+      
+      // Validate required fields
+      if (!input.sourceVideoId || !input.targetVideoId) {
+        throw new Error('Source and target video IDs are required');
+      }
+      
+      if (input.sourceVideoId === input.targetVideoId) {
+        throw new Error('Source and target video IDs cannot be the same (no self-references)');
+      }
+      
+      if (!input.connectionType || !['topical', 'sequential', 'complementary', 'contrasting'].includes(input.connectionType)) {
+        throw new Error('Valid connection type is required (topical, sequential, complementary, contrasting)');
+      }
+      
+      if (typeof input.similarityScore !== 'number' || input.similarityScore < 0 || input.similarityScore > 1) {
+        throw new Error('Similarity score must be a number between 0 and 1');
+      }
 
-    // Check for existing connection
-    const existing = await this.findByVideoPair(input.sourceVideoId, input.targetVideoId);
-    if (existing) {
-      throw new Error(`Connection already exists between ${input.sourceVideoId} and ${input.targetVideoId}`);
-    }
+      // Check for existing connection
+      const existing = await this.findByVideoPair(input.sourceVideoId, input.targetVideoId);
+      if (existing) {
+        throw new Error(`Connection already exists between ${input.sourceVideoId} and ${input.targetVideoId}`);
+      }
 
-    const now = new Date().toISOString();
-    const connection = {
-      connectionId: this.generateId(),
-      sourceVideoId: input.sourceVideoId,
-      targetVideoId: input.targetVideoId,
-      
-      // Connection Analysis (from existing SimilarityMatcher)
-      connectionType: input.connectionType,
-      similarityScore: input.similarityScore,
-      matchingStrategy: input.matchingStrategy || 'content',
-      
-      // Enhanced Relationship Metadata
-      relationship: {
-        strength: this.calculateStrength(input.similarityScore),
-        direction: input.direction || 'bidirectional',
-        learningSequence: input.learningSequence || 'parallel',
-        topicOverlap: input.topicOverlap || [],
-        conceptProgression: {
-          sharedConcepts: input.conceptProgression?.sharedConcepts || [],
-          advancedConcepts: input.conceptProgression?.advancedConcepts || [],
-          prerequisiteConcepts: input.conceptProgression?.prerequisiteConcepts || []
-        }
-      },
-      
-      // User Validation (initially empty)
-      userFeedback: {
-        validated: false,
-        rating: null,
-        notes: null,
-        lastReviewed: null
-      },
-      
-      // AI Analysis Metadata
-      analysis: {
-        confidence: input.confidence || input.similarityScore,
-        reasoning: input.reasoning || null,
-        ollamaModel: input.ollamaModel || null,
-        promptVersion: input.promptVersion || null,
-        alternativeConnections: input.alternativeConnections || []
-      },
-      
-      // Timestamps
-      discoveredAt: now,
-      lastAnalyzed: now
-    };
+      const now = new Date().toISOString();
+      const connection = {
+        connectionId: this.generateId(),
+        sourceVideoId: input.sourceVideoId,
+        targetVideoId: input.targetVideoId,
+        
+        // Connection Analysis (from existing SimilarityMatcher)
+        connectionType: input.connectionType,
+        similarityScore: input.similarityScore,
+        matchingStrategy: input.matchingStrategy || 'content',
+        
+        // Enhanced Relationship Metadata
+        relationship: {
+          strength: this.calculateStrength(input.similarityScore),
+          direction: input.direction || 'bidirectional',
+          learningSequence: input.learningSequence || 'parallel',
+          topicOverlap: input.topicOverlap || [],
+          conceptProgression: {
+            sharedConcepts: input.conceptProgression?.sharedConcepts || [],
+            advancedConcepts: input.conceptProgression?.advancedConcepts || [],
+            prerequisiteConcepts: input.conceptProgression?.prerequisiteConcepts || []
+          }
+        },
+        
+        // User Validation (initially empty)
+        userFeedback: {
+          validated: false,
+          rating: null,
+          notes: null,
+          lastReviewed: null
+        },
+        
+        // AI Analysis Metadata
+        analysis: {
+          confidence: input.confidence || input.similarityScore,
+          reasoning: input.reasoning || null,
+          ollamaModel: input.ollamaModel || null,
+          promptVersion: input.promptVersion || null,
+          alternativeConnections: input.alternativeConnections || []
+        },
+        
+        // Timestamps
+        discoveredAt: now,
+        lastAnalyzed: now
+      };
 
-    await db.add('knowledgeConnections', connection);
-    console.log('Knowledge connection created:', 
-                `${input.sourceVideoId} → ${input.targetVideoId} (${input.connectionType})`);
-    
-    return connection;
+      await db.add('knowledgeConnections', connection);
+      console.log('Knowledge connection created:', 
+                  `${input.sourceVideoId} → ${input.targetVideoId} (${input.connectionType})`);
+      
+      return connection;
+    }, input);
   }
 
   /**
    * Update existing connection
    */
   async update(connectionId, updates) {
-    const db = await this.getDatabase();
-    
-    const existing = await this.findById(connectionId);
-    if (!existing) {
-      throw new Error(`Knowledge connection ${connectionId} not found`);
-    }
+    return this._executeWithRetry('update', async () => {
+      const db = await this.getDatabase();
+      
+      const existing = await this.findById(connectionId);
+      if (!existing) {
+        throw new Error(`Knowledge connection ${connectionId} not found`);
+      }
 
-    // Don't allow changing source/target video IDs
-    if (updates.sourceVideoId || updates.targetVideoId) {
-      throw new Error('Cannot change source or target video IDs of existing connection');
-    }
+      // Don't allow changing source/target video IDs
+      if (updates.sourceVideoId || updates.targetVideoId) {
+        throw new Error('Cannot change source or target video IDs of existing connection');
+      }
 
-    const updatedConnection = {
-      ...existing,
-      ...updates,
-      lastAnalyzed: new Date().toISOString()
-    };
+      const updatedConnection = {
+        ...existing,
+        ...updates,
+        lastAnalyzed: new Date().toISOString()
+      };
 
-    await db.put('knowledgeConnections', updatedConnection);
-    console.log('Knowledge connection updated:', connectionId);
-    
-    return updatedConnection;
+      await db.put('knowledgeConnections', updatedConnection);
+      console.log('Knowledge connection updated:', connectionId);
+      
+      return updatedConnection;
+    }, { connectionId, updates });
   }
 
   /**
    * Update user feedback for connection
    */
   async updateUserFeedback(connectionId, feedback) {
-    const existing = await this.findById(connectionId);
-    if (!existing) {
-      throw new Error(`Knowledge connection ${connectionId} not found`);
-    }
+    return this._executeWithRetry('updateUserFeedback', async () => {
+      const existing = await this.findById(connectionId);
+      if (!existing) {
+        throw new Error(`Knowledge connection ${connectionId} not found`);
+      }
 
-    const updatedFeedback = {
-      ...existing.userFeedback,
-      ...feedback,
-      lastReviewed: new Date().toISOString()
-    };
+      const updatedFeedback = {
+        ...existing.userFeedback,
+        ...feedback,
+        lastReviewed: new Date().toISOString()
+      };
 
-    return await this.update(connectionId, {
-      userFeedback: updatedFeedback
-    });
+      return await this.update(connectionId, {
+        userFeedback: updatedFeedback
+      });
+    }, { connectionId, feedback });
   }
 
   /**
@@ -467,33 +453,37 @@ class KnowledgeConnectionRepository {
    * Delete connection
    */
   async delete(connectionId) {
-    const db = await this.getDatabase();
-    
-    const connection = await this.findById(connectionId);
-    if (!connection) {
-      throw new Error(`Knowledge connection ${connectionId} not found`);
-    }
+    return this._executeWithRetry('delete', async () => {
+      const db = await this.getDatabase();
+      
+      const connection = await this.findById(connectionId);
+      if (!connection) {
+        throw new Error(`Knowledge connection ${connectionId} not found`);
+      }
 
-    await db.delete('knowledgeConnections', connectionId);
-    console.log('Knowledge connection deleted:', connectionId);
-    return true;
+      await db.delete('knowledgeConnections', connectionId);
+      console.log('Knowledge connection deleted:', connectionId);
+      return true;
+    });
   }
 
   /**
    * Delete all connections for a video (when video is deleted)
    */
   async deleteConnectionsForVideo(videoId) {
-    const db = await this.getDatabase();
-    const connections = await this.getConnectionsForVideo(videoId);
-    
-    let deletedCount = 0;
-    for (const connection of connections.all) {
-      await db.delete('knowledgeConnections', connection.connectionId);
-      deletedCount++;
-    }
-    
-    console.log(`Deleted ${deletedCount} connections for video ${videoId}`);
-    return deletedCount;
+    return this._executeWithRetry('deleteConnectionsForVideo', async () => {
+      const db = await this.getDatabase();
+      const connections = await this.getConnectionsForVideo(videoId);
+      
+      let deletedCount = 0;
+      for (const connection of connections.all) {
+        await db.delete('knowledgeConnections', connection.connectionId);
+        deletedCount++;
+      }
+      
+      console.log(`Deleted ${deletedCount} connections for video ${videoId}`);
+      return deletedCount;
+    });
   }
 
   /**

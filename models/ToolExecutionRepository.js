@@ -105,37 +105,34 @@ export class ToolExecutionRepository extends BaseRepository {
   async logExecution(queryId, toolName, inputParams, outputResult, success, duration) {
     this._log('logExecution', 'Logging tool execution', { queryId, toolName, success, duration });
 
-    try {
-      // Validate input parameters
-      this._validateLogParams({ queryId, toolName, inputParams, success, duration });
+    // Validate input parameters
+    this._validateLogParams({ queryId, toolName, inputParams, success, duration });
 
-      // Generate UUID for execution
-      const executionId = crypto.randomUUID();
-      const now = Date.now();
+    // Generate UUID for execution
+    const executionId = crypto.randomUUID();
+    const now = Date.now();
 
-      // Construct execution record
-      const execution = {
-        executionId,
-        queryId,
-        toolName,
-        inputParams: this._sanitizeParams(inputParams),
-        outputResult: this._sanitizeOutput(outputResult),
-        success,
-        errorMessage: success ? null : this._extractErrorMessage(outputResult),
-        timestamp: now,
-        duration: Math.round(duration) // Ensure integer milliseconds
-      };
+    // Construct execution record
+    const execution = {
+      executionId,
+      queryId,
+      toolName,
+      inputParams: this._sanitizeParams(inputParams),
+      outputResult: this._sanitizeOutput(outputResult),
+      success,
+      errorMessage: success ? null : this._extractErrorMessage(outputResult),
+      timestamp: now,
+      duration: Math.round(duration) // Ensure integer milliseconds
+    };
 
+    return this._executeWithRetry('logExecution', async () => {
       // Save to database
       const db = await this.getDatabase();
       await db.add('toolExecutions', execution);
 
       this._log('logExecution', `Execution logged: ${executionId} (${duration}ms)`);
       return executionId;
-
-    } catch (error) {
-      this._handleError('logExecution', error, { queryId, toolName });
-    }
+    }, execution);
   }
 
   /**
@@ -336,7 +333,7 @@ export class ToolExecutionRepository extends BaseRepository {
   async clearAll() {
     this._log('clearAll', 'Clearing all tool execution logs');
 
-    try {
+    return this._executeWithRetry('clearAll', async () => {
       const db = await this.getDatabase();
       const allExecutions = await db.getAll('toolExecutions');
       const count = allExecutions.length;
@@ -346,10 +343,7 @@ export class ToolExecutionRepository extends BaseRepository {
 
       this._log('clearAll', `Cleared ${count} execution logs`);
       return count;
-
-    } catch (error) {
-      this._handleError('clearAll', error);
-    }
+    });
   }
 
   /**

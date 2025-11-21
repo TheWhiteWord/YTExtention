@@ -69,16 +69,11 @@ export class TranscriptChunkRepository extends BaseRepository {
       }
     }
 
-    const db = await this.getDatabase();
-    
-    try {
+    return this._executeWithRetry('saveChunk', async () => {
+      const db = await this.getDatabase();
       await db.put('transcriptChunks', chunk);
-      
       return chunk;
-      
-    } catch (error) {
-      this._handleError('saveChunk', error, { videoId: chunk.videoId, chunkNumber: chunk.chunkNumber });
-    }
+    }, chunk);
   }
 
   /**
@@ -104,9 +99,9 @@ export class TranscriptChunkRepository extends BaseRepository {
       throw this._createError('saveChunks', 'chunks must be non-empty array');
     }
 
-    const db = await this.getDatabase();
-    
-    try {
+    return this._executeWithRetry('saveChunks', async () => {
+      const db = await this.getDatabase();
+      
       // T031: Use idb-compat wrapper's put method for each chunk
       for (const chunk of chunks) {
         // Validate chunk structure
@@ -130,10 +125,7 @@ export class TranscriptChunkRepository extends BaseRepository {
       
       this._log('saveChunks', `Saved ${chunks.length} chunks for video ${videoId}`);
       return chunks.length;
-      
-    } catch (error) {
-      this._handleError('saveChunks', error, { videoId, chunkCount: chunks.length });
-    }
+    }, chunks);
   }
 
   /**
@@ -228,9 +220,9 @@ export class TranscriptChunkRepository extends BaseRepository {
       throw this._createError('deleteChunks', 'videoId is required');
     }
 
-    const db = await this.getDatabase();
-    
-    try {
+    return this._executeWithRetry('deleteChunks', async () => {
+      const db = await this.getDatabase();
+      
       // Get all chunks first to count
       const chunks = await this.getChunksByVideoId(videoId);
       
@@ -251,10 +243,7 @@ export class TranscriptChunkRepository extends BaseRepository {
       
       this._log('deleteChunks', `Deleted ${chunks.length} chunks for video ${videoId}`);
       return chunks.length;
-      
-    } catch (error) {
-      this._handleError('deleteChunks', error, { videoId });
-    }
+    });
   }
 
   /**
@@ -292,9 +281,9 @@ export class TranscriptChunkRepository extends BaseRepository {
       throw this._createError('updateEmbedding', 'embedding must be Float32Array[768]');
     }
 
-    const db = await this.getDatabase();
-    
-    try {
+    return this._executeWithRetry('updateEmbedding', async () => {
+      const db = await this.getDatabase();
+      
       const chunk = await this.getChunkWithEmbedding(videoId, chunkNumber);
       if (!chunk) {
         throw this._createError('updateEmbedding', `Chunk not found: ${videoId}[${chunkNumber}]`);
@@ -306,10 +295,7 @@ export class TranscriptChunkRepository extends BaseRepository {
       
       this._log('updateEmbedding', `Updated embedding for ${videoId}[${chunkNumber}]`);
       return chunk;
-      
-    } catch (error) {
-      this._handleError('updateEmbedding', error, { videoId, chunkNumber });
-    }
+    }, { videoId, chunkNumber, embedding });
   }
 
   /**

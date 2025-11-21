@@ -77,85 +77,89 @@ class UserQueryRepository extends BaseRepository {
    * Create new user query record
    */
   async create(input) {
-    const db = await this.getDatabase();
-    
-    // Validate required fields
-    if (!input.userInput || typeof input.userInput !== 'string' || input.userInput.trim().length === 0) {
-      throw new Error('User input is required and must be non-empty string');
-    }
-    
-    if (!input.intent || !['search', 'learn', 'explore', 'analyze', 'connect'].includes(input.intent)) {
-      throw new Error('Valid intent is required (search, learn, explore, analyze, connect)');
-    }
+    return this._executeWithRetry('create', async () => {
+      const db = await this.getDatabase();
+      
+      // Validate required fields
+      if (!input.userInput || typeof input.userInput !== 'string' || input.userInput.trim().length === 0) {
+        throw new Error('User input is required and must be non-empty string');
+      }
+      
+      if (!input.intent || !['search', 'learn', 'explore', 'analyze', 'connect'].includes(input.intent)) {
+        throw new Error('Valid intent is required (search, learn, explore, analyze, connect)');
+      }
 
-    const now = new Date().toISOString();
-    const userQuery = {
-      queryId: this.generateId(),
-      sessionId: input.sessionId || this.generateSessionId(),
-      
-      // Query Details
-      userInput: input.userInput.trim(),
-      intent: input.intent,
-      context: {
-        currentVideo: input.context?.currentVideo || null,
-        activeCollection: input.context?.activeCollection || null,
-        recentVideos: input.context?.recentVideos || [],
-        searchHistory: input.context?.searchHistory || []
-      },
-      
-      // AI Response (initially null, updated later)
-      response: {
-        answer: null,
-        relevantVideos: [],
-        suggestedQueries: [],
-        confidence: 0,
-        processingTime: 0
-      },
-      
-      // Learning Analytics (initially empty)
-      outcome: {
-        userSatisfaction: null,
-        followupAction: null,
-        learningGoal: null,
-        knowledgeGap: []
-      },
-      
-      // Timestamps
-      createdAt: now,
-      respondedAt: null
-    };
+      const now = new Date().toISOString();
+      const userQuery = {
+        queryId: this.generateId(),
+        sessionId: input.sessionId || this.generateSessionId(),
+        
+        // Query Details
+        userInput: input.userInput.trim(),
+        intent: input.intent,
+        context: {
+          currentVideo: input.context?.currentVideo || null,
+          activeCollection: input.context?.activeCollection || null,
+          recentVideos: input.context?.recentVideos || [],
+          searchHistory: input.context?.searchHistory || []
+        },
+        
+        // AI Response (initially null, updated later)
+        response: {
+          answer: null,
+          relevantVideos: [],
+          suggestedQueries: [],
+          confidence: 0,
+          processingTime: 0
+        },
+        
+        // Learning Analytics (initially empty)
+        outcome: {
+          userSatisfaction: null,
+          followupAction: null,
+          learningGoal: null,
+          knowledgeGap: []
+        },
+        
+        // Timestamps
+        createdAt: now,
+        respondedAt: null
+      };
 
-    await db.add('userQueries', userQuery);
-    console.log('User query created:', userQuery.userInput.substring(0, 50) + '...');
-    
-    return userQuery;
+      await db.add('userQueries', userQuery);
+      console.log('User query created:', userQuery.userInput.substring(0, 50) + '...');
+      
+      return userQuery;
+    }, input);
   }
 
   /**
    * Update query with AI response
    */
   async updateResponse(queryId, response) {
-    const db = await this.getDatabase();
-    
-    const existing = await this.findById(queryId);
-    if (!existing) {
-      throw new Error(`User query ${queryId} not found`);
-    }
+    return this._executeWithRetry('updateResponse', async () => {
+      const db = await this.getDatabase();
+      
+      const existing = await this.findById(queryId);
+      if (!existing) {
+        throw new Error(`User query ${queryId} not found`);
+      }
 
-    const updatedQuery = {
-      ...existing,
-      response: {
-        ...existing.response,
-        ...response,
-        processingTime: response.processingTime || 0
-      },
-      respondedAt: new Date().toISOString()
-    };
+      const updatedQuery = {
+        ...existing,
+        response: {
+          ...existing.response,
+          ...response,
+          processingTime: response.processingTime || 0
+        },
+        respondedAt: new Date().toISOString()
+      };
 
-    await db.put('userQueries', updatedQuery);
-    console.log('Query response updated:', queryId);
-    
-    return updatedQuery;
+      await db.put('userQueries', updatedQuery);
+      console.log('Query response updated:', queryId);
+      
+      return updatedQuery;
+    }, { queryId, response });
   }
 
   /**
@@ -612,51 +616,53 @@ class UserQueryRepository extends BaseRepository {
    * });
    */
   async saveMessage(message) {
-    if (!message || typeof message !== 'object') {
-      throw new Error('message is required and must be object');
-    }
-    
-    // Validate required fields
-    const required = ['messageId', 'sessionId', 'senderType', 'content', 'timestamp'];
-    for (const field of required) {
-      if (!message[field]) {
-        throw new Error(`message.${field} is required`);
+    return this._executeWithRetry('saveMessage', async () => {
+      if (!message || typeof message !== 'object') {
+        throw new Error('message is required and must be object');
       }
-    }
-    
-    // Validate senderType
-    if (!['user', 'ai'].includes(message.senderType)) {
-      throw new Error('message.senderType must be "user" or "ai"');
-    }
-    
-    // Validate content length
-    if (message.content.length === 0) {
-      throw new Error('message.content cannot be empty');
-    }
-    
-    if (message.content.length > 10000) {
-      throw new Error('message.content cannot exceed 10,000 characters');
-    }
+      
+      // Validate required fields
+      const required = ['messageId', 'sessionId', 'senderType', 'content', 'timestamp'];
+      for (const field of required) {
+        if (!message[field]) {
+          throw new Error(`message.${field} is required`);
+        }
+      }
+      
+      // Validate senderType
+      if (!['user', 'ai'].includes(message.senderType)) {
+        throw new Error('message.senderType must be "user" or "ai"');
+      }
+      
+      // Validate content length
+      if (message.content.length === 0) {
+        throw new Error('message.content cannot be empty');
+      }
+      
+      if (message.content.length > 10000) {
+        throw new Error('message.content cannot exceed 10,000 characters');
+      }
 
-    const db = await this.getDatabase();
-    
-    // Verify conversation exists
-    const conversation = await db.get('conversations', message.sessionId);
-    if (!conversation) {
-      throw new Error(`Conversation ${message.sessionId} not found`);
-    }
-    
-    // Save message
-    await db.add('messages', message);
-    
-    // Update conversation metadata
-    conversation.lastMessageAt = message.timestamp;
-    conversation.messageCount++;
-    await db.put('conversations', conversation);
-    
-    console.log('✅ Message saved:', message.senderType, message.content.substring(0, 50) + '...');
-    
-    return message;
+      const db = await this.getDatabase();
+      
+      // Verify conversation exists
+      const conversation = await db.get('conversations', message.sessionId);
+      if (!conversation) {
+        throw new Error(`Conversation ${message.sessionId} not found`);
+      }
+      
+      // Save message
+      await db.add('messages', message);
+      
+      // Update conversation metadata
+      conversation.lastMessageAt = message.timestamp;
+      conversation.messageCount++;
+      await db.put('conversations', conversation);
+      
+      console.log('✅ Message saved:', message.senderType, message.content.substring(0, 50) + '...');
+      
+      return message;
+    }, message);
   }
 
   /**

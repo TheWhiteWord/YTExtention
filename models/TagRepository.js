@@ -73,36 +73,38 @@ export class TagRepository extends BaseRepository {
    * @throws {Error} If validation fails
    */
   async create(name, options = {}) {
-    // Check for existing tag (deduplication)
-    const existing = await this.findByName(name);
-    if (existing) {
-      console.log(`📌 Tag "${name}" already exists, returning existing`);
-      return existing;
-    }
-
-    // Create and validate tag entity
-    const tag = Tag.create({
-      name,
-      relatedTags: options.relatedTags,
-      synonyms: options.synonyms,
-      createdBy: options.createdBy,
-      usageCount: 0
-    });
-
-    // Store in database
-    const db = await this.getDatabase();
-    try {
-      await db.add('tags', tag.toObject());
-      console.log(`✅ Tag created: "${tag.name}" (${tag.tagId})`);
-      return tag;
-    } catch (error) {
-      // Handle unique constraint violation (race condition)
-      if (error.name === 'ConstraintError') {
-        console.log(`⚠️ Race condition detected, returning existing tag`);
-        return await this.findByName(name);
+    return this._executeWithRetry('create', async () => {
+      // Check for existing tag (deduplication)
+      const existing = await this.findByName(name);
+      if (existing) {
+        console.log(`📌 Tag "${name}" already exists, returning existing`);
+        return existing;
       }
-      throw error;
-    }
+
+      // Create and validate tag entity
+      const tag = Tag.create({
+        name,
+        relatedTags: options.relatedTags,
+        synonyms: options.synonyms,
+        createdBy: options.createdBy,
+        usageCount: 0
+      });
+
+      // Store in database
+      const db = await this.getDatabase();
+      try {
+        await db.add('tags', tag.toObject());
+        console.log(`✅ Tag created: "${tag.name}" (${tag.tagId})`);
+        return tag;
+      } catch (error) {
+        // Handle unique constraint violation (race condition)
+        if (error.name === 'ConstraintError') {
+          console.log(`⚠️ Race condition detected, returning existing tag`);
+          return await this.findByName(name);
+        }
+        throw error;
+      }
+    }, { name, options });
   }
 
   /**
@@ -219,33 +221,35 @@ export class TagRepository extends BaseRepository {
    * @throws {Error} If tag not found or validation fails
    */
   async update(tagId, updates) {
-    const db = await this.getDatabase();
-    
-    const existing = await this.findById(tagId);
-    if (!existing) {
-      throw new Error(`Tag ${tagId} not found`);
-    }
-
-    // Check name uniqueness if name is being updated
-    if (updates.name && !Tag.areNamesEquivalent(updates.name, existing.name)) {
-      const nameConflict = await this.findByName(updates.name);
-      if (nameConflict && nameConflict.tagId !== tagId) {
-        throw new Error(`Tag with name "${updates.name}" already exists`);
+    return this._executeWithRetry('update', async () => {
+      const db = await this.getDatabase();
+      
+      const existing = await this.findById(tagId);
+      if (!existing) {
+        throw new Error(`Tag ${tagId} not found`);
       }
-    }
 
-    // Validate updates
-    const validated = Tag.validateUpdate(updates);
+      // Check name uniqueness if name is being updated
+      if (updates.name && !Tag.areNamesEquivalent(updates.name, existing.name)) {
+        const nameConflict = await this.findByName(updates.name);
+        if (nameConflict && nameConflict.tagId !== tagId) {
+          throw new Error(`Tag with name "${updates.name}" already exists`);
+        }
+      }
 
-    // Merge updates with existing data
-    const updated = Tag.fromObject({
-      ...existing.toObject(),
-      ...validated
-    });
+      // Validate updates
+      const validated = Tag.validateUpdate(updates);
 
-    await db.put('tags', updated.toObject());
-    console.log(`✅ Tag updated: "${updated.name}"`);
-    return updated;
+      // Merge updates with existing data
+      const updated = Tag.fromObject({
+        ...existing.toObject(),
+        ...validated
+      });
+
+      await db.put('tags', updated.toObject());
+      console.log(`✅ Tag updated: "${updated.name}"`);
+      return updated;
+    }, { tagId, updates });
   }
 
   /**
@@ -256,22 +260,24 @@ export class TagRepository extends BaseRepository {
    * @throws {Error} If tag is still in use
    */
   async delete(tagId) {
-    const db = await this.getDatabase();
-    
-    const tag = await this.findById(tagId);
-    if (!tag) {
-      return false;
-    }
+    return this._executeWithRetry('delete', async () => {
+      const db = await this.getDatabase();
+      
+      const tag = await this.findById(tagId);
+      if (!tag) {
+        return false;
+      }
 
-    if (tag.usageCount > 0) {
-      throw new Error(
-        `Cannot delete tag "${tag.name}" - still used by ${tag.usageCount} video(s)`
-      );
-    }
+      if (tag.usageCount > 0) {
+        throw new Error(
+          `Cannot delete tag "${tag.name}" - still used by ${tag.usageCount} video(s)`
+        );
+      }
 
-    await db.delete('tags', tagId);
-    console.log(`✅ Tag deleted: "${tag.name}"`);
-    return true;
+      await db.delete('tags', tagId);
+      console.log(`✅ Tag deleted: "${tag.name}"`);
+      return true;
+    }, { tagId });
   }
 
   /**
