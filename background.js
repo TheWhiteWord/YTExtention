@@ -236,7 +236,7 @@ class YouTubeCollectionsBackground {
   async initializeDatabase() {
     return new Promise((resolve, reject) => {
       const dbName = 'YouTubeCollections';
-      const version = 8; // Phase 8: Added studies store, fixed collections store creation
+      const version = 9; // Phase 8: Added optimization indexes (v9)
       
       const request = indexedDB.open(dbName, version);
       
@@ -256,6 +256,7 @@ class YouTubeCollectionsBackground {
         const db = event.target.result;
         const oldVersion = event.oldVersion;
         const newVersion = event.newVersion;
+        const transaction = event.target.transaction;
         
         // Create videoEntries store
         if (!db.objectStoreNames.contains('videoEntries')) {
@@ -370,6 +371,34 @@ class YouTubeCollectionsBackground {
           store.createIndex('createdDate', 'createdDate', { unique: false });
           store.createIndex('lastModified', 'lastModified', { unique: false });
           console.log('✅ Studies store created (Phase 8)');
+        }
+
+        // Phase 8: Optimization Indexes (v9)
+        if (oldVersion < 9) {
+          console.log('🔄 Migrating to v9: Adding optimization indexes...');
+          
+          if (transaction) {
+            const store = transaction.objectStore('videoEntries');
+            
+            if (!store.indexNames.contains('byTitle')) {
+              store.createIndex('byTitle', 'title');
+              console.log('✅ Created byTitle index');
+            }
+            
+            if (!store.indexNames.contains('byCreatedAt')) {
+              store.createIndex('byCreatedAt', 'createdAt');
+              console.log('✅ Created byCreatedAt index');
+            }
+            
+            if (!store.indexNames.contains('byTags')) {
+              store.createIndex('byTags', 'tags', { multiEntry: true });
+              console.log('✅ Created byTags index');
+            }
+          } else {
+            console.warn('⚠️ Cannot add indexes: transaction missing');
+          }
+          
+          console.log('✅ Migration to v9 complete!');
         }
         
         console.log('✅ Database schema setup complete');
