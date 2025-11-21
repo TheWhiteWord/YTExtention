@@ -15,6 +15,11 @@ import { EmbeddingService } from './services/EmbeddingService.js';
 import { EmbeddingStore } from './services/EmbeddingStore.js';
 import { SemanticChunker } from './services/SemanticChunker.js';
 import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js';
+import PipelineOrchestrator from './services/PipelineOrchestrator.js';
+import { StudyRepository } from './models/StudyRepository.js';
+import { OllamaAPIClient } from './services/OllamaAPIClient.js';
+import { RAGService } from './services/RAGService.js';
+import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
 
 /**
  * Session-only embedding cache for performance optimization
@@ -193,7 +198,24 @@ class YouTubeCollectionsBackground {
       this.embeddingService = new EmbeddingService();
       // Note: SemanticChunker uses only static methods, no instance needed
       
-      console.log('✅ Services initialized: EmbeddingService (SemanticChunker is static)');
+      // Initialize Pipeline Orchestrator (Phase 9)
+      this.studyRepo = new StudyRepository();
+      this.ollamaClient = new OllamaAPIClient();
+      this.ragService = new RAGService();
+      this.connectionDiscovery = new ConnectionDiscovery();
+      this.embeddingStore = new EmbeddingStore();
+
+      this.pipelineOrchestrator = new PipelineOrchestrator({
+        embeddingStore: this.embeddingStore,
+        videoEntryRepo: this.videoRepo,
+        studyRepo: this.studyRepo,
+        collectionRepo: this.collectionRepo,
+        connectionDiscovery: this.connectionDiscovery,
+        ollamaClient: this.ollamaClient,
+        ragService: this.ragService
+      });
+      
+      console.log('✅ Services initialized: EmbeddingService, PipelineOrchestrator');
       
     } catch (error) {
       console.error('❌ Repository initialization failed:', error);
@@ -861,6 +883,63 @@ class YouTubeCollectionsBackground {
           sendResponse({ success: true });
           break;
 
+        case 'execute-chat':
+          // Handle chat execution via PipelineOrchestrator
+          if (!this.pipelineOrchestrator) {
+            throw new Error('PipelineOrchestrator not initialized');
+          }
+          
+          const { message: userMessage, context } = message.payload;
+          
+          // Execute chat with streaming callback
+          const chatResult = await this.pipelineOrchestrator.executeChat(
+            userMessage, 
+            context,
+            (chunk) => {
+              // Stream chunk back to sidepanel
+              chrome.runtime.sendMessage({
+                kind: 'chat-stream-chunk',
+                payload: { chunk }
+              }).catch(() => {}); // Ignore if sidepanel closed
+            }
+          );
+          
+          sendResponse({ success: true, result: chatResult });
+          break;
+
+        case 'execute-agent-command':
+          // Handle agent command via PipelineOrchestrator
+          if (!this.pipelineOrchestrator) {
+            throw new Error('PipelineOrchestrator not initialized');
+          }
+          
+          const { command } = message.payload;
+          
+          // Execute agent command with progress callback
+          const agentResult = await this.pipelineOrchestrator.executeAgentCommand(
+            command,
+            (progress) => {
+              // Send progress update back to sidepanel
+              chrome.runtime.sendMessage({
+                kind: 'agent-progress',
+                payload: progress
+              }).catch(() => {}); // Ignore if sidepanel closed
+            }
+          );
+          
+          sendResponse({ success: true, result: agentResult });
+          break;
+
+        case 'save-study':
+          // Handle saving study (e.g. from Agent Mode result)
+          if (!this.pipelineOrchestrator) {
+            throw new Error('PipelineOrchestrator not initialized');
+          }
+          
+          const studyResult = await this.pipelineOrchestrator.saveStudy(message.payload);
+          sendResponse(studyResult);
+          break;
+
         case 'check-ollama-status':
           // Check Ollama availability and return status
           const ollamaStatus = this.aiStatusManager ? this.aiStatusManager.getSnapshot() : null;
@@ -1468,12 +1547,6 @@ Format your response clearly.`;
           console.log('✨ Multi-level embeddings generated and stored');
         } catch (embeddingError) {
           console.error('❌ Error generating embeddings:', embeddingError);
-          console.error('Stack trace:', embeddingError.stack);
-          console.error('Service state:', {
-            embeddingService: !!this.embeddingService,
-            semanticChunker: !!this.semanticChunker,
-            transcriptChunkRepo: !!this.transcriptChunkRepo
-          });
           // Don't fail the entire process for embedding errors
         }
 
@@ -2666,6 +2739,48 @@ Format your response clearly.`;
     } catch (error) {
       console.error('Error clearing cache:', error);
       throw error;
+    }
+  }
+
+  async handleAgentCommand(message, sendResponse) {
+    const { command } = message.payload;
+    
+    if (!this.pipelineOrchestrator) {
+      sendResponse({ success: false, error: { message: 'Pipeline Orchestrator not initialized' } });
+      return;
+    }
+
+    try {
+      // Send immediate response to acknowledge receipt
+      // The actual result will be sent via runtime messages
+      sendResponse({ success: true });
+
+      // Execute command with progress callback
+      const result = await this.pipelineOrchestrator.executeAgentCommand(command, (progress) => {
+        chrome.runtime.sendMessage({
+          kind: 'agent-progress',
+          payload: progress
+        }).catch(() => {}); // Ignore errors if sidepanel is closed
+      });
+
+      // Send final result
+      chrome.runtime.sendMessage({
+        kind: 'agent-progress',
+        payload: {
+          status: 'complete',
+          result: result
+        }
+      }).catch(() => {});
+
+    } catch (error) {
+      console.error('Agent command failed:', error);
+      chrome.runtime.sendMessage({
+        kind: 'agent-progress',
+        payload: {
+          status: 'error',
+          details: error.message
+        }
+      }).catch(() => {});
     }
   }
 }

@@ -42,32 +42,101 @@ class PipelineOrchestrator {
    * @returns {Promise<Object>} ChatResult
    */
   async executeChat(userMessage, context, onStream) {
-    // 1. Detect intent (retrieval, crud, exploration, conversation, save-study)
-    const intent = await this._detectChatIntent(userMessage, context);
-    console.log(`[PipelineOrchestrator] Detected intent: ${intent.type} (${intent.confidence.toFixed(2)})`);
-
-    // 2. Execute appropriate internal method
-    switch (intent.type) {
-      case 'retrieval':
-        return await this._executeRetrieval(userMessage);
-      
-      case 'crud':
-        return await this._executeCRUD(userMessage, context);
-
-      case 'exploration':
-        return await this._executeExploration(userMessage, context);
-
-      case 'save-study':
-        return await this._executeSaveStudy(userMessage, context);
-
-      case 'conversation':
-      default:
-        // TODO: Integrate ChatPipeline for conversation
-        return { 
-          type: 'conversation', 
-          message: 'Conversation pipeline not yet connected in Orchestrator.' 
-        };
+    if (!userMessage || !userMessage.trim()) {
+      return {
+        type: 'error',
+        error: {
+          code: 'EMPTY_MESSAGE',
+          message: 'Please enter a message.',
+          recoverable: true
+        }
+      };
     }
+
+    // Validate context items if present
+    if (context && context.items) {
+      for (const item of context.items) {
+        if (!item.id) {
+          return {
+            type: 'error',
+            error: {
+              code: 'INVALID_CONTEXT_ITEM',
+              message: 'One or more context items are invalid.',
+              recoverable: true
+            }
+          };
+        }
+      }
+    }
+
+    try {
+      // 1. Detect intent (retrieval, crud, exploration, conversation, save-study)
+      const intent = await this._detectChatIntent(userMessage, context);
+      console.log(`[PipelineOrchestrator] Detected intent: ${intent.type} (${intent.confidence.toFixed(2)})`);
+
+      // 2. Execute appropriate internal method
+      switch (intent.type) {
+        case 'retrieval':
+          return await this._executeRetrieval(userMessage);
+        
+        case 'crud':
+          return await this._executeCRUD(userMessage, context);
+
+        case 'exploration':
+          return await this._executeExploration(userMessage, context);
+
+        case 'save-study':
+          return await this._executeSaveStudy(userMessage, context);
+
+        case 'conversation':
+        default:
+          // TODO: Integrate ChatPipeline for conversation
+          return { 
+            type: 'conversation', 
+            message: 'Conversation pipeline not yet connected in Orchestrator.' 
+          };
+      }
+    } catch (error) {
+      console.error('Pipeline execution failed:', error);
+      
+      const ollamaError = this._handleOllamaError(error);
+      if (ollamaError) {
+        return ollamaError;
+      }
+
+      return {
+        type: 'error',
+        error: {
+          code: 'PIPELINE_EXECUTION_FAILED',
+          message: error.message || 'An unexpected error occurred.',
+          recoverable: false
+        }
+      };
+    }
+  }
+
+  /**
+   * Helper to handle Ollama errors
+   * @param {Error} error 
+   * @returns {Object|null} Error object or null if not an Ollama error
+   */
+  _handleOllamaError(error) {
+    if (error.message && (
+        error.message.includes('Failed to fetch') || 
+        error.message.includes('NetworkError') || 
+        error.message.includes('ECONNREFUSED') ||
+        error.message.includes('503') ||
+        error.message.includes('timeout'))) {
+      return {
+        type: 'error',
+        error: {
+          code: 'OLLAMA_UNAVAILABLE',
+          message: 'Ollama is not available. Please ensure the Ollama server is running.',
+          recoverable: true
+        }
+      };
+    }
+    return null;
   }
 
   /**
@@ -77,141 +146,151 @@ class PipelineOrchestrator {
    * @returns {Promise<Object>} CRUDResult
    */
   async _executeCRUD(userMessage, context) {
-    const lowerMsg = userMessage.toLowerCase();
-    
-    // 1. Tag Operations
-    if (lowerMsg.includes('tag')) {
-      const isAdd = lowerMsg.includes('add') || lowerMsg.includes('create') || lowerMsg.includes('new');
-      const isRemove = lowerMsg.includes('remove') || lowerMsg.includes('delete');
+    try {
+      const lowerMsg = userMessage.toLowerCase();
       
-      // Extract tag name (assume quoted or try to guess)
-      const tagMatch = userMessage.match(/['"]([^'"]+)['"]/);
-      const tagName = tagMatch ? tagMatch[1] : null;
-      
-      if (!tagName) {
-        return { type: 'crud', message: 'Please specify the tag name in quotes (e.g., "funny").' };
-      }
-      
-      if (!context || !context.items || context.items.length === 0) {
-        return { type: 'crud', message: 'Please select a video to tag.' };
-      }
-      
-      const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
-      
-      if (videoIds.length === 0) {
-         return { type: 'crud', message: 'No videos selected in context.' };
-      }
-
-      if (isAdd) {
-        for (const id of videoIds) {
-          await this.videoEntryRepo.addTag(id, tagName);
+      // 1. Tag Operations
+      if (lowerMsg.includes('tag')) {
+        const isAdd = lowerMsg.includes('add') || lowerMsg.includes('create') || lowerMsg.includes('new');
+        const isRemove = lowerMsg.includes('remove') || lowerMsg.includes('delete');
+        
+        // Extract tag name (assume quoted or try to guess)
+        const tagMatch = userMessage.match(/['"]([^'"]+)['"]/);
+        const tagName = tagMatch ? tagMatch[1] : null;
+        
+        if (!tagName) {
+          return { type: 'crud', message: 'Please specify the tag name in quotes (e.g., "funny").' };
         }
-        return { type: 'crud', message: `Added tag "${tagName}" to ${videoIds.length} video(s).` };
-      } else if (isRemove) {
-        for (const id of videoIds) {
-          await this.videoEntryRepo.removeTag(id, tagName);
+        
+        if (!context || !context.items || context.items.length === 0) {
+          return { type: 'crud', message: 'Please select a video to tag.' };
         }
-        return { type: 'crud', message: `Removed tag "${tagName}" from ${videoIds.length} video(s).` };
-      }
-    }
-    
-    // 2. Collection Operations
-    if (lowerMsg.includes('collection')) {
-      const isAdd = lowerMsg.includes('add') || lowerMsg.includes('create') || lowerMsg.includes('new');
-      const isRemove = lowerMsg.includes('remove') || lowerMsg.includes('delete');
-      
-      // Extract collection name (assume quoted or try to guess)
-      const collectionMatch = userMessage.match(/['"]([^'"]+)['"]/);
-      const collectionName = collectionMatch ? collectionMatch[1] : null;
-      
-      if (!collectionName) {
-        return { type: 'crud', message: 'Please specify the collection name in quotes (e.g., "Favorites").' };
-      }
-      
-      if (!context || !context.items || context.items.length === 0) {
-        return { type: 'crud', message: 'Please select a video to manage collections.' };
-      }
-      
-      const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
-      
-      if (videoIds.length === 0) {
-         return { type: 'crud', message: 'No videos selected in context.' };
-      }
+        
+        const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
+        
+        if (videoIds.length === 0) {
+           return { type: 'crud', message: 'No videos selected in context.' };
+        }
 
-      // We need to find the collection ID from the name
-      // Since we don't have CollectionRepository injected, we might need to add it or assume we can look it up
-      // Wait, we don't have CollectionRepository injected in constructor!
-      // I need to add it to dependencies.
-      
-      // For now, let's assume we can't do it without CollectionRepository.
-      // But wait, the task T019 says "Use: CollectionRepository".
-      // I should update the constructor to accept CollectionRepository.
-      
-      // Assuming CollectionRepository is available via this.collectionRepo (I need to add it)
-      if (!this.collectionRepo) {
-         return { type: 'crud', message: 'Collection repository not available.' };
+        if (isAdd) {
+          for (const id of videoIds) {
+            await this.videoEntryRepo.addTag(id, tagName);
+          }
+          return { type: 'crud', message: `Added tag "${tagName}" to ${videoIds.length} video(s).` };
+        } else if (isRemove) {
+          for (const id of videoIds) {
+            await this.videoEntryRepo.removeTag(id, tagName);
+          }
+          return { type: 'crud', message: `Removed tag "${tagName}" from ${videoIds.length} video(s).` };
+        }
       }
       
-      const collection = await this.collectionRepo.findByName(collectionName);
+      // 2. Collection Operations
+      if (lowerMsg.includes('collection')) {
+        const isAdd = lowerMsg.includes('add') || lowerMsg.includes('create') || lowerMsg.includes('new');
+        const isRemove = lowerMsg.includes('remove') || lowerMsg.includes('delete');
+        
+        // Extract collection name (assume quoted or try to guess)
+        const collectionMatch = userMessage.match(/['"]([^'"]+)['"]/);
+        const collectionName = collectionMatch ? collectionMatch[1] : null;
+        
+        if (!collectionName) {
+          return { type: 'crud', message: 'Please specify the collection name in quotes (e.g., "Favorites").' };
+        }
+        
+        if (!context || !context.items || context.items.length === 0) {
+          return { type: 'crud', message: 'Please select a video to manage collections.' };
+        }
+        
+        const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
+        
+        if (videoIds.length === 0) {
+           return { type: 'crud', message: 'No videos selected in context.' };
+        }
+
+        // Assuming CollectionRepository is available via this.collectionRepo
+        if (!this.collectionRepo) {
+           return { 
+             type: 'error', 
+             error: {
+               code: 'CRUD_OPERATION_FAILED',
+               message: 'Collection repository not available.',
+               recoverable: false
+             }
+           };
+        }
+        
+        const collection = await this.collectionRepo.findByName(collectionName);
+        
+        if (!collection) {
+           // If adding, maybe create it?
+           if (isAdd) {
+              // Create new collection
+              // This requires more logic, maybe just fail for now or stub
+              return { type: 'crud', message: `Collection "${collectionName}" not found. Creation not yet supported via chat.` };
+           }
+           return { type: 'crud', message: `Collection "${collectionName}" not found.` };
+        }
+        
+        const collectionId = collection.collectionId;
+
+        if (isAdd) {
+          for (const id of videoIds) {
+            await this.videoEntryRepo.addToCollection(id, collectionId);
+          }
+          return { type: 'crud', message: `Added ${videoIds.length} video(s) to collection "${collectionName}".` };
+        } else if (isRemove) {
+          for (const id of videoIds) {
+            await this.videoEntryRepo.removeFromCollection(id, collectionId);
+          }
+          return { type: 'crud', message: `Removed ${videoIds.length} video(s) from collection "${collectionName}".` };
+        }
+      }
       
-      if (!collection) {
-         // If adding, maybe create it?
-         if (isAdd) {
-            // Create new collection
-            // This requires more logic, maybe just fail for now or stub
-            return { type: 'crud', message: `Collection "${collectionName}" not found. Creation not yet supported via chat.` };
+      // 3. Notes Operations
+      if (lowerMsg.includes('note')) {
+         const noteContent = userMessage.replace(/update notes?:?/i, '').trim();
+         
+         if (!context || !context.items || context.items.length === 0) {
+          return { type: 'crud', message: 'Please select a video to update notes.' };
          }
-         return { type: 'crud', message: `Collection "${collectionName}" not found.` };
+         
+         const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
+         
+         for (const id of videoIds) {
+           await this.videoEntryRepo.updateNotes(id, noteContent);
+         }
+         
+         return { type: 'crud', message: `Updated notes for ${videoIds.length} video(s).` };
       }
       
-      const collectionId = collection.collectionId;
-
-      if (isAdd) {
-        for (const id of videoIds) {
-          await this.videoEntryRepo.addToCollection(id, collectionId);
-        }
-        return { type: 'crud', message: `Added ${videoIds.length} video(s) to collection "${collectionName}".` };
-      } else if (isRemove) {
-        for (const id of videoIds) {
-          await this.videoEntryRepo.removeFromCollection(id, collectionId);
-        }
-        return { type: 'crud', message: `Removed ${videoIds.length} video(s) from collection "${collectionName}".` };
+      // 4. Delete Operations
+      if (lowerMsg.includes('delete') && lowerMsg.includes('video')) {
+         if (!context || !context.items || context.items.length === 0) {
+          return { type: 'crud', message: 'Please select a video to delete.' };
+         }
+         
+         return { 
+           type: 'crud', 
+           requiresConfirmation: true, 
+           message: 'Are you sure you want to delete these videos?',
+           action: 'delete_videos',
+           targetIds: context.items.map(i => i.id)
+         };
       }
-    }
-    
-    // 3. Notes Operations
-    if (lowerMsg.includes('note')) {
-       const noteContent = userMessage.replace(/update notes?:?/i, '').trim();
-       
-       if (!context || !context.items || context.items.length === 0) {
-        return { type: 'crud', message: 'Please select a video to update notes.' };
-       }
-       
-       const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
-       
-       for (const id of videoIds) {
-         await this.videoEntryRepo.updateNotes(id, noteContent);
-       }
-       
-       return { type: 'crud', message: `Updated notes for ${videoIds.length} video(s).` };
-    }
-    
-    // 4. Delete Operations
-    if (lowerMsg.includes('delete') && lowerMsg.includes('video')) {
-       if (!context || !context.items || context.items.length === 0) {
-        return { type: 'crud', message: 'Please select a video to delete.' };
-       }
-       
-       return { 
-         type: 'crud', 
-         requiresConfirmation: true, 
-         message: 'Are you sure you want to delete these videos?',
-         action: 'delete_videos',
-         targetIds: context.items.map(i => i.id)
-       };
-    }
 
-    return { type: 'crud', message: 'Could not understand the CRUD command.' };
+      return { type: 'crud', message: 'Could not understand the CRUD command.' };
+    } catch (error) {
+      console.error('CRUD operation failed:', error);
+      return {
+        type: 'error',
+        error: {
+          code: 'CRUD_OPERATION_FAILED',
+          message: `Failed to execute CRUD operation: ${error.message}`,
+          recoverable: true
+        }
+      };
+    }
   }
 
   /**
@@ -491,7 +570,46 @@ Output Format:
       
     } catch (error) {
       console.error('Failed to save study:', error);
-      return { type: 'error', message: `Failed to save study: ${error.message}` };
+      return {
+        type: 'error',
+        error: {
+          code: 'CRUD_OPERATION_FAILED',
+          message: `Failed to save study: ${error.message}`,
+          recoverable: true
+        }
+      };
+    }
+  }
+
+  /**
+   * Save a study (generic)
+   * @param {Object} studyData - { title, content, type, metadata, sourceVideoIds }
+   * @returns {Promise<Object>} StudyResult
+   */
+  async saveStudy(studyData) {
+    try {
+      const { title, content, type, metadata, sourceVideoIds } = studyData;
+      
+      if (!title || !content) {
+        throw new Error('Title and content are required for a study.');
+      }
+      
+      const studyId = await this.studyRepo.create({
+        title,
+        content,
+        sourceVideoIds: sourceVideoIds || [],
+        tags: [type || 'manual'],
+        metadata: metadata || {}
+      });
+      
+      return {
+        success: true,
+        studyId,
+        message: `✅ Study created: "${title}"`
+      };
+    } catch (error) {
+      console.error('Failed to save study:', error);
+      return { success: false, message: `Failed to save study: ${error.message}` };
     }
   }
 
@@ -543,6 +661,19 @@ Output Format:
 
       const allCards = [...studyCards, ...videoCards];
 
+      if (allCards.length === 0) {
+        return {
+          type: 'retrieval',
+          cards: [],
+          message: `No results found for "${query}". Try a broader search term.`,
+          error: {
+            code: 'NO_RESULTS',
+            message: `No results found for "${query}".`,
+            recoverable: true
+          }
+        };
+      }
+
       return {
         type: 'retrieval',
         cards: allCards,
@@ -551,11 +682,128 @@ Output Format:
 
     } catch (error) {
       console.error('Retrieval failed:', error);
+      
+      const ollamaError = this._handleOllamaError(error);
+      if (ollamaError) return ollamaError;
+
       return {
         type: 'error',
-        message: 'Failed to retrieve information. Please try again.'
+        error: {
+          code: 'RETRIEVAL_FAILED',
+          message: 'Failed to retrieve information. Please try again.',
+          recoverable: true
+        }
       };
     }
+  }
+
+  /**
+   * Execute Agent Mode Command
+   * @param {string} commandString - Raw command string (e.g., "/analyze 'AI Agents' --depth=deep")
+   * @param {Function} onProgress - Callback for progress updates
+   * @returns {Promise<Object>} AgentResult
+   */
+  async executeAgent(commandString, onProgress) {
+    try {
+      // 1. Parse command
+      const { command, parameters, depth } = await this._parseCommand(commandString);
+      
+      // 2. Execute specific pipeline
+      switch (command) {
+        case 'analyze':
+          return await this._executeAnalyzePipeline(parameters, depth, onProgress);
+        case 'compare':
+          return await this._executeComparePipeline(parameters, depth, onProgress);
+        case 'timeline':
+          return await this._executeTimelinePipeline(parameters, depth, onProgress);
+        case 'gaps':
+          return await this._executeGapsPipeline(parameters, depth, onProgress);
+        default:
+          return {
+            status: 'failed',
+            error: {
+              code: 'INVALID_COMMAND',
+              message: `Command /${command} not implemented yet.`,
+              recoverable: true
+            }
+          };
+      }
+    } catch (error) {
+      console.error('Agent execution failed:', error);
+      
+      const ollamaError = this._handleOllamaError(error);
+      if (ollamaError) {
+        return {
+          status: 'failed',
+          error: ollamaError.error
+        };
+      }
+      
+      // Handle specific error types if they were thrown with codes
+      if (error.code) {
+        return {
+          status: 'failed',
+          error: {
+            code: error.code,
+            message: error.message,
+            recoverable: true
+          }
+        };
+      }
+
+      return {
+        status: 'failed',
+        error: {
+          code: 'AGENT_EXECUTION_FAILED',
+          message: error.message || 'An unexpected error occurred during agent execution.',
+          recoverable: false
+        }
+      };
+    }
+  }
+
+  async _executeAnalyzePipeline(params, depth, onProgress) {
+    // Stub implementation for now
+    const stages = [
+      { id: 'init', label: 'Initialization' },
+      { id: 'retrieval', label: 'Knowledge Retrieval' },
+      { id: 'analysis', label: 'Content Analysis' },
+      { id: 'synthesis', label: 'Report Synthesis' }
+    ];
+    
+    if (onProgress) onProgress({ stages });
+    if (onProgress) onProgress({ stage: 'init', status: 'complete' });
+    
+    if (onProgress) onProgress({ stage: 'retrieval', status: 'processing', details: `Searching for "${params.topic}"...` });
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (onProgress) onProgress({ stage: 'retrieval', status: 'complete', details: 'Found 5 relevant videos' });
+
+    if (onProgress) onProgress({ stage: 'analysis', status: 'processing', details: 'Analyzing content...' });
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    if (onProgress) onProgress({ stage: 'analysis', status: 'complete' });
+
+    if (onProgress) onProgress({ stage: 'synthesis', status: 'processing', details: 'Generating report...' });
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (onProgress) onProgress({ stage: 'synthesis', status: 'complete' });
+
+    return {
+      title: `Analysis: ${params.topic}`,
+      content: `# Analysis of ${params.topic}\n\nThis is a simulated analysis result for the topic "${params.topic}".\n\n## Key Findings\n- Finding 1\n- Finding 2\n\n## Sources\n- Video A\n- Video B`,
+      stats: { sources: 5, duration: 3.5 },
+      metadata: { depth, topic: params.topic }
+    };
+  }
+
+  async _executeComparePipeline(params, depth, onProgress) {
+     throw new Error("Compare pipeline not implemented yet");
+  }
+
+  async _executeTimelinePipeline(params, depth, onProgress) {
+     throw new Error("Timeline pipeline not implemented yet");
+  }
+
+  async _executeGapsPipeline(params, depth, onProgress) {
+     throw new Error("Gaps pipeline not implemented yet");
   }
 
   /**
@@ -565,13 +813,17 @@ Output Format:
    */
   async _parseCommand(commandString) {
     if (!commandString || !commandString.startsWith('/')) {
-      throw new Error('Invalid command format');
+      const error = new Error('Invalid command format. Commands must start with "/".');
+      error.code = 'INVALID_COMMAND';
+      throw error;
     }
 
     // 1. Extract command name
     const commandMatch = commandString.match(/^\/(\w+)/);
     if (!commandMatch) {
-      throw new Error('Unknown command');
+      const error = new Error('Unknown command.');
+      error.code = 'INVALID_COMMAND';
+      throw error;
     }
     const command = commandMatch[1].toLowerCase();
 
@@ -628,21 +880,39 @@ Output Format:
         if (!parameters.videoIds && rawParams.length > 0 && rawParams !== parameters.topic) {
            parameters.videoIds = rawParams.split(',').map(id => id.trim());
         }
+
+        if (!parameters.topic && !parameters.videoIds) {
+           const error = new Error(`Command /${command} requires a topic or video IDs.`);
+           error.code = 'MISSING_PARAMETERS';
+           throw error;
+        }
         break;
 
       case 'connections':
         // Format: [video-id]
         parameters.videoId = rawParams;
+        if (!parameters.videoId) {
+           const error = new Error(`Command /${command} requires a video ID.`);
+           error.code = 'MISSING_PARAMETERS';
+           throw error;
+        }
         break;
 
       case 'timeline':
       case 'gaps':
         // Format: [topic/domain]
         parameters.topic = rawParams.replace(/["']/g, '');
+        if (!parameters.topic) {
+           const error = new Error(`Command /${command} requires a topic.`);
+           error.code = 'MISSING_PARAMETERS';
+           throw error;
+        }
         break;
 
       default:
-        throw new Error(`Unknown command: ${command}`);
+        const error = new Error(`Unknown command: ${command}`);
+        error.code = 'INVALID_COMMAND';
+        throw error;
     }
 
     return { command, parameters, depth };
@@ -682,6 +952,12 @@ Output Format:
       };
     } catch (error) {
       console.error('Intent detection failed:', error);
+      
+      // If it's an Ollama error, throw it so executeChat can handle it
+      if (this._handleOllamaError(error)) {
+        throw error;
+      }
+
       return { type: 'conversation', confidence: 0.0 };
     }
   }

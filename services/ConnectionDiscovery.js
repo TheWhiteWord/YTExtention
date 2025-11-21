@@ -3,7 +3,7 @@
 
 import { SimilarityMatcher } from '../algorithms/SimilarityMatcher.js';
 
-class ConnectionDiscoverySystem {
+class ConnectionDiscovery {
   constructor() {
     this.algorithmVersion = '1.0.0';
     this.defaultMaxSuggestions = 10;
@@ -393,4 +393,4 @@ class ConnectionDiscoverySystem {
   }
 }
 
-export { ConnectionDiscoverySystem };
+export { ConnectionDiscovery, ConnectionDiscovery as ConnectionDiscoverySystem };

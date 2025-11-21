@@ -452,13 +452,14 @@ tests/
 
 ### 4.1 Mode Switching
 
-- [ ] **T058** Add mode toggle button to sidepanel
+- [x] **T058** Add mode toggle button to sidepanel
   - Path: `/media/theww/AI/Code/AI/YTExtention/sidepanel.html`
   - Add: `<div class="mode-toggle">` with [Chat Mode] [Agent Mode] buttons
   - Position: Top of sidepanel
+  - Note: Use external CSS files (e.g., `styles/sidepanel.css`) for new UI elements to keep `sidepanel.html` clean.
   - 📖 **Reference**: [Mode Toggle Design](./Mode-Based Pipeline Architecture.md#11-mode-toggle)
 
-- [ ] **T059** Implement mode state management in `sidepanel.js`
+- [x] **T059** Implement mode state management in `sidepanel.js`
   - File: `/media/theww/AI/Code/AI/YTExtention/sidepanel.js`
   - State: activeMode = "chat" | "agent"
   - Persistence: Save to localStorage
@@ -466,34 +467,35 @@ tests/
 
 ### 4.2 ContextSelector Modal (Shared Component)
 
-- [ ] **T060** [P] Create `ContextSelector.js` class
+- [x] **T060** [P] Create `ContextSelector.js` class
   - Path: `/media/theww/AI/Code/AI/YTExtention/lib/ContextSelector.js`
   - Constructor: Initialize selectedItems = []
   - Methods: show(), addToContext(), getSelection(), clear()
   - 📖 **Reference**: [ContextSelector Design](./Mode-Based Pipeline Architecture.md#13-contextselector-modal-unified)
 
-- [ ] **T061** Implement ContextSelector modal UI
+- [x] **T061** Implement ContextSelector modal UI
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ContextSelector.js`
   - Create: Full-screen modal overlay with search bar
   - Layout: Search input, filter toggles (Videos/Studies/Both), results grid
   - Actions: [Select] button per card, [Clear] and [Continue] buttons
+  - Note: Use external CSS files (e.g., `styles/sidepanel.css`) for new UI elements.
   - 📖 **Reference**: [Modal UI Components](./Mode-Based Pipeline Architecture.md#modal-layout)
 
-- [ ] **T062** Implement ContextSelector search functionality
+- [x] **T062** Implement ContextSelector search functionality
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ContextSelector.js`
   - Use: EmbeddingStore for semantic search
   - Filter: By type (videos only, studies only, both)
   - Sort: By relevance, recency, or title
   - Display: Relevance scores on cards
 
-- [ ] **T063** Implement ContextSelector selection UI
+- [x] **T063** Implement ContextSelector selection UI
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ContextSelector.js`
   - Click [Select]: Toggle checkmark, add/remove from selectedItems
   - Bottom bar: "Selected: N videos, M studies"
   - [Continue]: Close modal, return selectedItems
   - [Clear]: Reset selectedItems to []
 
-- [ ] **T064** [P] Integration test: ContextSelector workflow
+- [x] **T064** [P] Integration test: ContextSelector workflow
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/ContextSelector.test.js`
   - Test: Search → Select 3 videos → Continue → Items returned
   - Test: Filter toggles work (videos only, studies only)
@@ -501,34 +503,36 @@ tests/
 
 ### 4.3 Chat Mode UI Enhancements
 
-- [ ] **T065** Add command palette overlay to ChatUI
+- [x] **T065** Add command palette overlay to ChatUI
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ChatUI.js`
   - Detect: `/` prefix in message input
   - Show: Autocomplete dropdown with commands (/context, /clear-context, /save-study, /help)
   - Navigate: Arrow keys, Enter to select
+  - Note: Use external CSS files (e.g., `styles/chat.css`) for new UI elements.
 
-- [ ] **T066** Implement context indicator bar in ChatUI
+- [x] **T066** Implement context indicator bar in ChatUI
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ChatUI.js`
   - Display: Above message input when context.items.length > 0
   - Format: `📹 Video A 📹 Video B 📄 Study C [Clear All]`
   - Click video/study: Show preview tooltip
   - Click [Clear All]: Clear context, hide bar
+  - Note: Use external CSS files (e.g., `styles/chat.css`) for new UI elements.
   - 📖 **Reference**: [Context Bar Design](./Mode-Based Pipeline Architecture.md#21-context-indicator-bar)
 
-- [ ] **T067** Add "Add Context" buttons to retrieval results in ChatUI
+- [x] **T067** Add "Add Context" buttons to retrieval results in ChatUI
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ChatUI.js`
   - Modify: Video card template to include [Add Context] button
   - Click: Add video to context, show checkmark, update context bar
   - Limit: Warn if >10 items (token limits)
 
-- [ ] **T068** Implement `/save-study` command in ChatUI
+- [x] **T068** Implement `/save-study` command in ChatUI
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ChatUI.js`
   - Detect: `/save-study [title]` command
   - Prompt: If no title provided, ask "What should I title this study?"
   - Call: PipelineOrchestrator._saveConversationAsStudy()
   - Confirm: "✅ Study created: [title]"
 
-- [ ] **T069** [P] Integration test: Chat Mode UI enhancements
+- [x] **T069** [P] Integration test: Chat Mode UI enhancements
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/ChatModeUI.test.js`
   - Test: Command palette appears on `/` prefix
   - Test: Context bar updates when items added/removed
@@ -536,53 +540,58 @@ tests/
 
 ### 4.4 Agent Mode UI (New Tab)
 
-- [ ] **T070** Create Agent Mode tab in sidepanel.html
+- [x] **T070** Create Agent Mode tab in sidepanel.html
   - File: `/media/theww/AI/Code/AI/YTExtention/sidepanel.html`
   - Add: `<div id="agent-tab" class="hidden">` with command input section
   - Layout: Command input + [Execute] button + [History] dropdown + [Help] button
+  - Note: Use external CSS files (e.g., `styles/sidepanel.css`) for new UI elements.
 
-- [ ] **T071** [P] Create `ProgressTree.js` component
+- [x] **T071** [P] Create `ProgressTree.js` component
   - Path: `/media/theww/AI/Code/AI/YTExtention/lib/ProgressTree.js`
   - Methods: render(), updateStage(), setComplete(), setFailed()
   - Display: Hierarchical tree with checkmarks (✅), spinners (⏳), pending (⬜)
+  - Note: Use external CSS files (e.g., `styles/sidepanel.css`) for new UI elements.
   - 📖 **Reference**: [Progress Tree Design](./Mode-Based Pipeline Architecture.md#22-progress-tree)
 
-- [ ] **T072** Implement ProgressTree real-time updates
+- [x] **T072** Implement ProgressTree real-time updates
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ProgressTree.js`
   - Listen: Progress callbacks from PipelineOrchestrator
   - Update: Stage status, progress percentage, details text
   - Animate: Spinner rotation, progress bar fill
   - Show: Elapsed time (updated every 100ms)
 
-- [ ] **T073** Create Agent Mode command input UI
+- [x] **T073** Create Agent Mode command input UI
   - File: `/media/theww/AI/Code/AI/YTExtention/sidepanel.js`
   - Input: Large text field with placeholder "Type command (e.g., /analyze 'topic')"
   - Validate: Command syntax on input
   - History: Dropdown shows last 10 commands, click to populate
   - Help: Modal with command reference
+  - Note: Use external CSS files (e.g., `styles/sidepanel.css`) for new UI elements.
 
-- [ ] **T074** Create Agent Mode result viewer UI
+- [x] **T074** Create Agent Mode result viewer UI
   - File: `/media/theww/AI/Code/AI/YTExtention/sidepanel.js`
   - Display: After pipeline completes
   - Show: Topic, sources, metadata (chunk count, themes, execution time)
   - Preview: First 500 chars of markdown content
   - Actions: [View Full Study] (open study viewer), [Save as Study] (prompt for title/tags)
+  - Note: Use external CSS files (e.g., `styles/sidepanel.css`) for new UI elements.
   - 📖 **Reference**: [Result Viewer Design](./Mode-Based Pipeline Architecture.md#23-result-viewer)
 
-- [ ] **T075** Implement command history in Agent Mode
+- [x] **T075** Implement command history in Agent Mode
   - File: `/media/theww/AI/Code/AI/YTExtention/sidepanel.js`
   - Storage: localStorage, max 10 commands
   - Format: `{ command, timestamp, success }`
   - Display: [History ▾] dropdown with recent commands
   - Click: Populate command input
 
-- [ ] **T076** Implement help modal for Agent Mode
+- [x] **T076** Implement help modal for Agent Mode
   - File: `/media/theww/AI/Code/AI/YTExtention/sidepanel.js`
   - Content: Command reference table with examples
   - Include: All 6 commands, depth flags, syntax
+  - Note: Use external CSS files (e.g., `styles/sidepanel.css`) for new UI elements.
   - 📖 **Reference**: [Commands Reference](./Mode-Based Pipeline Architecture.md#command-input)
 
-- [ ] **T077** [P] Integration test: Agent Mode UI
+- [x] **T077** [P] Integration test: Agent Mode UI
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/AgentModeUI.test.js`
   - Test: Command input validates syntax
   - Test: Progress tree updates in real-time
@@ -598,25 +607,25 @@ tests/
 
 ### 5.1 Orchestrator to UI Wiring
 
-- [ ] **T078** Wire PipelineOrchestrator to ChatUI
+- [x] **T078** Wire PipelineOrchestrator to ChatUI
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ChatUI.js`
   - Replace: Old ChatService calls with PipelineOrchestrator.executeChat()
   - Pass: Context from context bar, streaming callback
   - Handle: All 5 intent types (retrieval, crud, exploration, conversation, save-study)
 
-- [ ] **T079** Wire PipelineOrchestrator to Agent Mode UI
+- [x] **T079** Wire PipelineOrchestrator to Agent Mode UI
   - File: `/media/theww/AI/Code/AI/YTExtention/sidepanel.js`
   - Click [Execute]: Call PipelineOrchestrator.executeAgent(command, onProgress)
   - Pass: Progress callback to ProgressTree.updateStage()
   - Display: Result in result viewer on completion
 
-- [ ] **T080** Implement streaming callbacks (Chat Mode)
+- [x] **T080** Implement streaming callbacks (Chat Mode)
   - File: `/media/theww/AI/Code/AI/YTExtention/lib/ChatUI.js`
   - Callback: onStream(chunk) appends to message bubble
   - Show: Typing indicator before first chunk
   - Stop: Streaming on error or completion
 
-- [ ] **T081** Implement progress callbacks (Agent Mode)
+- [x] **T081** Implement progress callbacks (Agent Mode)
   - File: `/media/theww/AI/Code/AI/YTExtention/sidepanel.js`
   - Callback: onProgress(update) calls ProgressTree.updateStage()
   - Update: Elapsed time display every 100ms
@@ -624,19 +633,19 @@ tests/
 
 ### 5.2 Study Creation Integration
 
-- [ ] **T082** Test study creation from Agent Mode results
+- [x] **T082** Test study creation from Agent Mode results
   - Manual Test: Execute /analyze → Click [Save as Study]
   - Verify: Study appears in StudyRepository
   - Verify: Study searchable via ContextSelector
   - Verify: Study has correct metadata (pipelineType, depth, etc.)
 
-- [ ] **T083** Test study creation from Chat Mode conversations
+- [x] **T083** Test study creation from Chat Mode conversations
   - Manual Test: Chat conversation → /save-study command
   - Verify: Study includes message history
   - Verify: metadata.conversationType = "chat"
   - Verify: Study searchable and viewable
 
-- [ ] **T084** Test study search in ContextSelector
+- [x] **T084** Test study search in ContextSelector
   - Manual Test: Open ContextSelector, search for study by title
   - Verify: Study cards show 📄 icon
   - Verify: Study cards show metadata (source count, message count)

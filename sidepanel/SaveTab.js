@@ -1,0 +1,634 @@
+import { AIStatusManager } from '../lib/AIStatusManager.js';
+import { PreviewModal } from '../lib/PreviewModal.js';
+import { EmbeddingService } from '../services/EmbeddingService.js';
+import { escapeHtml, formatDate, formatDuration, debounce } from './utils.js';
+
+export class SaveTab {
+  constructor(sidePanel) {
+    this.sidePanel = sidePanel;
+    this.elements = sidePanel.elements;
+    this.videoData = null;
+    this.currentVideoEntryId = null;
+    this.formStateKey = 'yt-shelf-save-form-state';
+    this.formStateSaveTimeout = null;
+    this.naturalLanguageValue = '';
+    this.promptSuggestions = [];
+    this.aiProcessing = false;
+    this.validationErrors = new Map();
+    this.isFormValid = false;
+    this.previewModal = null;
+  }
+
+  async init() {
+    this.setupEventListeners();
+    this.setupFormStatePreservation();
+    await this.initPreviewModal();
+  }
+
+  async checkYouTubeContext() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      if (tab && tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
+        console.log('📺 YouTube video detected, loading video data');
+        await this.loadCurrentVideo(tab);
+      } else {
+        this.showSaveNotYoutube();
+      }
+    } catch (error) {
+      console.error('Error checking YouTube context:', error);
+    }
+  }
+
+  async checkYouTubeContextForUrlChange(tabId, changeInfo, tab) {
+    if (tab.url && (tab.url.includes('youtube.com/watch?v=') || tab.url.includes('youtu.be/'))) {
+      console.log('📺 URL changed to YouTube video, reloading data');
+      await this.loadCurrentVideo(tab);
+    } else {
+      this.showSaveNotYoutube();
+    }
+  }
+
+  setupEventListeners() {
+    if (this.elements.saveSubmitBtn) {
+      this.elements.saveSubmitBtn.addEventListener('click', () => this.saveCurrentVideo());
+    }
+    if (this.elements.saveCancelBtn) {
+      this.elements.saveCancelBtn.addEventListener('click', () => this.clearSaveForm());
+    }
+    if (this.elements.saveCollection) {
+      this.elements.saveCollection.addEventListener('change', (e) => {
+        if (e.target.value === 'new') {
+          this.createCollectionFromSave();
+        } else {
+          this.validateSaveForm();
+        }
+      });
+    }
+    
+    if (this.elements.saveVideoTitle) {
+      const titleObserver = new MutationObserver(() => this.validateSaveForm());
+      titleObserver.observe(this.elements.saveVideoTitle, { childList: true, characterData: true, subtree: true });
+    }
+    if (this.elements.saveTags) {
+      this.elements.saveTags.addEventListener('input', () => this.validateSaveForm());
+    }
+    if (this.elements.saveNotes) {
+      this.elements.saveNotes.addEventListener('input', () => this.validateSaveForm());
+    }
+    if (this.elements.saveAiGenerateButton) {
+      this.elements.saveAiGenerateButton.addEventListener('click', () => this.handleGenerateInsightsClick());
+    }
+    if (this.elements.saveNaturalLanguageInput) {
+      this.elements.saveNaturalLanguageInput.addEventListener('input', () => this.handleNaturalLanguageInput());
+    }
+    if (this.elements.saveApplyNaturalLanguage) {
+      this.elements.saveApplyNaturalLanguage.addEventListener('click', () => this.applyPromptSuggestions());
+    }
+  }
+
+  async initPreviewModal() {
+    if (this.previewModal) return;
+
+    this.previewModal = new PreviewModal({
+      onSave: (data) => this.handlePreviewSave(data),
+      onCancel: () => this.handlePreviewCancel(),
+      onRegenerate: (field, feedback) => this.handlePreviewRegenerate(field, feedback)
+    });
+    
+    // Initialize modal
+    await this.previewModal.init();
+    this.sidePanel.previewModal = this.previewModal; // Expose to sidePanel if needed
+  }
+
+  async loadCurrentVideo(tab) {
+    try {
+      this.sidePanel.showProcessing('save-submit-loading');
+      
+      // Extract video ID
+      const url = new URL(tab.url);
+      const videoId = url.searchParams.get('v');
+      
+      if (!videoId) {
+        this.showSaveNotYoutube();
+        return;
+      }
+
+      // Check if video is already saved
+      const response = await this.sidePanel.sendMessage({
+        kind: 'check-video-saved',
+        payload: { videoId }
+      });
+
+      // Get video metadata
+      const metadata = await this.sidePanel.getVideoDataFromTab(tab.id);
+
+      if (metadata) {
+        this.videoData = metadata;
+        this.videoData.isSaved = response?.saved || false;
+        this.videoData.savedEntryId = response?.entryId || null;
+        
+        this.populateSaveForm(this.videoData);
+        this.sidePanel.videoDataLoaded = true;
+        this.sidePanel.videoData = this.videoData; // Sync with sidePanel
+      } else {
+        console.error('Failed to load video metadata');
+        this.showSaveNotYoutube();
+      }
+    } catch (error) {
+      console.error('Error loading current video:', error);
+      this.showSaveNotYoutube();
+    } finally {
+      this.sidePanel.hideProcessing('save-submit-loading');
+    }
+  }
+
+  populateSaveForm(videoData) {
+    if (!videoData) return;
+
+    // Show form, hide "not youtube" message
+    if (this.elements.saveNotYoutube) this.elements.saveNotYoutube.style.display = 'none';
+    if (this.elements.saveVideoForm) this.elements.saveVideoForm.style.display = 'block';
+
+    // Populate fields
+    if (this.elements.saveVideoTitle) this.elements.saveVideoTitle.textContent = videoData.title;
+    if (this.elements.saveVideoChannel) this.elements.saveVideoChannel.textContent = videoData.channelTitle;
+    
+    if (this.elements.saveVideoThumbnail) {
+      const thumbnailUrl = videoData.thumbnailUrl || `https://img.youtube.com/vi/${videoData.youtubeId}/mqdefault.jpg`;
+      this.elements.saveVideoThumbnail.src = thumbnailUrl;
+    }
+
+    // Update button state if already saved
+    if (videoData.isSaved) {
+      if (this.elements.saveSubmitBtn) {
+        this.elements.saveSubmitBtn.textContent = 'Update Video';
+        this.elements.saveSubmitBtn.classList.add('yt-shelf-btn--secondary');
+      }
+      this.currentVideoEntryId = videoData.savedEntryId;
+    } else {
+      if (this.elements.saveSubmitBtn) {
+        this.elements.saveSubmitBtn.textContent = 'Save Video';
+        this.elements.saveSubmitBtn.classList.remove('yt-shelf-btn--secondary');
+      }
+      this.currentVideoEntryId = null;
+    }
+
+    // Populate collections dropdown
+    this.populateSaveCollections();
+  }
+
+  async populateSaveCollections() {
+    const select = this.elements.saveCollection;
+    if (!select) return;
+
+    select.innerHTML = '';
+    
+    // Add default collections
+    this.sidePanel.collections.forEach(collection => {
+      const option = document.createElement('option');
+      option.value = collection.id;
+      option.textContent = collection.name;
+      select.appendChild(option);
+    });
+
+    // Add "Create New" option
+    const createOption = document.createElement('option');
+    createOption.value = 'create-new';
+    createOption.textContent = '+ Create New Collection';
+    select.appendChild(createOption);
+  }
+
+  showSaveNotYoutube() {
+    if (this.elements.saveVideoForm) this.elements.saveVideoForm.style.display = 'none';
+    if (this.elements.saveNotYoutube) this.elements.saveNotYoutube.style.display = 'flex';
+  }
+
+  async saveCurrentVideo() {
+    if (!this.videoData) return;
+
+    // Validate form
+    if (!this.validateSaveForm()) {
+      this.showSaveStatus('Please fix validation errors', 'error');
+      return;
+    }
+
+    // Prepare data for preview modal
+    const formData = {
+      metadata: {
+        youtubeId: this.videoData.youtubeId,
+        title: this.videoData.title,
+        channelTitle: this.videoData.channelTitle,
+        description: this.videoData.description || '',
+        publishedAt: this.videoData.publishedAt,
+        durationSeconds: this.videoData.durationSeconds,
+        thumbnailUrl: this.videoData.thumbnailUrl,
+        canonicalUrl: this.videoData.canonicalUrl
+      },
+      userInputs: {
+        collections: [this.elements.saveCollection.value],
+        tags: this.elements.saveTags.value.split(',').map(t => t.trim()).filter(Boolean),
+        notes: this.elements.saveNotes.value,
+        naturalLanguageInput: this.elements.saveNaturalLanguageInput.value,
+        findConnections: this.elements.saveAiConnections?.checked || false
+      },
+      aiInsights: {
+        // These will be populated if AI processing ran
+        summary: '',
+        suggestedCategory: null,
+        generatedTags: [],
+        confidence: 0,
+        processingStatus: 'pending'
+      },
+      validation: {
+        isValid: true,
+        errors: [],
+        isDuplicate: !!this.currentVideoEntryId
+      }
+    };
+
+    // Open preview modal
+    if (!this.previewModal) {
+      await this.initPreviewModal();
+    }
+    
+    await this.previewModal.populate(formData);
+    this.previewModal.open();
+  }
+
+  async handlePreviewSave(data) {
+    const isEditMode = !!this.currentVideoEntryId;
+    console.log(`💾 ${isEditMode ? 'Updating' : 'Saving'} video...`);
+
+    try {
+      this.previewModal.setLoading(true);
+      
+      const sourceData = data.metadata || this.videoData;
+      
+      // Prepare save payload
+      const saveData = {
+        video: {
+          id: sourceData.youtubeId,
+          title: sourceData.title,
+          channelTitle: sourceData.channelTitle,
+          description: sourceData.description,
+          publishedAt: sourceData.publishedAt,
+          duration: sourceData.durationSeconds,
+          thumbnailUrl: sourceData.thumbnailUrl,
+          url: sourceData.canonicalUrl
+        },
+        collection: data.collections[0], // Primary collection
+        collections: data.collections,
+        tags: data.userInputs.tags, // User tags
+        notes: data.userInputs.notes,
+        aiInsights: data.aiInsights, // AI data
+        userInputs: data.userInputs, // Raw inputs
+        savedAt: new Date().toISOString()
+      };
+
+      // Generate embedding if summary exists
+      if (saveData.aiInsights?.summary) {
+        try {
+          const embedding = await EmbeddingService.generateEmbedding(saveData.aiInsights.summary);
+          if (embedding) {
+            saveData.aiInsights.embedding = Array.from(embedding);
+          }
+        } catch (error) {
+          console.warn('Embedding generation failed:', error);
+        }
+      }
+
+      // Send to background
+      const response = await this.sidePanel.sendMessage({
+        kind: 'save-video',
+        payload: saveData,
+        requestId: `save-${Date.now()}`,
+        source: 'sidepanel'
+      });
+
+      if (response && response.success) {
+        this.previewModal.showBanner('success', '✅ Video saved successfully!');
+        
+        // Wait briefly
+        await new Promise(resolve => setTimeout(resolve, 800));
+        
+        this.previewModal.close();
+        this.clearSaveForm();
+        
+        // Refresh library
+        await this.sidePanel.loadLibraryData();
+        
+        // Show detail view
+        if (response.video) {
+          await this.sidePanel.openVideoDetailView(response.video.id || response.video.videoEntryId);
+        }
+      } else {
+        throw new Error(response?.error || 'Save failed');
+      }
+
+    } catch (error) {
+      console.error('Save failed:', error);
+      this.previewModal.showBanner('error', `❌ Failed to save: ${error.message}`);
+    } finally {
+      this.previewModal.setLoading(false);
+    }
+  }
+
+  handlePreviewCancel() {
+    if (this.previewModal) {
+      this.previewModal.close();
+    }
+  }
+
+  async handlePreviewRegenerate(field, feedback) {
+    console.log(`🔄 Regenerating ${field} with feedback:`, feedback);
+    // Implement regeneration logic via background script
+    try {
+      const response = await this.sidePanel.sendMessage({
+        kind: 'regenerate-ai-field',
+        payload: {
+          field,
+          feedback,
+          videoMetadata: this.videoData,
+          currentValue: this.previewModal.getData()[field]
+        }
+      });
+      
+      if (response && response.success) {
+        return response.newValue;
+      } else {
+        throw new Error(response?.error || 'Regeneration failed');
+      }
+    } catch (error) {
+      console.error('Regeneration error:', error);
+      throw error;
+    }
+  }
+
+  validateSaveForm() {
+    let isValid = true;
+    this.validationErrors.clear();
+
+    // Validate Collection
+    if (!this.elements.saveCollection.value) {
+      this.validationErrors.set('collection', 'Please select a collection');
+      isValid = false;
+    }
+
+    // Validate Tags (optional but check format)
+    const tags = this.elements.saveTags.value;
+    if (tags && tags.length > 500) {
+      this.validationErrors.set('tags', 'Tags are too long');
+      isValid = false;
+    }
+
+    this.isFormValid = isValid;
+    
+    // Update UI
+    if (this.elements.saveSubmitBtn) {
+      this.elements.saveSubmitBtn.disabled = !isValid;
+    }
+
+    return isValid;
+  }
+
+  clearSaveForm() {
+    if (this.elements.saveTags) this.elements.saveTags.value = '';
+    if (this.elements.saveNotes) this.elements.saveNotes.value = '';
+    if (this.elements.saveNaturalLanguageInput) this.elements.saveNaturalLanguageInput.value = '';
+    if (this.elements.saveCollection) this.elements.saveCollection.selectedIndex = 0;
+    
+    this.naturalLanguageValue = '';
+    this.promptSuggestions = [];
+    this.sidePanel.videoDataLoaded = false;
+    this.hideSaveStatus();
+    
+    this.clearFormState();
+  }
+
+  setupFormStatePreservation() {
+    const formFields = [
+      { element: this.elements.saveCollection, property: 'value' },
+      { element: this.elements.saveTags, property: 'value' },
+      { element: this.elements.saveNotes, property: 'value' },
+      { element: this.elements.saveNaturalLanguageInput, property: 'value' },
+      { element: this.elements.saveAiConnections, property: 'checked' }
+    ];
+
+    formFields.forEach(({ element }) => {
+      if (!element) return;
+      const eventType = element.tagName === 'SELECT' ? 'change' : 'input';
+      element.addEventListener(eventType, () => this.debounceSaveFormState());
+    });
+  }
+
+  debounceSaveFormState() {
+    if (this.formStateSaveTimeout) clearTimeout(this.formStateSaveTimeout);
+    this.formStateSaveTimeout = setTimeout(() => this.saveFormState(), 500);
+  }
+
+  saveFormState() {
+    try {
+      const formState = {
+        collection: this.elements.saveCollection?.value || '',
+        tags: this.elements.saveTags?.value || '',
+        notes: this.elements.saveNotes?.value || '',
+        naturalLanguage: this.elements.saveNaturalLanguageInput?.value || '',
+        findConnections: this.elements.saveAiConnections?.checked || false,
+        videoData: this.videoData || null,
+        timestamp: Date.now()
+      };
+
+      const hasData = formState.tags || formState.notes || formState.naturalLanguage;
+      if (hasData) {
+        sessionStorage.setItem(this.formStateKey, JSON.stringify(formState));
+      }
+    } catch (error) {
+      console.error('Failed to save form state:', error);
+    }
+  }
+
+  async restoreFormState() {
+    try {
+      const savedState = sessionStorage.getItem(this.formStateKey);
+      if (!savedState) return;
+
+      const formState = JSON.parse(savedState);
+      const ageInHours = (Date.now() - formState.timestamp) / (1000 * 60 * 60);
+      
+      if (ageInHours > 24) {
+        this.clearFormState();
+        return;
+      }
+
+      // Check if video matches
+      if (this.videoData && formState.videoData && this.videoData.youtubeId !== formState.videoData.youtubeId) {
+        this.clearFormState();
+        return;
+      }
+
+      // Restore fields
+      if (formState.collection) this.elements.saveCollection.value = formState.collection;
+      if (formState.tags) this.elements.saveTags.value = formState.tags;
+      if (formState.notes) this.elements.saveNotes.value = formState.notes;
+      if (formState.naturalLanguage) this.elements.saveNaturalLanguageInput.value = formState.naturalLanguage;
+      if (this.elements.saveAiConnections) this.elements.saveAiConnections.checked = formState.findConnections;
+
+      this.showFormRestoredNotification();
+    } catch (error) {
+      console.error('Failed to restore form state:', error);
+      this.clearFormState();
+    }
+  }
+
+  clearFormState() {
+    sessionStorage.removeItem(this.formStateKey);
+  }
+
+  showFormRestoredNotification() {
+    this.showSaveStatus('Draft restored', 'info');
+  }
+
+  showSaveStatus(message, type = 'complete') {
+    const statusEl = this.elements.saveStatus;
+    if (!statusEl) return;
+
+    statusEl.textContent = message;
+    statusEl.className = `yt-shelf-status yt-shelf-status--${type}`;
+    statusEl.classList.remove('yt-shelf-hidden');
+
+    setTimeout(() => this.hideSaveStatus(), 3000);
+  }
+
+  hideSaveStatus() {
+    if (this.elements.saveStatus) {
+      this.elements.saveStatus.classList.add('yt-shelf-hidden');
+    }
+  }
+
+  async createCollectionFromSave() {
+    const name = prompt('Enter collection name:');
+    if (!name) {
+      if (this.elements.saveCollection) {
+        this.elements.saveCollection.value = this.sidePanel.collections[0]?.id || 'watch-later';
+      }
+      return;
+    }
+
+    const id = name.trim().toLowerCase().replace(/\s+/g, '-');
+    const newCollection = { id, name: name.trim() };
+
+    this.sidePanel.collections.push(newCollection);
+    await this.populateSaveCollections();
+    this.elements.saveCollection.value = newCollection.id;
+
+    try {
+      await this.sidePanel.sendMessage({
+        kind: 'create-collection',
+        payload: newCollection
+      });
+    } catch (error) {
+      console.error('Error creating collection:', error);
+    }
+  }
+
+  async handleGenerateInsightsClick() {
+    if (!this.videoData) {
+      this.showSaveStatus('No video loaded', 'error');
+      return;
+    }
+
+    const statusManager = this.sidePanel.aiStatusManager;
+    const statusEl = this.elements.saveAiStatus;
+    
+    try {
+      statusManager.updateStatus(statusEl, 'loading', 'Generating insights...');
+      
+      const response = await this.sidePanel.sendMessage({
+        kind: 'generate-insights',
+        payload: {
+          videoId: this.videoData.youtubeId,
+          title: this.videoData.title,
+          description: this.videoData.description
+        }
+      });
+
+      if (response.success) {
+        if (this.elements.saveNotes) {
+          const currentNotes = this.elements.saveNotes.value;
+          this.elements.saveNotes.value = currentNotes 
+            ? `${currentNotes}\n\nAI Insights:\n${response.insights}`
+            : `AI Insights:\n${response.insights}`;
+            
+          // Trigger input event for auto-save
+          this.elements.saveNotes.dispatchEvent(new Event('input'));
+        }
+        statusManager.updateStatus(statusEl, 'success', 'Insights generated');
+      } else {
+        throw new Error(response.error || 'Failed to generate insights');
+      }
+    } catch (error) {
+      console.error('Insight generation error:', error);
+      statusManager.updateStatus(statusEl, 'error', 'Generation failed');
+    }
+  }
+
+  async handleNaturalLanguageInput(e) {
+    const input = e.target.value;
+    this.naturalLanguageValue = input;
+    
+    // Clear existing suggestions
+    const suggestionsContainer = this.elements.savePromptSuggestions;
+    if (suggestionsContainer) {
+      suggestionsContainer.innerHTML = '';
+    }
+
+    if (!input.trim()) return;
+
+    // Simple keyword matching for suggestions
+    // In a real implementation, this could call an AI service
+    const keywords = {
+      'summarize': 'Summarize this video focusing on key points',
+      'extract': 'Extract code examples and technical details',
+      'compare': 'Compare this with other videos in my collection',
+      'explain': 'Explain the main concepts simply'
+    };
+
+    const matchedSuggestions = Object.entries(keywords)
+      .filter(([key]) => input.toLowerCase().includes(key))
+      .map(([_, value]) => value);
+
+    if (matchedSuggestions.length > 0) {
+      this.promptSuggestions = matchedSuggestions;
+      this.renderPromptSuggestions();
+    }
+  }
+
+  renderPromptSuggestions() {
+    const container = this.elements.savePromptSuggestions;
+    if (!container) return;
+
+    container.innerHTML = '';
+    this.promptSuggestions.forEach(suggestion => {
+      const chip = document.createElement('div');
+      chip.className = 'yt-suggestion-chip';
+      chip.textContent = suggestion;
+      chip.onclick = () => this.applyPromptSuggestion(suggestion);
+      container.appendChild(chip);
+    });
+  }
+
+  applyPromptSuggestion(suggestion) {
+    if (this.elements.saveNaturalLanguageInput) {
+      this.elements.saveNaturalLanguageInput.value = suggestion;
+      this.naturalLanguageValue = suggestion;
+      this.elements.saveNaturalLanguageInput.dispatchEvent(new Event('input'));
+    }
+    
+    // Clear suggestions after selection
+    const container = this.elements.savePromptSuggestions;
+    if (container) {
+      container.innerHTML = '';
+    }
+  }
+}
