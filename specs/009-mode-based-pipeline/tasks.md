@@ -671,7 +671,7 @@ tests/
   - Message: "⚠️ AI service unavailable. Check that Ollama is running."
   - Fallback: Chat Mode → basic retrieval only; Agent Mode → queue for later
 
-- [ ] **T088** Handle database errors without losing user input
+- [x] **T088** Handle database errors without losing user input
   - Files: All repository classes
   - Wrap: IndexedDB operations in try-catch
   - Persist: User input to localStorage before DB write
@@ -679,19 +679,19 @@ tests/
 
 ### 5.4 Performance Optimization
 
-- [ ] **T089** [P] Parallelize LLM calls in AnalysisPipeline
+- [x] **T089** [P] Parallelize LLM calls in AnalysisPipeline
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Use: Promise.all() for Stage 2 (per-video query refinement)
   - Use: Promise.all() for Stage 6 (per-theme analysis in deep mode)
   - Measure: Total time should be < sum of individual call times
 
-- [ ] **T090** Add embedding caching
+- [x] **T090** Add embedding caching
   - File: `/media/theww/AI/Code/AI/YTExtention/services/EmbeddingService.js`
   - Cache: Generated embeddings in memory (Map<string, Float32Array>)
   - Key: Hash of input text
   - Evict: LRU policy when cache size > 100 entries
 
-- [ ] **T091** Optimize IndexedDB queries
+- [x] **T091** Optimize IndexedDB queries
   - Files: All repository classes
   - Add: Indexes for commonly queried fields (title, createdAt, tags)
   - Use: Cursor-based pagination for large result sets

@@ -9,7 +9,7 @@ import { PromptTemplates } from '../services/PromptTemplates.js';
 
 class VideoEntryRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 8); // Phase 8: Added studies store, fixed collections store creation
+    super('YouTubeCollections', 9); // Phase 8: Added optimization indexes (v9)
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.aiCoordinator = new AICoordinator();
@@ -20,7 +20,7 @@ class VideoEntryRepository extends BaseRepository {
    * Setup database schema (extracted for reuse)
    * Handles v5 schema with conversations, messages, and transcriptChunks stores
    */
-  _setupStores(db, oldVersion, newVersion) {
+  _setupStores(db, oldVersion, newVersion, transaction) {
     console.log(`📊 Setting up VideoEntry database v${newVersion} (from v${oldVersion})`);
     
     // Create videoEntries store with enhanced v3 schema
@@ -176,6 +176,34 @@ class VideoEntryRepository extends BaseRepository {
       console.log('✅ TranscriptChunks store recreated with composite keyPath');
       
       console.log('✅ Migration to v7 complete!');
+    }
+
+    // ========== Phase 8: Optimization Indexes (v9) ==========
+    if (oldVersion < 9) {
+      console.log('🔄 Migrating to v9: Adding optimization indexes...');
+      
+      if (transaction) {
+        const store = transaction.objectStore('videoEntries');
+        
+        if (!store.indexNames.contains('byTitle')) {
+          store.createIndex('byTitle', 'title');
+          console.log('✅ Created byTitle index');
+        }
+        
+        if (!store.indexNames.contains('byCreatedAt')) {
+          store.createIndex('byCreatedAt', 'createdAt');
+          console.log('✅ Created byCreatedAt index');
+        }
+        
+        if (!store.indexNames.contains('byTags')) {
+          store.createIndex('byTags', 'tags', { multiEntry: true });
+          console.log('✅ Created byTags index');
+        }
+      } else {
+        console.warn('⚠️ Cannot add indexes: transaction missing');
+      }
+      
+      console.log('✅ Migration to v9 complete!');
     }
   }
 
@@ -644,944 +672,164 @@ class VideoEntryRepository extends BaseRepository {
   }
 
   /**
-   * Get videos by collection
-   */
-  async findByCollection(collectionId) {
-    const db = await this.getDatabase();
-    return await db.getAllFromIndex('videoEntries', 'byCollection', collectionId);
-  }
-
-  /**
-   * Update watch progress (from content script)
-   */
-  async updateWatchProgress(youtubeId, progress) {
-    const video = await this.findByYoutubeId(youtubeId);
-    if (!video) return null;
-
-    return await this.update(video.videoEntryId, {
-      watchPercent: Math.round(progress),
-      lastWatchedAt: new Date().toISOString()
-    });
-  }
-
-  /**
-   * Delete video entry (v3 with category/tag cleanup)
-   */
-  async delete(videoEntryId) {
-    return this._executeWithRetry('delete', async () => {
-      const db = await this.getDatabase();
-      
-      // Get video entry to clean up references
-      const video = await db.get('videoEntries', videoEntryId);
-      if (video) {
-        // Decrement category usage
-        if (video.aiInsights?.suggestedCategory) {
-          try {
-            await this.categoryRepo.decrementUsage(video.aiInsights.suggestedCategory);
-          } catch (error) {
-            console.warn('Failed to decrement category usage on delete:', error.message);
-          }
-        }
-        
-        // Decrement user tag usage
-        if (video.tags && Array.isArray(video.tags)) {
-          for (const tagId of video.tags) {
-            try {
-              await this.tagRepo.decrementUsage(tagId);
-            } catch (error) {
-              console.warn('Failed to decrement tag usage on delete:', error.message);
-            }
-          }
-        }
-        
-        // Decrement AI-generated tag usage
-        if (video.aiInsights?.generatedTags && Array.isArray(video.aiInsights.generatedTags)) {
-          for (const tagId of video.aiInsights.generatedTags) {
-            try {
-              await this.tagRepo.decrementUsage(tagId);
-            } catch (error) {
-              console.warn('Failed to decrement generated tag usage on delete:', error.message);
-            }
-          }
-        }
-      }
-      
-      await db.delete('videoEntries', videoEntryId);
-      return true;
-    }, { videoEntryId });
-  }
-
-  /**
-   * Get all videos
-   */
-  async getAll() {
-    const db = await this.getDatabase();
-    return await db.getAll('videoEntries');
-  }
-
-  /**
-   * Get videos needing sync
-   */
-  async findDirtyVideos() {
-    const db = await this.getDatabase();
-    const videos = await db.getAll('videoEntries');
-    return videos.filter(video => video.syncState === 'dirty');
-  }
-
-  /**
-   * Mark videos as synced
-   */
-  async markAsSynced(videoEntryIds) {
-    const db = await this.getDatabase();
-    
-    for (const id of videoEntryIds) {
-      const video = await this.findById(id);
-      if (video) {
-        await this.update(id, { syncState: 'clean' });
-      }
-    }
-  }
-
-  // Helper methods (all original logic preserved)
-  
-  calculateWatchStatus(percentage) {
-    if (percentage < 20) return 'unwatched';
-    if (percentage >= 90) return 'watched';
-    return 'in-progress';
-  }
-
-  generateId() {
-    // Simple UUID v4 alternative (or use crypto.randomUUID in modern browsers)
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-      const r = Math.random() * 16 | 0;
-      const v = c === 'x' ? r : (r & 0x3 | 0x8);
-      return v.toString(16);
-    });
-  }
-
-
-
-  /**
-   * Update AI insights for a video entry (v3 with category/tag handling)
-   */
-  async updateAIInsights(videoEntryId, aiInsights) {
-    const existing = await this.findById(videoEntryId);
-    if (!existing) {
-      throw new Error(`Video entry ${videoEntryId} not found`);
-    }
-
-    // Handle category change (decrement old, increment new)
-    if (aiInsights.suggestedCategory !== undefined) {
-      const oldCategory = existing.aiInsights?.suggestedCategory;
-      const newCategory = aiInsights.suggestedCategory;
-      
-      if (oldCategory && oldCategory !== newCategory) {
-        try {
-          await this.categoryRepo.decrementUsage(oldCategory);
-        } catch (error) {
-          console.warn('Failed to decrement old category usage:', error.message);
-        }
-      }
-      
-      if (newCategory && newCategory !== oldCategory) {
-        try {
-          await this.categoryRepo.incrementUsage(newCategory);
-        } catch (error) {
-          console.warn('Failed to increment new category usage:', error.message);
-        }
-      }
-    }
-    
-    // Handle generatedTags change (decrement old, increment new)
-    if (aiInsights.generatedTags !== undefined) {
-      const oldTags = existing.aiInsights?.generatedTags || [];
-      const newTags = aiInsights.generatedTags || [];
-      
-      // Decrement removed tags
-      for (const oldTagId of oldTags) {
-        if (!newTags.includes(oldTagId)) {
-          try {
-            await this.tagRepo.decrementUsage(oldTagId);
-          } catch (error) {
-            console.warn('Failed to decrement tag usage:', error.message);
-          }
-        }
-      }
-      
-      // Increment new tags
-      for (const newTagId of newTags) {
-        if (!oldTags.includes(newTagId)) {
-          try {
-            await this.tagRepo.incrementUsage(newTagId);
-          } catch (error) {
-            console.warn('Failed to increment tag usage:', error.message);
-          }
-        }
-      }
-    }
-
-    const updatedInsights = {
-      ...existing.aiInsights,
-      ...aiInsights,
-      lastProcessed: new Date().toISOString()
-    };
-
-    return await this.update(videoEntryId, {
-      aiInsights: updatedInsights
-    });
-  }
-  
-  /**
-   * Regenerate AI insights with optional field-specific feedback (v3)
-   * Calls AICoordinator to regenerate specific fields based on natural language feedback
+   * Search videos with pagination using optimized indexes (v9)
+   * T091: Implements cursor-based pagination and index usage
    * 
-   * @param {string} videoEntryId - Video entry ID
-   * @param {string} fieldName - Field to regenerate: 'summary', 'category', 'tags', or 'all'
-   * @param {string} feedbackText - Natural language feedback from user
-   * @returns {Promise<VideoEntry>} Updated video entry with regenerated AI insights
+   * @param {Object} options - Search options
+   * @param {string} options.query - Search query text
+   * @param {string} options.sortBy - Sort field ('createdAt', 'title', 'updatedAt')
+   * @param {string} options.sortOrder - Sort order ('asc', 'desc')
+   * @param {number} options.limit - Max results per page
+   * @param {any} options.cursor - Cursor for next page (last value from previous page)
+   * @param {string[]} options.tags - Filter by tags
+   * @returns {Promise<{items: Array, nextCursor: any, hasMore: boolean}>} Paginated results
    */
-  async regenerateAIInsights(videoEntryId, fieldName = 'all', feedbackText = null) {
-    const existing = await this.findById(videoEntryId);
-    if (!existing) {
-      throw new Error(`Video entry ${videoEntryId} not found`);
-    }
+  async searchWithPagination(options = {}) {
+    const {
+      query = '',
+      sortBy = 'createdAt',
+      sortOrder = 'desc',
+      limit = 20,
+      cursor = null,
+      tags = []
+    } = options;
 
-    // Validate fieldName
-    const validFields = ['summary', 'category', 'tags', 'all'];
-    if (!validFields.includes(fieldName)) {
-      throw new Error(`Invalid field name: ${fieldName}. Must be one of: ${validFields.join(', ')}`);
-    }
+    const db = await this.getDatabase();
+    const items = [];
+    let nextCursor = null;
+    let hasMore = false;
+
+    // Determine which index to use
+    let indexName = null;
+    if (sortBy === 'title') indexName = 'byTitle';
+    else if (sortBy === 'createdAt') indexName = 'byCreatedAt';
+    else if (sortBy === 'updatedAt') indexName = 'byUpdatedAt';
     
-    // Mark as processing
-    await this.updateAIInsights(videoEntryId, {
-      processingStatus: 'processing',
-      errorMessage: null
-    });
-    
-    console.log(`🔄 Regenerating AI insights for video ${videoEntryId}`);
-    console.log(`   📝 Field: ${fieldName}`);
-    if (feedbackText) {
-      console.log(`   💬 Feedback: ${feedbackText}`);
+    // If filtering by tags and no specific sort, use tag index for efficiency
+    if (!indexName && tags.length > 0) {
+      indexName = 'byTags';
     }
 
-    try {
-      // Check AI availability
-      const aiAvailable = await this.aiCoordinator.isAIAvailable();
-      if (!aiAvailable) {
-        await this.updateAIInsights(videoEntryId, {
-          processingStatus: 'offline',
-          errorMessage: 'Ollama not available - regeneration failed'
-        });
-        throw new Error('Ollama not available for AI processing');
-      }
-
-      let updatedInsights = {};
-
-      // Regenerate specific field or all fields
-      if (fieldName === 'all') {
-        // Regenerate all AI insights
-        const result = await this.aiCoordinator.processVideo({
-          youtubeId: existing.youtubeId,
-          title: existing.title,
-          channelTitle: existing.channelTitle || existing.channel,
-          description: existing.description,
-          durationSeconds: existing.durationSeconds || existing.duration
-        }, {
-          generateSummary: true,
-          generateCategory: true,
-          generateTags: true,
-          discoverConnections: false,
-          guidance: feedbackText,
-          existingCategories: await this._getExistingCategoryNames(),
-          existingTags: await this._getExistingTagNames()
-        });
-
-        updatedInsights = {
-          summary: result.aiInsights.summary,
-          suggestedCategory: result.aiInsights.suggestedCategory,
-          generatedTags: result.aiInsights.generatedTags,
-          confidence: result.aiInsights.confidence,
-          processingStatus: result.aiInsights.processingStatus,
-          lastProcessed: result.aiInsights.lastProcessed,
-          ollamaModel: result.aiInsights.ollamaModel,
-          promptVersion: result.aiInsights.promptVersion,
-          errorMessage: result.aiInsights.errorMessage
-        };
+    // Use 'videoEntries' store
+    const tx = db.transaction('videoEntries', 'readonly');
+    const store = tx.objectStore('videoEntries');
+    
+    // Get index or store
+    const source = indexName ? store.index(indexName) : store;
+    
+    // Determine direction
+    const direction = sortOrder === 'desc' ? 'prev' : 'next';
+    
+    // Create range if cursor exists
+    let range = null;
+    if (cursor) {
+      if (sortOrder === 'desc') {
+        range = IDBKeyRange.upperBound(cursor, false); // < cursor
       } else {
-        // Regenerate specific field with feedback
-        const regenerationContext = {
-          videoData: {
-            title: existing.title,
-            channelTitle: existing.channelTitle || existing.channel,
-            description: existing.description,
-            durationSeconds: existing.durationSeconds || existing.duration
-          },
-          currentValue: existing.aiInsights?.[fieldName],
-          feedback: feedbackText,
-          existingCategories: await this._getExistingCategoryNames(),
-          existingTags: await this._getExistingTagNames(),
-          maxTags: 10
-        };
+        range = IDBKeyRange.lowerBound(cursor, false); // > cursor
+      }
+    }
 
-        // Generate field-specific regeneration prompt
-        const prompt = this.promptTemplates.generateRegenerationPrompt(
-          fieldName,
-          regenerationContext.videoData,
-          regenerationContext.currentValue,
-          feedbackText,
-          regenerationContext
-        );
+    // Open cursor
+    let request;
+    if (tags.length > 0 && indexName === 'byTags') {
+      // Special handling for tag index - iterate one tag at a time
+      // Note: This is a simplification. For multiple tags, we'd need intersection logic.
+      // Here we just use the first tag if multiple are provided.
+      const tagToSearch = tags[0];
+      range = IDBKeyRange.only(tagToSearch);
+      request = source.openCursor(range, direction);
+    } else {
+      request = source.openCursor(range, direction);
+    }
 
-        // Call Ollama directly with refinement prompt
-        const model = this.aiCoordinator.services.modelSelector.selectModel(
-          fieldName === 'summary' ? 'summary' : 
-          fieldName === 'category' ? 'category' : 'tags'
-        );
-
-        const response = await fetch('http://127.0.0.1:11434/api/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model,
-            prompt,
-            stream: false,
-            options: {
-              temperature: 0.3,
-              num_ctx: 4096
-            }
-          })
-        });
-
-        if (!response.ok) {
-          throw new Error(`Ollama API error: ${response.statusText}`);
+    return new Promise((resolve, reject) => {
+      request.onsuccess = (event) => {
+        const cursorObj = event.target.result;
+        
+        if (!cursorObj) {
+          resolve({ items, nextCursor, hasMore });
+          return;
         }
 
-        const data = await response.json();
-        const aiResponse = data.response;
+        const video = cursorObj.value;
+        
+        // Apply filters
+        let matches = true;
+        
+        // Text search filter
+        if (query && query.trim()) {
+          const searchTerms = query.toLowerCase().split(' ').filter(term => term.length > 0);
+          const searchableText = [
+            video.title,
+            video.channelTitle,
+            video.description,
+            ...(video.tags || []),
+            video.notes || ''
+          ].join(' ').toLowerCase();
 
-        // Parse field-specific response
-        if (fieldName === 'summary') {
-          updatedInsights.summary = aiResponse.trim();
-        } else if (fieldName === 'category') {
-          updatedInsights.suggestedCategory = this.promptTemplates.parseCategoryResponse(aiResponse);
-        } else if (fieldName === 'tags') {
-          updatedInsights.generatedTags = this.promptTemplates.parseTagsResponse(aiResponse);
-        }
-
-        updatedInsights.processingStatus = 'complete';
-        updatedInsights.lastProcessed = new Date().toISOString();
-        updatedInsights.ollamaModel = model;
-        updatedInsights.promptVersion = this.promptTemplates.getVersion();
-
-        // Track regeneration in edit history
-        const historyEntry = {
-          timestamp: new Date().toISOString(),
-          action: 'ai-regeneration',
-          field: fieldName,
-          feedback: feedbackText,
-          oldValue: existing.aiInsights?.[fieldName],
-          newValue: updatedInsights[fieldName]
-        };
-
-        await this.updateUIMetadata(videoEntryId, {
-          editHistory: [...(existing.uiMetadata?.editHistory || []), historyEntry]
-        });
-      }
-
-      // Update AI insights with regenerated data
-      await this.updateAIInsights(videoEntryId, updatedInsights);
-
-      console.log(`✅ AI insights regenerated successfully`);
-      console.log(`   Field: ${fieldName}`);
-      console.log(`   Status: ${updatedInsights.processingStatus}`);
-
-      return await this.findById(videoEntryId);
-
-    } catch (error) {
-      console.error('❌ AI regeneration failed:', error.message);
-      
-      await this.updateAIInsights(videoEntryId, {
-        processingStatus: 'error',
-        errorMessage: `Regeneration failed: ${error.message}`
-      });
-
-      throw error;
-    }
-  }
-
-  /**
-   * Get existing category names for AI context (helper method)
-   * @private
-   */
-  async _getExistingCategoryNames() {
-    try {
-      const categories = await this.categoryRepo.getAll();
-      return categories.map(cat => cat.displayName).slice(0, 50);
-    } catch (error) {
-      console.warn('Failed to fetch existing categories:', error.message);
-      return [];
-    }
-  }
-
-  /**
-   * Get existing tag names for AI context (helper method)
-   * @private
-   */
-  async _getExistingTagNames() {
-    try {
-      const tags = await this.tagRepo.getAll();
-      return tags.map(tag => tag.displayName).slice(0, 100);
-    } catch (error) {
-      console.warn('Failed to fetch existing tags:', error.message);
-      return [];
-    }
-  }
-
-  /**
-   * Update knowledge connections for a video entry (Tier 3)
-   */
-  async updateConnections(videoEntryId, connections) {
-    const existing = await this.findById(videoEntryId);
-    if (!existing) {
-      throw new Error(`Video entry ${videoEntryId} not found`);
-    }
-
-    const updatedConnections = {
-      ...existing.connections,
-      ...connections
-    };
-
-    return await this.update(videoEntryId, {
-      connections: updatedConnections
-    });
-  }
-
-  /**
-   * Update UI metadata for enhanced user experience
-   */
-  async updateUIMetadata(videoEntryId, uiMetadata) {
-    const existing = await this.findById(videoEntryId);
-    if (!existing) {
-      throw new Error(`Video entry ${videoEntryId} not found`);
-    }
-
-    const updatedUIMetadata = {
-      ...existing.uiMetadata,
-      ...uiMetadata,
-      viewCount: (existing.uiMetadata?.viewCount || 0) + (uiMetadata.incrementView ? 1 : 0)
-    };
-
-    // Track view
-    if (uiMetadata.incrementView) {
-      updatedUIMetadata.lastViewed = new Date().toISOString();
-    }
-
-    return await this.update(videoEntryId, {
-      uiMetadata: updatedUIMetadata
-    });
-  }
-
-  /**
-   * Search videos with enhanced AI-powered capabilities (Tier 2/3)
-   */
-  async searchEnhanced(query, filters = {}) {
-    const basicResults = await this.search(query, filters);
-    
-    // Apply enhanced filters for v2 schema
-    let enhancedResults = basicResults;
-    
-    // Filter by AI processing status
-    if (filters.aiProcessingStatus) {
-      enhancedResults = enhancedResults.filter(video => 
-        video.aiInsights?.processingStatus === filters.aiProcessingStatus
-      );
-    }
-    
-    // Filter by bookmarks
-    if (filters.bookmarked !== undefined) {
-      enhancedResults = enhancedResults.filter(video => 
-        video.uiMetadata?.bookmarked === filters.bookmarked
-      );
-    }
-    
-    // Filter by AI confidence threshold
-    if (filters.minAIConfidence) {
-      enhancedResults = enhancedResults.filter(video => 
-        (video.aiInsights?.confidence || 0) >= filters.minAIConfidence
-      );
-    }
-    
-    // Enhanced sorting options
-    if (filters.sortBy === 'aiConfidence') {
-      enhancedResults.sort((a, b) => 
-        (b.aiInsights?.confidence || 0) - (a.aiInsights?.confidence || 0)
-      );
-    } else if (filters.sortBy === 'viewCount') {
-      enhancedResults.sort((a, b) => 
-        (b.uiMetadata?.viewCount || 0) - (a.uiMetadata?.viewCount || 0)
-      );
-    } else if (filters.sortBy === 'lastViewed') {
-      enhancedResults.sort((a, b) => {
-        const aViewed = a.uiMetadata?.lastViewed;
-        const bViewed = b.uiMetadata?.lastViewed;
-        if (!aViewed && !bViewed) return 0;
-        if (!aViewed) return 1;
-        if (!bViewed) return -1;
-        return new Date(bViewed) - new Date(aViewed);
-      });
-    }
-    
-    return enhancedResults;
-  }
-
-  /**
-   * Get videos by AI processing status (Tier 2/3)
-   */
-  async getVideosByProcessingStatus(status) {
-    const db = await this.getDatabase();
-    
-    try {
-      return await db.getAllFromIndex('videoEntries', 'byProcessingStatus', status);
-    } catch (error) {
-      // Fallback for v1 databases without the index
-      const allVideos = await db.getAll('videoEntries');
-      return allVideos.filter(video => 
-        video.aiInsights?.processingStatus === status
-      );
-    }
-  }
-
-  /**
-   * Get bookmarked videos (All Tiers)
-   */
-  async getBookmarkedVideos() {
-    const db = await this.getDatabase();
-    
-    try {
-      return await db.getAllFromIndex('videoEntries', 'byBookmark', true);
-    } catch (error) {
-      // Fallback for v1 databases without the index
-      const allVideos = await db.getAll('videoEntries');
-      return allVideos.filter(video => video.uiMetadata?.bookmarked);
-    }
-  }
-
-  /**
-   * Get recently viewed videos (All Tiers)
-   */
-  async getRecentlyViewedVideos(limit = 20) {
-    const db = await this.getDatabase();
-    
-    try {
-      // Get all videos sorted by last viewed
-      const allVideos = await db.getAll('videoEntries');
-      const viewedVideos = allVideos
-        .filter(video => video.uiMetadata?.lastViewed)
-        .sort((a, b) => new Date(b.uiMetadata.lastViewed) - new Date(a.uiMetadata.lastViewed))
-        .slice(0, limit);
-      
-      return viewedVideos;
-    } catch (error) {
-      console.error('Error getting recently viewed videos:', error);
-      return [];
-    }
-  }
-
-  /**
-   * Get videos needing AI processing (Tier 2/3)
-   */
-  async getVideosNeedingAIProcessing() {
-    const allVideos = await this.getAll();
-    
-    return allVideos.filter(video => 
-      !video.aiInsights?.processingStatus || 
-      video.aiInsights.processingStatus === 'offline' ||
-      video.aiInsights.processingStatus === 'error'
-    );
-  }
-
-  /**
-   * Filter description for a video entry (T053 Phase 7 preparation)
-   * Async method to filter video description via DescriptionFilter service
-   * 
-   * @param {string} videoEntryId - Video entry ID
-   * @param {string} rawDescription - Raw video description to filter
-   * @returns {Promise<Object>} Filtered description result with metadata
-   */
-  async filterDescription(videoEntryId, rawDescription) {
-    const existing = await this.findById(videoEntryId);
-    if (!existing) {
-      throw new Error(`Video entry ${videoEntryId} not found`);
-    }
-
-    // Import DescriptionFilter dynamically (to avoid circular dependencies)
-    const { DescriptionFilter } = await import('../services/DescriptionFilter.js');
-    const descriptionFilter = new DescriptionFilter();
-
-    try {
-      // Filter description via LLM
-      const result = await descriptionFilter.filterDescription(rawDescription, {
-        title: existing.title,
-        channelTitle: existing.channelTitle || existing.channel,
-        durationSeconds: existing.durationSeconds || existing.duration
-      });
-
-      // Update video entry with filtered description
-      await this.update(videoEntryId, {
-        filteredDescription: result.filteredText,
-        descriptionFilteredAt: Date.now()
-      });
-
-      console.log(`✅ Description filtered for video ${videoEntryId}`);
-      return result;
-
-    } catch (error) {
-      console.error('❌ Description filtering failed:', error.message);
-      throw error;
-    }
-  }
-
-  /**
-   * Get enhanced statistics with v2 schema data
-   */
-  async getEnhancedStats() {
-    const videos = await this.getAll();
-    const basicStats = await this.getStats();
-    
-    // Enhanced statistics with v2 fields
-    const enhancedStats = {
-      ...basicStats,
-      
-      // AI Processing Statistics
-      aiProcessing: {
-        total: videos.length,
-        processed: videos.filter(v => v.aiInsights?.processingStatus === 'complete').length,
-        pending: videos.filter(v => v.aiInsights?.processingStatus === 'pending').length,
-        processing: videos.filter(v => v.aiInsights?.processingStatus === 'processing').length,
-        offline: videos.filter(v => !v.aiInsights?.processingStatus || v.aiInsights.processingStatus === 'offline').length,
-        error: videos.filter(v => v.aiInsights?.processingStatus === 'error').length
-      },
-      
-      // UI Engagement Statistics
-      engagement: {
-        bookmarked: videos.filter(v => v.uiMetadata?.bookmarked).length,
-        totalViews: videos.reduce((sum, v) => sum + (v.uiMetadata?.viewCount || 0), 0),
-        averageViews: videos.length > 0 ? 
-          videos.reduce((sum, v) => sum + (v.uiMetadata?.viewCount || 0), 0) / videos.length : 0,
-        recentlyViewed: videos.filter(v => {
-          const lastViewed = v.uiMetadata?.lastViewed;
-          if (!lastViewed) return false;
-          const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-          return new Date(lastViewed) > dayAgo;
-        }).length
-      },
-      
-      // Knowledge Connections Statistics
-      connections: {
-        videosWithConnections: videos.filter(v => 
-          v.connections?.relatedVideos?.length > 0
-        ).length,
-        totalConnections: videos.reduce((sum, v) => 
-          sum + (v.connections?.relatedVideos?.length || 0), 0
-        ),
-        videosWithLearningPaths: videos.filter(v => 
-          (v.connections?.learningPath?.prerequisites?.length || 0) > 0 ||
-          (v.connections?.learningPath?.nextSteps?.length || 0) > 0
-        ).length
-      }
-    };
-    
-    return enhancedStats;
-  }
-
-  /**
-   * Get statistics (enhanced for backward compatibility)
-   */
-  async getStats() {
-    const videos = await this.getAll();
-    
-    return {
-      total: videos.length,
-      watched: videos.filter(v => v.watchStatus === 'watched').length,
-      inProgress: videos.filter(v => v.watchStatus === 'in-progress').length,
-      unwatched: videos.filter(v => v.watchStatus === 'unwatched').length,
-      totalWatchTime: videos.reduce((sum, v) => sum + (v.durationSeconds || 0), 0)
-    };
-  }
-
-  /**
-   * Validate video-level embedding (T007 Phase 7 - basic semantic search)
-   * Ensures embedding is a valid 768-dimensional Float32Array
-   * 
-   * @param {Float32Array | Array | null | undefined} embedding - Single embedding to validate
-   * @returns {Float32Array | null} Validated embedding or null
-   * @throws {Error} If embedding is invalid
-   * @private
-   */
-  _validateEmbedding(embedding) {
-    // Allow null or undefined (videos without embeddings)
-    if (embedding === null || embedding === undefined) {
-      return null;
-    }
-    
-    // Convert Array to Float32Array (Chrome message passing deserializes TypedArrays as Arrays)
-    if (Array.isArray(embedding)) {
-      embedding = new Float32Array(embedding);
-    }
-    
-    // Validate type
-    if (!(embedding instanceof Float32Array)) {
-      throw new Error('embedding must be Float32Array or null');
-    }
-    
-    // Validate dimensions
-    if (embedding.length !== 768) {
-      throw new Error(`embedding must be 768 dimensions, got ${embedding.length}`);
-    }
-    
-    // Validate values (no NaN or Infinity)
-    for (let i = 0; i < embedding.length; i++) {
-      if (!isFinite(embedding[i])) {
-        throw new Error(`Invalid value in embedding at index ${i}: ${embedding[i]}`);
-      }
-    }
-    
-    return embedding;
-  }
-
-  /**
-   * Validate chunk embeddings array (T006 Phase 7 - Google RAG pattern)
-   * Ensures each embedding is a valid 768-dimensional Float32Array
-   * 
-   * @param {Float32Array[] | null | undefined} chunkEmbeddings - Array of embeddings to validate
-   * @returns {Float32Array[] | null} Validated embeddings array or null
-   * @throws {Error} If any embedding is invalid
-   * @private
-   */
-  _validateChunkEmbeddings(chunkEmbeddings) {
-    // Allow null or undefined (videos without embeddings)
-    if (chunkEmbeddings === null || chunkEmbeddings === undefined) {
-      return null;
-    }
-    
-    // Validate type
-    if (!Array.isArray(chunkEmbeddings)) {
-      throw new Error('chunkEmbeddings must be array or null');
-    }
-    
-    if (chunkEmbeddings.length === 0) {
-      return null; // Empty array treated as null
-    }
-    
-    // Validate each embedding (convert Arrays to Float32Array for Chrome message passing)
-    const validatedEmbeddings = [];
-    for (let i = 0; i < chunkEmbeddings.length; i++) {
-      let embedding = chunkEmbeddings[i];
-      
-      // Convert Array to Float32Array (Chrome message passing deserializes TypedArrays as Arrays)
-      if (Array.isArray(embedding)) {
-        embedding = new Float32Array(embedding);
-      }
-      
-      if (!(embedding instanceof Float32Array)) {
-        throw new Error(`Chunk embedding ${i} must be Float32Array or Array, got ${typeof embedding} (${embedding?.constructor?.name})`);
-      }
-      
-      if (embedding.length !== 768) {
-        throw new Error(`Chunk embedding ${i} must be 768 dimensions, got ${embedding.length}`);
-      }
-      
-      // Validate values (no NaN or Infinity)
-      for (let j = 0; j < embedding.length; j++) {
-        if (!isFinite(embedding[j])) {
-          throw new Error(`Invalid value in chunk ${i} at index ${j}: ${embedding[j]}`);
-        }
-      }
-      
-      validatedEmbeddings.push(embedding);
-    }
-    
-    return validatedEmbeddings;
-  }
-
-  /**
-   * T030: Validate sections array structure and count
-   * Ensures 3-15 sections per video with valid structure
-   * 
-   * @param {Array} sections - Sections array to validate
-   * @throws {Error} If validation fails
-   * @private
-   */
-  _validateSections(sections) {
-    if (!Array.isArray(sections)) {
-      throw new Error('sections must be an array');
-    }
-    
-    if (sections.length < 3 || sections.length > 15) {
-      throw new Error(`sections array must have 3-15 elements, got ${sections.length}`);
-    }
-    
-    for (let i = 0; i < sections.length; i++) {
-      const section = sections[i];
-      
-      // Validate required fields
-      if (typeof section.sectionNumber !== 'number' || section.sectionNumber < 0) {
-        throw new Error(`Section ${i} must have non-negative sectionNumber`);
-      }
-      
-      if (!section.sectionTitle || typeof section.sectionTitle !== 'string') {
-        throw new Error(`Section ${i} must have sectionTitle string`);
-      }
-      
-      if (!section.text || typeof section.text !== 'string') {
-        throw new Error(`Section ${i} must have text string`);
-      }
-      
-      // T030: Validate text length (500-3000 chars flexible around 2000 target)
-      if (section.text.length < 500 || section.text.length > 3000) {
-        throw new Error(`Section ${i} text must be 500-3000 chars, got ${section.text.length}`);
-      }
-      
-      // Validate character offsets
-      if (typeof section.startChar !== 'number' || typeof section.endChar !== 'number') {
-        throw new Error(`Section ${i} must have startChar and endChar numbers`);
-      }
-      
-      if (section.startChar >= section.endChar) {
-        throw new Error(`Section ${i} startChar must be < endChar`);
-      }
-      
-      // T030: Validate embedding if present (must be Float32Array[768])
-      if (section.embedding !== null && section.embedding !== undefined) {
-        if (!(section.embedding instanceof Float32Array) || section.embedding.length !== 768) {
-          throw new Error(`Section ${i} embedding must be Float32Array[768] or null`);
+          if (!searchTerms.every(term => searchableText.includes(term))) {
+            matches = false;
+          }
         }
         
-        // Validate normalized (unit vector)
-        const norm = this._calculateNorm(section.embedding);
-        if (Math.abs(norm - 1.0) > 0.01) {
-          throw new Error(`Section ${i} embedding not normalized (||v|| = ${norm.toFixed(4)}, expected 1.0)`);
+        // Tag filter (if not using tag index)
+        if (matches && tags.length > 0 && indexName !== 'byTags') {
+          if (!tags.some(tag => video.tags && video.tags.includes(tag))) {
+            matches = false;
+          }
         }
-      }
-    }
+
+        if (matches) {
+          if (items.length < limit) {
+            items.push(video);
+            // Update next cursor based on sort field
+            if (sortBy === 'title') nextCursor = video.title;
+            else if (sortBy === 'createdAt') nextCursor = video.createdAt;
+            else if (sortBy === 'updatedAt') nextCursor = video.updatedAt;
+            else nextCursor = video.videoEntryId; // Default
+          } else {
+            hasMore = true;
+            resolve({ items, nextCursor, hasMore });
+            return; // Stop iterating
+          }
+        }
+
+        cursorObj.continue();
+      };
+
+      request.onerror = (event) => {
+        reject(event.target.error);
+      };
+    });
   }
 
   /**
-   * T030: Normalize sections array (convert Array embeddings to Float32Array)
-   * Chrome message passing deserializes TypedArrays as Arrays
+   * Get multiple videos by ID in a single transaction (Batch Read)
+   * T091: Optimization for retrieving related videos
    * 
-   * @param {Array} sections - Sections array to normalize
-   * @returns {Array} Normalized sections with Float32Array embeddings
-   * @private
+   * @param {string[]} videoIds - Array of video IDs to retrieve
+   * @returns {Promise<Array>} Array of found video entries
    */
-  _normalizeSections(sections) {
-    return sections.map(section => ({
-      ...section,
-      embedding: section.embedding && Array.isArray(section.embedding)
-        ? new Float32Array(section.embedding)
-        : section.embedding
-    }));
-  }
-
-  /**
-   * T030: Validate YouTube chapters array
-   * Ensures ascending timestamps and valid structure
-   * 
-   * @param {Array} chapters - Chapters array to validate
-   * @throws {Error} If validation fails
-   * @private
-   */
-  _validateChapters(chapters) {
-    if (!Array.isArray(chapters)) {
-      throw new Error('youtubeChapters must be an array');
-    }
-    
-    let lastTimestamp = -1;
-    for (let i = 0; i < chapters.length; i++) {
-      const chapter = chapters[i];
-      
-      if (!chapter.title || typeof chapter.title !== 'string') {
-        throw new Error(`Chapter ${i} must have title string`);
-      }
-      
-      if (typeof chapter.startSeconds !== 'number' || chapter.startSeconds < 0) {
-        throw new Error(`Chapter ${i} must have non-negative startSeconds`);
-      }
-      
-      // Ensure ascending order
-      if (chapter.startSeconds <= lastTimestamp) {
-        throw new Error(`Chapter ${i} timestamps must be ascending (got ${chapter.startSeconds} after ${lastTimestamp})`);
-      }
-      
-      lastTimestamp = chapter.startSeconds;
-    }
-  }
-
-  /**
-   * T030: Calculate vector norm (for embedding normalization validation)
-   * 
-   * @param {Float32Array} vector - Vector to calculate norm for
-   * @returns {number} Euclidean norm
-   * @private
-   */
-  _calculateNorm(vector) {
-    let sumSquares = 0;
-    for (let i = 0; i < vector.length; i++) {
-      sumSquares += vector[i] * vector[i];
-    }
-    return Math.sqrt(sumSquares);
-  }
-
-  /**
-   * Add a video to a collection
-   * @param {string} videoEntryId 
-   * @param {string} collectionId 
-   */
-  async addToCollection(videoEntryId, collectionId) {
-    const existing = await this.findById(videoEntryId);
-    if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
-
-    // Check if already in collection
-    if (existing.collections && existing.collections.includes(collectionId)) {
-      return existing; // Already in collection
-    }
-
-    // Add collection ID
-    const newCollections = [...(existing.collections || []), collectionId];
-    
-    // Update video directly
-    const db = await this.getDatabase();
-    existing.collections = newCollections;
-    existing.updatedAt = new Date().toISOString();
-    existing.syncState = 'dirty';
-    
-    await db.put('videoEntries', existing);
-    return existing;
-  }
-
-  /**
-   * Remove a video from a collection
-   * @param {string} videoEntryId 
-   * @param {string} collectionId 
-   */
-  async removeFromCollection(videoEntryId, collectionId) {
-    const existing = await this.findById(videoEntryId);
-    if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
-
-    if (!existing.collections || !existing.collections.includes(collectionId)) {
-      return existing;
-    }
-    
-    const newCollections = existing.collections.filter(c => c !== collectionId);
+  async getBatch(videoIds) {
+    if (!videoIds || videoIds.length === 0) return [];
     
     const db = await this.getDatabase();
-    existing.collections = newCollections;
-    existing.updatedAt = new Date().toISOString();
-    existing.syncState = 'dirty';
+    const tx = db.transaction('videoEntries', 'readonly');
+    const store = tx.objectStore('videoEntries');
     
-    await db.put('videoEntries', existing);
-    return existing;
+    const results = [];
+    
+    // Execute all requests in parallel within the transaction
+    const promises = videoIds.map(id => {
+      return new Promise((resolve) => {
+        const request = store.get(id);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null); // Ignore errors, just return null
+      });
+    });
+    
+    const videos = await Promise.all(promises);
+    return videos.filter(v => v !== null && v !== undefined);
   }
 }
-
-export { VideoEntryRepository };

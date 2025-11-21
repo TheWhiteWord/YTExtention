@@ -118,7 +118,7 @@ export class BaseRepository {
       
       request.onupgradeneeded = (event) => {
         const db = event.target.result;
-        self._setupDatabase(db, event.oldVersion, event.newVersion);
+        self._setupDatabase(db, event.oldVersion, event.newVersion, event.target.transaction);
       };
     });
   }
@@ -131,13 +131,14 @@ export class BaseRepository {
    * @param {IDBDatabase} db - Database instance
    * @param {number} oldVersion - Previous schema version
    * @param {number} newVersion - New schema version
+   * @param {IDBTransaction} [transaction] - Upgrade transaction (for modifying existing stores)
    */
-  _setupDatabase(db, oldVersion, newVersion) {
+  _setupDatabase(db, oldVersion, newVersion, transaction) {
     console.log(`📊 Setting up ${this.constructor.name} database v${newVersion}`);
     
     // Call subclass implementation
     if (typeof this._setupStores === 'function') {
-      this._setupStores(db, oldVersion, newVersion);
+      this._setupStores(db, oldVersion, newVersion, transaction);
     } else {
       console.warn(`${this.constructor.name}._setupStores() not implemented`);
     }
@@ -150,9 +151,10 @@ export class BaseRepository {
    * @param {IDBDatabase} db - Database instance
    * @param {number} oldVersion - Previous schema version
    * @param {number} newVersion - New schema version
+   * @param {IDBTransaction} [transaction] - Upgrade transaction
    * @throws {Error} If not implemented by subclass
    */
-  _setupStores(db, oldVersion, newVersion) {
+  _setupStores(db, oldVersion, newVersion, transaction) {
     throw new Error(`${this.constructor.name} must implement _setupStores()`);
   }
 

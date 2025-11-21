@@ -18,6 +18,24 @@ const EMBEDDING_DIMENSIONS = 768;
 const ollamaClient = new OllamaAPIClient();
 
 export class EmbeddingService {
+  static cache = new Map();
+  static maxCacheSize = 100;
+
+  /**
+   * Generate a simple hash for text to use as cache key
+   * @param {string} text 
+   * @returns {string}
+   */
+  static _hashText(text) {
+    let hash = 0;
+    for (let i = 0; i < text.length; i++) {
+      const char = text.charCodeAt(i);
+      hash = ((hash << 5) - hash) + char;
+      hash = hash & hash; // Convert to 32bit integer
+    }
+    return hash.toString();
+  }
+
   /**
    * Generate embedding vector from input text
    * 
@@ -45,6 +63,16 @@ export class EmbeddingService {
       text = text.slice(0, MAX_TEXT_LENGTH);
     }
     
+    // Check cache
+    const cacheKey = this._hashText(text);
+    if (this.cache.has(cacheKey)) {
+      // LRU: Move to end
+      const cached = this.cache.get(cacheKey);
+      this.cache.delete(cacheKey);
+      this.cache.set(cacheKey, cached);
+      return cached;
+    }
+    
     try {
       // Use OllamaAPIClient.embeddings() method
       const data = await ollamaClient.embeddings(MODEL_NAME, text);
@@ -69,6 +97,13 @@ export class EmbeddingService {
           throw new Error(`Invalid value at index ${i}: ${embedding[i]}`);
         }
       }
+      
+      // Update cache
+      if (this.cache.size >= this.maxCacheSize) {
+        const firstKey = this.cache.keys().next().value;
+        this.cache.delete(firstKey);
+      }
+      this.cache.set(cacheKey, embedding);
       
       return embedding;
       
