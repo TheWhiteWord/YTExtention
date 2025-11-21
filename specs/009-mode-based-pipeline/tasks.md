@@ -53,26 +53,26 @@ tests/
 
 ### 1.1 Service Archival
 
-- [ ] **T001** [P] Move `ToolCallingAgent.js` to `services/archive/`
+- [x] **T001** [P] Move `ToolCallingAgent.js` to `services/archive/`
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/ToolCallingAgent.js` → `services/archive/`
   - Verify no active imports remain (grep codebase)
   - Update: None (archived, not deleted)
 
-- [ ] **T002** [P] Move `ModelTierManager.js` to `services/archive/`
+- [x] **T002** [P] Move `ModelTierManager.js` to `services/archive/`
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/ModelTierManager.js` → `services/archive/`
   - Document: Replaced by single qwen3:4B model strategy
 
-- [ ] **T003** [P] Move `AICoordinator.js` to `services/archive/`
+- [x] **T003** [P] Move `AICoordinator.js` to `services/archive/`
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/AICoordinator.js` → `services/archive/`
   - Document: Replaced by PipelineOrchestrator
 
-- [ ] **T004** [P] Move `ChatService.js` to `services/archive/`
+- [x] **T004** [P] Move `ChatService.js` to `services/archive/`
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/ChatService.js` → `services/archive/`
   - Document: Replaced by ChatPipeline + PipelineOrchestrator
 
 ### 1.2 RAGService Simplification
 
-- [ ] **T005** Simplify `RAGService.js` to keep only 3 methods
+- [x] **T005** Simplify `RAGService.js` to keep only 3 methods
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/RAGService.js`
   - Keep: `buildContext()`, `buildPrompt()`, `_formatSource()`
   - Remove: All tier management logic, model selection code
@@ -81,32 +81,32 @@ tests/
 
 ### 1.3 PipelineOrchestrator Creation
 
-- [ ] **T006** Create `PipelineOrchestrator.js` skeleton with constructor
+- [x] **T006** Create `PipelineOrchestrator.js` skeleton with constructor
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Inject dependencies: embeddingStore, videoEntryRepo, studyRepo, ollamaClient, ragService
   - Add class structure with method stubs
   - 📖 **Reference**: [PipelineOrchestrator Contract](./contracts/PipelineOrchestrator.md)
 
-- [ ] **T007** Implement `PipelineOrchestrator.executeChat()` method signature
+- [x] **T007** Implement `PipelineOrchestrator.executeChat()` method signature
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Parameters: (userMessage, context, onStream)
   - Return: Promise<ChatResult>
   - Add TODO comments for each intent type
 
-- [ ] **T008** Implement `PipelineOrchestrator.executeAgent()` method signature
+- [x] **T008** Implement `PipelineOrchestrator.executeAgent()` method signature
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Parameters: (command, onProgress)
   - Return: Promise<AgentResult>
   - Add TODO comments for each command type
 
-- [ ] **T009** Implement `PipelineOrchestrator._detectChatIntent()` with qwen3:4B
+- [x] **T009** Implement `PipelineOrchestrator._detectChatIntent()` with qwen3:4B
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Input: userMessage, context
   - Output: { type: "retrieval"|"crud"|"exploration"|"conversation"|"save-study", confidence }
   - Use OllamaAPIClient with intent classification prompt
   - 📖 **Reference**: [Intent Detection Design](./Mode-Based Pipeline Architecture.md#intent-detection)
 
-- [ ] **T010** Implement `PipelineOrchestrator._parseCommand()` for agent commands
+- [x] **T010** Implement `PipelineOrchestrator._parseCommand()` for agent commands
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Parse: /analyze, /compare, /connections, /timeline, /gaps
   - Extract: command, parameters (topic, videoIds), depth flag
@@ -115,13 +115,13 @@ tests/
 
 ### 1.4 Orchestrator Tests
 
-- [ ] **T011** [P] Unit test: Intent detection accuracy
+- [x] **T011** [P] Unit test: Intent detection accuracy
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/unit/PipelineOrchestrator.test.js`
   - Test cases: Each intent type (retrieval, crud, exploration, conversation, save-study)
   - Mock: OllamaAPIClient responses
   - Assert: Correct intent classification
 
-- [ ] **T012** [P] Unit test: Command parsing edge cases
+- [x] **T012** [P] Unit test: Command parsing edge cases
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/unit/CommandParser.test.js`
   - Test: Valid commands, invalid syntax, missing parameters, depth flags
   - Assert: Correct parameter extraction or error codes
@@ -135,20 +135,20 @@ tests/
 
 ### 2.1 ChatPipeline Creation
 
-- [ ] **T013** [P] Create `ChatPipeline.js` with execute() method
+- [x] **T013** [P] Create `ChatPipeline.js` with execute() method
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/ChatPipeline.js`
   - Constructor: Inject ragService, ollamaClient
   - Method: execute(userMessage, context, onStream)
   - Implement: Prompt building, streaming response
   - 📖 **Reference**: [ChatPipeline Implementation](./Mode-Based Pipeline Architecture.md#22-chatpipelinejs)
 
-- [ ] **T014** Implement ChatPipeline streaming with token-by-token callbacks
+- [x] **T014** Implement ChatPipeline streaming with token-by-token callbacks
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/ChatPipeline.js`
   - Use: OllamaAPIClient streaming API
   - Call: onStream(chunk) for each token
   - Handle: Stream errors, connection interruption
 
-- [ ] **T015** [P] Integration test: ChatPipeline with/without context
+- [x] **T015** [P] Integration test: ChatPipeline with/without context
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/ChatPipeline.test.js`
   - Test: Response without context (general knowledge)
   - Test: Response with 2 attached videos (context-aware)
@@ -156,13 +156,13 @@ tests/
 
 ### 2.2 Retrieval Implementation
 
-- [ ] **T016** Implement `PipelineOrchestrator._executeRetrieval()`
+- [x] **T016** Implement `PipelineOrchestrator._executeRetrieval()`
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Use: EmbeddingStore for semantic search
   - Return: Video cards with relevance scores
   - Support: Both video and study search
 
-- [ ] **T017** [P] Integration test: Retrieval returns video cards
+- [x] **T017** [P] Integration test: Retrieval returns video cards
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/Retrieval.test.js`
   - Test: Search query returns 5-8 results
   - Test: Study search includes 📄 icon
@@ -170,32 +170,32 @@ tests/
 
 ### 2.3 CRUD Operations Implementation
 
-- [ ] **T018** Implement `PipelineOrchestrator._executeCRUD()` for tag operations
+- [x] **T018** Implement `PipelineOrchestrator._executeCRUD()` for tag operations
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Parse: Natural language → tag action
   - Use: VideoEntryRepository.addTag(), removeTag()
   - Return: Confirmation with affected video titles
 
-- [ ] **T019** Implement CRUD for collection operations
+- [x] **T019** Implement CRUD for collection operations
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Parse: "Add to [collection]" commands
   - Use: CollectionRepository
   - Support: Multiple videos from context
 
-- [ ] **T020** Implement CRUD for notes updates
+- [x] **T020** Implement CRUD for notes updates
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Parse: "Update notes: [text]" commands
   - Use: VideoEntryRepository.updateNotes()
   - Handle: Context-attached videos
 
-- [ ] **T021** Implement CRUD for delete operations with confirmation
+- [x] **T021** Implement CRUD for delete operations with confirmation
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Parse: "Delete [video]" commands
   - Return: Confirmation request
   - Implement: Two-step confirmation flow
   - 📖 **Reference**: [CRUD Intent Examples](./Mode-Based Pipeline Architecture.md#example-flows)
 
-- [ ] **T022** [P] Integration test: CRUD operations end-to-end
+- [x] **T022** [P] Integration test: CRUD operations end-to-end
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/CRUD.test.js`
   - Test: Tag video, add to collection, update notes, delete
   - Test: Confirmation flow for destructive operations
@@ -203,18 +203,18 @@ tests/
 
 ### 2.4 Exploration Implementation
 
-- [ ] **T023** Implement `PipelineOrchestrator._executeExploration()` for "unwatched old"
+- [x] **T023** Implement `PipelineOrchestrator._executeExploration()` for "unwatched old"
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Query: Videos saved >30 days ago, low view count
   - Return: Video cards with "Watch" button
 
-- [ ] **T024** Implement exploration for "missing topics" analysis
+- [x] **T024** Implement exploration for "missing topics" analysis
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Analyze: Tag distribution, category coverage
   - Use: qwen3:4B for gap identification
   - Return: Analysis text with percentages
 
-- [ ] **T025** Implement exploration for "recommendations"
+- [x] **T025** Implement exploration for "recommendations"
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Use: ConnectionDiscovery for related content
   - Consider: User watch patterns, tags
@@ -223,14 +223,14 @@ tests/
 
 ### 2.5 Save Study Implementation
 
-- [ ] **T026** Implement `PipelineOrchestrator._saveConversationAsStudy()`
+- [x] **T026** Implement `PipelineOrchestrator._saveConversationAsStudy()`
   - File: `/media/theww/AI/Code/AI/YTExtention/services/PipelineOrchestrator.js`
   - Input: Conversation history (messages array), title
   - Format: Markdown with message timestamps
   - Save: StudyRepository with metadata.conversationType = "chat"
   - 📖 **Reference**: [Study Creation](./data-model.md#5-study-persisted-to-indexeddb-studies-store)
 
-- [ ] **T027** [P] Integration test: Save conversation as study
+- [x] **T027** [P] Integration test: Save conversation as study
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/SaveStudy.test.js`
   - Test: 10+ message conversation → study creation
   - Test: Study searchable via ContextSelector
@@ -245,40 +245,40 @@ tests/
 
 ### 3.1 AnalysisPipeline - Standard Depth
 
-- [ ] **T028** [P] Create `AnalysisPipeline.js` skeleton
+- [x] **T028** [P] Create `AnalysisPipeline.js` skeleton
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Constructor: Inject embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, ollamaClient
   - Method: execute(mode, params, onProgress)
   - Support: "analyze", "compare", "gaps" modes
   - 📖 **Reference**: [AnalysisPipeline Contract](./contracts/AnalysisPipeline.md)
 
-- [ ] **T029** Implement Stage 1: Broad Retrieval (summary-level)
+- [x] **T029** Implement Stage 1: Broad Retrieval (summary-level)
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Generate: Embedding for topic
   - Search: EmbeddingStore.searchSummaries(topK=10)
   - Return: {videoId, relevance, aspect}[]
   - Emit: Progress callback with "Found N videos"
 
-- [ ] **T030** Implement Stage 2: LLM Filtering
+- [x] **T030** Implement Stage 2: LLM Filtering
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - LLM: "Are these videos relevant to [topic]?" (1 call)
   - Filter: Keep topK=5 confirmed relevant
   - Extract: What aspect of topic each covers
   - 📖 **Reference**: [Analysis Pipeline Stages](./Mode-Based Pipeline Architecture.md#stages-standard-depth)
 
-- [ ] **T031** Implement Stage 3: Focused Retrieval (section-level)
+- [x] **T031** Implement Stage 3: Focused Retrieval (section-level)
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - LLM: "Refine query for this video" (5 calls parallel)
   - Search: Sections in each video (topK=3 per video)
   - Return: {videoId, sections[], refinedContext}
 
-- [ ] **T032** Implement Stage 4: Synthesis (single-pass)
+- [x] **T032** Implement Stage 4: Synthesis (single-pass)
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Collect: All sections from Stage 3
   - LLM: "Analyze these sections about [topic]" (1 call)
   - Output: Markdown with citations (video titles, timestamps)
 
-- [ ] **T033** [P] Integration test: Standard analysis pipeline
+- [x] **T033** [P] Integration test: Standard analysis pipeline
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/AnalysisPipeline.test.js`
   - Test: /analyze "machine learning" completes in ~10 seconds
   - Assert: 4 stages completed, 7 LLM calls total
@@ -286,57 +286,57 @@ tests/
 
 ### 3.2 AnalysisPipeline - Depth Variants
 
-- [ ] **T034** Implement Quick Depth (summary-only)
+- [x] **T034** Implement Quick Depth (summary-only)
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Stage 1: Broad Retrieval (same)
   - Stage 2: Direct Synthesis (skip filtering, focused retrieval)
   - Target: ~5 seconds, 2 LLM calls
   - 📖 **Reference**: [Quick Depth Stages](./Mode-Based Pipeline Architecture.md#quick-depth-depthquick)
 
-- [ ] **T035** Implement Deep Depth - Stage 5: Deep Retrieval (chunk-level)
+- [x] **T035** Implement Deep Depth - Stage 5: Deep Retrieval (chunk-level)
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Search: Chunks in each section (topK=5 per section)
   - LLM: "Is this chunk relevant?" (15 calls parallel)
   - Extract: Key quotes, timestamps, relevance reason
 
-- [ ] **T036** Implement Deep Depth - Stage 6: Theme Organization
+- [x] **T036** Implement Deep Depth - Stage 6: Theme Organization
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - LLM: "Group these chunks by theme" (1 call)
   - Output: {theme1: [chunks], theme2: [chunks], ...}
 
-- [ ] **T037** Implement Deep Depth - Stage 7: Multi-pass Synthesis
+- [x] **T037** Implement Deep Depth - Stage 7: Multi-pass Synthesis
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Pass 1: Analyze each theme (N calls parallel)
   - Pass 2: Combine theme analyses (1 call)
   - Target: ~20 seconds, 30 LLM calls
   - 📖 **Reference**: [Deep Depth Stages](./Mode-Based Pipeline Architecture.md#deep-depth-depthdeep)
 
-- [ ] **T038** [P] Integration test: All 3 depth variants
+- [x] **T038** [P] Integration test: All 3 depth variants
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/AnalysisDepths.test.js`
   - Test: Quick (<10s), Standard (<20s), Deep (<40s)
   - Assert: Depth correlates with LLM calls and result richness
 
 ### 3.3 AnalysisPipeline - Compare Mode
 
-- [ ] **T039** Implement Comparison Mode - Extract stage
+- [x] **T039** Implement Comparison Mode - Extract stage
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Input: videoIds[] (required), topic
   - Extract: Summary + sections for each video
   - Support: Quick (summary only), Standard (sections), Deep (chunks)
 
-- [ ] **T040** Implement Comparison Mode - Individual Analysis
+- [x] **T040** Implement Comparison Mode - Individual Analysis
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - LLM: "How does this video approach [topic]?" (N calls parallel)
   - Output: Per-video perspective summary
 
-- [ ] **T041** Implement Comparison Mode - Comparative Synthesis
+- [x] **T041** Implement Comparison Mode - Comparative Synthesis
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - LLM: "Compare these perspectives" (1 call)
   - Output: Similarities, Differences, Complementary aspects
   - Format: Markdown with comparison sections
   - 📖 **Reference**: [Comparison Pipeline Stages](./Mode-Based Pipeline Architecture.md#stages-standard-depth-1)
 
-- [ ] **T042** [P] Integration test: Compare 3 videos
+- [x] **T042** [P] Integration test: Compare 3 videos
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/ComparisonPipeline.test.js`
   - Test: /compare video1,video2,video3 "neural networks"
   - Assert: Result shows per-video analyses + synthesis
@@ -344,19 +344,19 @@ tests/
 
 ### 3.4 AnalysisPipeline - Gap Analysis Mode
 
-- [ ] **T043** Implement Gap Analysis - Find Domain Videos
+- [x] **T043** Implement Gap Analysis - Find Domain Videos
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - Generate: Embedding for domain
   - Search: EmbeddingStore.searchSummaries(topK=50)
   - Filter: relevance > 0.6
 
-- [ ] **T044** Implement Gap Analysis - Extract Concepts
+- [x] **T044** Implement Gap Analysis - Extract Concepts
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - LLM: "Extract key concepts from this summary" (N calls parallel)
   - Deduplicate: Merge similar concepts
   - Output: allConcepts[]
 
-- [ ] **T045** Implement Gap Analysis - Analyze Coverage
+- [x] **T045** Implement Gap Analysis - Analyze Coverage
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/AnalysisPipeline.js`
   - LLM: "Analyze coverage for [domain]" (1 call)
   - Prompt: "Compare to typical [domain] curriculum"
@@ -364,7 +364,7 @@ tests/
   - Format: Markdown with percentages and recommendations
   - 📖 **Reference**: [Gap Analysis Stages](./Mode-Based Pipeline Architecture.md#stages-3)
 
-- [ ] **T046** [P] Integration test: Gap analysis
+- [x] **T046** [P] Integration test: Gap analysis
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/GapAnalysis.test.js`
   - Test: /gaps "web development" completes
   - Assert: 3 coverage categories with percentages sum to 100%
@@ -372,13 +372,13 @@ tests/
 
 ### 3.5 ConnectionsPipeline
 
-- [ ] **T047** [P] Create `ConnectionsPipeline.js`
+- [x] **T047** [P] Create `ConnectionsPipeline.js`
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/ConnectionsPipeline.js`
   - Constructor: Inject connectionDiscovery, videoEntryRepo
   - Method: execute(videoId, onProgress)
   - 📖 **Reference**: [ConnectionsPipeline Contract](./contracts/ConnectionsPipeline.md)
 
-- [ ] **T048** Implement ConnectionsPipeline stages (computational, 0 LLM calls)
+- [x] **T048** Implement ConnectionsPipeline stages (computational, 0 LLM calls)
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/ConnectionsPipeline.js`
   - Stage 1: Load source video
   - Stage 2: Get candidates (all other videos)
@@ -387,13 +387,13 @@ tests/
   - Stage 5: Group by type (prerequisites, follow-ups, similar, same-author, complementary)
   - 📖 **Reference**: [Connections Pipeline Stages](./Mode-Based Pipeline Architecture.md#stages-1)
 
-- [ ] **T049** Implement ConnectionsPipeline result formatting
+- [x] **T049** Implement ConnectionsPipeline result formatting
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/ConnectionsPipeline.js`
   - Format: Markdown connection map
   - Sections: Prerequisites, Follow-ups, Similar Themes, Same Author, Complementary
   - Include: Confidence scores, human-readable reasons
 
-- [ ] **T050** [P] Integration test: Connections discovery
+- [x] **T050** [P] Integration test: Connections discovery
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/ConnectionsPipeline.test.js`
   - Test: /connections video-id completes in <5 seconds
   - Test: Identifies "Part 2" → "Part 1" prerequisite
@@ -401,7 +401,7 @@ tests/
 
 ### 3.6 TimelinePipeline
 
-- [ ] **T051** [P] Create `TimelinePipeline.js`
+- [x] **T051** [P] Create `TimelinePipeline.js`
   - Path: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/TimelinePipeline.js`
   - Constructor: Inject embeddingStore, connectionDiscovery, videoEntryRepo
   - Method: execute(topic, onProgress)

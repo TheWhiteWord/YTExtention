@@ -44,7 +44,7 @@ import { CollectionRepository } from './models/CollectionRepository.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
 import { Summarizer } from './services/Summarizer.js';
 import PerformanceLogger from './lib/PerformanceLogger.js';
-import { ChatService } from './services/ChatService.js';
+// import { ChatService } from './services/ChatService.js';
 import { ChatUI } from './lib/ChatUI.js';
 import { ConversationManager } from './lib/ConversationManager.js';
 import { StudyRepository } from './models/StudyRepository.js';
@@ -1859,10 +1859,12 @@ class SidePanelInterface {
       });
       
       // Initialize ChatService (will check Ollama availability internally)
+      /*
       this.chatService = new ChatService({
         conversationManager: this.conversationManager,
         debug: true // Enable debug logging
       });
+      */
       
       console.log('✅ Chat components initialized');
     } catch (error) {

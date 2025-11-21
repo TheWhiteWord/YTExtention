@@ -3,7 +3,7 @@
 
 import { Summarizer } from '../../../services/Summarizer.js';
 import { ConnectionDiscoverySystem } from '../../../services/ConnectionDiscovery.js';
-import { AICoordinator } from '../../../services/AICoordinator.js';
+import { AICoordinator } from '../../../services/archive/AICoordinator.js';
 import { OllamaDetection } from '../../../services/OllamaDetection.js';
 import { PromptTemplates } from '../../../services/PromptTemplates.js';
 

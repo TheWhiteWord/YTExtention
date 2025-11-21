@@ -4,7 +4,7 @@
 import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
 import { CategoryRepository } from './CategoryRepository.js';
 import { TagRepository } from './TagRepository.js';
-import { AICoordinator } from '../services/AICoordinator.js';
+import { AICoordinator } from '../services/archive/AICoordinator.js';
 import { PromptTemplates } from '../services/PromptTemplates.js';
 
 class VideoEntryRepository {
@@ -555,6 +555,84 @@ class VideoEntryRepository {
 
     await db.put('videoEntries', updatedEntry);
     return updatedEntry;
+  }
+
+  /**
+   * Add a tag to a video entry
+   * @param {string} videoEntryId 
+   * @param {string} tagName 
+   */
+  async addTag(videoEntryId, tagName) {
+    const existing = await this.findById(videoEntryId);
+    if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
+
+    // Get or create tag
+    const tag = await this.tagRepo.getOrCreate(tagName);
+    const tagId = tag.tagId;
+
+    // Check if already tagged
+    if (existing.tags && existing.tags.includes(tagId)) {
+      return existing; // Already tagged
+    }
+
+    // Add tag ID
+    const newTags = [...(existing.tags || []), tagId];
+    
+    // Increment usage
+    await this.tagRepo.incrementUsage(tagId);
+
+    // Update video directly to ensure top-level tags are updated
+    const db = await this.getDatabase();
+    existing.tags = newTags;
+    existing.updatedAt = new Date().toISOString();
+    existing.syncState = 'dirty';
+    
+    await db.put('videoEntries', existing);
+    return existing;
+  }
+
+  /**
+   * Remove a tag from a video entry
+   * @param {string} videoEntryId 
+   * @param {string} tagName 
+   */
+  async removeTag(videoEntryId, tagName) {
+    const existing = await this.findById(videoEntryId);
+    if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
+
+    // Find tag ID
+    const tag = await this.tagRepo.findByName(tagName);
+    if (!tag) return existing; // Tag doesn't exist, so it's not on video
+    
+    const tagId = tag.tagId;
+    
+    if (!existing.tags || !existing.tags.includes(tagId)) {
+      return existing;
+    }
+    
+    const newTags = existing.tags.filter(t => t !== tagId);
+    
+    // Decrement usage
+    await this.tagRepo.decrementUsage(tagId);
+    
+    const db = await this.getDatabase();
+    existing.tags = newTags;
+    existing.updatedAt = new Date().toISOString();
+    existing.syncState = 'dirty';
+    
+    await db.put('videoEntries', existing);
+    return existing;
+  }
+  
+  /**
+   * Update notes for a video entry
+   * @param {string} videoEntryId 
+   * @param {string} notes 
+   */
+  async updateNotes(videoEntryId, notes) {
+     return await this.update(videoEntryId, {
+       userInputs: { notes }
+     });
   }
 
   /**
@@ -1487,6 +1565,57 @@ class VideoEntryRepository {
       sumSquares += vector[i] * vector[i];
     }
     return Math.sqrt(sumSquares);
+  }
+
+  /**
+   * Add a video to a collection
+   * @param {string} videoEntryId 
+   * @param {string} collectionId 
+   */
+  async addToCollection(videoEntryId, collectionId) {
+    const existing = await this.findById(videoEntryId);
+    if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
+
+    // Check if already in collection
+    if (existing.collections && existing.collections.includes(collectionId)) {
+      return existing; // Already in collection
+    }
+
+    // Add collection ID
+    const newCollections = [...(existing.collections || []), collectionId];
+    
+    // Update video directly
+    const db = await this.getDatabase();
+    existing.collections = newCollections;
+    existing.updatedAt = new Date().toISOString();
+    existing.syncState = 'dirty';
+    
+    await db.put('videoEntries', existing);
+    return existing;
+  }
+
+  /**
+   * Remove a video from a collection
+   * @param {string} videoEntryId 
+   * @param {string} collectionId 
+   */
+  async removeFromCollection(videoEntryId, collectionId) {
+    const existing = await this.findById(videoEntryId);
+    if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
+
+    if (!existing.collections || !existing.collections.includes(collectionId)) {
+      return existing;
+    }
+    
+    const newCollections = existing.collections.filter(c => c !== collectionId);
+    
+    const db = await this.getDatabase();
+    existing.collections = newCollections;
+    existing.updatedAt = new Date().toISOString();
+    existing.syncState = 'dirty';
+    
+    await db.put('videoEntries', existing);
+    return existing;
   }
 }
 

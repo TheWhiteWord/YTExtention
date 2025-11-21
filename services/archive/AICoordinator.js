@@ -2,13 +2,13 @@
 // Coordinates existing AI services (Summarizer, ConnectionDiscovery, etc.) 
 // for enhanced UI integration without modifying core AI functionality
 
-import { Summarizer } from './Summarizer.js';
-import { ConnectionDiscoverySystem } from './ConnectionDiscovery.js';
-import { PromptTemplates } from './PromptTemplates.js';
-import { AIModelSelector } from './AIModelSelector.js';
-import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
-import { ollamaClient } from './OllamaAPIClient.js';
-import { AIConfig } from './AIConfiguration.js';
+import { Summarizer } from '../Summarizer.js';
+import { ConnectionDiscoverySystem } from '../ConnectionDiscovery.js';
+import { PromptTemplates } from '../PromptTemplates.js';
+import { AIModelSelector } from '../AIModelSelector.js';
+import { getOllamaStatusCache, setOllamaStatusCache } from '../OllamaStatusCache.js';
+import { ollamaClient } from '../OllamaAPIClient.js';
+import { AIConfig } from '../AIConfiguration.js';
 
 /**
  * AICoordinator - Orchestrates existing AI services for UI integration

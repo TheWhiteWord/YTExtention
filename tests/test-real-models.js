@@ -2,7 +2,7 @@
 // This demonstrates that the system now uses your actual Ollama models
 
 import { OllamaDetection } from '../services/OllamaDetection.js';
-import { AICoordinator } from '../services/AICoordinator.js';
+import { AICoordinator } from '../services/archive/AICoordinator.js';
 
 async function testWithRealModels() {
   console.log('🧪 Testing AI Services with Your Available Models...\n');

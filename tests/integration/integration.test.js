@@ -1,7 +1,7 @@
 // Consolidated Integration Tests
 // Tests component interactions, workflows, and tier progression
 
-import { AICoordinator } from '../../services/AICoordinator.js';
+import { AICoordinator } from '../../services/archive/AICoordinator.js';
 import { OllamaDetection } from '../../services/OllamaDetection.js';
 import { VideoEntryRepository } from '../../models/VideoEntryRepository.js';
 import { CollectionRepository } from '../../models/CollectionRepository.js';

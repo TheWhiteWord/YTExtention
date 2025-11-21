@@ -7,7 +7,7 @@ import { CollectionRepository } from './models/CollectionRepository.js';
 import { CategoryRepository } from './models/CategoryRepository.js';
 import { TagRepository } from './models/TagRepository.js';
 import { AIStatusManager } from './lib/AIStatusManager.js';
-import { AICoordinator } from './services/AICoordinator.js';
+// import { AICoordinator } from './services/AICoordinator.js';
 import { SaveWorkflowLogger } from './lib/SaveWorkflowLogger.js';
 import { SaveDataValidator } from './lib/SaveDataValidator.js';
 import { PreviewDataTransformer } from './lib/PreviewDataTransformer.js';
@@ -459,9 +459,11 @@ class YouTubeCollectionsBackground {
           const processingId = `preview-${videoMetadata.youtubeId}-${Date.now()}`;
           
           // Ensure AICoordinator is initialized
+          /*
           if (!this.aiCoordinator) {
             this.aiCoordinator = new AICoordinator();
           }
+          */
 
           // Prepare video data for AICoordinator
           const videoData = {
@@ -497,6 +499,7 @@ class YouTubeCollectionsBackground {
           };
 
           try {
+            /*
             const result = await this.aiCoordinator.processVideo(videoData, options);
             
             // Transform result to match expected preview insights format
@@ -516,6 +519,8 @@ class YouTubeCollectionsBackground {
               processingId,
               metadata: result.processingMetadata
             });
+            */
+            throw new Error("AICoordinator archived. Preview insights unavailable.");
           } catch (error) {
             console.error('❌ Failed to generate preview insights:', error);
             sendResponse({ 
@@ -601,9 +606,11 @@ class YouTubeCollectionsBackground {
 
           try {
             // Ensure AICoordinator is initialized
+            /*
             if (!this.aiCoordinator) {
               this.aiCoordinator = new AICoordinator();
             }
+            */
 
             // Prepare video data
             const videoData = {
@@ -622,6 +629,7 @@ class YouTubeCollectionsBackground {
               feedback
             };
 
+            /*
             const prompt = this.aiCoordinator.services.promptTemplates.generateRegenerationPrompt(
               field,
               videoData,
@@ -634,7 +642,10 @@ class YouTubeCollectionsBackground {
             const modelSelection = await this.aiCoordinator.services.modelSelector.selectModel(
               field === 'summary' ? 'summary' : field === 'category' ? 'category' : 'tags'
             );
-
+            */
+            throw new Error("AICoordinator archived. AI field generation unavailable.");
+            
+            /*
             // Call Ollama
             const response = await fetch('http://127.0.0.1:11434/api/generate', {
               method: 'POST',
@@ -677,6 +688,7 @@ class YouTubeCollectionsBackground {
                 model: modelSelection.model
               }
             });
+            */
           } catch (error) {
             console.error(`❌ Failed to generate ${field}:`, error);
             sendResponse({

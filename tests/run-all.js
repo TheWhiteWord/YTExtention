@@ -16,7 +16,7 @@
 import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
 import { AIModelSelectorTestSuite } from './unit/services/ai-model-selector.test.js';
 import { AIPromptTemplatesTestSuite } from './unit/services/ai-prompt-templates.test.js';
-import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
+// import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
 import { OllamaAvailabilityTestSuite } from './unit/services/ollama-availability.test.js';
 import { DataModelsTestSuite } from './unit/models/data-models.test.js';
 import { ContractTestSuite } from './contract/contracts.test.js';
@@ -88,7 +88,7 @@ class MasterTestRunner {
       '../background.js',
       '../sidepanel.js',
       '../content.js',
-      '../services/AICoordinator.js',
+      // '../services/AICoordinator.js',
       '../services/OllamaDetection.js',
       '../models/VideoEntryRepository.js'
     ];
@@ -229,23 +229,23 @@ class MasterTestRunner {
   }
 
   async validateServiceImports() {
-    const { AICoordinator } = await import('../services/AICoordinator.js');
+    // const { AICoordinator } = await import('../services/AICoordinator.js');
     const { OllamaDetection } = await import('../services/OllamaDetection.js');
     
-    if (!AICoordinator || !OllamaDetection) {
+    if (/*!AICoordinator ||*/ !OllamaDetection) {
       throw new Error('Core services failed to import');
     }
     console.log('✅ Service imports successful');
   }
 
   async validateBasicInstantiation() {
-    const { AICoordinator } = await import('../services/AICoordinator.js');
+    // const { AICoordinator } = await import('../services/AICoordinator.js');
     const { OllamaDetection } = await import('../services/OllamaDetection.js');
     
-    const coordinator = new AICoordinator();
+    // const coordinator = new AICoordinator();
     const detector = new OllamaDetection({ autoStart: false });
     
-    if (!coordinator.services || !detector.config) {
+    if (/*!coordinator.services ||*/ !detector.config) {
       throw new Error('Service instantiation failed');
     }
     console.log('✅ Basic instantiation successful');
@@ -339,7 +339,7 @@ class MasterTestRunner {
       this.results.suites.forEach(suite => {
         if (suite.failed > 0) {
           console.log(`\n   ${suite.category} Failures:`);
-          suite.results
+          (suite.results || [])
             .filter(test => !test.passed)
             .forEach(test => {
               console.log(`     ❌ ${test.testName}: ${test.message || 'No details'}`);
@@ -382,7 +382,7 @@ class MasterTestRunner {
           await this.runTestSuite(AIServicesTestSuite, 'AI Services Tests');
           await this.runTestSuite(AIModelSelectorTestSuite, 'AI Model Selector Tests');
           await this.runTestSuite(AIPromptTemplatesTestSuite, 'AI Prompt Templates Tests');
-          await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');
+          // await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');
           await this.runTestSuite(OllamaAvailabilityTestSuite, 'Ollama Availability Service Tests');
           await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
           await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');

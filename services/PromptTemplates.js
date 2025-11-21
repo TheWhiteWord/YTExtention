@@ -257,6 +257,43 @@ Improved Tags:`;
   }
 
   /**
+   * Generate intent classification prompt
+   * Classifies user message into one of: retrieval, crud, exploration, conversation, save-study
+   */
+  generateIntentClassificationPrompt(userMessage, context = {}) {
+    const contextItems = context.items || [];
+    const hasContext = contextItems.length > 0;
+    
+    return `You are an intent classifier for a YouTube AI Assistant.
+Classify the user's message into exactly one of these categories:
+
+1. **retrieval**: User wants to find videos or studies (e.g., "find videos about X", "search for Y", "show me Z")
+2. **crud**: User wants to modify library data (e.g., "tag this as X", "delete this", "add to collection", "update notes")
+3. **exploration**: User wants to explore the library (e.g., "what have I watched?", "recommend something", "what am I missing?")
+4. **save-study**: User explicitly wants to save the current conversation as a study (e.g., "save this as a study", "create a study from this")
+5. **conversation**: General chat, questions about attached context, or anything else (e.g., "explain this", "how does X work?", "hello")
+
+**Context**:
+- Attached Items: ${hasContext ? `${contextItems.length} items` : 'None'}
+- User Message: "${userMessage}"
+
+**Rules**:
+- If the user asks to "find", "search", "show", "get" videos/content -> **retrieval**
+- If the user asks to "tag", "delete", "add to", "remove", "update" -> **crud**
+- If the user asks about "unwatched", "stats", "recommendations", "gaps" -> **exploration**
+- If the user explicitly says "save study" or "create study" -> **save-study**
+- If the user asks a question about the content of attached videos -> **conversation**
+- If the user asks a general knowledge question -> **conversation**
+- Default to **conversation** if unsure.
+
+**Output Format**:
+Return ONLY a JSON object with "type" and "confidence" (0.0-1.0).
+Example: {"type": "retrieval", "confidence": 0.95}
+
+Classification:`;
+  }
+
+  /**
    * Parse category response from AI model
    * Extracts clean category name from potentially messy output
    */

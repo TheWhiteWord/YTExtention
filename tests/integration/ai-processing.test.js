@@ -25,7 +25,7 @@
  * 8. Performance validation
  */
 
-import { AICoordinator } from '../../services/AICoordinator.js';
+import { AICoordinator } from '../../services/archive/AICoordinator.js';
 import { AIModelSelector } from '../../services/AIModelSelector.js';
 import { PromptTemplates } from '../../services/PromptTemplates.js';
 
@@ -906,17 +906,17 @@ class AIProcessingWorkflowTestSuite {
   }
 }
 
-// Execute if called directly
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const suite = new AIProcessingWorkflowTestSuite();
-  suite.runAllTests().then(results => {
-    console.log('\n🎯 Final Results:');
-    console.log(`   Success Rate: ${Math.round(results.successRate * 100)}%`);
-    process.exit(results.failed === 0 ? 0 : 1);
-  }).catch(error => {
-    console.error('❌ Test suite failed:', error);
-    process.exit(1);
-  });
-}
+// // Execute if called directly
+// if (import.meta.url === `file://${process.argv[1]}`) {
+//   const suite = new AIProcessingWorkflowTestSuite();
+//   suite.runAllTests().then(results => {
+//     console.log('\n🎯 Final Results:');
+//     console.log(`   Success Rate: ${Math.round(results.successRate * 100)}%`);
+//     process.exit(results.failed === 0 ? 0 : 1);
+//   }).catch(error => {
+//     console.error('❌ Test suite failed:', error);
+//     process.exit(1);
+//   });
+// }
 
 export { AIProcessingWorkflowTestSuite };
