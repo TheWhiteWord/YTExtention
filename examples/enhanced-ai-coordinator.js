@@ -1,7 +1,7 @@
 // Enhanced AICoordinator Integration Example with OllamaDetection
 // Shows how to integrate the new OllamaDetection service with existing AICoordinator
 
-import { AICoordinator } from '../services/AICoordinator.js';
+import { AICoordinator } from '../services/archive/AICoordinator.js';
 import { OllamaDetection } from '../services/OllamaDetection.js';
 
 /**
