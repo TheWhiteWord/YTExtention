@@ -1,7 +1,7 @@
 // ai-coordinator.test.js - Unit tests for enhanced AICoordinator with sequential processing
 // Tests: sequential pipeline, context accumulation, model selection, progress callbacks, partial failures
 
-import { AICoordinator } from '../../../services/AICoordinator.js';
+import { AICoordinator } from '../../../services/archive/AICoordinator.js';
 
 /**
  * Mock Ollama API for testing

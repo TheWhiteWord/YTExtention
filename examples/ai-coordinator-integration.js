@@ -1,7 +1,7 @@
 // AICoordinator Integration Example for UI Components
 // Shows how popup.js, sidepanel.js, and dashboard.js would use the AICoordinator
 
-import { AICoordinator } from '../services/AICoordinator.js';
+import { AICoordinator } from '../services/archive/AICoordinator.js';
 
 /**
  * Example: Enhanced Popup Integration
