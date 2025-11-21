@@ -407,37 +407,37 @@ tests/
   - Method: execute(topic, onProgress)
   - 📖 **Reference**: [TimelinePipeline Implementation](./Mode-Based Pipeline Architecture.md#24-timelinepipelinejs)
 
-- [ ] **T052** Implement Timeline Stage 1: Semantic Retrieval
+- [x] **T052** Implement Timeline Stage 1: Semantic Retrieval
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/TimelinePipeline.js`
   - Generate: Embedding for topic
   - Search: EmbeddingStore.searchSummaries(topK=20)
   - Filter: relevance > 0.7
 
-- [ ] **T053** Implement Timeline Stage 2: Build Dependency Graph
+- [x] **T053** Implement Timeline Stage 2: Build Dependency Graph
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/TimelinePipeline.js`
   - Use: ConnectionDiscovery.detectSequential() for each video pair
   - Build: Directed graph (video → prerequisites)
   - Assess: Difficulty level (beginner/intermediate/advanced)
 
-- [ ] **T054** Implement Timeline Stage 3: Topological Sort
+- [x] **T054** Implement Timeline Stage 3: Topological Sort
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/TimelinePipeline.js`
   - Algorithm: Kahn's algorithm or DFS-based topological sort
   - Respect: Prerequisites (no video before its prerequisites)
   - Group: By difficulty level
 
-- [ ] **T055** Implement Timeline Stage 4: LLM Refinement (optional)
+- [x] **T055** Implement Timeline Stage 4: LLM Refinement (optional)
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/TimelinePipeline.js`
   - LLM: "Review this learning path, suggest improvements" (1 call)
   - Input: Ordered sequence with titles
   - Output: Reordering suggestions, missing topics
 
-- [ ] **T056** Implement Timeline Stage 5: Format as Study
+- [x] **T056** Implement Timeline Stage 5: Format as Study
   - File: `/media/theww/AI/Code/AI/YTExtention/services/pipelines/TimelinePipeline.js`
   - Format: Markdown learning path
   - Sections: How to Use, Stage 1 (Foundational), Stage 2 (Core), Stage 3 (Advanced), Missing Links
   - 📖 **Reference**: [Timeline Pipeline Stages](./Mode-Based Pipeline Architecture.md#stages-2)
 
-- [ ] **T057** [P] Integration test: Timeline generation
+- [x] **T057** [P] Integration test: Timeline generation
   - Path: `/media/theww/AI/Code/AI/YTExtention/tests/integration/TimelinePipeline.test.js`
   - Test: /timeline "web development" completes in ~10 seconds
   - Assert: Videos ordered by prerequisites
