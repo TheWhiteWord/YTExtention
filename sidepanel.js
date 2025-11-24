@@ -320,6 +320,24 @@ class SidePanelInterface {
     this.elements.captureCurrentVideo.addEventListener('click', 
       () => this.captureCurrentVideo()
     );
+
+    // Open YouTube button
+    const openYoutubeBtn = document.getElementById('openYoutubeBtn');
+    if (openYoutubeBtn) {
+      openYoutubeBtn.addEventListener('click', () => {
+        chrome.tabs.create({url: 'https://www.youtube.com'});
+      });
+    }
+
+    // Browse Library button
+    const browseLibraryBtn = document.getElementById('browseLibraryBtn');
+    if (browseLibraryBtn) {
+      browseLibraryBtn.addEventListener('click', () => {
+        const libraryTab = document.querySelector('[data-tab=library]');
+        if (libraryTab) libraryTab.click();
+      });
+    }
+    
     // createCollectionBtn listener moved to CollectionsTab
 
     // Library listeners moved to LibraryTab
@@ -1010,15 +1028,16 @@ class SidePanelInterface {
     if (record && record.status) {
       state = record.status;
       message = this.formatStatusMessage(record);
-    } else if (ollama.message) {
+    } else if (ollama.message && (!this.ollamaStatus.connected || !ollama.message.includes('AI connected'))) {
       state = ollama.connected ? 'idle' : (ollama.degraded ? 'degraded' : 'offline');
       message = ollama.message;
     } else if (this.ollamaStatus.connected === false) {
       state = 'offline';
       message = 'AI offline. Start Ollama to enable enhancements.';
     } else if (this.ollamaStatus.connected === true) {
-      state = 'idle';
-      message = this.ollamaStatus.message || 'AI connected and ready.';
+      // User requested to remove the "AI connected" notice as it's redundant
+      banner.style.display = 'none';
+      return;
     } else {
       banner.style.display = 'none';
       return;

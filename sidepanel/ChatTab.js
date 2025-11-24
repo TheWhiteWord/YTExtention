@@ -64,12 +64,23 @@ export class ChatTab {
     const addBtn = document.getElementById('contextAddBtn');
     const searchInput = document.getElementById('contextSearchInput');
     const filterBtns = this.contextModal.querySelectorAll('.context-filter-btn');
+    const fileInput = document.getElementById('contextFileInput');
+    const fileSelectBtn = document.getElementById('contextFileSelectBtn');
 
     const closeModal = () => {
       this.contextModal.classList.remove('active');
       this.tempSelectedItems.clear();
       this.tempItemData = {};
       if (searchInput) searchInput.value = '';
+      // Reset upload view
+      const uploadSection = document.getElementById('contextUploadSection');
+      const resultsGrid = document.getElementById('contextResultsGrid');
+      const searchBar = this.contextModal.querySelector('.context-search-bar');
+      if (uploadSection) uploadSection.style.display = 'none';
+      if (resultsGrid) resultsGrid.style.display = 'grid';
+      if (searchBar) searchBar.style.display = 'block';
+      // Reset active filter to 'all'
+      filterBtns.forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
     };
 
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
@@ -79,6 +90,14 @@ export class ChatTab {
         this.addSelectedItemsFromModal();
         closeModal();
       });
+    }
+
+    if (fileInput) {
+      fileInput.addEventListener('change', (e) => this.handleFileUpload(e));
+    }
+
+    if (fileSelectBtn && fileInput) {
+      fileSelectBtn.addEventListener('click', () => fileInput.click());
     }
 
     // Search with debounce
@@ -97,9 +116,27 @@ export class ChatTab {
       btn.addEventListener('click', () => {
         filterBtns.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        // Re-search with new filter
-        if (searchInput) {
-            this.searchContextItems(searchInput.value, btn.dataset.filter);
+        
+        const filter = btn.dataset.filter;
+        const uploadSection = document.getElementById('contextUploadSection');
+        const resultsGrid = document.getElementById('contextResultsGrid');
+        const searchBar = this.contextModal.querySelector('.context-search-bar');
+        const emptyState = document.getElementById('contextEmptyState');
+
+        if (filter === 'file') {
+            if (uploadSection) uploadSection.style.display = 'flex';
+            if (resultsGrid) resultsGrid.style.display = 'none';
+            if (searchBar) searchBar.style.display = 'none';
+            if (emptyState) emptyState.style.display = 'none';
+            this.renderUploadedFiles();
+        } else {
+            if (uploadSection) uploadSection.style.display = 'none';
+            if (resultsGrid) resultsGrid.style.display = 'grid';
+            if (searchBar) searchBar.style.display = 'block';
+            // Re-search with new filter
+            if (searchInput) {
+                this.searchContextItems(searchInput.value, filter);
+            }
         }
       });
     });
@@ -219,8 +256,18 @@ export class ChatTab {
       else if (isTempSelected) statusIcon = '✓'; // Selected to add
       
       const isStudy = item.type === 'study';
-      const icon = isStudy ? '📖' : '🎥';
-      const typeLabel = isStudy ? 'Study' : 'Video';
+      const isFile = item.type === 'file';
+      
+      let icon = '🎥';
+      let typeLabel = 'Video';
+      
+      if (isStudy) {
+        icon = '📖';
+        typeLabel = 'Study';
+      } else if (isFile) {
+        icon = '📄';
+        typeLabel = 'File';
+      }
       
       card.innerHTML = `
         <div class="context-item-checkbox">
@@ -284,12 +331,12 @@ export class ChatTab {
       const item = this.tempItemData[id];
       if (item) {
         this.handleAddContext({
-          videoId: item.youtubeId, // For studies this is studyId
-          id: item.videoEntryId,   // For studies this is studyId
+          videoId: item.youtubeId, // For studies/files this is ID
+          id: item.videoEntryId,   // For studies/files this is ID
           title: item.title,
           channelTitle: item.channelTitle,
           type: item.type || 'video',
-          summary: item.aiInsights?.summary || ''
+          summary: item.type === 'file' ? item.content : (item.aiInsights?.summary || '')
         });
       }
     });
@@ -596,5 +643,95 @@ export class ChatTab {
         () => this.handleAddManualContext()
       );
     }
+  }
+
+  async handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    // Basic validation
+    if (file.size > 1024 * 1024) { // 1MB limit
+      alert('File too large (max 1MB)');
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const id = `file-${Date.now()}`;
+      
+      // Create a "virtual" item
+      const fileItem = {
+        videoEntryId: id,
+        youtubeId: id, // consistency
+        title: file.name,
+        channelTitle: 'Uploaded File',
+        type: 'file',
+        content: text, // Store full content
+        aiInsights: { summary: text.substring(0, 200) + '...' }
+      };
+
+      // Add to temp selection immediately
+      this.tempSelectedItems.add(id);
+      this.tempItemData[id] = fileItem;
+      
+      this.renderUploadedFiles();
+      this.updateContextModalFooter();
+      
+      // Reset input so same file can be selected again if needed
+      event.target.value = '';
+      
+    } catch (err) {
+      console.error('File read error', err);
+      alert('Failed to read file');
+    }
+  }
+
+  renderUploadedFiles() {
+    const container = document.getElementById('contextUploadedList');
+    if (!container) return;
+    
+    container.innerHTML = '';
+    
+    // Filter temp items for files
+    const fileItems = Array.from(this.tempSelectedItems)
+      .map(id => this.tempItemData[id])
+      .filter(item => item && item.type === 'file');
+      
+    if (fileItems.length === 0) {
+      container.innerHTML = '<div class="empty-state" style="padding: 20px;">No files uploaded yet</div>';
+      return;
+    }
+    
+    fileItems.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'context-item-card selected'; // Always selected initially
+      card.dataset.id = item.videoEntryId;
+      
+      card.innerHTML = `
+        <div class="context-item-checkbox">✓</div>
+        <div class="context-item-content">
+          <div class="context-item-title">${escapeHtml(item.title)}</div>
+          <div class="context-item-meta">
+            <span class="context-item-type">
+              <span>📄</span> File
+            </span>
+            <span>${(item.content.length / 1024).toFixed(1)} KB</span>
+          </div>
+        </div>
+        <button class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" style="margin-left: 8px;" title="Remove">✕</button>
+      `;
+      
+      // Remove button handler
+      const removeBtn = card.querySelector('button');
+      removeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.tempSelectedItems.delete(item.videoEntryId);
+        delete this.tempItemData[item.videoEntryId];
+        this.renderUploadedFiles();
+        this.updateContextModalFooter();
+      });
+      
+      container.appendChild(card);
+    });
   }
 }

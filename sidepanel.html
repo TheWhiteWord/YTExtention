@@ -65,10 +65,10 @@
             <div class="yt-shelf-mb-4">
               <div class="yt-shelf-text-sm yt-shelf-font-medium yt-shelf-mb-2">Quick Actions:</div>
               <div class="yt-shelf-flex yt-shelf-flex-col yt-shelf-gap-2">
-                <button class="yt-shelf-btn yt-shelf-btn--secondary" onclick="chrome.tabs.create({url: 'https://www.youtube.com'})">
+                <button class="yt-shelf-btn yt-shelf-btn--secondary" id="openYoutubeBtn">
                   🔍 Open YouTube
                 </button>
-                <button class="yt-shelf-btn yt-shelf-btn--ghost" onclick="document.querySelector('[data-tab=library]').click()">
+                <button class="yt-shelf-btn yt-shelf-btn--ghost" id="browseLibraryBtn">
                   📚 Browse Your Library
                 </button>
               </div>
@@ -538,7 +538,6 @@
                   href="#" 
                   target="_blank"
                   style="display: none; font-size: var(--yt-shelf-font-size-xs); color: var(--yt-shelf-primary); text-decoration: none;"
-                  onclick="event.stopPropagation();"
                 >
                   ⏱️ <span class="timestamp-value">0:00</span>
                 </a>
@@ -802,6 +801,7 @@
           <button class="context-filter-btn active" data-filter="all">All</button>
           <button class="context-filter-btn" data-filter="video">Videos</button>
           <button class="context-filter-btn" data-filter="study">Studies</button>
+          <button class="context-filter-btn" data-filter="file">Upload File</button>
         </div>
       </div>
       
@@ -809,6 +809,23 @@
         <div id="contextResultsGrid" class="context-results-grid">
           <!-- Results populated dynamically -->
         </div>
+        
+        <!-- Upload Section -->
+        <div id="contextUploadSection" style="display: none; flex-direction: column; height: 100%;">
+          <div style="padding: var(--yt-shelf-space-4); border-bottom: 1px solid var(--yt-shelf-gray-100); text-align: center; background: var(--yt-shelf-surface-secondary); border-radius: var(--yt-shelf-radius-md); margin-bottom: var(--yt-shelf-space-3);">
+            <input type="file" id="contextFileInput" accept=".txt,.md,.markdown,.json,.js,.ts,.py,.html,.css,.csv" style="display: none;">
+            <button class="yt-shelf-btn yt-shelf-btn--secondary" id="contextFileSelectBtn">
+              📂 Choose File to Add
+            </button>
+            <p style="margin-top: 8px; margin-bottom: 0; font-size: var(--yt-shelf-font-size-xs); color: var(--yt-shelf-gray-600);">
+              Supported: .txt, .md, .json, .js, .py, .csv (Max 1MB)
+            </p>
+          </div>
+          <div id="contextUploadedList" class="context-results-grid">
+            <!-- Uploaded files list -->
+          </div>
+        </div>
+
         <div id="contextEmptyState" class="empty-state" style="display: none;">
           <div class="empty-state-icon">🔍</div>
           <div>No matching items found</div>
