@@ -120,6 +120,13 @@ export class ChatTab {
 - \`/save-study\`: Save the current conversation as a study
 - \`/save-note\`: Save a note to the selected video(s)
 - \`/help\`: Show this help message
+
+**CRUD Operations:**
+- **Tags**: \`Add tag "funny"\`, \`Remove tag "funny"\`
+- **Collections**: \`Add to collection "Favorites"\`, \`Remove from collection "Favorites"\`
+- **Categories**: \`Change category to "Science"\`, \`Remove category\`
+- **Notes**: \`Save note "This is important"\`
+- **Delete**: \`Delete this video\`
       `);
     }
   }

@@ -443,8 +443,9 @@ class PipelineOrchestrator {
 
       // 3. Category Operations
       if (lowerMsg.includes('category')) {
-        const isSet = lowerMsg.includes('add') || lowerMsg.includes('set') || lowerMsg.includes('change') || lowerMsg.includes('move');
-        const isRemove = lowerMsg.includes('remove') || lowerMsg.includes('delete') || lowerMsg.includes('unset');
+        // Support various verbs for "setting" the single category
+        const isSet = lowerMsg.includes('set') || lowerMsg.includes('change') || lowerMsg.includes('modify') || lowerMsg.includes('switch') || lowerMsg.includes('update') || lowerMsg.includes('add') || lowerMsg.includes('move');
+        const isRemove = lowerMsg.includes('remove') || lowerMsg.includes('delete') || lowerMsg.includes('unset') || lowerMsg.includes('clear');
         
         // Extract category name (assume quoted or try to guess)
         const categoryMatch = userMessage.match(/['"]([^'"]+)['"]/);
@@ -499,7 +500,7 @@ class PipelineOrchestrator {
             // Increment new category usage
             await categoryRepo.incrementUsage(categoryId);
           }
-          return { type: 'crud', message: `Set category to "${categoryName}" for ${videoIds.length} video(s).` };
+          return { type: 'crud', message: `Updated category to "${categoryName}" for ${videoIds.length} video(s).` };
           
         } else if (isRemove) {
           for (const id of videoIds) {
