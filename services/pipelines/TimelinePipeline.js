@@ -91,23 +91,18 @@ export default class TimelinePipeline {
     // 2. Search summaries (topK=20)
     // 3. Filter to high relevance (score > 0.7)
     
-    // Note: EmbeddingStore.search returns { item, score }
-    const results = await this.embeddingStore.search(topic, {
-      limit: 20,
-      threshold: 0.7,
-      includeMetadata: true
-    });
+    // Use searchSummaries directly as it's the most appropriate level
+    const results = await this.embeddingStore.searchSummaries(topic, 20);
 
     // Map back to full video objects
-    // The search result 'item' might be a chunk or summary. 
-    // Assuming EmbeddingStore searches video summaries/entries.
-    // If it searches chunks, we need to deduplicate by videoId.
-    
     const videoIds = new Set();
     const videos = [];
 
     for (const result of results) {
-      const videoId = result.item.videoId || result.item.id; // Handle different result structures
+      // Filter by threshold manually since searchSummaries doesn't take it
+      if (result.score < 0.7) continue;
+
+      const videoId = result.videoId;
       if (!videoId || videoIds.has(videoId)) continue;
       
       const video = await this.videoEntryRepo.findById(videoId);

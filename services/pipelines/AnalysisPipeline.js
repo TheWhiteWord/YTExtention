@@ -409,13 +409,13 @@ export default class AnalysisPipeline {
 
     // Semantic search
     const embedding = await this.embeddingService.generateEmbedding(topic);
-    // Assuming embeddingStore.searchSummaries returns { id, score, metadata }
+    // Assuming embeddingStore.searchSummaries returns { videoId, score, metadata }
     const results = await this.embeddingStore.searchSummaries(embedding, 10);
     
     // Hydrate with video data
     const candidates = await Promise.all(results.map(async r => {
-      const video = await this.videoEntryRepo.findById(r.id);
-      return video ? { videoId: r.id, relevance: r.score, video } : null;
+      const video = await this.videoEntryRepo.findById(r.videoId);
+      return video ? { videoId: r.videoId, relevance: r.score, video } : null;
     }));
 
     return candidates.filter(c => c !== null);
@@ -565,7 +565,7 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     // Filter by relevance > 0.6
     const relevantResults = results.filter(r => r.score > 0.6);
     
-    const videos = await Promise.all(relevantResults.map(r => this.videoEntryRepo.findById(r.id)));
+    const videos = await Promise.all(relevantResults.map(r => this.videoEntryRepo.findById(r.videoId)));
     return videos.filter(v => v);
   }
 

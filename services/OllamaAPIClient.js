@@ -123,6 +123,47 @@ class OllamaAPIClient {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
 
+      // Handle streaming response
+      if (requestBody.stream) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let fullResponse = '';
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value, { stream: true });
+          buffer += chunk;
+          
+          const lines = buffer.split('\n');
+          buffer = lines.pop(); // Keep the last incomplete line in buffer
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const json = JSON.parse(line);
+              
+              if (json.response) {
+                fullResponse += json.response;
+                if (options.onResponse) {
+                  options.onResponse(json.response);
+                }
+              }
+              
+              if (json.done) {
+                 // Final stats could be handled here if needed
+              }
+            } catch (e) {
+              console.warn('Error parsing JSON chunk', e);
+            }
+          }
+        }
+        
+        return { response: fullResponse };
+      }
+
       const data = await response.json();
       
       if (!data.response) {
@@ -253,6 +294,47 @@ class OllamaAPIClient {
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      // Handle streaming response
+      if (requestBody.stream) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let fullContent = '';
+        let buffer = '';
+        let lastRole = 'assistant';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value, { stream: true });
+          buffer += chunk;
+          
+          const lines = buffer.split('\n');
+          buffer = lines.pop(); // Keep the last incomplete line in buffer
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const json = JSON.parse(line);
+              
+              if (json.message) {
+                if (json.message.role) lastRole = json.message.role;
+                if (json.message.content) {
+                  fullContent += json.message.content;
+                  if (options.onResponse) {
+                    options.onResponse(json.message.content);
+                  }
+                }
+              }
+            } catch (e) {
+              console.warn('Error parsing JSON chunk', e);
+            }
+          }
+        }
+        
+        return { message: { role: lastRole, content: fullContent } };
       }
 
       const data = await response.json();

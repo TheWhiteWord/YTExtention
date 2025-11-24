@@ -29,7 +29,7 @@ class ChatPipeline {
       let fullResponse = '';
       
       // Use qwen3:4B or preferred model
-      const model = 'qwen2.5:3b'; // Using consistent model
+      const model = 'qwen3:4B'; // Using consistent model
 
       await this.ollamaClient.generate(model, prompt, {
         stream: true,

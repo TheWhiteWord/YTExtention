@@ -426,7 +426,7 @@ Output Format:
 1. **[Topic]**: [Reason]
 ...`;
 
-       const response = await this.ollamaClient.generate('qwen2.5:3b', prompt);
+       const response = await this.ollamaClient.generate('qwen3:4B', prompt);
        
        return {
          type: 'exploration',
@@ -920,7 +920,7 @@ Output Format:
       const prompt = this.promptTemplates.generateIntentClassificationPrompt(userMessage, context);
       
       // Use qwen3:4B or preferred model
-      const model = 'qwen2.5:3b'; 
+      const model = 'qwen3:4B'; 
       
       const response = await this.ollamaClient.generate(model, prompt, {
         temperature: 0.1, // Low temperature for classification

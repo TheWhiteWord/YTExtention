@@ -13,6 +13,7 @@ export class ChatTab {
     this.conversationManager = null;
     this.chatService = null;
     this.currentStreamingController = null;
+    this.selectedContextItems = [];
   }
 
   async init() {
@@ -33,12 +34,57 @@ export class ChatTab {
         progressContainer: document.getElementById('chat-progress'),
         onSourceClick: (source) => this.handleSourceClick(source),
         onCopyMessage: (messageId) => console.log('Message copied:', messageId),
-        onRegenerateMessage: (messageId) => this.handleRegenerateMessage(messageId)
+        onRegenerateMessage: (messageId) => this.handleRegenerateMessage(messageId),
+        onAddContext: (item) => this.handleAddContext(item),
+        inputElement: this.elements.chatInput,
+        onCommand: (cmd) => console.log('Command:', cmd)
       });
       
       console.log('✅ Chat components initialized');
     } catch (error) {
       console.error('❌ Failed to initialize chat components:', error);
+    }
+  }
+
+  handleAddContext(item) {
+    // Check if already added
+    if (this.selectedContextItems.some(i => i.id === item.videoId || i.id === item.id)) {
+      return;
+    }
+
+    // Normalize item
+    const contextItem = {
+      id: item.videoId || item.id,
+      title: item.title,
+      type: item.type || 'video',
+      summary: item.summary || item.chunkText || '',
+      channelTitle: item.channelTitle || '',
+      relevance: item.score || item.relevance || 1.0
+    };
+
+    this.selectedContextItems.push(contextItem);
+    this.renderContextChips();
+  }
+
+  handleRemoveContext(itemId) {
+    this.selectedContextItems = this.selectedContextItems.filter(i => i.id !== itemId);
+    this.renderContextChips();
+  }
+
+  handleClearContext() {
+    this.selectedContextItems = [];
+    this.renderContextChips();
+  }
+
+  renderContextChips() {
+    const container = document.getElementById('chat-context-chips');
+    if (container && this.chatUI) {
+      this.chatUI.renderContextChips(
+        container, 
+        this.selectedContextItems, 
+        (id) => this.handleRemoveContext(id),
+        () => this.handleClearContext()
+      );
     }
   }
 
@@ -104,9 +150,9 @@ export class ChatTab {
       this.currentStreamingController = this.chatUI.renderAIMessageStreaming();
       this.chatUI.showProgressIndicator('analyzing');
       
-      // Gather context (placeholder for now)
+      // Gather context
       const context = {
-        items: [], // TODO: Implement context selection
+        items: [...this.selectedContextItems],
         messages: [] // TODO: Implement history
       };
 

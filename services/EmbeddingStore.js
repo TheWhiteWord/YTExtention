@@ -27,6 +27,14 @@ import { VideoEntryRepository } from '../models/VideoEntryRepository.js';
  */
 export class EmbeddingStore {
   /**
+   * @param {Object} dependencies
+   * @param {Class|Object} dependencies.embeddingService - EmbeddingService class (static) or compatible object
+   */
+  constructor(dependencies = {}) {
+    this.embeddingService = dependencies.embeddingService;
+  }
+
+  /**
    * Find top-K most similar videos to query embedding
    * 
    * @param {Float32Array} queryEmbedding - 768-dimensional query vector
@@ -40,13 +48,14 @@ export class EmbeddingStore {
    * 
    * @example
    * const queryEmbedding = await EmbeddingService.generateEmbedding('explain Python decorators');
-   * const results = await EmbeddingStore.findSimilar(queryEmbedding, 5);
+   * const store = new EmbeddingStore({ embeddingService });
+   * const results = await store.findSimilar(queryEmbedding, 5);
    * console.log(`Found ${results.length} similar videos`);
    * for (const { video, similarityScore } of results) {
    *   console.log(`${video.title}: ${similarityScore.toFixed(2)}`);
    * }
    */
-  static async findSimilar(queryEmbedding, topK, minSimilarity) {
+  async findSimilar(queryEmbedding, topK, minSimilarity) {
     // Validate queryEmbedding
     if (!(queryEmbedding instanceof Float32Array) || queryEmbedding.length !== 768) {
       throw new Error('Query embedding must be Float32Array of length 768');
@@ -144,7 +153,7 @@ export class EmbeddingStore {
           const chunkEmbedding = video.chunkEmbeddings[i];
           if (!(chunkEmbedding instanceof Float32Array)) continue;
           
-          const similarity = EmbeddingStore.computeSimilarity(queryEmbedding, chunkEmbedding, true);
+          const similarity = this.computeSimilarity(queryEmbedding, chunkEmbedding, true);
           if (similarity > bestSimilarity) {
             bestSimilarity = similarity;
             bestChunkIndex = i;
@@ -164,7 +173,7 @@ export class EmbeddingStore {
         }
         
         if (embedding instanceof Float32Array && embedding.length === 768) {
-          bestSimilarity = EmbeddingStore.computeSimilarity(queryEmbedding, embedding, true);
+          bestSimilarity = this.computeSimilarity(queryEmbedding, embedding, true);
           matchedChunk = video.aiInsights?.summary?.substring(0, 200) || video.description?.substring(0, 200) || '';
         }
       }
@@ -227,12 +236,13 @@ export class EmbeddingStore {
    * 
    * @example
    * // Dot product (normalized vectors)
-   * const similarity1 = EmbeddingStore.computeSimilarity(embedA, embedB, true);
+   * const store = new EmbeddingStore();
+   * const similarity1 = store.computeSimilarity(embedA, embedB, true);
    * 
    * // Cosine similarity (any vectors)
-   * const similarity2 = EmbeddingStore.computeSimilarity(embedA, embedB, false);
+   * const similarity2 = store.computeSimilarity(embedA, embedB, false);
    */
-  static computeSimilarity(embeddingA, embeddingB, useNormalized = false) {
+  computeSimilarity(embeddingA, embeddingB, useNormalized = false) {
     // Compute dot product
     let dotProduct = 0;
     for (let i = 0; i < embeddingA.length; i++) {
@@ -273,10 +283,11 @@ export class EmbeddingStore {
    * @throws {Error} If embeddings have different lengths
    * 
    * @example
-   * const score = EmbeddingStore.dotProduct(queryEmbedding, videoEmbedding);
+   * const store = new EmbeddingStore();
+   * const score = store.dotProduct(queryEmbedding, videoEmbedding);
    * // Returns: 0.85 (high similarity)
    */
-  static dotProduct(a, b) {
+  dotProduct(a, b) {
     if (a.length !== b.length) {
       throw new Error(`Dimension mismatch: a.length=${a.length}, b.length=${b.length}`);
     }
@@ -301,21 +312,31 @@ export class EmbeddingStore {
    * @throws {Error} If query is invalid or Ollama unavailable (when generating embedding)
    * 
    * @example
-   * const results = await EmbeddingStore.searchSummaries('gerontocracy', 5);
+   * const store = new EmbeddingStore({ embeddingService });
+   * const results = await store.searchSummaries('gerontocracy', 5);
    * // Returns: [{ videoId: 'abc', videoTitle: 'Power Systems', score: 0.87 }, ...]
    */
-  static async searchSummaries(query, topK = 5) {
+  async searchSummaries(query, topK = 5) {
     const startTime = performance.now();
     
     // Generate query embedding if string provided
     let queryEmbedding;
     if (typeof query === 'string') {
-      const { EmbeddingService } = await import('./EmbeddingService.js');
-      const rawEmbedding = await EmbeddingService.generateEmbedding(query);
+      if (!this.embeddingService) {
+        // Fallback for tests or if not injected (try dynamic import only if not in SW)
+        try {
+          const { EmbeddingService } = await import('./EmbeddingService.js');
+          this.embeddingService = EmbeddingService;
+        } catch (e) {
+          throw new Error('EmbeddingService not available and dynamic import failed');
+        }
+      }
+      
+      const rawEmbedding = await this.embeddingService.generateEmbedding(query);
       if (!rawEmbedding) {
         throw new Error('Failed to generate query embedding');
       }
-      queryEmbedding = EmbeddingService.normalize(rawEmbedding);
+      queryEmbedding = this.embeddingService.normalize(rawEmbedding);
     } else if (query instanceof Float32Array) {
       queryEmbedding = query;
     } else {
@@ -350,7 +371,7 @@ export class EmbeddingStore {
         videoTitle: video.title,
         channelTitle: video.channelTitle,
         description: video.description,
-        summary: video.summary,
+        summary: video.summary || video.aiInsights?.summary,
         summaryText: video.summaryText,
         score
       };
@@ -378,21 +399,30 @@ export class EmbeddingStore {
    * @throws {Error} If query is invalid or Ollama unavailable (when generating embedding)
    * 
    * @example
-   * const results = await EmbeddingStore.searchSections('what is gerontocracy', 10);
+   * const store = new EmbeddingStore({ embeddingService });
+   * const results = await store.searchSections('what is gerontocracy', 10);
    * // Returns: [{ videoId: 'abc', sectionNumber: 2, sectionTitle: 'Definition', sectionText: '...', score: 0.92 }, ...]
    */
-  static async searchSections(query, topK = 10) {
+  async searchSections(query, topK = 10) {
     const startTime = performance.now();
     
     // Generate query embedding if string provided
     let queryEmbedding;
     if (typeof query === 'string') {
-      const { EmbeddingService } = await import('./EmbeddingService.js');
-      const rawEmbedding = await EmbeddingService.generateEmbedding(query);
+      if (!this.embeddingService) {
+        try {
+          const { EmbeddingService } = await import('./EmbeddingService.js');
+          this.embeddingService = EmbeddingService;
+        } catch (e) {
+          throw new Error('EmbeddingService not available and dynamic import failed');
+        }
+      }
+      
+      const rawEmbedding = await this.embeddingService.generateEmbedding(query);
       if (!rawEmbedding) {
         throw new Error('Failed to generate query embedding');
       }
-      queryEmbedding = EmbeddingService.normalize(rawEmbedding);
+      queryEmbedding = this.embeddingService.normalize(rawEmbedding);
     } else if (query instanceof Float32Array) {
       queryEmbedding = query;
     } else {
@@ -463,21 +493,30 @@ export class EmbeddingStore {
    * @throws {Error} If query is invalid or Ollama unavailable (when generating embedding)
    * 
    * @example
-   * const results = await EmbeddingStore.searchChunks('define gerontocracy', 15);
+   * const store = new EmbeddingStore({ embeddingService });
+   * const results = await store.searchChunks('define gerontocracy', 15);
    * // Returns: [{ videoId: 'abc', chunkNumber: 5, transcriptText: '...', startTimestamp: 150, endTimestamp: 180, score: 0.94 }, ...]
    */
-  static async searchChunks(query, topK = 15) {
+  async searchChunks(query, topK = 15) {
     const startTime = performance.now();
     
     // Generate query embedding if string provided
     let queryEmbedding;
     if (typeof query === 'string') {
-      const { EmbeddingService } = await import('./EmbeddingService.js');
-      const rawEmbedding = await EmbeddingService.generateEmbedding(query);
+      if (!this.embeddingService) {
+        try {
+          const { EmbeddingService } = await import('./EmbeddingService.js');
+          this.embeddingService = EmbeddingService;
+        } catch (e) {
+          throw new Error('EmbeddingService not available and dynamic import failed');
+        }
+      }
+      
+      const rawEmbedding = await this.embeddingService.generateEmbedding(query);
       if (!rawEmbedding) {
         throw new Error('Failed to generate query embedding');
       }
-      queryEmbedding = EmbeddingService.normalize(rawEmbedding);
+      queryEmbedding = this.embeddingService.normalize(rawEmbedding);
     } else if (query instanceof Float32Array) {
       queryEmbedding = query;
     } else {
@@ -544,9 +583,10 @@ export class EmbeddingStore {
    * @throws {Error} If level is invalid
    * 
    * @example
-   * const results = await EmbeddingStore.search('gerontocracy', 10, 'section');
+   * const store = new EmbeddingStore({ embeddingService });
+   * const results = await store.search('gerontocracy', 10, 'section');
    */
-  static async search(query, topK, level) {
+  async search(query, topK, level) {
     const validLevels = ['summary', 'section', 'chunk'];
     if (!validLevels.includes(level)) {
       throw new Error(`Invalid search level: ${level}. Must be one of: ${validLevels.join(', ')}`);
@@ -568,7 +608,7 @@ export class EmbeddingStore {
    * Open IndexedDB database (helper for chunk search)
    * @private
    */
-  static async openDatabase() {
+  async openDatabase() {
     return new Promise((resolve, reject) => {
       const request = indexedDB.open('YouTubeCollections', 9);
       request.onsuccess = () => resolve(request.result);

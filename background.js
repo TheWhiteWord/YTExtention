@@ -197,7 +197,7 @@ class YouTubeCollectionsBackground {
       this.transcriptChunkRepo = new TranscriptChunkRepository();
       
       // Initialize Phase 008 services for multi-level embeddings
-      this.embeddingService = new EmbeddingService();
+      this.embeddingService = EmbeddingService;
       // Note: SemanticChunker uses only static methods, no instance needed
       
       // Initialize Pipeline Orchestrator (Phase 9)
@@ -205,7 +205,7 @@ class YouTubeCollectionsBackground {
       this.ollamaClient = new OllamaAPIClient();
       this.ragService = new RAGService();
       this.connectionDiscovery = new ConnectionDiscovery();
-      this.embeddingStore = new EmbeddingStore();
+      this.embeddingStore = new EmbeddingStore({ embeddingService: this.embeddingService });
       
       // Initialize Summarizer and PromptTemplates for extensive AI processing
       this.summarizer = new Summarizer();
