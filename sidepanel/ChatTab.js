@@ -161,8 +161,10 @@ export class ChatTab {
 
     if (addBtn) {
       addBtn.addEventListener('click', () => {
-        this.addSelectedItemsFromModal();
-        closeModal();
+        if (this.sidePanel.currentTab === 'chat') {
+          this.addSelectedItemsFromModal();
+          closeModal();
+        }
       });
     }
 

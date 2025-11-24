@@ -4,6 +4,7 @@ export class AgentTab {
   constructor(sidePanel) {
     this.sidePanel = sidePanel;
     this.progressTree = null;
+    this.selectedContextItems = [];
     this.init();
   }
 
@@ -13,6 +14,10 @@ export class AgentTab {
     if (treeContainer) {
       this.progressTree = new ProgressTree(treeContainer);
     }
+
+    // Initial render of context chips
+    this.renderContextChips();
+    this.setupContextModalListeners();
 
     // Event Listeners
     const executeBtn = document.getElementById('agent-execute-btn');
@@ -69,7 +74,12 @@ export class AgentTab {
       // Execute via PipelineOrchestrator (via background)
       const response = await this.sidePanel.sendMessage({
         kind: 'execute-agent-command',
-        payload: { command },
+        payload: { 
+          command,
+          context: {
+            items: this.selectedContextItems
+          }
+        },
         source: 'sidepanel'
       });
 
@@ -225,6 +235,134 @@ export class AgentTab {
       }
     } catch (error) {
       this.sidePanel.showError('Failed to save study: ' + error.message);
+    }
+  }
+
+  setupContextModalListeners() {
+    const addBtn = document.getElementById('contextAddBtn');
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        if (this.sidePanel.currentTab === 'agent') {
+          // Get items from ChatTab's temp state (since ChatTab manages the modal)
+          if (this.sidePanel.chatTab && this.sidePanel.chatTab.tempSelectedItems) {
+             this.sidePanel.chatTab.tempSelectedItems.forEach(id => {
+                const item = this.sidePanel.chatTab.tempItemData[id];
+                if (item) {
+                    this.handleAddContext({
+                        id: item.videoEntryId,
+                        title: item.title,
+                        type: item.type || 'video',
+                        summary: item.type === 'file' ? item.content : (item.aiInsights?.summary || ''),
+                        channelTitle: item.channelTitle
+                    });
+                }
+             });
+             
+             // Clear temp items in ChatTab to reset state
+             this.sidePanel.chatTab.tempSelectedItems.clear();
+             this.sidePanel.chatTab.tempItemData = {};
+          }
+          
+          // Close modal
+          const modal = document.getElementById('contextSelectorModal');
+          if (modal) modal.classList.remove('active');
+        }
+      });
+    }
+  }
+
+  handleAddManualContext() {
+    // Reuse ChatTab's modal logic
+    if (this.sidePanel.chatTab) {
+      this.sidePanel.chatTab.handleAddManualContext();
+    }
+  }
+
+  handleAddContext(item) {
+    // Check if already added
+    if (this.selectedContextItems.some(i => i.id === item.id)) {
+      return;
+    }
+
+    this.selectedContextItems.push(item);
+    this.renderContextChips();
+  }
+
+  handleRemoveContext(itemId) {
+    this.selectedContextItems = this.selectedContextItems.filter(i => i.id !== itemId);
+    this.renderContextChips();
+  }
+
+  handleClearContext() {
+    this.selectedContextItems = [];
+    this.renderContextChips();
+  }
+
+  _truncateText(text, maxLength) {
+    if (!text) return '';
+    if (text.length <= maxLength) return text;
+    return text.substring(0, maxLength).trim() + '...';
+  }
+
+  renderContextChips() {
+    const container = document.getElementById('agent-context-chips');
+    if (!container) return;
+    
+    container.innerHTML = '';
+    container.style.display = 'flex';
+    
+    const items = this.selectedContextItems;
+    const hasItems = items && items.length > 0;
+    
+    if (hasItems) {
+      items.forEach((item, index) => {
+        const chip = document.createElement('div');
+        chip.className = 'context-chip';
+        chip.title = item.title;
+        
+        const icon = item.type === 'video' ? '📹' : '📄';
+        const sourceNum = index + 1;
+        
+        chip.innerHTML = `
+          <span class="context-chip-number">#${sourceNum}</span>
+          <span class="context-chip-icon">${icon}</span>
+          <span class="context-chip-label">${this._truncateText(item.title, 20)}</span>
+          <span class="context-chip-remove" title="Remove context">×</span>
+        `;
+        
+        chip.querySelector('.context-chip-remove').addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.handleRemoveContext(item.id);
+        });
+        
+        container.appendChild(chip);
+      });
+    } else {
+      const placeholder = document.createElement('span');
+      placeholder.className = 'context-placeholder';
+      placeholder.textContent = 'No context attached';
+      placeholder.style.color = 'var(--yt-shelf-gray-500)';
+      placeholder.style.fontSize = 'var(--yt-shelf-font-size-xs)';
+      placeholder.style.fontStyle = 'italic';
+      placeholder.style.marginRight = '8px';
+      container.appendChild(placeholder);
+    }
+
+    const addBtn = document.createElement('button');
+    addBtn.className = 'context-add-btn';
+    addBtn.title = 'Add context manually';
+    addBtn.innerHTML = '+';
+    addBtn.addEventListener('click', () => {
+      this.handleAddManualContext();
+    });
+    container.appendChild(addBtn);
+
+    if (hasItems) {
+      const clearBtn = document.createElement('button');
+      clearBtn.className = 'context-clear-btn';
+      clearBtn.textContent = 'Clear All';
+      clearBtn.addEventListener('click', () => this.handleClearContext());
+      container.appendChild(clearBtn);
     }
   }
 }
