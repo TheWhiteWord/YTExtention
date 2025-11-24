@@ -440,8 +440,87 @@ class PipelineOrchestrator {
           return { type: 'crud', message: `Removed ${videoIds.length} video(s) from collection "${collectionName}".` };
         }
       }
+
+      // 3. Category Operations
+      if (lowerMsg.includes('category')) {
+        const isSet = lowerMsg.includes('add') || lowerMsg.includes('set') || lowerMsg.includes('change') || lowerMsg.includes('move');
+        const isRemove = lowerMsg.includes('remove') || lowerMsg.includes('delete') || lowerMsg.includes('unset');
+        
+        // Extract category name (assume quoted or try to guess)
+        const categoryMatch = userMessage.match(/['"]([^'"]+)['"]/);
+        const categoryName = categoryMatch ? categoryMatch[1] : null;
+        
+        if (!categoryName && isSet) {
+          return { type: 'crud', message: 'Please specify the category name in quotes (e.g., "Programming").' };
+        }
+        
+        if (!context || !context.items || context.items.length === 0) {
+          return { type: 'crud', message: 'Please select a video to manage categories.' };
+        }
+        
+        const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
+        
+        if (videoIds.length === 0) {
+           return { type: 'crud', message: 'No videos selected in context.' };
+        }
+
+        // Access CategoryRepository via VideoEntryRepository
+        const categoryRepo = this.videoEntryRepo.categoryRepo;
+        if (!categoryRepo) {
+           return { 
+             type: 'error', 
+             error: {
+               code: 'CRUD_OPERATION_FAILED',
+               message: 'Category repository not available.',
+               recoverable: false
+             }
+           };
+        }
+        
+        if (isSet) {
+          // Get or create category
+          const category = await categoryRepo.getOrCreate(categoryName);
+          const categoryId = category.categoryId;
+          
+          for (const id of videoIds) {
+            // Get current video to decrement old category usage
+            const video = await this.videoEntryRepo.findById(id);
+            if (video && video.aiInsights?.suggestedCategoryId) {
+              await categoryRepo.decrementUsage(video.aiInsights.suggestedCategoryId);
+            }
+            
+            // Update video with new category
+            await this.videoEntryRepo.update(id, {
+              aiInsights: {
+                suggestedCategory: categoryId // update() handles mapping to suggestedCategoryId
+              }
+            });
+            
+            // Increment new category usage
+            await categoryRepo.incrementUsage(categoryId);
+          }
+          return { type: 'crud', message: `Set category to "${categoryName}" for ${videoIds.length} video(s).` };
+          
+        } else if (isRemove) {
+          for (const id of videoIds) {
+            // Get current video to decrement usage
+            const video = await this.videoEntryRepo.findById(id);
+            if (video && video.aiInsights?.suggestedCategoryId) {
+              await categoryRepo.decrementUsage(video.aiInsights.suggestedCategoryId);
+              
+              // Remove category (set to null)
+              await this.videoEntryRepo.update(id, {
+                aiInsights: {
+                  suggestedCategory: null
+                }
+              });
+            }
+          }
+          return { type: 'crud', message: `Removed category from ${videoIds.length} video(s).` };
+        }
+      }
       
-      // 3. Notes Operations
+      // 4. Notes Operations
       if (lowerMsg.includes('note') || lowerMsg.includes('save')) {
          const history = context.messages || [];
          const lastAiMessage = history.length > 0 && history[history.length - 1].role === 'assistant' 

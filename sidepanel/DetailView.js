@@ -200,18 +200,25 @@ export class DetailView {
     }
 
     // Tags (v3 schema: resolve IDs to names)
-    console.log('🔍 Detail view - video.aiInsights:', JSON.stringify({
-      exists: !!video.aiInsights,
-      suggestedCategoryId: video.aiInsights?.suggestedCategoryId,
-      suggestedTagIds: video.aiInsights?.suggestedTagIds
+    // Merge user tags (video.tags) and AI tags (video.aiInsights.suggestedTagIds)
+    const userTagIds = video.tags || video.userInputs?.tags || [];
+    const aiTagIds = video.aiInsights?.suggestedTagIds || [];
+    
+    // Create unique set of all tag IDs
+    const allTagIds = [...new Set([...userTagIds, ...aiTagIds])];
+
+    console.log('🔍 Detail view - Tags:', JSON.stringify({
+      userTags: userTagIds,
+      aiTags: aiTagIds,
+      merged: allTagIds
     }, null, 2));
     
-    if (video.aiInsights?.suggestedTagIds && video.aiInsights.suggestedTagIds.length > 0) {
+    if (allTagIds.length > 0) {
       try {
         const tagRepo = this.sidePanel.tagRepository;
         if (tagRepo) {
-          console.log('🏷️ Resolving tag IDs:', video.aiInsights.suggestedTagIds);
-          const tagPromises = video.aiInsights.suggestedTagIds.map(tagId => 
+          console.log('🏷️ Resolving tag IDs:', allTagIds);
+          const tagPromises = allTagIds.map(tagId => 
             tagRepo.findById(tagId).catch(() => null)
           );
           const tags = await Promise.all(tagPromises);

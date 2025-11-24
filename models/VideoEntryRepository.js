@@ -616,12 +616,27 @@ class VideoEntryRepository extends BaseRepository {
 
     // Update video directly to ensure top-level tags are updated
     const db = await this.getDatabase();
-    existing.tags = newTags;
-    existing.updatedAt = new Date().toISOString();
-    existing.syncState = 'dirty';
     
-    await db.put('videoEntries', existing);
-    return existing;
+    // Create a clean object for saving (remove joined fields)
+    const entryToSave = { ...existing };
+    delete entryToSave.tagDetails;
+    if (entryToSave.aiInsights) {
+      delete entryToSave.aiInsights.suggestedCategoryDetails;
+      delete entryToSave.aiInsights.generatedTagDetails;
+    }
+
+    entryToSave.tags = newTags;
+    entryToSave.updatedAt = new Date().toISOString();
+    entryToSave.syncState = 'dirty';
+    
+    // Sync userInputs.tags to match root tags
+    if (!entryToSave.userInputs) {
+      entryToSave.userInputs = {};
+    }
+    entryToSave.userInputs.tags = newTags;
+    
+    await db.put('videoEntries', entryToSave);
+    return entryToSave;
   }
 
   /**
@@ -649,12 +664,27 @@ class VideoEntryRepository extends BaseRepository {
     await this.tagRepo.decrementUsage(tagId);
     
     const db = await this.getDatabase();
-    existing.tags = newTags;
-    existing.updatedAt = new Date().toISOString();
-    existing.syncState = 'dirty';
     
-    await db.put('videoEntries', existing);
-    return existing;
+    // Create a clean object for saving (remove joined fields)
+    const entryToSave = { ...existing };
+    delete entryToSave.tagDetails;
+    if (entryToSave.aiInsights) {
+      delete entryToSave.aiInsights.suggestedCategoryDetails;
+      delete entryToSave.aiInsights.generatedTagDetails;
+    }
+
+    entryToSave.tags = newTags;
+    entryToSave.updatedAt = new Date().toISOString();
+    entryToSave.syncState = 'dirty';
+    
+    // Sync userInputs.tags to match root tags
+    if (!entryToSave.userInputs) {
+      entryToSave.userInputs = {};
+    }
+    entryToSave.userInputs.tags = newTags;
+    
+    await db.put('videoEntries', entryToSave);
+    return entryToSave;
   }
   
   /**
