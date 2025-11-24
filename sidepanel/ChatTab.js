@@ -40,6 +40,9 @@ export class ChatTab {
         onCommand: (cmd) => console.log('Command:', cmd)
       });
       
+      // Initial render of context chips (empty state)
+      this.renderContextChips();
+      
       console.log('✅ Chat components initialized');
     } catch (error) {
       console.error('❌ Failed to initialize chat components:', error);
