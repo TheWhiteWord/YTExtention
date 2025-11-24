@@ -48,16 +48,27 @@ body {
 
 .sidepanel-content {
   flex: 1;
-  padding: var(--yt-shelf-space-4);
-  overflow-y: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .tab-pane {
   display: none;
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--yt-shelf-space-4);
 }
 
 .tab-pane.active {
-  display: block;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Special handling for Chat Tab to be full height/non-scrolling container */
+#chatTabPane {
+  padding: 0;
+  overflow: hidden;
 }
 
 .search-section {
