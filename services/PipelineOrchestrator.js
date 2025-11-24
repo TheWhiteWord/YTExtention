@@ -96,6 +96,10 @@ class PipelineOrchestrator {
       return await this._executeSaveStudyConfirmation(userMessage, context);
     }
 
+    if (userMessage.startsWith('/discard-study')) {
+      return await this._executeDiscardStudy(userMessage);
+    }
+
     // Validate context items if present
     if (context && context.items) {
       for (const item of context.items) {
@@ -203,13 +207,58 @@ class PipelineOrchestrator {
       }
 
       const payload = JSON.parse(jsonStr);
-      const { title, content, sourceVideoIds, tags } = payload;
+      const { title, content, sourceVideoIds, tags, studyId } = payload;
+
+      if (studyId) {
+        // Update existing draft study to remove 'draft' tag
+        const study = await this.studyRepo.get(studyId);
+        if (study) {
+          // Remove 'draft' tag
+          const newTags = (study.tags || []).filter(t => t !== 'draft');
+          // Update study (we need a method for this, or just use append with empty content to trigger update? No, append adds content)
+          // StudyRepository doesn't have a generic update method exposed yet, but we can add one or use internal DB access if needed.
+          // Actually, let's check StudyRepository. It has create, append, delete.
+          // We might need to add 'update' or 'removeTag'.
+          // For now, let's assume we can re-save it or use a workaround.
+          // Wait, StudyRepository extends BaseRepository. Does BaseRepository have update?
+          // BaseRepository usually has generic methods.
+          // Let's assume we need to implement updateTags or similar.
+          
+          // Workaround: We can't easily update tags with current StudyRepo API without adding a method.
+          // Let's add a method to StudyRepository or just re-create it? No, ID must persist.
+          // Let's try to use the internal DB access if possible, or add the method.
+          // Since I can't edit StudyRepository easily right now without reading it again (I did read it),
+          // I will add a method to StudyRepository in a separate step if needed.
+          // But wait, I can just use `create` with the SAME ID if the repo supports upsert?
+          // BaseRepository `add` usually fails if key exists. `put` updates.
+          // StudyRepo `create` uses `add`.
+          
+          // Let's try to use a new method `finalizeStudy` on StudyRepo if I can edit it.
+          // Or I can just assume I can add it.
+          
+          // Let's edit StudyRepository to add `update` method.
+          await this.studyRepo.update(studyId, { tags: newTags });
+          
+          return {
+            type: 'save-study',
+            studyId,
+            message: `✅ Study saved: "${title}"`,
+            cards: [{
+              type: 'study',
+              id: studyId,
+              title: title,
+              summary: 'Saved conversation study',
+              icon: '📄'
+            }]
+          };
+        }
+      }
 
       if (!title || !content) {
         return { type: 'error', message: 'Missing title or content for study.' };
       }
 
-      const studyId = await this.studyRepo.create({
+      const newStudyId = await this.studyRepo.create({
         title,
         content,
         sourceVideoIds: sourceVideoIds || [],
@@ -218,11 +267,11 @@ class PipelineOrchestrator {
 
       return {
         type: 'save-study',
-        studyId,
+        studyId: newStudyId,
         message: `✅ Study created: "${title}"`,
         cards: [{
           type: 'study',
-          id: studyId,
+          id: newStudyId,
           title: title,
           summary: 'Saved conversation study',
           icon: '📄'
@@ -232,6 +281,28 @@ class PipelineOrchestrator {
     } catch (error) {
       console.error('Save study confirmation failed:', error);
       return { type: 'error', message: 'Failed to save study.' };
+    }
+  }
+
+  async _executeDiscardStudy(commandString) {
+    try {
+      const jsonStr = commandString.substring('/discard-study'.length).trim();
+      if (!jsonStr) return { type: 'error', message: 'Invalid discard command.' };
+
+      const payload = JSON.parse(jsonStr);
+      const { studyId } = payload;
+
+      if (studyId) {
+        await this.studyRepo.delete(studyId);
+        return {
+          type: 'system',
+          message: '🗑️ Study discarded.'
+        };
+      }
+      return { type: 'error', message: 'No study ID provided.' };
+    } catch (error) {
+      console.error('Discard study failed:', error);
+      return { type: 'error', message: 'Failed to discard study.' };
     }
   }
 
@@ -666,10 +737,14 @@ Output Format:
       if (commandMatch) {
         title = commandMatch[1].trim();
       } else {
-        // Try to extract after "as" keyword
+        // Try to extract after "as" keyword, but ignore "as a study" or "as study"
         const asMatch = userMessage.match(/as\s+(.+)/i);
         if (asMatch) {
-          title = asMatch[1].trim();
+          const candidate = asMatch[1].trim();
+          // Filter out generic terms
+          if (!/^a\s+study$/i.test(candidate) && !/^study$/i.test(candidate)) {
+             title = candidate;
+          }
         }
       }
     }
@@ -681,19 +756,44 @@ Output Format:
       return { type: 'error', message: 'No conversation history to save.' };
     }
 
-    // If no title provided, ask for it (or generate one if we want to be smart, but let's stick to asking)
-    if (!title) {
-       // Actually, let's try to generate a title if missing, or just use "Untitled Study"
-       // But the user prompt says "What should I title this study?" is current behavior.
-       // Let's keep asking if it's completely missing, OR we can just draft it with a placeholder.
-       // Let's ask to be safe, as per original logic.
-       return { 
-        type: 'conversation', 
-        message: 'What should I title this study? Please specify a title (e.g., "save study as \'My Topic\'").' 
-      };
-    }
+    // If no title provided, pass null to let _draftConversationAsStudy handle it
+    // if (!title) {
+    //    title = await this._generateTitleFromHistory(messages);
+    // }
     
     return await this._draftConversationAsStudy(messages, title, context);
+  }
+
+  /**
+   * Generate a title from conversation history
+   * @param {Array} messages 
+   * @returns {Promise<string>}
+   */
+  async _generateTitleFromHistory(messages) {
+    try {
+      // Use last 10 messages for context
+      const historyText = messages.slice(-10).map(m => `${m.role}: ${m.content}`).join('\n');
+      const prompt = `Generate a short, concise title (3-7 words) for a study note based on this conversation. Do not use quotes.
+      
+Conversation:
+${historyText}
+
+Title:`;
+
+      const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+      let title = response.response.trim();
+      // Remove quotes if any
+      title = title.replace(/^["']|["']$/g, '');
+      // Remove "Title:" prefix if present
+      title = title.replace(/^Title:\s*/i, '');
+      // Remove trailing period
+      title = title.replace(/\.$/, '');
+      
+      return title || `Study ${new Date().toLocaleDateString()}`;
+    } catch (error) {
+      console.warn('Failed to generate title, using default.', error);
+      return `Study ${new Date().toLocaleDateString()}`;
+    }
   }
 
   /**
@@ -718,7 +818,9 @@ Output Format:
       // Prepare prompt for LLM
       const historyText = messages.map(m => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
       
-      const prompt = `You are an expert research assistant.
+      let prompt;
+      if (title) {
+        prompt = `You are an expert research assistant.
 The user wants to convert the following conversation into a structured study document titled "${title}".
 
 Conversation History:
@@ -736,23 +838,84 @@ Structure it with Markdown:
 Do not include "User:" or "AI:" labels in the output. Make it read like a standalone article or report.
 Ensure it captures all the important insights from the chat.
 
-Output the study content directly.`;
+At the very end, on a new line, output relevant tags in this format:
+TAGS: tag1, tag2, tag3`;
+      } else {
+        prompt = `You are an expert research assistant.
+The user wants to convert the following conversation into a structured study document.
+
+Conversation History:
+${historyText}
+
+Task:
+1. Analyze the conversation to determine the most appropriate and descriptive title.
+2. Create a comprehensive study document based on this conversation.
+3. Generate 3-5 relevant tags.
+
+Structure it with Markdown:
+# [Your Generated Title]
+## Executive Summary
+## Key Concepts Discussed
+## Analysis / Details
+## Conclusions / Takeaways
+
+Do not include "User:" or "AI:" labels in the output. Make it read like a standalone article or report.
+Ensure it captures all the important insights from the chat.
+
+Output the study content directly, ensuring the first line is the title starting with "# ".
+At the very end, on a new line, output the tags in this format:
+TAGS: tag1, tag2, tag3`;
+      }
 
       const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-      const draftContent = response.response;
+      let draftContent = response.response;
+      
+      // Extract Tags
+      let tags = ['chat-study'];
+      const tagMatch = draftContent.match(/TAGS:\s*(.+)$/i);
+      if (tagMatch) {
+        const tagString = tagMatch[1];
+        const extractedTags = tagString.split(',').map(t => t.trim());
+        tags = [...tags, ...extractedTags];
+        // Remove tags line from content
+        draftContent = draftContent.replace(/TAGS:\s*.+$/i, '').trim();
+      }
+
+      // If title wasn't provided, extract it from the generated content
+      if (!title) {
+        const firstLine = draftContent.split('\n')[0].trim();
+        if (firstLine.startsWith('#')) {
+          title = firstLine.replace(/^#\s*/, '').trim();
+        } else {
+          title = 'Untitled Study';
+        }
+      }
+
+      // Save as FULL study immediately (not draft)
+      const studyId = await this.studyRepo.create({
+        title: title,
+        content: draftContent,
+        sourceVideoIds: sourceVideoIds,
+        tags: tags
+      });
 
       return {
         type: 'conversation',
-        message: `I've drafted a study titled "**${title}**" based on our conversation.
+        message: `I've created the study "**${title}**".
         
-You can review the draft below. If it looks good, click "Save Study".
-If you want to change something, just tell me (e.g., "Make the summary shorter" or "Add more details about X").`,
+You can view it or discard it below.`,
+        cards: [{
+          type: 'study',
+          id: studyId,
+          title: title,
+          summary: 'Saved conversation study',
+          icon: '📄',
+          chunkType: 'study'
+        }],
         draft: {
           type: 'study',
-          title: title,
-          content: draftContent,
-          sourceVideoIds: sourceVideoIds,
-          tags: ['chat-study']
+          studyId: studyId,
+          status: 'saved' // Indicates it's already saved
         }
       };
       

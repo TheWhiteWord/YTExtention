@@ -64,7 +64,7 @@ export class ChatTab {
     console.log('Handling command:', cmd);
     
     // Handle internal hidden commands directly
-    if (cmd.startsWith('/confirm-save-note') || cmd.startsWith('/confirm-save-study')) {
+    if (cmd.startsWith('/confirm-save-note') || cmd.startsWith('/confirm-save-study') || cmd.startsWith('/discard-study')) {
       try {
         // Execute directly via sidePanel message
         const response = await this.sidePanel.sendMessage({
@@ -78,13 +78,18 @@ export class ChatTab {
         
         if (response.success && response.result) {
           // Show success message in chat
-          const successMsg = cmd.startsWith('/confirm-save-study') 
-             ? (response.result.message || '✅ Study saved successfully.')
-             : (response.result.message || '✅ Note saved successfully.');
+          let successMsg;
+          if (cmd.startsWith('/confirm-save-study')) {
+            successMsg = response.result.message || '✅ Study saved successfully.';
+          } else if (cmd.startsWith('/discard-study')) {
+            successMsg = response.result.message || '🗑️ Study discarded.';
+          } else {
+            successMsg = response.result.message || '✅ Note saved successfully.';
+          }
              
           this.chatUI.renderMessageComplete(successMsg);
         } else {
-          this.chatUI.showError('Error', 'Failed to save.');
+          this.chatUI.showError('Error', 'Failed to execute command.');
         }
       } catch (error) {
         console.error('Command execution failed:', error);
@@ -603,6 +608,17 @@ export class ChatTab {
     console.log('📖 Opening source preview:', source);
     
     try {
+      // Handle Study cards
+      if (source.type === 'study' || (source.icon && source.icon === '📄')) {
+        const studyId = source.id || source.videoId;
+        if (studyId) {
+          chrome.tabs.create({
+            url: chrome.runtime.getURL(`study-viewer.html?id=${studyId}`)
+          });
+          return;
+        }
+      }
+
       // Get full video entry from repository
       const { VideoEntryRepository } = await import('../models/VideoEntryRepository.js');
       const videoRepo = new VideoEntryRepository();

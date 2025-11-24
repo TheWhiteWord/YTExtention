@@ -313,6 +313,47 @@ export class StudyRepository extends BaseRepository {
   }
 
   /**
+   * Update study metadata (e.g., tags)
+   * 
+   * @param {string} studyId - Study UUID
+   * @param {Object} updates - Fields to update (currently only tags supported)
+   * @returns {Promise<void>}
+   */
+  async update(studyId, updates) {
+    this._log('update', 'Updating study', { studyId, updates });
+
+    return this._executeWithRetry('update', async () => {
+      if (!studyId || !isValidUUID(studyId)) {
+        throw new Error('Invalid studyId (must be UUID v4)');
+      }
+
+      const db = await this.getDatabase();
+      const study = await db.get('studies', studyId);
+      
+      if (!study) {
+        throw new Error(`Study not found: ${studyId}`);
+      }
+
+      // Apply updates
+      if (updates.tags) {
+        if (!Array.isArray(updates.tags)) {
+          throw new Error('tags must be array');
+        }
+        study.tags = updates.tags;
+      }
+      
+      // Update modification time
+      study.lastModified = Date.now();
+      study.version++;
+      
+      // Save
+      await db.put('studies', study);
+      
+      this._log('update', `Study updated successfully: ${studyId}`);
+    }, { studyId, updates });
+  }
+
+  /**
    * Export study as markdown file (triggers browser download)
    * 
    * @param {string} studyId - Study UUID
