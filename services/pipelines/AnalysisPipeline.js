@@ -110,12 +110,16 @@ export default class AnalysisPipeline {
     const content = await this._synthesizeSingle(videoSections, topic);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'standard', startTime);
 
+    // Stage 5: Tag Generation
+    const tags = await this._generateTags(topic, content);
+
     return {
       title: `Analysis: ${topic}`,
       content,
+      tags,
       sources: relevantVideos.map(v => v.videoId),
       metadata: {
-        llmCalls: 1 + relevantVideos.length + 1, // Filter + Refine per video + Synthesis
+        llmCalls: 1 + relevantVideos.length + 1 + 1, // Filter + Refine per video + Synthesis + Tagging
         chunkCount: videoSections.reduce((acc, v) => acc + v.sections.length, 0)
       }
     };
@@ -124,7 +128,8 @@ export default class AnalysisPipeline {
   async _executeQuickDepth(topic, videoIds, onProgress, pipelineId, startTime) {
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
-      { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 }
+      { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 },
+      { id: 'tagging', label: 'Tag Generation', status: 'pending', progress: 0 }
     ];
 
     // Stage 1: Broad Retrieval
@@ -157,13 +162,82 @@ export default class AnalysisPipeline {
     const response = await this.ollamaClient.generate('qwen3:4B', prompt);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'quick', startTime);
 
+    // Stage 3: Tag Generation
+    this._updateStage(stages, 'tagging', 'in-progress', 0, 'Generating tags...', onProgress, pipelineId, 'analyze', 'quick', startTime);
+    const tags = await this._generateTags(topic, response.response);
+    this._updateStage(stages, 'tagging', 'completed', 100, `Generated ${tags.length} tags`, onProgress, pipelineId, 'analyze', 'quick', startTime);
+
     return {
       title: `Quick Analysis: ${topic}`,
       content: response.response,
+      tags,
       sources: candidates.slice(0, 5).map(c => c.videoId),
       metadata: {
-        llmCalls: 1,
+        llmCalls: 2, // Synthesis + Tagging
         chunkCount: 0
+      }
+    };
+  }
+
+  async _executeDeepDepth(topic, videoIds, onProgress, pipelineId, startTime) {
+    const stages = [
+      { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
+      { id: 'filtering', label: 'Relevance Filtering', status: 'pending', progress: 0 },
+      { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
+      { id: 'deep_retrieval', label: 'Deep Retrieval', status: 'pending', progress: 0 },
+      { id: 'themes', label: 'Theme Organization', status: 'pending', progress: 0 },
+      { id: 'synthesis', label: 'Multi-pass Synthesis', status: 'pending', progress: 0 },
+      { id: 'tagging', label: 'Tag Generation', status: 'pending', progress: 0 }
+    ];
+
+    // Stage 1: Broad Retrieval
+    this._updateStage(stages, 'retrieval', 'in-progress', 0, 'Searching...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    const candidates = await this._broadRetrieval(topic, videoIds);
+    this._updateStage(stages, 'retrieval', 'completed', 100, `Found ${candidates.length} candidates`, onProgress, pipelineId, 'analyze', 'deep', startTime);
+
+    if (candidates.length === 0) throw new Error('NO_VIDEOS_FOUND');
+
+    // Stage 2: LLM Filtering
+    this._updateStage(stages, 'filtering', 'in-progress', 0, 'Filtering...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    const relevantVideos = await this._filterRelevant(candidates, topic);
+    this._updateStage(stages, 'filtering', 'completed', 100, `Kept ${relevantVideos.length} videos`, onProgress, pipelineId, 'analyze', 'deep', startTime);
+
+    if (relevantVideos.length === 0) throw new Error('NO_RELEVANT_VIDEOS_AFTER_FILTER');
+
+    // Stage 3: Focused Retrieval
+    this._updateStage(stages, 'focused', 'in-progress', 0, 'Extracting sections...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    const videoSections = await this._focusedRetrieval(relevantVideos, topic);
+    this._updateStage(stages, 'focused', 'completed', 100, `Extracted sections`, onProgress, pipelineId, 'analyze', 'deep', startTime);
+
+    // Stage 4: Deep Retrieval (Chunk Level)
+    this._updateStage(stages, 'deep_retrieval', 'in-progress', 0, 'Deep diving into chunks...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    const deepChunks = await this._deepRetrieval(videoSections, topic);
+    this._updateStage(stages, 'deep_retrieval', 'completed', 100, `Found ${deepChunks.length} key chunks`, onProgress, pipelineId, 'analyze', 'deep', startTime);
+
+    // Stage 5: Theme Organization
+    this._updateStage(stages, 'themes', 'in-progress', 0, 'Organizing themes...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    const themes = await this._organizeThemes(deepChunks, topic);
+    this._updateStage(stages, 'themes', 'completed', 100, `Identified ${Object.keys(themes).length} themes`, onProgress, pipelineId, 'analyze', 'deep', startTime);
+
+    // Stage 6: Multi-pass Synthesis
+    this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing deep analysis...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    const content = await this._synthesizeMulti(themes, topic);
+    this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'deep', startTime);
+
+    // Stage 7: Tag Generation
+    this._updateStage(stages, 'tagging', 'in-progress', 0, 'Generating tags...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    const tags = await this._generateTags(topic, content);
+    this._updateStage(stages, 'tagging', 'completed', 100, `Generated ${tags.length} tags`, onProgress, pipelineId, 'analyze', 'deep', startTime);
+
+    return {
+      title: `Deep Analysis: ${topic}`,
+      content,
+      tags,
+      sources: relevantVideos.map(v => v.videoId),
+      metadata: {
+        llmCalls: 31, // Estimate + Tagging
+        chunkCount: deepChunks.length,
+        themes: Object.keys(themes)
       }
     };
   }
@@ -203,7 +277,7 @@ export default class AnalysisPipeline {
     this._updateStage(stages, 'deep_retrieval', 'completed', 100, `Found ${deepChunks.length} key chunks`, onProgress, pipelineId, 'analyze', 'deep', startTime);
 
     // Stage 5: Theme Organization
-    this._updateStage(stages, 'themes', 'in-progress', 0, 'Organizing themes...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    this._updateStage(stages, 'themes', 'in-progress', 0, 'Organizing themes...', onProgress, pipelineId, 'themes', 'deep', startTime);
     const themes = await this._organizeThemes(deepChunks, topic);
     this._updateStage(stages, 'themes', 'completed', 100, `Identified ${Object.keys(themes).length} themes`, onProgress, pipelineId, 'analyze', 'deep', startTime);
 
@@ -212,12 +286,16 @@ export default class AnalysisPipeline {
     const content = await this._synthesizeMulti(themes, topic);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'deep', startTime);
 
+    // Stage 7: Tag Generation
+    const tags = await this._generateTags(topic, content);
+
     return {
       title: `Deep Analysis: ${topic}`,
       content,
+      tags,
       sources: relevantVideos.map(v => v.videoId),
       metadata: {
-        llmCalls: 30, // Estimate
+        llmCalls: 31, // Estimate + Tagging
         chunkCount: deepChunks.length,
         themes: Object.keys(themes)
       }
@@ -725,5 +803,25 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
       allStages,
       elapsedTime: Date.now() - startTime
     });
+  }
+
+  async _generateTags(topic, content) {
+    const prompt = `
+    Topic: "${topic}"
+    Content:
+    ${content.substring(0, 1000)}... (truncated)
+    
+    Generate 3-5 relevant tags for this analysis.
+    Return ONLY a JSON array of strings.
+    Example: ["Machine Learning", "Neural Networks", "Deep Learning"]
+    `;
+
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
+    try {
+      return JSON.parse(response.response);
+    } catch (e) {
+      console.warn('Tag generation failed', e);
+      return ['agent-result'];
+    }
   }
 }

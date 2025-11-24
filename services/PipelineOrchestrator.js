@@ -1098,7 +1098,7 @@ You can view it or discard it below.`,
    */
   async saveStudy(studyData) {
     try {
-      const { title, content, type, metadata, sourceVideoIds } = studyData;
+      const { title, content, type, metadata, sourceVideoIds, tags } = studyData;
       
       if (!title || !content) {
         throw new Error('Title and content are required for a study.');
@@ -1108,7 +1108,7 @@ You can view it or discard it below.`,
         title,
         content,
         sourceVideoIds: sourceVideoIds || [],
-        tags: [type || 'manual'],
+        tags: tags || [type || 'manual'],
         metadata: metadata || {}
       });
       

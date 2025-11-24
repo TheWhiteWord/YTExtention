@@ -477,6 +477,11 @@
           <!-- Command Input Container -->
           <div class="agent-input-container" style="padding: var(--yt-shelf-space-3); border-top: 1px solid var(--yt-shelf-gray-100); margin-top: auto;">
             <div class="agent-input-wrapper" style="display: flex; gap: var(--yt-shelf-space-2);">
+              <select id="agent-depth-selector" class="yt-shelf-select" style="width: auto; padding-right: 25px; flex-shrink: 0;" title="Analysis Depth">
+                <option value="quick">Quick</option>
+                <option value="standard" selected>Standard</option>
+                <option value="deep">Deep</option>
+              </select>
               <input 
                 type="text" 
                 id="agent-input" 

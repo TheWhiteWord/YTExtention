@@ -44,7 +44,7 @@ export class AgentTab {
 
   async handleAgentExecute() {
     const input = document.getElementById('agent-input');
-    const command = input.value.trim();
+    let command = input.value.trim();
     
     if (!command) return;
     
@@ -52,6 +52,18 @@ export class AgentTab {
     if (!command.startsWith('/')) {
       this.sidePanel.showError('Command must start with / (e.g., /analyze)');
       return;
+    }
+
+    // Append depth from selector if not present in command
+    const depthSelector = document.getElementById('agent-depth-selector');
+    if (depthSelector && !command.includes('--depth=')) {
+      const depth = depthSelector.value;
+      // Only append if it's not standard (default) to keep command clean,
+      // or if we want to enforce the selection.
+      // Let's append if it's non-standard so the backend knows.
+      if (depth && depth !== 'standard') {
+        command += ` --depth=${depth}`;
+      }
     }
 
     // Hide result, show progress
@@ -179,12 +191,15 @@ export class AgentTab {
   showAgentHelp() {
     const helpText = `
       Available Commands:
-      /analyze "topic" [depth] - Analyze a topic across videos
+      /analyze "topic" - Analyze a topic across videos
       /compare video1,video2 "topic" - Compare videos
       /timeline "topic" - Generate a learning path
       /gaps "domain" - Find missing knowledge
       
-      Depths: --quick, --standard, --deep
+      Use the dropdown selector to choose analysis depth:
+      - Quick: Summary-level only (Fast)
+      - Standard: Section-level analysis (Balanced)
+      - Deep: Chunk-level deep dive (Comprehensive)
     `;
     alert(helpText);
   }
@@ -255,7 +270,8 @@ export class AgentTab {
           content: result.content,
           type: 'agent_result',
           metadata: result.metadata,
-          sourceVideoIds: result.sources || []
+          sourceVideoIds: result.sources || [],
+          tags: result.tags || []
         }
       });
       
