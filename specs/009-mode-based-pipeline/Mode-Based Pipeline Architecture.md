@@ -258,21 +258,23 @@ Stage 1: BROAD RETRIEVAL (Summary-level)
 │  → Extract: What aspect of topic does each cover?
 └─ Output: {videoId, relevanceScore, aspect}
 
-Stage 2: FOCUSED RETRIEVAL (Section-level)
+Stage 2: FOCUSED RETRIEVAL (Hybrid Section + Chunk)
 ├─ For each video from Stage 1:
 │  ├─ LLM: "Given this summary and aspect, refine the query" (5 calls parallel)
 │  │  → Generates video-specific query refinement
 │  │  → Example: "power" → "soft power and influence tactics"
 │  ├─ Generate embedding for refined query
-│  └─ Search sections in THIS video (topK=3 per video)
-└─ Output: {videoId, sections[], refinedContext}
+│  ├─ Search sections in THIS video (topK=3 per video)
+│  └─ [NEW] For top section, fetch top 3 transcript chunks (Level 3)
+│     → Provides exact quotes and specific terminology
+└─ Output: {videoId, sections[], chunks[], refinedContext}
 
 Stage 3: SYNTHESIS (Single-pass)
-├─ Collect all sections from Stage 2
+├─ Collect all sections and chunks from Stage 2
 ├─ LLM: "Analyze these sections about [topic]" (1 call)
-│  → Prompt includes: topic, all sections with timestamps, video titles
-│  → Output: Structured analysis with citations
-└─ Output: Analysis text with references
+│  → Prompt includes: topic, sections, specific transcript quotes
+│  → Output: Structured analysis with citations and timestamped quotes
+└─ Output: Analysis text with references and evidence
 
 Stage 4: FORMAT & DISPLAY
 ├─ Render analysis in result viewer
@@ -549,10 +551,13 @@ Stage 1: SEMANTIC RETRIEVAL (Embedding-based)
 ├─ Filter to high relevance (score > 0.7)
 └─ Output: relevantVideos[]
 
-Stage 2: STRUCTURE DETECTION (ConnectionDiscovery)
+Stage 2: STRUCTURE DETECTION (ConnectionDiscovery + Transcript Analysis)
 ├─ For each video pair:
 │  ├─ Run sequential analysis (detect prerequisites)
-│  └─ Assess difficulty level (beginner/intermediate/advanced)
+│  ├─ Assess difficulty level (beginner/intermediate/advanced)
+│  └─ [NEW] Analyze transcript usage patterns
+│     → Introductory language ("The definition is...") vs Assumed knowledge ("As we know...")
+│     → Refines ordering based on actual content depth
 ├─ Build directed graph: video → prerequisites
 └─ Output: dependencyGraph
 
@@ -628,10 +633,13 @@ Stage 1: FIND DOMAIN VIDEOS (Embedding-based)
 ├─ Filter to relevance > 0.6
 └─ Output: domainVideos[]
 
-Stage 2: EXTRACT CONCEPTS (LLM)
+Stage 2: EXTRACT CONCEPTS (LLM + Terminology Scan)
 ├─ For each video:
-│  └─ LLM: "Extract key concepts from this summary" (N calls parallel)
-│     → Output: concepts[] per video
+│  ├─ LLM: "Extract key concepts from this summary" (N calls parallel)
+│  │  → Output: concepts[] per video
+│  └─ [NEW] Scan transcript chunks for technical terminology
+│     → Regex/Keyword match against domain glossary or extracted terms
+│     → Distinguishes "mentioned" vs "explained in depth"
 ├─ Deduplicate and merge concepts
 └─ Output: allConcepts[]
 
