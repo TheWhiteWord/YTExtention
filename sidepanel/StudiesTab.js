@@ -71,6 +71,11 @@ export class StudiesTab {
             <span>${lastModified}</span>
           </div>
         </div>
+        <div class="study-card-actions" style="margin-top: 8px; display: flex; justify-content: flex-end;">
+          <button class="yt-shelf-btn yt-shelf-btn--ghost video-action-btn delete-study-btn" data-study-id="${study.studyId}" title="Delete Study">
+            🗑️
+          </button>
+        </div>
       </div>
     `;
   }
@@ -94,13 +99,44 @@ export class StudiesTab {
 
   addStudyCardHandlers(container) {
     container.querySelectorAll('.study-card').forEach(card => {
-      card.addEventListener('click', () => {
+      card.addEventListener('click', (e) => {
+        // Don't open if clicking delete button
+        if (e.target.closest('.delete-study-btn')) return;
+
         const studyId = card.dataset.studyId;
         if (studyId) {
           this.openStudyInNewTab(studyId);
         }
       });
     });
+
+    // Add delete handlers
+    container.querySelectorAll('.delete-study-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const studyId = btn.dataset.studyId;
+        if (studyId) {
+          await this.deleteStudy(studyId);
+        }
+      });
+    });
+  }
+
+  async deleteStudy(studyId) {
+    if (!confirm('Are you sure you want to delete this study? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      this.sidePanel.showProcessing('studiesProcessing');
+      await this.sidePanel.studyRepository.delete(studyId);
+      await this.loadStudies(); // Reload the list
+      this.sidePanel.showSuccess('Study deleted successfully');
+    } catch (error) {
+      console.error('❌ Error deleting study:', error);
+      this.sidePanel.showError('Failed to delete study: ' + error.message);
+      this.sidePanel.hideProcessing('studiesProcessing');
+    }
   }
 
   openStudyInNewTab(studyId) {

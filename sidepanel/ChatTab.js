@@ -107,13 +107,18 @@ export class ChatTab {
       // Pre-fill input
       this.elements.chatInput.value = '/save-study ';
       this.elements.chatInput.focus();
+    } else if (cmd === '/save-note') {
+      // Pre-fill input
+      this.elements.chatInput.value = '/save-note ';
+      this.elements.chatInput.focus();
     } else if (cmd === '/help') {
       // Show help message
       this.chatUI.renderMessageComplete(`
 **Available Commands:**
-- \`/context\`: Open context selector
-- \`/clear-context\`: Clear all attached context
-- \`/save-study [title]\`: Save conversation as a study
+- \`/context\`: Open context selector to add videos/studies
+- \`/clear-context\`: Clear all attached context items
+- \`/save-study\`: Save the current conversation as a study
+- \`/save-note\`: Save a note to the selected video(s)
 - \`/help\`: Show this help message
       `);
     }

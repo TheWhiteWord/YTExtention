@@ -135,6 +135,9 @@ class PipelineOrchestrator {
         case 'save-study':
           return await this._executeSaveStudy(userMessage, context);
 
+        case 'save-note':
+          return await this._executeSaveNote(userMessage, context);
+
         case 'conversation':
         default:
           return await this.chatPipeline.execute(userMessage, context, onStream);
@@ -475,40 +478,8 @@ class PipelineOrchestrator {
             }
          }
          
-         // Otherwise, generate a draft (or refine existing one)
-         // We need to ask the LLM to extract the insight
-         const prompt = `You are a research assistant. The user wants to save a note about the selected videos based on the conversation history.
-         
-History:
-${history.map(m => `${m.role}: ${m.content}`).join('\n')}
-
-User Request: "${userMessage}"
-
-Task: Draft a concise, high-quality note that captures the key insight or summary the user wants to save.
-If the user is refining a previous draft, update it accordingly.
-
-Format your response exactly like this:
-
-DRAFT NOTE: [The note content here]
-
-Shall I save this note?`;
-         
-         const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-         
-         // Extract draft content for UI button
-         const draftMatch = response.response.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
-         const draftContent = draftMatch ? draftMatch[1].trim() : null;
-         
-         const result = { type: 'conversation', message: response.response };
-         
-         if (draftContent) {
-             result.draft = {
-                 content: draftContent,
-                 videoIds: context.items.filter(i => i.type === 'video').map(i => i.id)
-             };
-         }
-         
-         return result;
+         // Otherwise, delegate to _executeSaveNote
+         return await this._executeSaveNote(userMessage, context);
       }
       
       // 4. Delete Operations
@@ -714,6 +685,49 @@ Output Format:
     }
     
     return { type: 'exploration', message: 'Exploration type not recognized. Try "show unwatched videos" or "recommend something".' };
+  }
+
+  /**
+   * Execute Save Note Intent
+   * @param {string} userMessage 
+   * @param {Object} context
+   * @returns {Promise<Object>} NoteResult
+   */
+  async _executeSaveNote(userMessage, context) {
+    const history = context?.messages || [];
+    
+    // Generate a draft note based on conversation history
+    const prompt = `You are a research assistant. The user wants to save a note about the selected videos based on the conversation history.
+    
+History:
+${history.map(m => `${m.role}: ${m.content}`).join('\n')}
+
+User Request: "${userMessage}"
+
+Task: Draft a concise, high-quality note that captures the key insight or summary the user wants to save.
+
+Format your response exactly like this:
+
+DRAFT NOTE: [The note content here]
+
+Shall I save this note?`;
+    
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+    
+    // Extract draft content for UI button
+    const draftMatch = response.response.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
+    const draftContent = draftMatch ? draftMatch[1].trim() : null;
+    
+    const result = { type: 'conversation', message: response.response };
+    
+    if (draftContent) {
+        result.draft = {
+            content: draftContent,
+            videoIds: context.items.filter(i => i.type === 'video').map(i => i.id)
+        };
+    }
+    
+    return result;
   }
 
   /**
