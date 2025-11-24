@@ -784,6 +784,48 @@
     </div>
   </div>
 
+  <!-- Context Selector Modal -->
+  <div id="contextSelectorModal" class="context-modal">
+    <div class="context-modal-content">
+      <div class="context-header">
+        <div class="yt-shelf-flex yt-shelf-justify-between yt-shelf-items-center">
+          <h3 class="yt-shelf-text-lg yt-shelf-font-semibold">Add Context</h3>
+          <button class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" id="contextModalCloseBtn">✕</button>
+        </div>
+        
+        <div class="context-search-bar">
+          <span class="context-search-icon">🔍</span>
+          <input type="text" id="contextSearchInput" class="context-search-input" placeholder="Search videos by title or channel..." autocomplete="off">
+        </div>
+        
+        <div class="context-filters">
+          <button class="context-filter-btn active" data-filter="all">All</button>
+          <button class="context-filter-btn" data-filter="video">Videos</button>
+          <button class="context-filter-btn" data-filter="study">Studies</button>
+        </div>
+      </div>
+      
+      <div class="context-results">
+        <div id="contextResultsGrid" class="context-results-grid">
+          <!-- Results populated dynamically -->
+        </div>
+        <div id="contextEmptyState" class="empty-state" style="display: none;">
+          <div class="empty-state-icon">🔍</div>
+          <div>No matching items found</div>
+        </div>
+      </div>
+      
+      <div class="context-footer">
+        <div class="yt-shelf-text-sm yt-shelf-text-gray-600">
+          <span id="contextSelectedCount">0</span> items selected
+        </div>
+        <button id="contextAddBtn" class="yt-shelf-btn yt-shelf-btn--primary" disabled>
+          Add Selected
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Include Dependencies -->
   <script src="lib/marked.min.js"></script>
   <script src="lib/messaging.js"></script>

@@ -1,6 +1,7 @@
 import { ChatUI } from '../lib/ChatUI.js';
 import { ConversationManager } from '../lib/ConversationManager.js';
-// import { ChatService } from '../services/ChatService.js';
+import { VideoEntryRepository } from '../models/VideoEntryRepository.js';
+import { StudyRepository } from '../models/StudyRepository.js';
 import { escapeHtml } from './utils.js';
 
 export class ChatTab {
@@ -14,10 +15,17 @@ export class ChatTab {
     this.chatService = null;
     this.currentStreamingController = null;
     this.selectedContextItems = [];
+    
+    this.videoRepo = new VideoEntryRepository();
+    this.studyRepo = new StudyRepository();
+    this.contextModal = document.getElementById('contextSelectorModal');
+    this.tempSelectedItems = new Set(); // For modal selection state
+    this.tempItemData = {};
   }
 
   async init() {
     await this.initChatComponents();
+    this.setupContextModalListeners();
   }
 
   /**
@@ -49,53 +57,242 @@ export class ChatTab {
     }
   }
 
-  handleAddContext(item) {
-    // Check if already added
-    if (this.selectedContextItems.some(i => i.id === item.videoId || i.id === item.id)) {
-      return;
-    }
+  setupContextModalListeners() {
+    if (!this.contextModal) return;
 
-    // Normalize item
-    const contextItem = {
-      id: item.videoId || item.id,
-      title: item.title,
-      type: item.type || 'video',
-      summary: item.summary || item.chunkText || '',
-      channelTitle: item.channelTitle || '',
-      relevance: item.score || item.relevance || 1.0
+    const closeBtn = document.getElementById('contextModalCloseBtn');
+    const addBtn = document.getElementById('contextAddBtn');
+    const searchInput = document.getElementById('contextSearchInput');
+    const filterBtns = this.contextModal.querySelectorAll('.context-filter-btn');
+
+    const closeModal = () => {
+      this.contextModal.classList.remove('active');
+      this.tempSelectedItems.clear();
+      this.tempItemData = {};
+      if (searchInput) searchInput.value = '';
     };
 
-    this.selectedContextItems.push(contextItem);
-    this.renderContextChips();
-  }
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
 
-  handleRemoveContext(itemId) {
-    this.selectedContextItems = this.selectedContextItems.filter(i => i.id !== itemId);
-    this.renderContextChips();
-  }
-
-  handleClearContext() {
-    this.selectedContextItems = [];
-    this.renderContextChips();
-  }
-
-  renderContextChips() {
-    const container = document.getElementById('chat-context-chips');
-    if (container && this.chatUI) {
-      this.chatUI.renderContextChips(
-        container, 
-        this.selectedContextItems, 
-        (id) => this.handleRemoveContext(id),
-        () => this.handleClearContext(),
-        () => this.handleAddManualContext()
-      );
+    if (addBtn) {
+      addBtn.addEventListener('click', () => {
+        this.addSelectedItemsFromModal();
+        closeModal();
+      });
     }
+
+    // Search with debounce
+    let debounceTimer;
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          this.searchContextItems(e.target.value);
+        }, 300);
+      });
+    }
+
+    // Filter buttons
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        // Re-search with new filter
+        if (searchInput) {
+            this.searchContextItems(searchInput.value, btn.dataset.filter);
+        }
+      });
+    });
+    
+    // Close on click outside
+    this.contextModal.addEventListener('click', (e) => {
+        if (e.target === this.contextModal) {
+            closeModal();
+        }
+    });
   }
 
   handleAddManualContext() {
-    // Placeholder for future implementation
-    console.log('Manual context addition requested');
-    // Could show a toast or modal here later
+    if (this.contextModal) {
+      this.contextModal.classList.add('active');
+      const searchInput = document.getElementById('contextSearchInput');
+      if (searchInput) {
+        searchInput.focus();
+        this.searchContextItems('');
+      }
+      this.updateContextModalFooter();
+    }
+  }
+
+  async searchContextItems(query, filterType = 'all') {
+    const resultsGrid = document.getElementById('contextResultsGrid');
+    const emptyState = document.getElementById('contextEmptyState');
+    
+    if (!resultsGrid) return;
+
+    resultsGrid.innerHTML = '<div class="processing-indicator active"><div class="processing-spinner"></div><span>Searching...</span></div>';
+    if (emptyState) emptyState.style.display = 'none';
+
+    try {
+      let items = [];
+      
+      // Get videos
+      if (filterType === 'all' || filterType === 'video') {
+        if (!query) {
+          // Get recent videos
+          const result = await this.videoRepo.searchWithPagination({ 
+            limit: 20, 
+            sortBy: 'updatedAt', 
+            sortOrder: 'desc' 
+          });
+          items = result.items.map(item => ({ ...item, type: 'video' }));
+        } else {
+          const results = await this.videoRepo.search(query);
+          items = results.map(item => ({ ...item, type: 'video' }));
+        }
+      }
+
+      // Get studies
+      if (filterType === 'all' || filterType === 'study') {
+        try {
+          const allStudies = await this.studyRepo.getAll();
+          let studyItems = allStudies || [];
+          
+          if (query) {
+            const lowerQuery = query.toLowerCase();
+            studyItems = studyItems.filter(s => 
+              s.title.toLowerCase().includes(lowerQuery) || 
+              (s.tags && s.tags.some(t => t.toLowerCase().includes(lowerQuery)))
+            );
+          }
+          
+          // Map to common format
+          const mappedStudies = studyItems.map(s => ({
+            videoEntryId: s.studyId, // Use studyId as ID
+            youtubeId: s.studyId,    // Use studyId as ID (for consistency check)
+            title: s.title,
+            channelTitle: 'Study Document', // Label for UI
+            type: 'study',
+            aiInsights: { summary: s.content ? (s.content.substring(0, 150) + '...') : '' }
+          }));
+          
+          items = [...items, ...mappedStudies];
+        } catch (err) {
+          console.error('Failed to fetch studies:', err);
+        }
+      }
+      
+      this.renderContextSearchResults(items);
+    } catch (error) {
+      console.error('Search failed:', error);
+      resultsGrid.innerHTML = '<div class="error-message">Search failed</div>';
+    }
+  }
+
+  renderContextSearchResults(items) {
+    const resultsGrid = document.getElementById('contextResultsGrid');
+    const emptyState = document.getElementById('contextEmptyState');
+    
+    if (!resultsGrid) return;
+    resultsGrid.innerHTML = '';
+
+    if (items.length === 0) {
+      if (emptyState) emptyState.style.display = 'flex';
+      return;
+    }
+
+    if (emptyState) emptyState.style.display = 'none';
+
+    items.forEach(item => {
+      // Check if already in main context OR in temp selection
+      const isAlreadyInContext = this.selectedContextItems.some(i => i.id === item.youtubeId);
+      const isTempSelected = this.tempSelectedItems.has(item.videoEntryId);
+      const isSelected = isAlreadyInContext || isTempSelected;
+      
+      const card = document.createElement('div');
+      card.className = `context-item-card ${isSelected ? 'selected' : ''}`;
+      card.dataset.id = item.videoEntryId;
+      
+      // Determine status icon/text
+      let statusIcon = '';
+      if (isAlreadyInContext) statusIcon = '✓'; // Already added
+      else if (isTempSelected) statusIcon = '✓'; // Selected to add
+      
+      const isStudy = item.type === 'study';
+      const icon = isStudy ? '📖' : '🎥';
+      const typeLabel = isStudy ? 'Study' : 'Video';
+      
+      card.innerHTML = `
+        <div class="context-item-checkbox">
+          ${statusIcon}
+        </div>
+        <div class="context-item-content">
+          <div class="context-item-title">${escapeHtml(item.title)}</div>
+          <div class="context-item-meta">
+            <span class="context-item-type">
+              <span>${icon}</span> ${typeLabel}
+            </span>
+            <span>${escapeHtml(item.channelTitle)}</span>
+          </div>
+        </div>
+      `;
+
+      if (!isAlreadyInContext) {
+        card.addEventListener('click', () => {
+          this.toggleItemSelection(item, card);
+        });
+      } else {
+          card.style.opacity = '0.7';
+          card.style.cursor = 'default';
+          card.title = 'Already added to context';
+      }
+
+      resultsGrid.appendChild(card);
+    });
+  }
+
+  toggleItemSelection(item, cardElement) {
+    const id = item.videoEntryId;
+    
+    if (this.tempSelectedItems.has(id)) {
+      this.tempSelectedItems.delete(id);
+      delete this.tempItemData[id];
+      cardElement.classList.remove('selected');
+      cardElement.querySelector('.context-item-checkbox').textContent = '';
+    } else {
+      this.tempSelectedItems.add(id);
+      this.tempItemData[id] = item;
+      
+      cardElement.classList.add('selected');
+      cardElement.querySelector('.context-item-checkbox').textContent = '✓';
+    }
+    
+    this.updateContextModalFooter();
+  }
+
+  updateContextModalFooter() {
+    const countSpan = document.getElementById('contextSelectedCount');
+    const addBtn = document.getElementById('contextAddBtn');
+    
+    const count = this.tempSelectedItems.size;
+    if (countSpan) countSpan.textContent = count;
+    if (addBtn) addBtn.disabled = count === 0;
+  }
+
+  addSelectedItemsFromModal() {
+    this.tempSelectedItems.forEach(id => {
+      const item = this.tempItemData[id];
+      if (item) {
+        this.handleAddContext({
+          videoId: item.youtubeId, // For studies this is studyId
+          id: item.videoEntryId,   // For studies this is studyId
+          title: item.title,
+          channelTitle: item.channelTitle,
+          type: item.type || 'video',
+          summary: item.aiInsights?.summary || ''
+        });
+      }
+    });
   }
 
   handleStreamChunk(chunk) {
@@ -356,5 +553,48 @@ export class ChatTab {
   async handleRegenerateMessage(messageId) {
     console.log('Regenerate message:', messageId);
     // TODO: Implement regeneration logic
+  }
+
+  handleAddContext(item) {
+    // Check if already added
+    if (this.selectedContextItems.some(i => i.id === item.videoId || i.id === item.id)) {
+      return;
+    }
+
+    // Normalize item
+    const contextItem = {
+      id: item.videoId || item.id,
+      title: item.title,
+      type: item.type || 'video',
+      summary: item.summary || item.chunkText || '',
+      channelTitle: item.channelTitle || '',
+      relevance: item.score || item.relevance || 1.0
+    };
+
+    this.selectedContextItems.push(contextItem);
+    this.renderContextChips();
+  }
+
+  handleRemoveContext(itemId) {
+    this.selectedContextItems = this.selectedContextItems.filter(i => i.id !== itemId);
+    this.renderContextChips();
+  }
+
+  handleClearContext() {
+    this.selectedContextItems = [];
+    this.renderContextChips();
+  }
+
+  renderContextChips() {
+    const container = document.getElementById('chat-context-chips');
+    if (container && this.chatUI) {
+      this.chatUI.renderContextChips(
+        container, 
+        this.selectedContextItems, 
+        (id) => this.handleRemoveContext(id),
+        () => this.handleClearContext(),
+        () => this.handleAddManualContext()
+      );
+    }
   }
 }
