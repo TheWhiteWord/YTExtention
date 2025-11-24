@@ -76,10 +76,10 @@ export default class AnalysisPipeline {
 
   async _executeStandardDepth(topic, videoIds, onProgress, pipelineId, startTime) {
     const stages = [
-      { id: 'retrieval', name: 'Broad Retrieval', status: 'pending', progress: 0 },
-      { id: 'filtering', name: 'Relevance Filtering', status: 'pending', progress: 0 },
-      { id: 'focused', name: 'Focused Retrieval', status: 'pending', progress: 0 },
-      { id: 'synthesis', name: 'Synthesis', status: 'pending', progress: 0 }
+      { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
+      { id: 'filtering', label: 'Relevance Filtering', status: 'pending', progress: 0 },
+      { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
+      { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 }
     ];
 
     // Stage 1: Broad Retrieval
@@ -123,8 +123,8 @@ export default class AnalysisPipeline {
 
   async _executeQuickDepth(topic, videoIds, onProgress, pipelineId, startTime) {
     const stages = [
-      { id: 'retrieval', name: 'Broad Retrieval', status: 'pending', progress: 0 },
-      { id: 'synthesis', name: 'Synthesis', status: 'pending', progress: 0 }
+      { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
+      { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 }
     ];
 
     // Stage 1: Broad Retrieval
@@ -154,7 +154,7 @@ export default class AnalysisPipeline {
     Format as Markdown.
     `;
 
-    const response = await this.ollamaClient.generate(prompt);
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'quick', startTime);
 
     return {
@@ -170,12 +170,12 @@ export default class AnalysisPipeline {
 
   async _executeDeepDepth(topic, videoIds, onProgress, pipelineId, startTime) {
     const stages = [
-      { id: 'retrieval', name: 'Broad Retrieval', status: 'pending', progress: 0 },
-      { id: 'filtering', name: 'Relevance Filtering', status: 'pending', progress: 0 },
-      { id: 'focused', name: 'Focused Retrieval', status: 'pending', progress: 0 },
-      { id: 'deep_retrieval', name: 'Deep Retrieval', status: 'pending', progress: 0 },
-      { id: 'themes', name: 'Theme Organization', status: 'pending', progress: 0 },
-      { id: 'synthesis', name: 'Multi-pass Synthesis', status: 'pending', progress: 0 }
+      { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
+      { id: 'filtering', label: 'Relevance Filtering', status: 'pending', progress: 0 },
+      { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
+      { id: 'deep_retrieval', label: 'Deep Retrieval', status: 'pending', progress: 0 },
+      { id: 'themes', label: 'Theme Organization', status: 'pending', progress: 0 },
+      { id: 'synthesis', label: 'Multi-pass Synthesis', status: 'pending', progress: 0 }
     ];
 
     // Stage 1: Broad Retrieval
@@ -225,25 +225,27 @@ export default class AnalysisPipeline {
   }
 
   async _deepRetrieval(videoSections, topic) {
-    // Flatten all sections and verify relevance with LLM
-    // In a real implementation, we'd search for more chunks around these sections
-    // For now, we'll just use the sections we have but verify them individually
+    // Flatten all sections and chunks and verify relevance with LLM
     
-    const allChunks = videoSections.flatMap(v => v.sections.map(s => ({ ...s, videoTitle: v.video.title })));
+    const allItems = videoSections.flatMap(v => {
+        const sections = v.sections.map(s => ({ text: s.text, type: 'section', videoTitle: v.video.title }));
+        const chunks = v.chunks ? v.chunks.map(c => ({ text: c.transcriptText, type: 'chunk', videoTitle: v.video.title })) : [];
+        return [...sections, ...chunks];
+    });
     
     // Parallel verification (simulated batching)
-    const verifiedChunks = await Promise.all(allChunks.map(async (chunk) => {
+    const verifiedItems = await Promise.all(allItems.map(async (item) => {
       const prompt = `
       Topic: "${topic}"
-      Chunk: "${chunk.text}"
+      Content (${item.type}): "${item.text}"
       
-      Is this chunk highly relevant to the topic? Answer YES or NO.
+      Is this content highly relevant to the topic? Answer YES or NO.
       `;
-      const response = await this.ollamaClient.generate(prompt);
-      return response.response.toLowerCase().includes('yes') ? chunk : null;
+      const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+      return response.response.toLowerCase().includes('yes') ? item : null;
     }));
 
-    return verifiedChunks.filter(c => c !== null);
+    return verifiedItems.filter(c => c !== null);
   }
 
   async _organizeThemes(chunks, topic) {
@@ -256,7 +258,7 @@ export default class AnalysisPipeline {
     Return JSON: { "Theme Name": [chunk_indices] }
     `;
 
-    const response = await this.ollamaClient.generate(prompt, { format: 'json' });
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
     try {
       const mapping = JSON.parse(response.response);
       const themes = {};
@@ -281,7 +283,7 @@ export default class AnalysisPipeline {
       
       Write a detailed section about this theme.
       `;
-      const response = await this.ollamaClient.generate(prompt);
+      const response = await this.ollamaClient.generate('qwen3:4B', prompt);
       return `## ${theme}\n\n${response.response}`;
     }));
 
@@ -295,7 +297,7 @@ export default class AnalysisPipeline {
     Return the full markdown.
     `;
     
-    const response = await this.ollamaClient.generate(prompt);
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
     return response.response;
   }
 
@@ -307,9 +309,9 @@ export default class AnalysisPipeline {
     }
 
     const stages = [
-      { id: 'extract', name: 'Content Extraction', status: 'pending', progress: 0 },
-      { id: 'individual', name: 'Individual Analysis', status: 'pending', progress: 0 },
-      { id: 'synthesis', name: 'Comparative Synthesis', status: 'pending', progress: 0 }
+      { id: 'extract', label: 'Content Extraction', status: 'pending', progress: 0 },
+      { id: 'individual', label: 'Individual Analysis', status: 'pending', progress: 0 },
+      { id: 'synthesis', label: 'Comparative Synthesis', status: 'pending', progress: 0 }
     ];
 
     // Stage 1: Extract Content
@@ -356,10 +358,15 @@ export default class AnalysisPipeline {
     const relevantVideos = validVideos.map(v => ({ videoId: v.id, video: v }));
     const videoSections = await this._focusedRetrieval(relevantVideos, topic);
     
-    return videoSections.map(vs => ({
-      video: vs.video,
-      content: vs.sections.map(s => s.text).join('\n\n')
-    }));
+    return videoSections.map(vs => {
+      const sectionsText = vs.sections.map(s => `[Section]: ${s.text}`).join('\n\n');
+      const chunksText = vs.chunks ? vs.chunks.map(c => `[Transcript Quote]: ${c.transcriptText}`).join('\n\n') : '';
+      
+      return {
+        video: vs.video,
+        content: `${sectionsText}\n\n${chunksText}`
+      };
+    });
   }
 
   async _analyzeIndividual(videoContent, topic) {
@@ -372,7 +379,7 @@ export default class AnalysisPipeline {
     Analyze how this video approaches the topic. What are the key points and perspective?
     `;
     
-    const response = await this.ollamaClient.generate(prompt);
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
     return {
       videoTitle: videoContent.video.title,
       analysis: response.response
@@ -394,7 +401,7 @@ export default class AnalysisPipeline {
     4. Synthesis
     `;
     
-    const response = await this.ollamaClient.generate(prompt);
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
     return response.response;
   }
 
@@ -435,7 +442,7 @@ export default class AnalysisPipeline {
     Example: [1, 3, 5]
     `;
 
-    const response = await this.ollamaClient.generate(prompt, { format: 'json' });
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
     try {
       const indices = JSON.parse(response.response);
       return indices.map(i => candidates[i-1]).filter(c => c);
@@ -446,12 +453,9 @@ export default class AnalysisPipeline {
   }
 
   async _focusedRetrieval(relevantVideos, topic) {
-    // For each video, refine query and search sections
+    // For each video, refine query and search sections + chunks
     return Promise.all(relevantVideos.map(async (item) => {
-      // 1. Refine query (optional, or just use topic)
-      // For standard depth, we might just search chunks with the topic embedding
-      // But the spec says "Refine query for this video"
-      
+      // 1. Refine query
       const refinePrompt = `
       Topic: "${topic}"
       Video: "${item.video.title}"
@@ -461,30 +465,74 @@ export default class AnalysisPipeline {
       Return ONLY the query string.
       `;
       
-      const refinedQueryResponse = await this.ollamaClient.generate(refinePrompt);
+      const refinedQueryResponse = await this.ollamaClient.generate('qwen3:4B', refinePrompt);
       const refinedQuery = refinedQueryResponse.response.trim();
       
       const embedding = await this.embeddingService.generateEmbedding(refinedQuery);
-      // Search chunks for this video
-      const chunks = await this.transcriptChunkRepo.searchByEmbedding(embedding, {
-        videoId: item.videoId,
-        limit: 3
-      });
+      
+      // 2. Search Sections (Level 2)
+      // We need to search within item.video.sections
+      let topSections = [];
+      if (item.video.sections && item.video.sections.length > 0) {
+         // Calculate similarity for each section
+         const sectionsWithScore = item.video.sections.map(section => {
+             let score = 0;
+             if (section.embedding) {
+                 // Ensure embedding is Float32Array
+                 const sectionEmbedding = Array.isArray(section.embedding) ? new Float32Array(section.embedding) : section.embedding;
+                 score = this.embeddingStore.computeSimilarity(embedding, sectionEmbedding, true);
+             }
+             return { ...section, score };
+         });
+         sectionsWithScore.sort((a, b) => b.score - a.score);
+         topSections = sectionsWithScore.slice(0, 3);
+      }
+
+      // 3. Search Chunks (Level 3) - NEW
+      // Fetch all chunks for this video
+      let topChunks = [];
+      try {
+          const allChunks = await this.transcriptChunkRepo.getChunksByVideoId(item.videoId);
+          if (allChunks && allChunks.length > 0) {
+              // Filter chunks that have embeddings
+              const chunksWithEmbeddings = allChunks.filter(c => c.embedding);
+              
+              if (chunksWithEmbeddings.length > 0) {
+                  const chunksWithScore = chunksWithEmbeddings.map(chunk => {
+                      const chunkEmbedding = Array.isArray(chunk.embedding) ? new Float32Array(chunk.embedding) : chunk.embedding;
+                      const score = this.embeddingStore.computeSimilarity(embedding, chunkEmbedding, true);
+                      return { ...chunk, score };
+                  });
+                  chunksWithScore.sort((a, b) => b.score - a.score);
+                  topChunks = chunksWithScore.slice(0, 3);
+              }
+          }
+      } catch (e) {
+          console.warn(`Failed to fetch chunks for video ${item.videoId}`, e);
+      }
 
       return {
         videoId: item.videoId,
         video: item.video,
         refinedQuery,
-        sections: chunks
+        sections: topSections,
+        chunks: topChunks
       };
     }));
   }
 
   async _synthesizeSingle(videoSections, topic) {
     const context = videoSections.map(v => {
+      const sectionsText = v.sections.map(s => `- [Section] ${s.sectionTitle}: ${s.text}`).join('\n');
+      const chunksText = v.chunks.map(c => `- [Quote ${c.startTimestamp}s]: ${c.transcriptText}`).join('\n');
+      
       return `Video: ${v.video.title}
+      
       Relevant Sections:
-      ${v.sections.map(s => `- [${s.startTime}s]: ${s.text}`).join('\n')}
+      ${sectionsText}
+      
+      Specific Quotes (Evidence):
+      ${chunksText}
       `;
     }).join('\n\n');
 
@@ -499,7 +547,7 @@ export default class AnalysisPipeline {
     Format as Markdown.
     `;
 
-    const response = await this.ollamaClient.generate(prompt);
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
     return response.response;
   }
 
@@ -507,9 +555,9 @@ export default class AnalysisPipeline {
     const { domain } = params;
     
     const stages = [
-      { id: 'find', name: 'Domain Discovery', status: 'pending', progress: 0 },
-      { id: 'concepts', name: 'Concept Extraction', status: 'pending', progress: 0 },
-      { id: 'coverage', name: 'Coverage Analysis', status: 'pending', progress: 0 }
+      { id: 'find', label: 'Domain Discovery', status: 'pending', progress: 0 },
+      { id: 'concepts', label: 'Concept Extraction', status: 'pending', progress: 0 },
+      { id: 'coverage', label: 'Coverage Analysis', status: 'pending', progress: 0 }
     ];
 
     // Stage 1: Find Domain Videos
@@ -523,11 +571,16 @@ export default class AnalysisPipeline {
     this._updateStage(stages, 'concepts', 'in-progress', 0, 'Extracting concepts...', onProgress, pipelineId, 'gaps', depth, startTime);
     const allConcepts = await Promise.all(domainVideos.map(v => this._extractConcepts(v)));
     const uniqueConcepts = [...new Set(allConcepts.flat())];
-    this._updateStage(stages, 'concepts', 'completed', 100, `Extracted ${uniqueConcepts.length} concepts`, onProgress, pipelineId, 'gaps', depth, startTime);
+    
+    // Terminology Scan (Level 3)
+    // Verify if concepts are just mentioned or explained in depth
+    const verifiedConcepts = await this._scanTerminology(domainVideos, uniqueConcepts);
+    
+    this._updateStage(stages, 'concepts', 'completed', 100, `Extracted ${verifiedConcepts.length} concepts`, onProgress, pipelineId, 'gaps', depth, startTime);
 
     // Stage 3: Analyze Coverage
     this._updateStage(stages, 'coverage', 'in-progress', 0, 'Analyzing coverage...', onProgress, pipelineId, 'gaps', depth, startTime);
-    const coverage = await this._analyzeCoverage(uniqueConcepts, domain);
+    const coverage = await this._analyzeCoverage(verifiedConcepts, domain);
     this._updateStage(stages, 'coverage', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'gaps', depth, startTime);
 
     // Format content
@@ -579,7 +632,7 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     Example: ["React Hooks", "State Management", "Context API"]
     `;
 
-    const response = await this.ollamaClient.generate(prompt, { format: 'json' });
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
     try {
       return JSON.parse(response.response);
     } catch (e) {
@@ -605,7 +658,7 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     }
     `;
 
-    const response = await this.ollamaClient.generate(prompt, { format: 'json' });
+    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
     try {
       return JSON.parse(response.response);
     } catch (e) {
@@ -617,6 +670,41 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
         recommendations: "Analysis failed."
       };
     }
+  }
+
+  async _scanTerminology(videos, concepts) {
+    // For each concept, check if it appears in transcripts
+    // This is a simplified check. In a real system, we'd use embeddings or more complex matching.
+    
+    // Collect all transcript text from all videos
+    let fullTranscriptText = "";
+    for (const video of videos) {
+        try {
+            const chunks = await this.transcriptChunkRepo.getChunksByVideoId(video.videoEntryId);
+            if (chunks) {
+                fullTranscriptText += chunks.map(c => c.transcriptText).join(' ').toLowerCase() + " ";
+            }
+        } catch (e) {
+            // Ignore errors
+        }
+    }
+    
+    // Check each concept
+    return concepts.map(concept => {
+        const lowerConcept = concept.toLowerCase();
+        // Simple frequency check
+        const regex = new RegExp(`\\b${lowerConcept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
+        const matches = fullTranscriptText.match(regex);
+        const count = matches ? matches.length : 0;
+        
+        if (count > 5) {
+            return `${concept} (Deeply Covered)`;
+        } else if (count > 0) {
+            return `${concept} (Mentioned)`;
+        } else {
+            return concept; // Might be in summary but not transcript (hallucination or implicit)
+        }
+    });
   }
 
   _updateStage(stages, stageId, status, progress, details, onProgress, pipelineId, mode, depth, startTime) {

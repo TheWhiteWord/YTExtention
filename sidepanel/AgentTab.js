@@ -1,4 +1,5 @@
 import { ProgressTree } from '../lib/ProgressTree.js';
+import { escapeHtml } from './utils.js';
 
 export class AgentTab {
   constructor(sidePanel) {
@@ -96,7 +97,9 @@ export class AgentTab {
           this.displayAgentResult(response.result);
         }
       } else {
-        throw new Error(response.error?.message || 'Execution failed');
+        // Handle both object and string error formats
+        const errorMsg = typeof response.error === 'object' ? response.error?.message : response.error;
+        throw new Error(errorMsg || 'Execution failed');
       }
     } catch (error) {
       console.error('Agent execution error:', error);
@@ -109,20 +112,29 @@ export class AgentTab {
   handleAgentProgress(payload) {
     if (!this.progressTree) return;
     
-    const { stage, status, details, progress, stages } = payload;
+    // Handle payload from AnalysisPipeline (new format)
+    const stages = payload.allStages || payload.stages;
+    const currentStage = payload.currentStage;
     
-    // If stages definition provided, re-render tree
-    if (stages) {
-      this.progressTree.render(stages);
+    // Initial render or re-render if stages structure changes
+    // We check if the tree is empty or if the number of stages is different
+    // Ideally we should check IDs but length is a good proxy for now
+    if (stages && stages.length > 0) {
+      if (this.progressTree.stages.size === 0 || this.progressTree.stages.size !== stages.length) {
+        this.progressTree.render(stages);
+      }
     }
     
     // Update specific stage
-    if (stage) {
-      this.progressTree.updateStage(stage, status, details);
+    if (currentStage) {
+      this.progressTree.updateStage(currentStage.id, currentStage.status, currentStage.details);
+    } else if (payload.stage) {
+      // Fallback for legacy payload format
+      this.progressTree.updateStage(payload.stage, payload.status, payload.details);
     }
     
-    // Handle completion
-    if (status === 'complete' && payload.result) {
+    // Handle completion (if sent via progress, though usually via result)
+    if (payload.status === 'complete' && payload.result) {
       this.progressTree.setComplete();
       setTimeout(() => {
         this.displayAgentResult(payload.result);
@@ -130,8 +142,8 @@ export class AgentTab {
     }
     
     // Handle failure
-    if (status === 'error') {
-      this.progressTree.setFailed(details || 'Unknown error');
+    if (payload.status === 'error') {
+      this.progressTree.setFailed(payload.details || 'Unknown error');
     }
   }
 
@@ -178,6 +190,10 @@ export class AgentTab {
   }
 
   displayAgentResult(result) {
+    if (this.progressTree) {
+      this.progressTree.setComplete();
+    }
+
     const viewer = document.getElementById('agent-result-viewer');
     const tree = document.getElementById('agent-progress-tree');
     
@@ -188,17 +204,25 @@ export class AgentTab {
     viewer.classList.remove('hidden');
     viewer.style.display = 'block';
     
+    // Handle nested result structure from AnalysisPipeline
+    // Structure: { type, status, result: { title, content, sources, metadata } }
+    const data = result.result || result;
+    
+    // Extract stats
+    const sourceCount = data.stats?.sources || data.sources?.length || 0;
+    const duration = (data.stats?.duration || (data.metadata?.executionTime / 1000))?.toFixed(1) || 0;
+    
     // Render result
     viewer.innerHTML = `
       <div class="result-header" style="margin-bottom: var(--yt-shelf-space-3);">
-        <h3 style="margin: 0;">${this.sidePanel.escapeHtml(result.title || 'Analysis Result')}</h3>
+        <h3 style="margin: 0;">${escapeHtml(data.title || 'Analysis Result')}</h3>
         <div class="result-meta" style="font-size: var(--yt-shelf-font-size-xs); color: var(--yt-shelf-gray-600);">
-          <span>${result.stats?.sources || 0} sources</span> • 
-          <span>${result.stats?.duration || 0}s</span>
+          <span>${sourceCount} sources</span> • 
+          <span>${duration}s</span>
         </div>
       </div>
       <div class="result-content markdown-body" style="font-size: var(--yt-shelf-font-size-sm); line-height: 1.6;">
-        ${marked.parse(result.content || '')}
+        ${marked.parse(data.content || '')}
       </div>
       <div class="result-actions" style="margin-top: var(--yt-shelf-space-4); padding-top: var(--yt-shelf-space-3); border-top: 1px solid var(--yt-shelf-gray-100);">
         <button class="yt-shelf-btn yt-shelf-btn--primary" id="save-agent-result-btn">
@@ -212,11 +236,17 @@ export class AgentTab {
     
     const saveBtn = document.getElementById('save-agent-result-btn');
     if (saveBtn) {
-      saveBtn.onclick = () => this.saveAgentResultAsStudy(result);
+      saveBtn.onclick = () => this.saveAgentResultAsStudy(data);
     }
   }
 
   async saveAgentResultAsStudy(result) {
+    const saveBtn = document.getElementById('save-agent-result-btn');
+    if (saveBtn) {
+      saveBtn.textContent = 'Saving...';
+      saveBtn.disabled = true;
+    }
+
     try {
       const response = await this.sidePanel.sendMessage({
         kind: 'save-study',
@@ -224,17 +254,33 @@ export class AgentTab {
           title: result.title,
           content: result.content,
           type: 'agent_result',
-          metadata: result.metadata
+          metadata: result.metadata,
+          sourceVideoIds: result.sources || []
         }
       });
       
       if (response.success) {
         this.sidePanel.showSuccess('Study saved successfully!');
+        if (saveBtn) {
+          saveBtn.textContent = 'Study Saved';
+          saveBtn.style.backgroundColor = '#10b981'; // Success green
+          saveBtn.style.borderColor = '#10b981';
+          saveBtn.style.color = '#ffffff';
+          // Keep disabled to prevent duplicate saves
+        }
       } else {
         this.sidePanel.showError('Failed to save study');
+        if (saveBtn) {
+          saveBtn.textContent = 'Save as Study';
+          saveBtn.disabled = false;
+        }
       }
     } catch (error) {
       this.sidePanel.showError('Failed to save study: ' + error.message);
+      if (saveBtn) {
+        saveBtn.textContent = 'Save as Study';
+        saveBtn.disabled = false;
+      }
     }
   }
 

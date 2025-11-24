@@ -218,7 +218,9 @@ class YouTubeCollectionsBackground {
         collectionRepo: this.collectionRepo,
         connectionDiscovery: this.connectionDiscovery,
         ollamaClient: this.ollamaClient,
-        ragService: this.ragService
+        ragService: this.ragService,
+        embeddingService: this.embeddingService,
+        transcriptChunkRepo: this.transcriptChunkRepo
       });
       
       console.log('✅ Services initialized: EmbeddingService, PipelineOrchestrator');
@@ -1015,7 +1017,7 @@ class YouTubeCollectionsBackground {
           const { command } = message.payload;
           
           // Execute agent command with progress callback
-          const agentResult = await this.pipelineOrchestrator.executeAgentCommand(
+          const agentResult = await this.pipelineOrchestrator.executeAgent(
             command,
             (progress) => {
               // Send progress update back to sidepanel
