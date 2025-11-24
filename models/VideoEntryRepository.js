@@ -661,8 +661,21 @@ class VideoEntryRepository extends BaseRepository {
    * Update notes for a video entry
    * @param {string} videoEntryId 
    * @param {string} notes 
+   * @param {boolean} append - Whether to append to existing notes (default: true)
    */
-  async updateNotes(videoEntryId, notes) {
+  async updateNotes(videoEntryId, notes, append = true) {
+     if (append) {
+       const existing = await this.findById(videoEntryId);
+       if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
+       
+       const currentNotes = existing.userInputs?.notes || '';
+       const newNotes = currentNotes ? `${currentNotes}\n\n${notes}` : notes;
+       
+       return await this.update(videoEntryId, {
+         userInputs: { notes: newNotes }
+       });
+     }
+
      return await this.update(videoEntryId, {
        userInputs: { notes }
      });

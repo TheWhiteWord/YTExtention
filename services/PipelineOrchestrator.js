@@ -87,6 +87,15 @@ class PipelineOrchestrator {
       };
     }
 
+    // Handle explicit save confirmation command (internal)
+    if (userMessage.startsWith('/confirm-save-note')) {
+      return await this._executeSaveNoteConfirmation(userMessage, context);
+    }
+
+    if (userMessage.startsWith('/confirm-save-study')) {
+      return await this._executeSaveStudyConfirmation(userMessage, context);
+    }
+
     // Validate context items if present
     if (context && context.items) {
       for (const item of context.items) {
@@ -142,6 +151,87 @@ class PipelineOrchestrator {
           recoverable: false
         }
       };
+    }
+  }
+
+  /**
+   * Execute Save Note Confirmation
+   * @param {string} commandString 
+   * @param {Object} context 
+   */
+  async _executeSaveNoteConfirmation(commandString, context) {
+    try {
+      // Parse payload: /confirm-save-note JSON_PAYLOAD
+      const jsonStr = commandString.substring('/confirm-save-note'.length).trim();
+      if (!jsonStr) {
+        return { type: 'error', message: 'Invalid save command.' };
+      }
+
+      const payload = JSON.parse(jsonStr);
+      const { content, videoIds } = payload;
+
+      if (!content || !videoIds || videoIds.length === 0) {
+        return { type: 'error', message: 'Missing content or video IDs for note.' };
+      }
+
+      for (const id of videoIds) {
+        await this.videoEntryRepo.updateNotes(id, content);
+      }
+
+      return { 
+        type: 'crud', 
+        message: `✅ Saved note to ${videoIds.length} video(s).` 
+      };
+
+    } catch (error) {
+      console.error('Save note confirmation failed:', error);
+      return { type: 'error', message: 'Failed to save note.' };
+    }
+  }
+
+  /**
+   * Execute Save Study Confirmation
+   * @param {string} commandString 
+   * @param {Object} context 
+   */
+  async _executeSaveStudyConfirmation(commandString, context) {
+    try {
+      // Parse payload: /confirm-save-study JSON_PAYLOAD
+      const jsonStr = commandString.substring('/confirm-save-study'.length).trim();
+      if (!jsonStr) {
+        return { type: 'error', message: 'Invalid save command.' };
+      }
+
+      const payload = JSON.parse(jsonStr);
+      const { title, content, sourceVideoIds, tags } = payload;
+
+      if (!title || !content) {
+        return { type: 'error', message: 'Missing title or content for study.' };
+      }
+
+      const studyId = await this.studyRepo.create({
+        title,
+        content,
+        sourceVideoIds: sourceVideoIds || [],
+        tags: tags || ['chat-archive']
+      });
+
+      return {
+        type: 'save-study',
+        studyId,
+        message: `✅ Study created: "${title}"`,
+        cards: [{
+          type: 'study',
+          id: studyId,
+          title: title,
+          summary: 'Saved conversation study',
+          icon: '📄'
+        }]
+      };
+
+    } catch (error) {
+      console.error('Save study confirmation failed:', error);
+      return { type: 'error', message: 'Failed to save study.' };
     }
   }
 
@@ -278,20 +368,76 @@ class PipelineOrchestrator {
       }
       
       // 3. Notes Operations
-      if (lowerMsg.includes('note')) {
-         const noteContent = userMessage.replace(/update notes?:?/i, '').trim();
-         
-         if (!context || !context.items || context.items.length === 0) {
-          return { type: 'crud', message: 'Please select a video to update notes.' };
+      if (lowerMsg.includes('note') || lowerMsg.includes('save')) {
+         const history = context.messages || [];
+         const lastAiMessage = history.length > 0 && history[history.length - 1].role === 'assistant' 
+           ? history[history.length - 1].content 
+           : null;
+
+         // Check for confirmation of a draft
+         if (lastAiMessage && lastAiMessage.includes('DRAFT NOTE:')) {
+            // Check if user is confirming
+            const isConfirmation = /yes|save|confirm|ok|good|do it/i.test(userMessage);
+            
+            if (isConfirmation) {
+               // Extract the draft content from the last AI message
+               const draftMatch = lastAiMessage.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
+               if (draftMatch) {
+                  const noteContent = draftMatch[1].trim();
+                  
+                  if (!context || !context.items || context.items.length === 0) {
+                    return { type: 'crud', message: 'Please select a video to save the note to.' };
+                  }
+                  
+                  const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
+                  
+                  if (videoIds.length === 0) {
+                     return { type: 'crud', message: 'No videos selected in context.' };
+                  }
+                  
+                  for (const id of videoIds) {
+                    await this.videoEntryRepo.updateNotes(id, noteContent);
+                  }
+                  
+                  return { type: 'crud', message: `✅ Saved note to ${videoIds.length} video(s).` };
+               }
+            }
          }
          
-         const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
+         // Otherwise, generate a draft (or refine existing one)
+         // We need to ask the LLM to extract the insight
+         const prompt = `You are a research assistant. The user wants to save a note about the selected videos based on the conversation history.
          
-         for (const id of videoIds) {
-           await this.videoEntryRepo.updateNotes(id, noteContent);
+History:
+${history.map(m => `${m.role}: ${m.content}`).join('\n')}
+
+User Request: "${userMessage}"
+
+Task: Draft a concise, high-quality note that captures the key insight or summary the user wants to save.
+If the user is refining a previous draft, update it accordingly.
+
+Format your response exactly like this:
+
+DRAFT NOTE: [The note content here]
+
+Shall I save this note?`;
+         
+         const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+         
+         // Extract draft content for UI button
+         const draftMatch = response.response.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
+         const draftContent = draftMatch ? draftMatch[1].trim() : null;
+         
+         const result = { type: 'conversation', message: response.response };
+         
+         if (draftContent) {
+             result.draft = {
+                 content: draftContent,
+                 videoIds: context.items.filter(i => i.type === 'video').map(i => i.id)
+             };
          }
          
-         return { type: 'crud', message: `Updated notes for ${videoIds.length} video(s).` };
+         return result;
       }
       
       // 4. Delete Operations
@@ -528,26 +674,103 @@ Output Format:
       }
     }
     
-    if (!title) {
-      return { 
-        type: 'conversation', 
-        message: 'What should I title this study? Please specify a title (e.g., "save study as \'My Topic\'").' 
-      };
-    }
-    
     // Get messages from context
-    // Assuming context.messages is available from ChatUI
     const messages = context?.messages || [];
     
     if (messages.length === 0) {
       return { type: 'error', message: 'No conversation history to save.' };
     }
+
+    // If no title provided, ask for it (or generate one if we want to be smart, but let's stick to asking)
+    if (!title) {
+       // Actually, let's try to generate a title if missing, or just use "Untitled Study"
+       // But the user prompt says "What should I title this study?" is current behavior.
+       // Let's keep asking if it's completely missing, OR we can just draft it with a placeholder.
+       // Let's ask to be safe, as per original logic.
+       return { 
+        type: 'conversation', 
+        message: 'What should I title this study? Please specify a title (e.g., "save study as \'My Topic\'").' 
+      };
+    }
     
-    return await this._saveConversationAsStudy(messages, title, context);
+    return await this._draftConversationAsStudy(messages, title, context);
   }
 
   /**
-   * Save conversation as study
+   * Draft conversation as study (LLM generation)
+   * @param {Array} messages 
+   * @param {string} title 
+   * @param {Object} context
+   * @returns {Promise<Object>} StudyResult with draft
+   */
+  async _draftConversationAsStudy(messages, title, context) {
+    try {
+      // Extract source video IDs from context items
+      const sourceVideoIds = [];
+      if (context && context.items) {
+        for (const item of context.items) {
+          if (item.type === 'video') {
+            sourceVideoIds.push(item.id);
+          }
+        }
+      }
+      
+      // Prepare prompt for LLM
+      const historyText = messages.map(m => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
+      
+      const prompt = `You are an expert research assistant.
+The user wants to convert the following conversation into a structured study document titled "${title}".
+
+Conversation History:
+${historyText}
+
+Task:
+Create a comprehensive study document based on this conversation.
+Structure it with Markdown:
+1. # ${title}
+2. ## Executive Summary
+3. ## Key Concepts Discussed
+4. ## Analysis / Details
+5. ## Conclusions / Takeaways
+
+Do not include "User:" or "AI:" labels in the output. Make it read like a standalone article or report.
+Ensure it captures all the important insights from the chat.
+
+Output the study content directly.`;
+
+      const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+      const draftContent = response.response;
+
+      return {
+        type: 'conversation',
+        message: `I've drafted a study titled "**${title}**" based on our conversation.
+        
+You can review the draft below. If it looks good, click "Save Study".
+If you want to change something, just tell me (e.g., "Make the summary shorter" or "Add more details about X").`,
+        draft: {
+          type: 'study',
+          title: title,
+          content: draftContent,
+          sourceVideoIds: sourceVideoIds,
+          tags: ['chat-study']
+        }
+      };
+      
+    } catch (error) {
+      console.error('Failed to draft study:', error);
+      return {
+        type: 'error',
+        error: {
+          code: 'STUDY_DRAFT_FAILED',
+          message: `Failed to draft study: ${error.message}`,
+          recoverable: true
+        }
+      };
+    }
+  }
+
+  /**
+   * Save conversation as study (Legacy - kept for reference or fallback)
    * @param {Array} messages 
    * @param {string} title 
    * @param {Object} context
@@ -659,6 +882,7 @@ Output Format:
       const videoCards = videoResults.map(result => ({
         type: 'video',
         id: result.videoId,
+        videoId: result.videoId,
         title: result.videoTitle,
         relevance: result.score,
         summary: result.summary || result.description?.substring(0, 150) + '...',

@@ -45,7 +45,7 @@ export class ChatTab {
         onRegenerateMessage: (messageId) => this.handleRegenerateMessage(messageId),
         onAddContext: (item) => this.handleAddContext(item),
         inputElement: this.elements.chatInput,
-        onCommand: (cmd) => console.log('Command:', cmd)
+        onCommand: (cmd) => this.handleCommand(cmd)
       });
       
       // Initial render of context chips (empty state)
@@ -54,6 +54,63 @@ export class ChatTab {
       console.log('✅ Chat components initialized');
     } catch (error) {
       console.error('❌ Failed to initialize chat components:', error);
+    }
+  }
+
+  /**
+   * Handle commands from ChatUI (e.g., context selection, save confirmation)
+   */
+  async handleCommand(cmd) {
+    console.log('Handling command:', cmd);
+    
+    // Handle internal hidden commands directly
+    if (cmd.startsWith('/confirm-save-note') || cmd.startsWith('/confirm-save-study')) {
+      try {
+        // Execute directly via sidePanel message
+        const response = await this.sidePanel.sendMessage({
+          kind: 'execute-chat',
+          payload: {
+            message: cmd,
+            context: { items: [] } // Context not needed for confirmation as payload has IDs
+          },
+          source: 'sidepanel'
+        });
+        
+        if (response.success && response.result) {
+          // Show success message in chat
+          const successMsg = cmd.startsWith('/confirm-save-study') 
+             ? (response.result.message || '✅ Study saved successfully.')
+             : (response.result.message || '✅ Note saved successfully.');
+             
+          this.chatUI.renderMessageComplete(successMsg);
+        } else {
+          this.chatUI.showError('Error', 'Failed to save.');
+        }
+      } catch (error) {
+        console.error('Command execution failed:', error);
+        this.chatUI.showError('Error', 'Failed to execute command.');
+      }
+      return;
+    }
+
+    // Handle standard UI commands
+    if (cmd === '/context') {
+      this.handleAddManualContext();
+    } else if (cmd === '/clear-context') {
+      this.handleClearContext();
+    } else if (cmd === '/save-study') {
+      // Pre-fill input
+      this.elements.chatInput.value = '/save-study ';
+      this.elements.chatInput.focus();
+    } else if (cmd === '/help') {
+      // Show help message
+      this.chatUI.renderMessageComplete(`
+**Available Commands:**
+- \`/context\`: Open context selector
+- \`/clear-context\`: Clear all attached context
+- \`/save-study [title]\`: Save conversation as a study
+- \`/help\`: Show this help message
+      `);
     }
   }
 
@@ -331,7 +388,7 @@ export class ChatTab {
       const item = this.tempItemData[id];
       if (item) {
         this.handleAddContext({
-          videoId: item.youtubeId, // For studies/files this is ID
+          videoId: item.videoEntryId, // Use videoEntryId (UUID)
           id: item.videoEntryId,   // For studies/files this is ID
           title: item.title,
           channelTitle: item.channelTitle,
@@ -365,6 +422,48 @@ export class ChatTab {
     
     // Enable input
     this.setInputState(true);
+  }
+
+  /**
+   * Extract conversation history from DOM
+   * @returns {Array} Array of {role, content} objects
+   */
+  getConversationHistory() {
+    if (!this.elements.chatMessages) return [];
+    
+    const messages = [];
+    const messageElements = this.elements.chatMessages.querySelectorAll('.chat-message');
+    
+    // Get last 10 messages
+    const startIndex = Math.max(0, messageElements.length - 10);
+    
+    for (let i = startIndex; i < messageElements.length; i++) {
+      const el = messageElements[i];
+      const sender = el.getAttribute('data-sender');
+      const contentEl = el.querySelector('.message-content');
+      
+      if (sender && contentEl) {
+        // Clone to avoid modifying DOM
+        const clone = contentEl.cloneNode(true);
+        
+        // Remove progress indicators if any
+        const progress = clone.querySelector('.chat-progress');
+        if (progress) progress.remove();
+        
+        // Remove error messages
+        const error = clone.querySelector('.chat-message__error');
+        if (error) continue;
+
+        let text = clone.textContent.trim();
+        if (text) {
+          messages.push({
+            role: sender === 'user' ? 'user' : 'assistant',
+            content: text
+          });
+        }
+      }
+    }
+    return messages;
   }
 
   /**
@@ -407,7 +506,7 @@ export class ChatTab {
       // Gather context
       const context = {
         items: [...this.selectedContextItems],
-        messages: [] // TODO: Implement history
+        messages: this.getConversationHistory()
       };
 
       // Send message to background
@@ -439,7 +538,7 @@ export class ChatTab {
              this.currentStreamingController.appendChunk(result.message);
           }
           
-          this.currentStreamingController.finish(result.cards || []);
+          this.currentStreamingController.finish(result.cards || [], result.draft);
         }
         
         // Handle specific result types
@@ -507,7 +606,14 @@ export class ChatTab {
       // Get full video entry from repository
       const { VideoEntryRepository } = await import('../models/VideoEntryRepository.js');
       const videoRepo = new VideoEntryRepository();
-      const video = await videoRepo.findByYoutubeId(source.videoId);
+      
+      // Try finding by YouTube ID first
+      let video = await videoRepo.findByYoutubeId(source.videoId);
+      
+      // If not found, try finding by UUID (videoEntryId)
+      if (!video) {
+        video = await videoRepo.findById(source.videoId);
+      }
       
       if (!video) {
         console.error('Video not found:', source.videoId);

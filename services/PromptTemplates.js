@@ -263,12 +263,16 @@ Improved Tags:`;
   generateIntentClassificationPrompt(userMessage, context = {}) {
     const contextItems = context.items || [];
     const hasContext = contextItems.length > 0;
+    const history = context.messages || [];
+    const lastAiMessage = history.length > 0 && history[history.length - 1].role === 'assistant' 
+      ? history[history.length - 1].content 
+      : null;
     
     return `You are an intent classifier for a YouTube AI Assistant.
 Classify the user's message into exactly one of these categories:
 
 1. **retrieval**: User wants to find videos or studies (e.g., "find videos about X", "search for Y", "show me Z")
-2. **crud**: User wants to modify library data (e.g., "tag this as X", "delete this", "add to collection", "update notes")
+2. **crud**: User wants to modify library data (e.g., "tag this as X", "delete this", "add to collection", "update notes", "save this note")
 3. **exploration**: User wants to explore the library (e.g., "what have I watched?", "recommend something", "what am I missing?")
 4. **save-study**: User explicitly wants to save the current conversation as a study (e.g., "save this as a study", "create a study from this")
 5. **conversation**: General chat, questions about attached context, or anything else (e.g., "explain this", "how does X work?", "hello")
@@ -276,10 +280,12 @@ Classify the user's message into exactly one of these categories:
 **Context**:
 - Attached Items: ${hasContext ? `${contextItems.length} items` : 'None'}
 - User Message: "${userMessage}"
+${lastAiMessage ? `- Last AI Message: "${lastAiMessage.slice(0, 200)}..."` : ''}
 
 **Rules**:
 - If the user asks to "find", "search", "show", "get" videos/content -> **retrieval**
 - If the user asks to "tag", "delete", "add to", "remove", "update" -> **crud**
+- If the user confirms a pending action (e.g., "yes", "save it", "do it") after the AI proposed a change -> **crud**
 - If the user asks about "unwatched", "stats", "recommendations", "gaps" -> **exploration**
 - If the user explicitly says "save study" or "create study" -> **save-study**
 - If the user asks a question about the content of attached videos -> **conversation**
