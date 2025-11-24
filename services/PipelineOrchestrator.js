@@ -1,4 +1,8 @@
 import { PromptTemplates } from './PromptTemplates.js';
+import ChatPipeline from './pipelines/ChatPipeline.js';
+import AnalysisPipeline from './pipelines/AnalysisPipeline.js';
+import ConnectionsPipeline from './pipelines/ConnectionsPipeline.js';
+import TimelinePipeline from './pipelines/TimelinePipeline.js';
 
 /**
  * PipelineOrchestrator.js
@@ -16,6 +20,8 @@ class PipelineOrchestrator {
    * @param {Object} dependencies.connectionDiscovery - For recommendations
    * @param {Object} dependencies.ollamaClient - For LLM calls
    * @param {Object} dependencies.ragService - For prompt building (simplified)
+   * @param {Object} dependencies.embeddingService - For embedding generation (needed for pipelines)
+   * @param {Object} dependencies.transcriptChunkRepo - For chunk retrieval (needed for pipelines)
    */
   constructor(dependencies) {
     this.embeddingStore = dependencies.embeddingStore;
@@ -25,7 +31,35 @@ class PipelineOrchestrator {
     this.connectionDiscovery = dependencies.connectionDiscovery;
     this.ollamaClient = dependencies.ollamaClient;
     this.ragService = dependencies.ragService;
+    this.embeddingService = dependencies.embeddingService;
+    this.transcriptChunkRepo = dependencies.transcriptChunkRepo;
     this.promptTemplates = new PromptTemplates();
+
+    // Initialize pipelines
+    this.chatPipeline = new ChatPipeline({
+      ragService: this.ragService,
+      ollamaClient: this.ollamaClient
+    });
+
+    this.analysisPipeline = new AnalysisPipeline({
+      embeddingStore: this.embeddingStore,
+      embeddingService: this.embeddingService,
+      videoEntryRepo: this.videoEntryRepo,
+      transcriptChunkRepo: this.transcriptChunkRepo,
+      ollamaClient: this.ollamaClient
+    });
+
+    this.connectionsPipeline = new ConnectionsPipeline({
+      connectionDiscovery: this.connectionDiscovery,
+      videoEntryRepo: this.videoEntryRepo
+    });
+
+    this.timelinePipeline = new TimelinePipeline({
+      embeddingStore: this.embeddingStore,
+      connectionDiscovery: this.connectionDiscovery,
+      videoEntryRepo: this.videoEntryRepo,
+      ollamaClient: this.ollamaClient
+    });
 
     if (!this.embeddingStore || !this.videoEntryRepo || !this.studyRepo || !this.ollamaClient || !this.ragService) {
       console.warn('PipelineOrchestrator: Missing dependencies', dependencies);
@@ -90,11 +124,7 @@ class PipelineOrchestrator {
 
         case 'conversation':
         default:
-          // TODO: Integrate ChatPipeline for conversation
-          return { 
-            type: 'conversation', 
-            message: 'Conversation pipeline not yet connected in Orchestrator.' 
-          };
+          return await this.chatPipeline.execute(userMessage, context, onStream);
       }
     } catch (error) {
       console.error('Pipeline execution failed:', error);
@@ -711,13 +741,16 @@ Output Format:
       // 2. Execute specific pipeline
       switch (command) {
         case 'analyze':
-          return await this._executeAnalyzePipeline(parameters, depth, onProgress);
+          return await this.analysisPipeline.execute('analyze', { ...parameters, depth }, onProgress);
         case 'compare':
-          return await this._executeComparePipeline(parameters, depth, onProgress);
-        case 'timeline':
-          return await this._executeTimelinePipeline(parameters, depth, onProgress);
+          return await this.analysisPipeline.execute('compare', { ...parameters, depth }, onProgress);
         case 'gaps':
-          return await this._executeGapsPipeline(parameters, depth, onProgress);
+          // Gaps uses 'domain' parameter but parseCommand returns 'topic'. Map it.
+          return await this.analysisPipeline.execute('gaps', { domain: parameters.topic, depth }, onProgress);
+        case 'connections':
+          return await this.connectionsPipeline.execute(parameters.videoId, onProgress);
+        case 'timeline':
+          return await this.timelinePipeline.execute(parameters.topic, onProgress);
         default:
           return {
             status: 'failed',
@@ -760,50 +793,6 @@ Output Format:
         }
       };
     }
-  }
-
-  async _executeAnalyzePipeline(params, depth, onProgress) {
-    // Stub implementation for now
-    const stages = [
-      { id: 'init', label: 'Initialization' },
-      { id: 'retrieval', label: 'Knowledge Retrieval' },
-      { id: 'analysis', label: 'Content Analysis' },
-      { id: 'synthesis', label: 'Report Synthesis' }
-    ];
-    
-    if (onProgress) onProgress({ stages });
-    if (onProgress) onProgress({ stage: 'init', status: 'complete' });
-    
-    if (onProgress) onProgress({ stage: 'retrieval', status: 'processing', details: `Searching for "${params.topic}"...` });
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    if (onProgress) onProgress({ stage: 'retrieval', status: 'complete', details: 'Found 5 relevant videos' });
-
-    if (onProgress) onProgress({ stage: 'analysis', status: 'processing', details: 'Analyzing content...' });
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    if (onProgress) onProgress({ stage: 'analysis', status: 'complete' });
-
-    if (onProgress) onProgress({ stage: 'synthesis', status: 'processing', details: 'Generating report...' });
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    if (onProgress) onProgress({ stage: 'synthesis', status: 'complete' });
-
-    return {
-      title: `Analysis: ${params.topic}`,
-      content: `# Analysis of ${params.topic}\n\nThis is a simulated analysis result for the topic "${params.topic}".\n\n## Key Findings\n- Finding 1\n- Finding 2\n\n## Sources\n- Video A\n- Video B`,
-      stats: { sources: 5, duration: 3.5 },
-      metadata: { depth, topic: params.topic }
-    };
-  }
-
-  async _executeComparePipeline(params, depth, onProgress) {
-     throw new Error("Compare pipeline not implemented yet");
-  }
-
-  async _executeTimelinePipeline(params, depth, onProgress) {
-     throw new Error("Timeline pipeline not implemented yet");
-  }
-
-  async _executeGapsPipeline(params, depth, onProgress) {
-     throw new Error("Gaps pipeline not implemented yet");
   }
 
   /**
