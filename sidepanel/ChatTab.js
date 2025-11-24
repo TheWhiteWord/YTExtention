@@ -83,9 +83,16 @@ export class ChatTab {
         container, 
         this.selectedContextItems, 
         (id) => this.handleRemoveContext(id),
-        () => this.handleClearContext()
+        () => this.handleClearContext(),
+        () => this.handleAddManualContext()
       );
     }
+  }
+
+  handleAddManualContext() {
+    // Placeholder for future implementation
+    console.log('Manual context addition requested');
+    // Could show a toast or modal here later
   }
 
   handleStreamChunk(chunk) {
