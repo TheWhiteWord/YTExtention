@@ -69,8 +69,14 @@ export class AgentTab {
     // Hide result, show progress
     const viewer = document.getElementById('agent-result-viewer');
     const tree = document.getElementById('agent-progress-tree');
-    if (viewer) viewer.classList.add('hidden');
-    if (tree) tree.classList.remove('hidden');
+    if (viewer) {
+      viewer.classList.add('hidden');
+      viewer.style.display = 'none';
+    }
+    if (tree) {
+      tree.classList.remove('hidden');
+      tree.style.display = 'block';
+    }
     
     // Initialize progress tree with generic starting state
     if (this.progressTree) {
@@ -243,8 +249,8 @@ export class AgentTab {
         <button class="yt-shelf-btn yt-shelf-btn--primary" id="save-agent-result-btn">
           Save as Study
         </button>
-        <button class="yt-shelf-btn yt-shelf-btn--secondary" onclick="document.getElementById('agent-result-viewer').classList.add('hidden'); document.getElementById('agent-progress-tree').classList.remove('hidden');">
-          Back
+        <button class="yt-shelf-btn yt-shelf-btn--secondary" id="agent-result-clear-btn">
+          Clear
         </button>
       </div>
     `;
@@ -252,6 +258,28 @@ export class AgentTab {
     const saveBtn = document.getElementById('save-agent-result-btn');
     if (saveBtn) {
       saveBtn.onclick = () => this.saveAgentResultAsStudy(data);
+    }
+
+    const clearBtn = document.getElementById('agent-result-clear-btn');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        const viewer = document.getElementById('agent-result-viewer');
+        const tree = document.getElementById('agent-progress-tree');
+        const input = document.getElementById('agent-input');
+        
+        if (viewer) {
+          viewer.classList.add('hidden');
+          viewer.style.display = 'none';
+          viewer.innerHTML = '';
+        }
+        if (tree) {
+          tree.classList.add('hidden');
+          tree.style.display = 'none';
+        }
+        if (input) {
+          input.value = '';
+        }
+      });
     }
   }
 

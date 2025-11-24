@@ -461,21 +461,24 @@
             </div>
           </div>
 
-          <!-- Progress Tree Container -->
-          <div id="agent-progress-tree" class="agent-progress-tree" style="padding: var(--yt-shelf-space-3);">
-            <!-- Progress tree will be rendered here -->
-          </div>
+          <!-- Scrollable Content Area -->
+          <div class="agent-content-area">
+            <!-- Progress Tree Container -->
+            <div id="agent-progress-tree" class="agent-progress-tree">
+              <!-- Progress tree will be rendered here -->
+            </div>
 
-          <!-- Result Viewer Container -->
-          <div id="agent-result-viewer" class="agent-result-viewer hidden" style="padding: var(--yt-shelf-space-3); display: none;">
-            <!-- Results will be rendered here -->
+            <!-- Result Viewer Container -->
+            <div id="agent-result-viewer" class="agent-result-viewer hidden" style="display: none;">
+              <!-- Results will be rendered here -->
+            </div>
           </div>
 
           <!-- Context Chips Container -->
           <div id="agent-context-chips" class="context-chips-container"></div>
 
           <!-- Command Input Container -->
-          <div class="agent-input-container" style="padding: var(--yt-shelf-space-3); border-top: 1px solid var(--yt-shelf-gray-100); margin-top: auto;">
+          <div class="agent-input-container" style="padding: var(--yt-shelf-space-3); border-top: 1px solid var(--yt-shelf-gray-100);">
             <div class="agent-input-wrapper" style="display: flex; gap: var(--yt-shelf-space-2);">
               <select id="agent-depth-selector" class="yt-shelf-select" style="width: auto; padding-right: 25px; flex-shrink: 0;" title="Analysis Depth">
                 <option value="quick">Quick</option>

@@ -79,7 +79,8 @@ export default class AnalysisPipeline {
       { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
       { id: 'filtering', label: 'Relevance Filtering', status: 'pending', progress: 0 },
       { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
-      { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 }
+      { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 },
+      { id: 'tagging', label: 'Tag Generation', status: 'pending', progress: 0 }
     ];
 
     // Stage 1: Broad Retrieval
@@ -111,7 +112,9 @@ export default class AnalysisPipeline {
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'standard', startTime);
 
     // Stage 5: Tag Generation
+    this._updateStage(stages, 'tagging', 'in-progress', 0, 'Generating tags...', onProgress, pipelineId, 'analyze', 'standard', startTime);
     const tags = await this._generateTags(topic, content);
+    this._updateStage(stages, 'tagging', 'completed', 100, `Generated ${tags.length} tags`, onProgress, pipelineId, 'analyze', 'standard', startTime);
 
     return {
       title: `Analysis: ${topic}`,
