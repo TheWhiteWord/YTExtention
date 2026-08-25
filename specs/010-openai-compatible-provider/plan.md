@@ -1,0 +1,125 @@
+# Implementation Plan: OpenAI-Compatible Provider Layer
+
+**Feature Branch**: `010-openai-compatible-provider`
+**Spec**: [spec.md](./spec.md)
+**Created**: 2026-08-25
+**Status**: Draft
+
+> This plan translates the spec into a phased build. Each phase names its
+> falsification test. Detail exists only where the thinking is done.
+
+---
+
+## Current State (code survey, 2026-08-25)
+
+| Fact | Evidence | Consequence |
+|---|---|---|
+| All HTTP funnels through one client with 5 methods | `services/OllamaAPIClient.js`: `getTags`, `generate`, `embeddings`, `chat`, `isAvailable`; singleton `ollamaClient` imported by ~10 files | Swap the protocol inside the client; callers change little |
+| `chat()` already speaks OpenAI tool-call shapes | options.tools documented as "OpenAI-compatible format" | Pipelines need near-zero changes for chat |
+| `generate()` and `embeddings()` use Ollama-native payloads | `/api/generate` `{model, prompt, options.num_predict}`; `/api/embeddings` `{model, prompt}` | These two methods get rewritten to `/v1/chat/completions` + `/v1/embeddings` |
+| Model names per task are hardcoded | `AIConfiguration.js` `models.summary.preferred = 'qwen3:4B'` etc., consumed by `AIModelSelector` | Task routing must resolve against the profile's selected model(s), not a fixed name |
+| No AI connection UI exists | URL lives only in code; `SettingsTab` handles content preferences only, prefs round-trip via background `get-preferences` | New connection section in Settings + new preference keys |
+| Ollama-specific UI strings and flows | "Powered by Ollama", "Chat requires Ollama" notice, Ollama Setup Guide modal, `AIStatusManager` heartbeat in background.js | Copy becomes preset-aware; detection stack gated behind Ollama preset |
+
+## Target Architecture
+
+```
+sidepanel/SettingsTab ──► provider profile {preset, baseUrl, apiKey?, model, embedModel}
+        │                          stored in chrome.storage via background
+        ▼
+services/AIConfiguration ── resolves ACTIVE PROFILE (defaults if unset)
+        │
+        ▼
+services/AIClient (replaces OllamaAPIClient; same 5-method surface)
+        │   ├─ chat()       → POST {base}/v1/chat/completions
+        │   ├─ generate()   → POST {base}/v1/chat/completions (single-user-message wrapper)
+        │   ├─ embeddings() → POST {base}/v1/embeddings
+        │   ├─ listModels() → GET  {base}/v1/models
+        │   └─ isAvailable(){base}/v1/models HEAD/GET probe
+        ▼
+All pipelines/services (imports unchanged except module path)
+```
+
+**Presets** (constants module): `toolbox` (`http://127.0.0.1:8000/v1`), `ollama`
+(`http://127.0.0.1:11434/v1`), `lmstudio` (`http://127.0.0.1:1234/v1`), `custom`
+(all fields blank). Preset fills fields; fields stay editable. Only the `ollama`
+preset carries `enhancedDetection: true`.
+
+**Auth header rule**: `Authorization: Bearer <key>` sent only when apiKey is set.
+Local endpoints unaffected.
+
+---
+
+## Phases
+
+### P1 — Profile storage & configuration resolution ☐
+Provider profile type + storage read/write through background messaging;
+`AIConfiguration` resolves the active profile over defaults; silent migration maps
+existing installs onto the `ollama` preset (FR-9).
+**Falsification test**: fresh install with no stored profile behaves exactly as
+today against a running Ollama; after writing a Toolbox profile, config getters
+return Toolbox values.
+
+### P2 — Universal client ☐
+New `AIClient` with the same method signatures as `OllamaAPIClient`; Ollama-native
+payloads replaced by OpenAI-compatible ones; auth header rule; timeout/retry logic
+carried over unchanged.
+**Falsification test**: live calls against Toolbox (`127.0.0.1:8000/v1`) succeed
+for chat, generate-equivalent, embeddings, model list — verified with real requests,
+not mocks.
+
+### P3 — Caller migration ☐
+Re-point imports from `OllamaAPIClient` to `AIClient` (archive/ modules keep old
+path); `AIModelSelector` resolves task preferences against the active profile's
+model instead of hardcoded names; delete nothing yet.
+**Falsification test**: grep proves no non-archive file imports OllamaAPIClient;
+existing unit/integration suites still pass.
+
+### P4 — Settings UI & permissions ☐
+Connection section in SettingsTab: preset dropdown, base URL, API key (password
+field), model picker fed by `listModels()` with manual-entry fallback, embeddings
+model field (optional, server-default when blank). Manifest gains
+`optional_host_permissions: ["http://*/*", "https://*/*"]`; runtime permission
+request on connecting to a new origin (FR-6). API key stored via chrome.storage
+only, never logged (FR-7).
+**Falsification test**: load unpacked, configure Toolbox from scratch through the
+UI only — no manual storage edits.
+
+### P5 — Detection gating & copy sweep ☐
+`OllamaDetection`/status stack runs only under the `ollama` preset; other presets
+get reachability + model-list health. Strings updated: "Chat requires an AI
+connection", setup modal shown per-preset (Ollama guide only for ollama preset;
+generic "endpoint unreachable" guidance otherwise). Embedding degradation message
+when embeddings fail on the active endpoint (FR-8).
+**Falsification test**: with Toolbox selected, no Ollama health checks fire
+(network log); unreachable-endpoint state shows generic guidance, not the Ollama
+setup guide.
+
+### P6 — End-to-end verification & cleanup ☐
+Full journey: save video → summary → semantic search → chat, twice (Toolbox, then
+cloud or LM Studio if available). Then cleanup: move `OllamaAPIClient.js` to
+`services/archive/`, update `manifest.json` host_permissions (drop fixed
+`127.0.0.1:11434`, keep youtube), record measured results in this file.
+**Falsification test**: the spec's Success Criteria 1–4 each demonstrated once.
+
+---
+
+## Checkpoints
+
+| After | Stop and reassess if |
+|---|---|
+| P2 | Toolbox rejects any payload shape — protocol assumptions wrong, revisit before migrating callers |
+| P4 | Runtime permission flow blocks service-worker fetches — Chrome may require different permission strategy |
+| P6 | Embedding dimension mismatch vs existing IndexedDB vectors — reindex strategy needed (out of scope unless hit) |
+
+## Commitment Horizon
+
+P1–P3 are committed. P4–P6 proceed in order but dissolve or reshape if earlier
+phases teach something (e.g. if P2 reveals Toolbox-only request quirks, P2 grows
+and P5 shrinks). Nothing beyond P6 is implied.
+
+## Out of Scope (forward references)
+
+- Toolbox extended controls (thinking mode/budget, preset profiles) — see spec 🔭 note
+- Multiple saved profiles with quick switching — deferred until single-profile ships
+- Re-indexing existing embedding vectors across providers — only if checkpoint P6 triggers it
