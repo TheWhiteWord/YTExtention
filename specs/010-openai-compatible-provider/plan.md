@@ -66,13 +66,27 @@ call (no persistence within a context) — fixed to module-level store before co
 before/after change; pre-existing failures are environmental (suites fetch live
 Ollama) or stale assertions from October — filed for later triage, not 010 work.
 
-### P2 — Universal client ☐
+### P2 — Universal client ☑
 New `AIClient` with the same method signatures as `OllamaAPIClient`; Ollama-native
 payloads replaced by OpenAI-compatible ones; auth header rule; timeout/retry logic
-carried over unchanged.
-**Falsification test**: live calls against Toolbox (`127.0.0.1:8000/v1`) succeed
-for chat, generate-equivalent, embeddings, model list — verified with real requests,
-not mocks.
+carried over and capped.
+**Falsification test**: ☑ PASSED — live calls against Toolbox (`127.0.0.1:8000/v1`)
+succeeded for model list (10 models), chat, generate-equivalent, embeddings
+(768 dims, `embedding` model), availability probe. 26 offline stub-based assertions
+also pass.
+**Defects found during verification**:
+1. Thinking-model trap: qwen3.5 defaults to reasoning; without a control the token
+   budget burns in `reasoning_content` and content comes back empty. Toolbox-only
+   `thinking_mode` param added behind `_providerExtras()` preset gate, defaulting
+   to `'off'`; callers opt in with `thinkingMode:'on'`. Strict endpoints (OpenAI)
+   reject unknown fields — extras must never be sent unconditionally.
+2. Retry loop treated its own non-retriable HTTP errors as network failures and
+   retried 400s up to the cap; fixed with an explicit fatal-error flag.
+3. Initial retry used the global reconnect counter (`maxConsecutiveFailures=10`),
+   far too high for request-scoped retries; capped at 2.
+**Model policy note**: profile default workhorse set to `qwen-4b` per user decision
+(summaries require ≥4B class); one-model resolution keeps VRAM-light behaviour,
+per-task overrides remain possible later inside `resolveTaskModel`.
 
 ### P3 — Caller migration ☐
 Re-point imports from `OllamaAPIClient` to `AIClient` (archive/ modules keep old
