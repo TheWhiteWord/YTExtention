@@ -145,6 +145,25 @@ will need changes. (Experiment candidate noted by user: 0.8B for tags.)
 Default workhorse guidance for the Toolbox preset: `qwen-4b` (Q8_0, small tier).
 Embeddings resolve separately via `embedModel`.
 
+## Thinking Control Policy (decision, 2026-08-25)
+
+The OpenAI-compatible protocol defines no thinking control; conventions live at
+three layers (middleware-specific, engine chat-template kwargs, vendor-specific).
+The extension standardises on the **portable convention shared by llama.cpp
+llama-server and vLLM**: `chat_template_kwargs: {"enable_thinking": bool}`.
+
+- Applied to **local presets only** (`toolbox`, `ollama`, `lmstudio`) — strict
+  cloud APIs reject unknown body fields, and `custom` is indistinguishable from
+  a cloud URL, so it sends nothing.
+- Defaults to **disabled** on local presets: thinking models otherwise burn the
+  token budget in reasoning content and return empty content (empirically
+  verified on qwen3.5). Callers opt in per call with `thinkingMode: 'on'`.
+- Toolbox's own `thinking_mode` param is NOT used — the template-kwarg mechanism
+  passes through Toolbox→llama-swap→llama-server unchanged (verified live both
+  ways), keeping the app provider-generic rather than shaped around one stack.
+- Verified live through the full local chain: default-off answers directly;
+  opt-in thinks and still delivers content.
+
 ## Success Criteria
 
 1. Chat, Analysis, Connections, Timeline all function against a Toolbox-style

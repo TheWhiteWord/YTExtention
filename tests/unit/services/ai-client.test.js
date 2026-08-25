@@ -100,20 +100,23 @@ class AIClientTestSuite {
   }
 
   async test_providerExtrasGating() {
-    // Toolbox preset gets thinking_mode; custom preset must NOT
+    // Local presets carry the portable thinking control (llama.cpp/vLLM
+    // chat-template kwargs); cloud-ish custom preset must NOT
     this.responses.set('chat/completions', () => ({ status: 200, json: { choices: [{ message: { content: 'x' } }] } }));
 
     const toolbox = this.clientWith(TOOLBOX_PROFILE);
     await toolbox.chat('m', [], {});
-    this.assert('toolbox default thinking_mode off', this.lastRequest().body.thinking_mode === 'off');
+    this.assert('local preset defaults enable_thinking false',
+      this.lastRequest().body.chat_template_kwargs?.enable_thinking === false);
 
     const cloud = this.clientWith(CLOUD_PROFILE);
     await cloud.chat('gpt-x', [], {});
-    this.assert('custom preset sends no thinking_mode', this.lastRequest().body.thinking_mode === undefined);
+    this.assert('custom preset sends no template kwargs',
+      this.lastRequest().body.chat_template_kwargs === undefined);
 
     const t2 = this.clientWith(TOOLBOX_PROFILE);
     await t2.chat('m', [], { thinkingMode: 'on' });
-    this.assert('explicit opt-in passes through', this.lastRequest().body.thinking_mode === 'on');
+    this.assert('explicit opt-in enables thinking', this.lastRequest().body.chat_template_kwargs?.enable_thinking === true);
   }
 
   async test_generateWrapper() {

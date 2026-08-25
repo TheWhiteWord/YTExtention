@@ -111,23 +111,29 @@ class AIClient {
   }
 
   /**
-   * Provider-specific body extensions, applied ONLY for presets that declare
-   * them (strict endpoints like OpenAI reject unknown fields with 400).
+   * Thinking control via the portable convention shared by llama.cpp
+   * llama-server and vLLM: chat template kwargs. Applies to LOCAL presets
+   * only — strict cloud APIs reject unknown body fields with 400, and the
+   * custom preset is indistinguishable from a cloud URL, so it stays clean.
+   *
+   * Defaults to disabled for local presets: thinking models otherwise burn
+   * the token budget in reasoning_content and return empty content
+   * (verified on qwen3.5 via Toolbox→llama-swap→llama-server).
+   * Callers opt in per call with options.thinkingMode.
    * @param {Object} profile - active profile
    * @param {Object} options - call options
    * @returns {Object} extra body fields (may be empty)
    */
   _providerExtras(profile, options) {
-    switch (profile.preset) {
-      case 'toolbox':
-        // Toolbox family policy control; 'auto'|'on'|'off'.
-        // Defaults to 'off': thinking models otherwise burn the token budget
-        // in reasoning_content and return empty content (verified on qwen3.5).
-        // Callers opt in per call with options.thinkingMode.
-        return { thinking_mode: options.thinkingMode !== undefined ? options.thinkingMode : 'off' };
-      default:
-        return {};
+    const localPresets = ['toolbox', 'ollama', 'lmstudio'];
+    if (localPresets.includes(profile.preset)) {
+      return {
+        chat_template_kwargs: {
+          enable_thinking: options.thinkingMode !== undefined ? options.thinkingMode === 'on' : false
+        }
+      };
     }
+    return {};
   }
 
   /**
