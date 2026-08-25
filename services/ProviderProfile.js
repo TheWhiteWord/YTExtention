@@ -24,7 +24,7 @@ export const PRESETS = {
     label: 'Toolbox (llama-swap)',
     baseUrl: 'http://127.0.0.1:8000',
     apiKey: '',
-    model: '',
+    model: 'qwen-4b',
     embedModel: 'embedding',
     enhancedDetection: false
   },

@@ -1,0 +1,239 @@
+// AIClient.js - Universal HTTP client for AI inference (spec 010 P2)
+// Replaces OllamaAPIClient as the single inference path for all providers.
+// Same method signatures as OllamaAPIClient so callers migrate by import change.
+//
+// Protocol: OpenAI-compatible endpoints on the ACTIVE provider profile origin:
+//   POST {base}/v1/chat/completions   (chat + generate wrapper)
+//   POST {base}/v1/embeddings
+//   GET  {base}/v1/models             (listModels / isAvailable)
+// Auth: Authorization: Bearer <key> only when the profile carries an apiKey (FR-7).
+
+import { getActiveProfile } from './ProviderProfile.js';
+import { AIConfig, calculateRetryDelay, getTimeout } from './AIConfiguration.js';
+
+class AIClient {
+  constructor(options = {}) {
+    this.defaultTimeout = options.timeout || AIConfig.ollama.timeout;
+    this.debug = options.debug || false;
+    // Optional profile override for tests / multi-endpoint tooling
+    this._profileOverride = options.profile || null;
+  }
+
+  /** Resolve the profile (test override or active stored profile). */
+  async _profile() {
+    return this._profileOverride || await getActiveProfile();
+  }
+
+  /** Build absolute URL for an OpenAI-compatible route. */
+  async _url(route) {
+    const profile = await this._profile();
+    return `${profile.baseUrl}/v1/${route}`;
+  }
+
+  /** Headers including auth only when an API key is configured. */
+  async _headers(extra = {}) {
+    const profile = await this._profile();
+    const headers = { 'Content-Type': 'application/json', ...extra };
+    if (profile.apiKey) {
+      headers['Authorization'] = `Bearer ${profile.apiKey}`;
+    }
+    return headers;
+  }
+
+  /**
+   * Shared fetch with timeout + retry. Retries transient errors (network,
+   * 429/5xx) up to MAX_TRANSIENT_RETRIES using AIConfig backoff; never
+   * retries 4xx client errors.
+   */
+  static MAX_TRANSIENT_RETRIES = 2;
+
+  async _fetchWithRetry(route, initFactory, timeoutMs, operationLabel) {
+    let attempt = 0;
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        if (this.debug) console.log(`[AIClient] ${operationLabel} → ${await this._url(route)} (attempt ${attempt + 1})`);
+        const init = await initFactory(controller.signal);
+        const response = await fetch(await this._url(route), {
+          ...init,
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          const retriable = response.status === 429 || response.status >= 500;
+          if (!retriable || attempt >= AIClient.MAX_TRANSIENT_RETRIES) {
+            // Mark fatal so the catch below rethrows instead of retrying
+            const err = new Error(`HTTP ${response.status}: ${response.statusText}`);
+            err.fatal = true;
+            throw err;
+          }
+          attempt++;
+          await new Promise(r => setTimeout(r, calculateRetryDelay(attempt)));
+          continue;
+        }
+        return response;
+      } catch (error) {
+        clearTimeout(timeoutId);
+        if (error.fatal) throw error;
+        if (error.name === 'AbortError') {
+          throw new Error(`${operationLabel} timeout after ${timeoutMs}ms`);
+        }
+        // Network-level failure: retry with backoff
+        if (attempt >= AIClient.MAX_TRANSIENT_RETRIES) throw error;
+        attempt++;
+        await new Promise(r => setTimeout(r, calculateRetryDelay(attempt)));
+      }
+    }
+  }
+
+  /**
+   * List models available on the endpoint.
+   * @returns {Promise<Object>} { models: [{id, ...meta}] , raw: openai-style body }
+   */
+  async listModels(options = {}) {
+    const timeout = options.timeout || getTimeout('health');
+    const response = await this._fetchWithRetry(
+      'models',
+      signal => ({ method: 'GET', headers: this._headersSync(signal) }),
+      timeout,
+      'Model list'
+    );
+    const data = await response.json();
+    return { models: data.data || [], raw: data };
+  }
+
+  /** Synchronous header builder variant for GET-with-signal call sites. */
+  _headersSync(_signal) {
+    return { 'Content-Type': 'application/json' };
+  }
+
+  /**
+   * Provider-specific body extensions, applied ONLY for presets that declare
+   * them (strict endpoints like OpenAI reject unknown fields with 400).
+   * @param {Object} profile - active profile
+   * @param {Object} options - call options
+   * @returns {Object} extra body fields (may be empty)
+   */
+  _providerExtras(profile, options) {
+    switch (profile.preset) {
+      case 'toolbox':
+        // Toolbox family policy control; 'auto'|'on'|'off'.
+        // Defaults to 'off': thinking models otherwise burn the token budget
+        // in reasoning_content and return empty content (verified on qwen3.5).
+        // Callers opt in per call with options.thinkingMode.
+        return { thinking_mode: options.thinkingMode !== undefined ? options.thinkingMode : 'off' };
+      default:
+        return {};
+    }
+  }
+
+  /**
+   * Chat completion (OpenAI format). Supports tools, temperature, maxTokens.
+   * @param {string} model - model id
+   * @param {Array} messages - [{role, content}]
+   * @param {Object} options - {tools?, temperature?, maxTokens?, stream?, timeout?, signal?, thinkingMode?}
+   * @returns {Promise<Object>} normalized: { content, message, raw }
+   */
+  async chat(model, messages, options = {}) {
+    const timeout = options.timeout || getTimeout('generate');
+    const profile = await this._profile();
+    const requestBody = {
+      model,
+      messages,
+      stream: options.stream !== undefined ? options.stream : false,
+      ...(options.temperature !== undefined && { temperature: options.temperature }),
+      ...(options.maxTokens && { max_tokens: options.maxTokens }),
+      ...(options.tools && { tools: options.tools }),
+      ...this._providerExtras(profile, options)
+    };
+
+    if (this.debug) console.log('[AIClient] chat:', JSON.stringify(requestBody).slice(0, 200));
+
+    const response = await this._fetchWithRetry(
+      'chat/completions',
+      () => this._headers().then(headers => ({
+        method: 'POST',
+        headers,
+        body: JSON.stringify(requestBody)
+      })),
+      timeout,
+      'Chat completion'
+    );
+
+    const data = await response.json();
+    const message = data.choices?.[0]?.message || {};
+    return {
+      content: message.content ?? '',
+      message,           // includes tool_calls when present
+      raw: data
+    };
+  }
+
+  /**
+   * Single-prompt generation via the chat endpoint.
+   * Signature kept identical to OllamaAPIClient.generate(model, prompt, options).
+   * @returns {Promise<Object>} normalized: { content, raw }
+   */
+  async generate(model, prompt, options = {}) {
+    const result = await this.chat(model, [{ role: 'user', content: prompt }], options);
+    return { content: result.content, raw: result.raw };
+  }
+
+  /**
+   * Embeddings (OpenAI format).
+   * @param {string} model - embed model id ('' → omit, use server default)
+   * @param {string} text - input text
+   * @returns {Promise<Object>} normalized: { embedding, dimensions, raw }
+   */
+  async embeddings(model, text, options = {}) {
+    const timeout = options.timeout || getTimeout('generate');
+    const requestBody = {
+      input: text,
+      ...(model && { model })
+    };
+
+    const response = await this._fetchWithRetry(
+      'embeddings',
+      () => this._headers().then(headers => ({
+        method: 'POST',
+        headers,
+        body: JSON.stringify(requestBody)
+      })),
+      timeout,
+      'Embedding'
+    );
+
+    const data = await response.json();
+    const embedding = data.data?.[0]?.embedding;
+    if (!embedding || !embedding.length) {
+      throw new Error('Empty embedding from endpoint');
+    }
+    return { embedding, dimensions: embedding.length, raw: data };
+  }
+
+  /**
+   * Availability probe: can we reach the endpoint and read its model list?
+   * @returns {Promise<boolean>}
+   */
+  async isAvailable(options = {}) {
+    try {
+      const timeout = options.timeout || getTimeout('health');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeout);
+      const url = await this._url('models');
+      const headers = await this._headers();
+      const response = await fetch(url, { method: 'GET', headers, signal: options.signal || controller.signal });
+      clearTimeout(timer);
+      return response.ok;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+export { AIClient };
+export const aiClient = new AIClient();
+export const __testing__ = { AIClient };

@@ -123,6 +123,28 @@ Verified live against a running Toolbox API (`127.0.0.1:8000`, llama-swap backen
 their embed model in `/v1/models` still work — the field simply gets filled
 from discovery or left at the endpoint's server-side default.
 
+## Model Policy (decision, 2026-08-25)
+
+**One chat workhorse per profile.** All generation tasks (summary, category,
+tags, thinking, general) resolve through a single function
+`resolveTaskModel(taskType)` which returns the profile's `model`. Per-task
+temperatures stay in config.
+
+Rationale:
+- VRAM-light by construction: llama-swap loads one model; distinct models
+  per task cause swap churn on 16 GB.
+- Concurrency comes from parallel slots on ONE model (llama-swap
+  `concurrencyLimit` / llama.cpp `--parallel`), not from multiple models.
+- Quality floor: summaries — the core output — require ≥4B class; a single
+  4B-class workhorse guarantees it everywhere.
+
+**Extension point, not a lock-in**: per-task model overrides may be added later
+as an optional profile field consulted inside `resolveTaskModel` only. No caller
+will need changes. (Experiment candidate noted by user: 0.8B for tags.)
+
+Default workhorse guidance for the Toolbox preset: `qwen-4b` (Q8_0, small tier).
+Embeddings resolve separately via `embedModel`.
+
 ## Success Criteria
 
 1. Chat, Analysis, Connections, Timeline all function against a Toolbox-style
