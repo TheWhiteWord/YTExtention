@@ -14,6 +14,7 @@
  */
 
 import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
+import { ProviderProfileTestSuite } from './unit/services/provider-profile.test.js';
 import { AIModelSelectorTestSuite } from './unit/services/ai-model-selector.test.js';
 import { AIPromptTemplatesTestSuite } from './unit/services/ai-prompt-templates.test.js';
 // import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
@@ -380,6 +381,7 @@ class MasterTestRunner {
         // Full test suite
         if (this.options.runUnit) {
           await this.runTestSuite(AIServicesTestSuite, 'AI Services Tests');
+          await this.runTestSuite(ProviderProfileTestSuite, 'Provider Profile Tests (010 P1)');
           await this.runTestSuite(AIModelSelectorTestSuite, 'AI Model Selector Tests');
           await this.runTestSuite(AIPromptTemplatesTestSuite, 'AI Prompt Templates Tests');
           // await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');

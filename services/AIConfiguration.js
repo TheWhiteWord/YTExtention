@@ -1,5 +1,12 @@
 // AIConfiguration.js - Centralized configuration for AI services
-// Provides single source of truth for Ollama connection settings, timeouts, retry logic, and model preferences
+// Provides single source of truth for AI connection settings, timeouts, retry logic, and model preferences
+//
+// Since 010: connection settings resolve through the active ProviderProfile
+// (services/ProviderProfile.js). The static ollama.* values remain as
+// pre-profile defaults so existing callers behave identically until a profile
+// is saved.
+
+import { getActiveProfile } from './ProviderProfile.js';
 
 /**
  * AIConfiguration - Centralized AI service configuration
@@ -9,11 +16,11 @@
  * - Single source of truth for all AI settings
  * - Easy to modify settings without code changes
  * - Consistent timeouts and retry logic across services
- * - User-configurable in future (via settings UI)
  */
 export const AIConfig = {
   /**
-   * Ollama API connection settings
+   * Ollama API connection settings (pre-010 defaults; superseded by the
+   * active provider profile when one is stored)
    */
   ollama: {
     baseUrl: 'http://127.0.0.1:11434',
@@ -145,16 +152,18 @@ export const AIConfig = {
 };
 
 /**
- * Get full Ollama API URL for an endpoint
- * @param {string} endpoint - Endpoint name ('tags', 'generate', 'embeddings')
- * @returns {string} Full URL
+ * Get full AI API URL for an endpoint, resolving against the ACTIVE provider
+ * profile. Async since 010: reads chrome.storage (cached after first read).
+ * @param {string} endpoint - Endpoint name ('tags', 'generate', 'embeddings', 'chat')
+ * @returns {Promise<string>} Full URL on the active provider's origin
  */
-export function getOllamaUrl(endpoint) {
+export async function getOllamaUrl(endpoint) {
+  const profile = await getActiveProfile();
   const path = AIConfig.ollama.apiEndpoints[endpoint];
   if (!path) {
     throw new Error(`Unknown Ollama endpoint: ${endpoint}`);
   }
-  return `${AIConfig.ollama.baseUrl}${path}`;
+  return `${profile.baseUrl}${path}`;
 }
 
 /**
