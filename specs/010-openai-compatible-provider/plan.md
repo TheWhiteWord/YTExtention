@@ -155,5 +155,8 @@ and P5 shrinks). Nothing beyond P6 is implied.
 ## Out of Scope (forward references)
 
 - Toolbox extended controls (thinking mode/budget, preset profiles) — see spec 🔭 note
-- Multiple saved profiles with quick switching — deferred until single-profile ships
+- Advanced sampling UI: deferred until a real need appears. Sampling resolves as
+  *explicit caller > Qwen recommendation > none*, per task; a UI would add a fourth,
+  ambiguous voice. When built, it must be per-task-type and slot into the documented
+  merge order. Thinking on/off likewise stays task-owned in pipeline code.
 - Re-indexing existing embedding vectors across providers — only if checkpoint P6 triggers it
