@@ -1,0 +1,132 @@
+# Feature Specification: OpenAI-Compatible Provider Layer
+
+**Feature Branch**: `010-openai-compatible-provider`
+**Created**: 2026-08-25
+**Status**: Draft
+**Input**: User description: "Use the extension with any OpenAI-compatible endpoint
+(Toolbox, Ollama, cloud APIs), keeping Ollama auto-detection as a preset enhancement."
+
+> 💡 **Key Insight**: The extension already funnels all AI traffic through one HTTP
+> client and one configuration module. This feature replaces the *protocol* on that
+> path (Ollama-native → OpenAI-compatible) while preserving the *detection UX* as a
+> provider-specific enhancement rather than a second inference path.
+
+---
+
+## Execution Flow (main)
+```
+1. Parse user description from Input
+   → Feature: universal OpenAI-compatible endpoint support with presets
+2. Extract key concepts from description
+   → Provider profiles (preset + base URL + API key + model),
+     one inference client for all providers, Ollama auto-detection retained
+3. For each unclear aspect:
+   → Embedding availability per endpoint — resolved empirically during planning (P0 spike)
+4. Fill User Scenarios & Testing section
+5. Generate Functional Requirements
+6. Identify Key Entities: Provider Profile, Preset, Inference Client, Health Status
+7. Run Review Checklist
+8. Return: SUCCESS (spec ready for planning)
+```
+
+---
+
+## ⚡ Quick Guidelines
+- ✅ Focus on WHAT users need and WHY
+- ❌ Avoid HOW to implement (no tech stack, APIs, code structure)
+- 👥 Written for business stakeholders, not developers
+
+---
+
+## Problem Statement
+
+The extension currently speaks only Ollama's native protocol, hard-wired to
+`127.0.0.1:11434`. Users whose local inference stack exposes an OpenAI-compatible API
+(llama-swap/Toolbox, LM Studio, vLLM) or who prefer cloud APIs (OpenAI, Mistral,
+OpenRouter) cannot use the extension at all. Meanwhile Ollama itself also serves the
+OpenAI-compatible protocol, meaning a single protocol covers both worlds — today's
+hard-coding excludes users without any benefit over a universal approach.
+
+## User Scenarios & Testing
+
+### Scenario 1: Toolbox user (primary)
+A user runs a local llama-swap/Toolbox server exposing `/v1`. They open Settings,
+pick the "Custom / OpenAI-compatible" preset or type a base URL, select a model from
+the fetched list, and every AI feature (chat, analysis, connections, timeline) works.
+**Test**: configure a non-Ollama local endpoint; run a chat turn and an analysis run.
+
+### Scenario 2: Ollama user keeps the rich experience
+An Ollama user selects the "Ollama" preset. Auto-detection finds the running server,
+the health badge shows live status, and the model list comes from installed models —
+exactly as before this feature. **Test**: existing detection UI unchanged under the
+Ollama preset.
+
+### Scenario 3: Cloud user
+A user pastes an API key and a cloud base URL. The extension stores credentials
+locally (chrome.storage), lists available models, and routes all features to that
+endpoint. **Test**: model list fetch + one completion against a hosted endpoint.
+
+### Scenario 4: Semantic search across providers
+Semantic search works whenever the selected endpoint offers an embeddings capability,
+and degrades gracefully (clear message, keyword fallback where present) when it does
+not. **Test**: embedding round-trip on a capable endpoint; explicit degradation
+message on a non-capable endpoint.
+
+## Functional Requirements
+
+- **FR-1 Single inference path**: All text generation and embedding requests across
+  all pipelines use one OpenAI-compatible client. No pipeline may call a
+  provider-specific protocol directly.
+- **FR-2 Provider profile**: Settings define exactly one active provider profile:
+  preset name, base URL, optional API key, selected model. One field set, no dual
+  mode toggles.
+- **FR-3 Presets**: Built-in presets pre-fill the fields (Toolbox, Ollama local,
+  LM Studio, plus generic custom). A preset is a convenience default, never a lock-in;
+  every field stays editable.
+- **FR-4 Model discovery**: The model selector populates from the endpoint's model
+  list endpoint; manual entry remains possible for endpoints that do not implement it.
+- **FR-5 Ollama enhancement gated by preset**: When the active preset is Ollama,
+  auto-detection, rich status badge, and installed-model details behave as today.
+  Other presets get reachability check + model list only.
+- **FR-6 Optional permissions**: Connecting to a new origin requests host permission
+  at connect time (Chrome `optional_host_permissions` flow); localhost origins are
+  always permitted.
+- **FR-7 Credential safety**: API keys are stored via Chrome storage scoped to the
+  extension, never logged, never sent anywhere except the configured endpoint.
+- **FR-8 Graceful embedding degradation**: If the endpoint does not serve embeddings,
+  semantic features report the limitation explicitly instead of failing silently.
+- **FR-9 Migration**: Existing installs keep working after update — current Ollama
+  settings map onto the Ollama preset automatically, no user action required.
+
+## Key Entities
+
+- **Provider Profile**: { preset, baseUrl, apiKey?, model } — the single source of
+  truth for where AI calls go.
+- **Preset**: named defaults for common stacks; carries a capability flag for
+  provider-specific enhancements (today: only Ollama).
+- **Inference Client**: the one component pipelines depend on; protocol-agnostic from
+  the caller's perspective.
+- **Health Status**: per-provider reachability + capability info surfaced in the UI.
+
+## Success Criteria
+
+1. Chat, Analysis, Connections, Timeline all function against a Toolbox-style
+   `/v1` endpoint with zero code changes between providers.
+2. Ollama users lose nothing: detection, badge, and model detail intact.
+3. A cloud endpoint works end-to-end with only URL + key entered in Settings.
+4. No file outside the provider layer contains a hardcoded endpoint URL.
+
+## Open Questions
+
+- Does the Toolbox expose an embedding model on `/v1/embeddings`, and which?
+  *(Empirical — first task of planning; determines whether semantic search needs a
+  separate embedding profile.)*
+- Should multiple saved profiles be switchable later (e.g. work/local), or is one
+  active profile enough? *(Deferred until the single-profile version ships — do not
+  build the mechanism before the need appears.)*
+
+### Resolved
+
+- ~~One universal client vs. parallel native-Ollama path?~~ → Universal client only;
+  parallel paths drift and double testing cost. Detection machinery survives as a
+  preset-gated UI enhancement, not a second inference route. *(Decision: 2026-08-25)*
