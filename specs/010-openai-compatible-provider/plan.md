@@ -88,12 +88,26 @@ also pass.
 (summaries require ≥4B class); one-model resolution keeps VRAM-light behaviour,
 per-task overrides remain possible later inside `resolveTaskModel`.
 
-### P3 — Caller migration ☐
-Re-point imports from `OllamaAPIClient` to `AIClient` (archive/ modules keep old
-path); `AIModelSelector` resolves task preferences against the active profile's
-model instead of hardcoded names; delete nothing yet.
-**Falsification test**: grep proves no non-archive file imports OllamaAPIClient;
-existing unit/integration suites still pass.
+### P3 — Caller migration ☑
+Re-pointed all non-archive imports to `AIClient`; response shapes updated
+(`response.response` → `response.content`, ~40 sites); hardcoded `'qwen3:4B'`
+model literals replaced by `resolveTaskModel()`; Summarizer's raw fetch to
+`127.0.0.1:11434` rewritten through the client; EmbeddingService resolves its
+embed model from the profile.
+**Falsification test**: ☑ PASSED — grep proves zero non-archive references to
+`OllamaAPIClient`/`ollamaClient`; full-suite per-suite results diffed identical
+to the pre-P3 baseline (14/14 suites); live Summarizer round-trip via the
+profile on Toolbox returned `SUMMARY-PATH-OK`.
+**Defects found during verification**:
+1. `listModels()` initially read only the OpenAI shape (`data.data`); legacy
+   Ollama-shaped responses (`{models:[{name}]}`) from old test mocks returned
+   empty lists. Client now accepts both shapes — also a robustness win for
+   real endpoints that deviate.
+2. Test dependency keys (`ollamaClient:`) no longer matched the renamed
+   constructor params, silently degrading intent detection to its fallback;
+   fixed in the affected suites (PipelineOrchestrator, ai-model-selector mock
+   extended for `/v1/models`, Summarizer instantiation assertion relaxed since
+   the model is now resolved lazily).
 
 ### P4 — Settings UI & permissions ☐
 Connection section in SettingsTab: preset dropdown, base URL, API key (password
