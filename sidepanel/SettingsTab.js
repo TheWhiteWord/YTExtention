@@ -1,3 +1,5 @@
+import { PRESETS } from '../services/ProviderProfile.js';
+
 export class SettingsTab {
   constructor(sidePanel) {
     this.sidePanel = sidePanel;
@@ -7,6 +9,7 @@ export class SettingsTab {
 
   init() {
     this.setupEventListeners();
+    this.setupConnectionUI();
   }
 
   setupEventListeners() {
@@ -40,6 +43,123 @@ export class SettingsTab {
     if (clearCacheBtn) {
       clearCacheBtn.addEventListener('click', () => this.handleClearCache());
     }
+  }
+
+  // ─── AI Connection UI (spec 010 P4) ───────────────────────────────
+
+  setupConnectionUI() {
+    const presetSelect = document.getElementById('aiProviderPreset');
+    const refreshBtn = document.getElementById('aiRefreshModelsBtn');
+    const connectBtn = document.getElementById('aiConnectBtn');
+
+    presetSelect?.addEventListener('change', () => this.applyPresetToFields(presetSelect.value));
+    refreshBtn?.addEventListener('click', () => this.refreshModelList());
+    connectBtn?.addEventListener('click', () => this.testAndSaveConnection());
+
+    this.loadConnectionSettings();
+  }
+
+  async loadConnectionSettings() {
+    try {
+      // Profile lives in chrome.storage; read it via the background worker
+      const response = await this.sidePanel.sendMessage({
+        kind: 'get-provider-profile',
+        source: 'sidepanel'
+      });
+      const profile = response?.profile;
+      if (!profile) return;
+
+      document.getElementById('aiProviderPreset').value = profile.preset || 'custom';
+      document.getElementById('aiBaseUrl').value = profile.baseUrl || '';
+      document.getElementById('aiApiKey').value = profile.apiKey || '';
+      document.getElementById('aiEmbedModel').value = profile.embedModel || '';
+      if (profile.model) {
+        const select = document.getElementById('aiChatModel');
+        const opt = document.createElement('option');
+        opt.value = profile.model;
+        opt.textContent = profile.model;
+        select.appendChild(opt);
+        select.value = profile.model;
+      }
+      this.setStatus(`Connected to ${profile.preset} · ${profile.model || 'no model set'}`, true);
+    } catch (error) {
+      console.log('[SettingsTab] No stored provider profile yet:', error.message);
+    }
+  }
+
+  applyPresetToFields(presetName) {
+    const preset = PRESETS[presetName];
+    if (!preset) return;
+    document.getElementById('aiBaseUrl').value = preset.baseUrl;
+    document.getElementById('aiApiKey').value = preset.apiKey || '';
+    document.getElementById('aiEmbedModel').value = preset.embedModel || '';
+    this.setStatus(`${preset.label} — review fields and Test & Save`, null);
+  }
+
+  async refreshModelList() {
+    const status = document.getElementById('aiConnectionStatus');
+    const select = document.getElementById('aiChatModel');
+    const baseUrl = document.getElementById('aiBaseUrl').value.trim();
+    if (!baseUrl) { this.setStatus('Enter a base URL first', false); return; }
+
+    try {
+      status.textContent = 'Fetching models…';
+      const response = await this.sidePanel.sendMessage({
+        kind: 'list-provider-models',
+        payload: { baseUrl, apiKey: document.getElementById('aiApiKey').value.trim() },
+        source: 'sidepanel'
+      });
+      if (!response?.success) throw new Error(response?.error || 'Fetch failed');
+
+      select.innerHTML = '<option value="">— select model —</option>';
+      for (const m of response.models) {
+        if (m.id === 'embedding') continue; // surfaced in its own field
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.id;
+        select.appendChild(opt);
+      }
+      this.setStatus(`${response.models.length} models found`, true);
+    } catch (error) {
+      this.setStatus(`Model fetch failed: ${error.message}`, false);
+    }
+  }
+
+  async testAndSaveConnection() {
+    const preset = document.getElementById('aiProviderPreset').value;
+    const baseUrl = document.getElementById('aiBaseUrl').value.trim();
+    const manual = document.getElementById('aiChatModelManual').value.trim();
+    const model = manual || document.getElementById('aiChatModel').value;
+
+    if (!baseUrl) { this.setStatus('Base URL is required', false); return; }
+
+    const profile = {
+      preset,
+      baseUrl,
+      apiKey: document.getElementById('aiApiKey').value.trim(),
+      model,
+      embedModel: document.getElementById('aiEmbedModel').value.trim()
+    };
+
+    try {
+      this.setStatus('Testing connection…');
+      const response = await this.sidePanel.sendMessage({
+        kind: 'save-provider-profile',
+        payload: profile,
+        source: 'sidepanel'
+      });
+      if (!response?.success) throw new Error(response?.error || 'Save failed');
+
+      const reachable = response.reachable ? '✓ endpoint reachable' : '⚠ saved but unreachable';
+      this.setStatus(`Saved. ${reachable}`, Boolean(response.reachable));
+    } catch (error) {
+      this.setStatus(`Save failed: ${error.message}`, false);
+    }
+  }
+
+  setStatus(text, ok) {
+    const el = document.getElementById('aiConnectionStatus');
+    if (el) el.textContent = text;
   }
 
   async loadSettings() {
