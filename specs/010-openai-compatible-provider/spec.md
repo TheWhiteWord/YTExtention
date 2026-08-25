@@ -108,6 +108,21 @@ message on a non-capable endpoint.
   the caller's perspective.
 - **Health Status**: per-provider reachability + capability info surfaced in the UI.
 
+## Empirical Findings (Toolbox probe, 2026-08-25)
+
+Verified live against a running Toolbox API (`127.0.0.1:8000`, llama-swap backend):
+
+- `/v1/models` returns the chat catalog only — **the embedding model is
+  intentionally excluded** and surfaced separately.
+- `POST /v1/embeddings` works with OpenAI-format request/response; the embed
+  model is addressed by name (`"embedding"`) supplied by the caller.
+- `/v1/chat/completions` round-trips correctly (streaming supported).
+
+**Consequence**: the provider profile carries an optional, separate
+*embeddings model name* field alongside the chat model. Endpoints that list
+their embed model in `/v1/models` still work — the field simply gets filled
+from discovery or left at the endpoint's server-side default.
+
 ## Success Criteria
 
 1. Chat, Analysis, Connections, Timeline all function against a Toolbox-style
@@ -130,3 +145,12 @@ message on a non-capable endpoint.
 - ~~One universal client vs. parallel native-Ollama path?~~ → Universal client only;
   parallel paths drift and double testing cost. Detection machinery survives as a
   preset-gated UI enhancement, not a second inference route. *(Decision: 2026-08-25)*
+- ~~Separate embedding profile needed?~~ → No. Toolbox probe confirmed embeddings on
+  `/v1/embeddings` in OpenAI format; one profile suffices, with a separate optional
+  *embeddings model name* field because some endpoints exclude the embed model from
+  their model catalog (Toolbox does, by design). *(Resolved empirically: 2026-08-25)*
+
+> 🔭 **Future, out of scope for 010**: Toolbox-style endpoints accept extended request
+> fields (thinking mode/budget, preset profiles, sampling overrides). A later phase
+> could surface these as advanced per-provider options; nothing in this spec's model
+> needs to change to allow it.
