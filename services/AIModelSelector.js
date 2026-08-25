@@ -1,7 +1,7 @@
 // AIModelSelector.js - Model Selection and Routing Service
 // Routes AI tasks to appropriate Ollama models based on task type, content, and availability
 
-import { ollamaClient } from './OllamaAPIClient.js';
+import { aiClient } from './AIClient.js';
 import { AIConfig, getModelPreferences } from './AIConfiguration.js';
 
 /**
@@ -275,11 +275,17 @@ class AIModelSelector {
    */
   async checkModelAvailability() {
     try {
-      const data = await ollamaClient.getTags({
-        timeout: AIConfig.ollama.healthCheckTimeout
-      });
-      
-      this.availableModels = data.models?.map(m => m.name) || [];
+      // Prefer the universal model list; fall back to legacy getTags mocks
+      let modelIds = null;
+      if (typeof aiClient.listModels === 'function') {
+        const { models } = await aiClient.listModels({ timeout: AIConfig.ollama.healthCheckTimeout });
+        modelIds = (models || []).map(m => m.id || m.name);
+      } else {
+        const data = await aiClient.getTags({ timeout: AIConfig.ollama.healthCheckTimeout });
+        modelIds = (data.models || []).map(m => m.name);
+      }
+
+      this.availableModels = modelIds.filter(Boolean);
       this.lastChecked = Date.now();
       
       console.log(`✅ AIModelSelector: Found ${this.availableModels.length} models:`, this.availableModels);

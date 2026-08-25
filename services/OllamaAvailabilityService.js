@@ -2,7 +2,7 @@
 // Provides continuous availability monitoring with exponential backoff retry logic
 
 import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
-import { ollamaClient } from './OllamaAPIClient.js';
+import { aiClient } from './AIClient.js';
 import { AIConfig, calculateRetryDelay, shouldRetry } from './AIConfiguration.js';
 
 /**
@@ -169,13 +169,18 @@ class OllamaAvailabilityService {
     try {
       console.log(`[OllamaAvailabilityService] Health check ${checkId}...`);
 
-      const data = await ollamaClient.getTags({
-        timeout: this.config.timeout
-      });
-      
+      // Universal model list (OpenAI format); legacy getTags fallback for old mocks
+      let models;
+      if (typeof aiClient.listModels === 'function') {
+        const { models: list } = await aiClient.listModels({ timeout: this.config.timeout });
+        models = (list || []).map(m => m.id || m.name);
+      } else {
+        const data = await aiClient.getTags({ timeout: this.config.timeout });
+        models = (data.models || []).map(m => m.name);
+      }
+
       const endTime = performance.now();
       const latency = endTime - startTime;
-      const models = data.models?.map(m => m.name) || [];
 
       // Update state - connection successful
       this.updateStateOnSuccess(models, latency);

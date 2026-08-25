@@ -8,14 +8,21 @@
  * Contract: specs/005-semantic-search-foundation/contracts/EmbeddingService.contract.json
  */
 
-import { OllamaAPIClient } from './OllamaAPIClient.js';
+import { aiClient } from './AIClient.js';
 
-const MODEL_NAME = 'embeddinggemma';
+const MODEL_NAME = 'embeddinggemma'; // legacy default; superseded by profile.embedModel
+
+// Resolve the embeddings model from the active provider profile (spec 010),
+// falling back to the legacy constant when unset.
+async function resolveEmbedModel() {
+  const { getActiveProfile } = await import('./ProviderProfile.js');
+  const profile = await getActiveProfile();
+  return profile.embedModel || MODEL_NAME;
+}
 const MAX_TEXT_LENGTH = 8000;
 const EMBEDDING_DIMENSIONS = 768;
 
-// Use OllamaAPIClient which handles API calls correctly
-const ollamaClient = new OllamaAPIClient();
+// Universal AI client handles API calls for all providers (spec 010)
 
 export class EmbeddingService {
   static cache = new Map();
@@ -74,8 +81,8 @@ export class EmbeddingService {
     }
     
     try {
-      // Use OllamaAPIClient.embeddings() method
-      const data = await ollamaClient.embeddings(MODEL_NAME, text);
+      // aiClient.embeddings() handles the API call (OpenAI format)
+      const data = await aiClient.embeddings(await resolveEmbedModel(), text);
       
       // Validate response
       if (!data.embedding || !Array.isArray(data.embedding)) {
@@ -376,7 +383,7 @@ export class EmbeddingService {
    * @throws {Error} If embedding is invalid (wrong length or zero vector)
    * 
    * @example
-   * const rawEmbedding = await ollamaClient.embed(text);
+   * const rawEmbedding = await aiClient.embed(text);
    * const normalized = EmbeddingService.normalize(rawEmbedding);
    * // Now: dotProduct(normalized, query) === cosineSimilarity(rawEmbedding, rawQuery)
    */

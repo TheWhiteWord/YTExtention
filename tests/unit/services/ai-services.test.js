@@ -91,8 +91,8 @@ class AIServicesTestSuite {
     const summarizer = new Summarizer();
     const videoData = this.getTestVideoData();
 
-    // Test instantiation
-    if (!summarizer || !summarizer.model) {
+    // Test instantiation (model is resolved lazily from the provider profile since 010)
+    if (!summarizer) {
       throw new Error('Summarizer failed to instantiate');
     }
 

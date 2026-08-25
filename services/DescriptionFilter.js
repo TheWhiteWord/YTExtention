@@ -1,7 +1,7 @@
 // DescriptionFilter.js - Filters noisy YouTube descriptions using Ollama
 // Removes promotions, CTAs, and social links while preserving goals/resources
 
-import { ollamaClient } from './OllamaAPIClient.js';
+import { aiClient } from './AIClient.js';
 import { AIConfig } from './AIConfiguration.js';
 
 /**
@@ -75,7 +75,7 @@ class DescriptionFilter {
       try {
         job.attempts++;
 
-        const available = await ollamaClient.isAvailable({ timeout: AIConfig.ollama.healthCheckTimeout });
+        const available = await aiClient.isAvailable({ timeout: AIConfig.ollama.healthCheckTimeout });
         if (!available) {
           // Re-queue with backoff
           job.status = 'deferred';
@@ -90,7 +90,7 @@ class DescriptionFilter {
 
         const prompt = this._buildPrompt(job.rawDescription, job.videoMetadata, job.options);
 
-        const response = await ollamaClient.generate(this.model, prompt, {
+        const response = await aiClient.generate(this.model, prompt, {
           temperature: 0.0,
           maxTokens: 1500,
           timeout: AIConfig.ollama.generateTimeout

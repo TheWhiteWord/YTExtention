@@ -19,7 +19,7 @@ import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js
 import PipelineOrchestrator from './services/PipelineOrchestrator.js';
 import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
-import { OllamaAPIClient } from './services/OllamaAPIClient.js';
+import { AIClient } from './services/AIClient.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
 
@@ -202,7 +202,7 @@ class YouTubeCollectionsBackground {
       
       // Initialize Pipeline Orchestrator (Phase 9)
       this.studyRepo = new StudyRepository();
-      this.ollamaClient = new OllamaAPIClient();
+      this.aiClient = new AIClient();
       this.ragService = new RAGService();
       this.connectionDiscovery = new ConnectionDiscovery();
       this.embeddingStore = new EmbeddingStore({ embeddingService: this.embeddingService });
@@ -217,7 +217,7 @@ class YouTubeCollectionsBackground {
         studyRepo: this.studyRepo,
         collectionRepo: this.collectionRepo,
         connectionDiscovery: this.connectionDiscovery,
-        ollamaClient: this.ollamaClient,
+        aiClient: this.aiClient,
         ragService: this.ragService,
         embeddingService: this.embeddingService,
         transcriptChunkRepo: this.transcriptChunkRepo
@@ -596,11 +596,11 @@ class YouTubeCollectionsBackground {
                existingCategories: categoryNames
              });
              
-             const categoryResponse = await this.ollamaClient.generate(this.summarizer.model, categoryPrompt, {
+             const categoryResponse = await this.aiClient.generate(this.summarizer.model, categoryPrompt, {
                temperature: 0.3
              });
              
-             const suggestedCategoryName = this.promptTemplates.parseCategoryResponse(categoryResponse.response);
+             const suggestedCategoryName = this.promptTemplates.parseCategoryResponse(categoryResponse.content);
              console.log(`✅ Category suggested: ${suggestedCategoryName}`);
 
              // 4. Generate Tags using PromptTemplates
@@ -618,11 +618,11 @@ class YouTubeCollectionsBackground {
                maxTags: 8
              });
              
-             const tagsResponse = await this.ollamaClient.generate(this.summarizer.model, tagsPrompt, {
+             const tagsResponse = await this.aiClient.generate(this.summarizer.model, tagsPrompt, {
                temperature: 0.5
              });
              
-             const suggestedTagNames = this.promptTemplates.parseTagsResponse(tagsResponse.response);
+             const suggestedTagNames = this.promptTemplates.parseTagsResponse(tagsResponse.content);
              console.log(`✅ Tags suggested: ${suggestedTagNames.join(', ')}`);
 
              const insights = {
@@ -947,7 +947,7 @@ class YouTubeCollectionsBackground {
             console.log('📡 Direct test response status:', directResponse.status);
             if (directResponse.ok) {
               const result = await directResponse.json();
-              console.log('✅ Direct test successful:', result.response.substring(0, 100));
+              console.log('✅ Direct test successful:', result.content.substring(0, 100));
               sendResponse({ success: true, result: 'Direct test worked' });
             } else {
               const errorText = await directResponse.text();
@@ -1618,11 +1618,11 @@ Format your response clearly.`;
 
       if (response.ok) {
         const result = await response.json();
-        console.log('🎉 Ollama response received, length:', result.response?.length || 0);
+        console.log('🎉 Ollama response received, length:', result.content?.length || 0);
         
         const insights = {
           videoId: videoId,
-          summary: result.response,
+          summary: result.content,
           generatedAt: new Date().toISOString(),
           model: selectedModel,
           modelInfo: availableModels.find(m => m.name === selectedModel)
@@ -1638,7 +1638,7 @@ Format your response clearly.`;
 
         await this._saveInsightsToVideo(videoId, insights);
         console.log('✨ AI insights saved for:', videoEntry.title);
-        console.log('📊 Summary preview:', result.response.substring(0, 150) + '...');
+        console.log('📊 Summary preview:', result.content.substring(0, 150) + '...');
 
         // Generate multi-level embeddings after summary is saved
         try {
@@ -1750,7 +1750,7 @@ Format your response clearly.`;
                 
                 const insights = {
                   videoId: videoId,
-                  summary: fallbackResult.response,
+                  summary: fallbackResult.content,
                   generatedAt: new Date().toISOString(),
                   model: fallbackModel,
                   modelInfo: availableModels.find(m => m.name === fallbackModel),
@@ -1861,7 +1861,7 @@ Format your response clearly.`;
               
               const insights = {
                 videoId: videoId,
-                summary: retryResult.response,
+                summary: retryResult.content,
                 generatedAt: new Date().toISOString(),
                 model: selectedModel,
                 modelInfo: availableModels.find(m => m.name === selectedModel),
@@ -1971,7 +1971,7 @@ Format your response clearly.`;
                   
                   const insights = {
                     videoId: videoId,
-                    summary: fallbackResult.response,
+                    summary: fallbackResult.content,
                     generatedAt: new Date().toISOString(),
                     model: fallbackModel,
                     modelInfo: availableModels.find(m => m.name === fallbackModel),

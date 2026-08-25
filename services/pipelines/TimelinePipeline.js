@@ -1,10 +1,10 @@
 
 export default class TimelinePipeline {
-  constructor({ embeddingStore, connectionDiscovery, videoEntryRepo, ollamaClient }) {
+  constructor({ embeddingStore, connectionDiscovery, videoEntryRepo, aiClient }) {
     this.embeddingStore = embeddingStore;
     this.connectionDiscovery = connectionDiscovery;
     this.videoEntryRepo = videoEntryRepo;
-    this.ollamaClient = ollamaClient;
+    this.aiClient = aiClient;
   }
 
   /**
@@ -240,11 +240,11 @@ export default class TimelinePipeline {
     // In a full implementation, we would send the sequence to LLM for reordering suggestions
     
     // If we have an Ollama client, we could do a quick pass
-    if (this.ollamaClient) {
+    if (this.aiClient) {
       try {
         // Placeholder for LLM refinement logic
         // const prompt = `Review this learning path for ${topic}...`;
-        // const response = await this.ollamaClient.generate(prompt);
+        // const response = await this.aiClient.generate(prompt);
         // Parse response and adjust sequence
       } catch (error) {
         console.warn('LLM refinement failed, using algorithmic path', error);

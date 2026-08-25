@@ -28,7 +28,17 @@ class MockOllamaAPI {
         })
       };
     }
-    
+
+    if (url.includes('/v1/models')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: this.models.map(id => ({ id, object: 'model' }))
+        })
+      };
+    }
+
     throw new Error('Unknown endpoint');
   }
 

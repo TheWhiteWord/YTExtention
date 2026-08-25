@@ -17,7 +17,8 @@
  * Target: Chrome Extension MV3, Vanilla JavaScript
  */
 
-import { OllamaAPIClient } from './OllamaAPIClient.js';
+import { aiClient } from './AIClient.js';
+import { getActiveProfile } from './ProviderProfile.js';
 
 /**
  * SemanticChunker - Chunk summaries into semantic sections
@@ -193,8 +194,9 @@ export class SemanticChunker {
    * const title = await SemanticChunker.generateSectionTitle(sectionText);
    * // Returns: "Introduction to Gerontocracy"
    */
-  static async generateSectionTitle(sectionText, model = 'qwen3:4B') {
+  static async generateSectionTitle(sectionText, model = null) {
     try {
+      model = model || await getActiveProfile().then(p => p.model || 'qwen-4b');
       // Use first 500 chars to keep prompt small
       const excerpt = sectionText.slice(0, 500);
       
@@ -205,17 +207,11 @@ ${excerpt}
 
 Title:`;
       
-      const response = await OllamaAPIClient.generate({
-        model,
-        prompt,
-        options: {
-          temperature: 0.3,
-          num_predict: 15,
-          stop: ['\n', '.']
-        }
+      const response = await aiClient.generate(model, prompt, {
+        maxTokens: 15
       });
-      
-      const title = response.trim().replace(/^["']|["']$/g, ''); // Remove quotes if present
+
+      const title = response.content.trim().replace(/^["']|["']$/g, ''); // Remove quotes if present
       
       // Validate title length (3-50 chars is reasonable)
       if (title.length >= 3 && title.length <= 50) {
@@ -242,7 +238,7 @@ Title:`;
    * @example
    * const sectionsWithTitles = await SemanticChunker.generateAllSectionTitles(sections);
    */
-  static async generateAllSectionTitles(sections, model = 'qwen3:4B') {
+  static async generateAllSectionTitles(sections, model = null) {
     console.log(`[SemanticChunker] Generating titles for ${sections.length} sections...`);
     
     const titlePromises = sections.map(async (section) => {

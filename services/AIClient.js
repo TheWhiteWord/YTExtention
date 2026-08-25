@@ -103,7 +103,9 @@ class AIClient {
       'Model list'
     );
     const data = await response.json();
-    return { models: data.data || [], raw: data };
+    // OpenAI shape: {data: [{id}]}; legacy Ollama shape: {models: [{name}]}
+    const list = data.data || data.models || [];
+    return { models: list, raw: data };
   }
 
   /** Synchronous header builder variant for GET-with-signal call sites. */

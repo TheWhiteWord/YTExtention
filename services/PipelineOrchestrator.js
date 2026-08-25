@@ -3,6 +3,7 @@ import ChatPipeline from './pipelines/ChatPipeline.js';
 import AnalysisPipeline from './pipelines/AnalysisPipeline.js';
 import ConnectionsPipeline from './pipelines/ConnectionsPipeline.js';
 import TimelinePipeline from './pipelines/TimelinePipeline.js';
+import { resolveTaskModel } from './AIConfiguration.js';
 
 /**
  * PipelineOrchestrator.js
@@ -18,7 +19,7 @@ class PipelineOrchestrator {
    * @param {Object} dependencies.studyRepo - For study creation/retrieval
    * @param {Object} dependencies.collectionRepo - For collection operations
    * @param {Object} dependencies.connectionDiscovery - For recommendations
-   * @param {Object} dependencies.ollamaClient - For LLM calls
+   * @param {Object} dependencies.aiClient - For LLM calls
    * @param {Object} dependencies.ragService - For prompt building (simplified)
    * @param {Object} dependencies.embeddingService - For embedding generation (needed for pipelines)
    * @param {Object} dependencies.transcriptChunkRepo - For chunk retrieval (needed for pipelines)
@@ -29,7 +30,7 @@ class PipelineOrchestrator {
     this.studyRepo = dependencies.studyRepo;
     this.collectionRepo = dependencies.collectionRepo;
     this.connectionDiscovery = dependencies.connectionDiscovery;
-    this.ollamaClient = dependencies.ollamaClient;
+    this.aiClient = dependencies.aiClient;
     this.ragService = dependencies.ragService;
     this.embeddingService = dependencies.embeddingService;
     this.transcriptChunkRepo = dependencies.transcriptChunkRepo;
@@ -38,7 +39,7 @@ class PipelineOrchestrator {
     // Initialize pipelines
     this.chatPipeline = new ChatPipeline({
       ragService: this.ragService,
-      ollamaClient: this.ollamaClient
+      aiClient: this.aiClient
     });
 
     this.analysisPipeline = new AnalysisPipeline({
@@ -46,7 +47,7 @@ class PipelineOrchestrator {
       embeddingService: this.embeddingService,
       videoEntryRepo: this.videoEntryRepo,
       transcriptChunkRepo: this.transcriptChunkRepo,
-      ollamaClient: this.ollamaClient
+      aiClient: this.aiClient
     });
 
     this.connectionsPipeline = new ConnectionsPipeline({
@@ -58,10 +59,10 @@ class PipelineOrchestrator {
       embeddingStore: this.embeddingStore,
       connectionDiscovery: this.connectionDiscovery,
       videoEntryRepo: this.videoEntryRepo,
-      ollamaClient: this.ollamaClient
+      aiClient: this.aiClient
     });
 
-    if (!this.embeddingStore || !this.videoEntryRepo || !this.studyRepo || !this.ollamaClient || !this.ragService) {
+    if (!this.embeddingStore || !this.videoEntryRepo || !this.studyRepo || !this.aiClient || !this.ragService) {
       console.warn('PipelineOrchestrator: Missing dependencies', dependencies);
     }
   }
@@ -694,11 +695,11 @@ Output Format:
 1. **[Topic]**: [Reason]
 ...`;
 
-       const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+       const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
        
        return {
          type: 'exploration',
-         message: response.response
+         message: response.content
        };
     }
     
@@ -792,13 +793,13 @@ DRAFT NOTE: [The note content here]
 
 Shall I save this note?`;
     
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+    const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
     
     // Extract draft content for UI button
-    const draftMatch = response.response.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
+    const draftMatch = response.content.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
     const draftContent = draftMatch ? draftMatch[1].trim() : null;
     
-    const result = { type: 'conversation', message: response.response };
+    const result = { type: 'conversation', message: response.content };
     
     if (draftContent) {
         result.draft = {
@@ -874,8 +875,8 @@ ${historyText}
 
 Title:`;
 
-      const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-      let title = response.response.trim();
+      const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+      let title = response.content.trim();
       // Remove quotes if any
       title = title.replace(/^["']|["']$/g, '');
       // Remove "Title:" prefix if present
@@ -961,8 +962,8 @@ At the very end, on a new line, output the tags in this format:
 TAGS: tag1, tag2, tag3`;
       }
 
-      const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-      let draftContent = response.response;
+      const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+      let draftContent = response.content;
       
       // Extract Tags
       let tags = ['chat-study'];
@@ -1403,14 +1404,14 @@ You can view it or discard it below.`,
       // Use qwen3:4B or preferred model
       const model = 'qwen3:4B'; 
       
-      const response = await this.ollamaClient.generate(model, prompt, {
+      const response = await this.aiClient.generate(model, prompt, {
         temperature: 0.1, // Low temperature for classification
         format: 'json' // Force JSON output
       });
 
       let result;
       try {
-        result = JSON.parse(response.response);
+        result = JSON.parse(response.content);
       } catch (e) {
         console.warn('Failed to parse intent JSON, falling back to conversation', e);
         return { type: 'conversation', confidence: 0.5 };

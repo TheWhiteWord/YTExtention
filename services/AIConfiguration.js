@@ -191,6 +191,21 @@ export function getModelPreferences(taskType) {
 }
 
 /**
+ * Resolve the model for a task type against the ACTIVE provider profile
+ * (spec 010 Model Policy): one chat workhorse today; per-task overrides may
+ * be added here later without caller changes.
+ * @param {string} [taskType] - 'summary', 'category', 'tags', etc.
+ * @returns {Promise<string>} model id for generation calls
+ */
+export async function resolveTaskModel(taskType = 'general') {
+  const profile = await getActiveProfile();
+  if (profile.model) return profile.model;
+  // Profile has no model chosen: fall back to legacy task preference table
+  const prefs = getModelPreferences(taskType);
+  return prefs?.preferred || AIConfig.models.general.preferred;
+}
+
+/**
  * Get timeout for a specific operation type
  * @param {string} operationType - Operation type ('health', 'generate', 'default')
  * @returns {number} Timeout in milliseconds

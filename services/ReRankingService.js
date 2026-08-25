@@ -16,12 +16,12 @@
  *   const reRanked = await service.reRank(query, candidates, 5);
  */
 
-import { OllamaAPIClient } from './OllamaAPIClient.js';
+import { AIClient } from './AIClient.js';
 import { AIConfig } from './AIConfiguration.js';
 
 class ReRankingService {
   constructor(options = {}) {
-    this.ollamaClient = options.ollamaClient || new OllamaAPIClient();
+    this.aiClient = options.aiClient || new AIClient();
     this.model = options.model || 'qwen3:4B'; // Use 4B model per research.md decision #4
     this.timeout = options.timeout || 10000; // 10s total budget for 10 items
     this.perItemTimeout = options.perItemTimeout || 1500; // 1.5s max per item
@@ -149,7 +149,7 @@ class ReRankingService {
     const prompt = this._buildScoringPrompt(query, candidate.chunkText);
 
     try {
-      const response = await this.ollamaClient.generate(this.model, prompt, {
+      const response = await this.aiClient.generate(this.model, prompt, {
         temperature: 0.0, // Deterministic scoring
         maxTokens: 10,    // Just need a number 0-100
         stream: false,
@@ -158,7 +158,7 @@ class ReRankingService {
       });
 
       // Parse score from response (expect "85" or "Score: 85")
-      const score = this._parseScore(response.response);
+      const score = this._parseScore(response.content);
 
       if (this.debug && index < 3) {
         console.log(`[ReRankingService] Candidate ${index}: score=${score}/100 (original=${(candidate.score * 100).toFixed(0)})`);

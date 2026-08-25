@@ -2,15 +2,17 @@
  * ChatPipeline.js
  * Handles conversational responses in Chat Mode
  */
-class ChatPipeline {
+import { resolveTaskModel } from '../AIConfiguration.js';
+
+ class ChatPipeline {
   /**
    * @param {Object} dependencies
    * @param {Object} dependencies.ragService - For prompt building
-   * @param {Object} dependencies.ollamaClient - For LLM calls
+   * @param {Object} dependencies.aiClient - For LLM calls
    */
   constructor(dependencies) {
     this.ragService = dependencies.ragService;
-    this.ollamaClient = dependencies.ollamaClient;
+    this.aiClient = dependencies.aiClient;
   }
 
   /**
@@ -28,10 +30,10 @@ class ChatPipeline {
       // 2. Generate response (streaming)
       let fullResponse = '';
       
-      // Use qwen3:4B or preferred model
-      const model = 'qwen3:4B'; // Using consistent model
+      // Model resolved from active provider profile (spec 010)
+      const model = await resolveTaskModel();
 
-      await this.ollamaClient.generate(model, prompt, {
+      await this.aiClient.generate(model, prompt, {
         stream: true,
         onResponse: (chunk) => {
           fullResponse += chunk;

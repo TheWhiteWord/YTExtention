@@ -18,11 +18,11 @@ class MockOllamaClient {
   async generate(model, prompt, options) {
     for (const [key, value] of Object.entries(this.responses)) {
       if (prompt.includes(key)) {
-        return { response: JSON.stringify(value) };
+        return { content: JSON.stringify(value) };
       }
     }
     // Default response
-    return { response: JSON.stringify({ type: 'conversation', confidence: 0.5 }) };
+    return { content: JSON.stringify({ type: 'conversation', confidence: 0.5 }) };
   }
 }
 
@@ -39,7 +39,7 @@ class PipelineOrchestratorTestSuite {
       embeddingStore: {},
       videoEntryRepo: {},
       studyRepo: {},
-      ollamaClient: new MockOllamaClient(),
+      aiClient: new MockOllamaClient(),
       ragService: {}
     };
   }
@@ -91,7 +91,7 @@ class PipelineOrchestratorTestSuite {
 
       for (const testCase of cases) {
         // Setup mock
-        this.mockDependencies.ollamaClient.setResponse(testCase.message, testCase.mockResponse);
+        this.mockDependencies.aiClient.setResponse(testCase.message, testCase.mockResponse);
 
         // Execute
         const result = await orchestrator._detectChatIntent(testCase.message, {});
