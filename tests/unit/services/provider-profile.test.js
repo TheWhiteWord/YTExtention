@@ -154,6 +154,22 @@ class ProviderProfileTestSuite {
     console.log('='.repeat(70) + '\n');
     return this.failed === 0;
   }
+  /**
+   * Master-runner contract (tests/run-all.js): runAllTests() → summary object.
+   * Wraps runAll(), which prints per-assertion output and returns pass/fail.
+   */
+  async runAllTests() {
+    const ok = await this.runAll();
+    return {
+      category: 'Provider Profile (010 P1)',
+      total: this.passed + this.failed,
+      passed: this.passed,
+      failed: this.failed,
+      duration: 0,
+      successRate: this.passed / Math.max(1, this.passed + this.failed),
+      results: this.testResults
+    };
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('provider-profile.test.js')) {

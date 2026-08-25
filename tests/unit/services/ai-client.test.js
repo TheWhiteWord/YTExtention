@@ -237,6 +237,21 @@ class AIClientTestSuite {
     console.log('='.repeat(70) + '\n');
     return this.failed === 0;
   }
+  /**
+   * Master-runner contract (tests/run-all.js): runAllTests() → summary object.
+   */
+  async runAllTests() {
+    await this.runAll();
+    return {
+      category: 'AI Client (010 P2)',
+      total: this.passed + this.failed,
+      passed: this.passed,
+      failed: this.failed,
+      duration: 0,
+      successRate: this.passed / Math.max(1, this.passed + this.failed),
+      results: this.testResults
+    };
+  }
 }
 
 if (process.argv[1]?.endsWith('ai-client.test.js')) {
