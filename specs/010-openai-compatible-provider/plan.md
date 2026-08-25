@@ -52,13 +52,19 @@ Local endpoints unaffected.
 
 ## Phases
 
-### P1 — Profile storage & configuration resolution ☐
-Provider profile type + storage read/write through background messaging;
-`AIConfiguration` resolves the active profile over defaults; silent migration maps
-existing installs onto the `ollama` preset (FR-9).
-**Falsification test**: fresh install with no stored profile behaves exactly as
-today against a running Ollama; after writing a Toolbox profile, config getters
-return Toolbox values.
+### P1 — Profile storage & configuration resolution ☑
+Provider profile type + storage read/write; `AIConfiguration` resolves the active
+profile over defaults; silent migration maps existing installs onto the `ollama`
+preset (FR-9).
+**Falsification test**: ☑ PASSED — fresh state yields exactly pre-010 behaviour
+(default profile = legacy Ollama URL, `getOllamaUrl('chat')` returns
+`http://127.0.0.1:11434/api/chat`); after saving a Toolbox profile, resolution
+returns Toolbox values. 31 new assertions pass.
+**Defects found during verification**: initial fallback storage was rebuilt per
+call (no persistence within a context) — fixed to module-level store before commit.
+**Regression check**: existing unit-suite failure set diffed identical
+before/after change; pre-existing failures are environmental (suites fetch live
+Ollama) or stale assertions from October — filed for later triage, not 010 work.
 
 ### P2 — Universal client ☐
 New `AIClient` with the same method signatures as `OllamaAPIClient`; Ollama-native
