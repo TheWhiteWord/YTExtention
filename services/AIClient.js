@@ -9,6 +9,7 @@
 // Auth: Authorization: Bearer <key> only when the profile carries an apiKey (FR-7).
 
 import { getActiveProfile } from './ProviderProfile.js';
+import { resolveSampling } from './QwenSampling.js';
 import { AIConfig, calculateRetryDelay, getTimeout } from './AIConfiguration.js';
 
 class AIClient {
@@ -111,6 +112,28 @@ class AIClient {
   }
 
   /**
+   * Sampling fields for a chat call.
+   * Local presets + Qwen model → Qwen-recommended defaults (explicit wins).
+   * Anything else → only explicit caller values.
+   * @private
+   */
+  _samplingFor(profile, modelId, thinking, options) {
+    const localPresets = ['toolbox', 'ollama', 'lmstudio'];
+    const explicit = {
+      temperature: options.temperature,
+      top_p: options.topP,
+      top_k: options.topK,
+      min_p: options.minP,
+      presence_penalty: options.presencePenalty,
+      repetition_penalty: options.repetitionPenalty
+    };
+    if (localPresets.includes(profile.preset)) {
+      return resolveSampling({ modelId, thinking, explicit });
+    }
+    return resolveSampling({ modelId: null, thinking, explicit });
+  }
+
+  /**
    * Thinking control via the portable convention shared by llama.cpp
    * llama-server and vLLM: chat template kwargs. Applies to LOCAL presets
    * only — strict cloud APIs reject unknown body fields with 400, and the
@@ -146,14 +169,18 @@ class AIClient {
   async chat(model, messages, options = {}) {
     const timeout = options.timeout || getTimeout('generate');
     const profile = await this._profile();
+    const thinking = options.thinkingMode !== undefined ? options.thinkingMode === 'on' : false;
+    // Sampling: Qwen recommendations when a Qwen model runs on a local stack;
+    // explicit caller values win; cloud/custom endpoints get only explicit values.
+    const sampling = this._samplingFor(profile, model, thinking, options);
     const requestBody = {
       model,
       messages,
       stream: options.stream !== undefined ? options.stream : false,
-      ...(options.temperature !== undefined && { temperature: options.temperature }),
+      ...sampling,
       ...(options.maxTokens && { max_tokens: options.maxTokens }),
       ...(options.tools && { tools: options.tools }),
-      ...this._providerExtras(profile, options)
+      ...this._providerExtras(profile, { ...options, thinkingMode: thinking ? 'on' : 'off' })
     };
 
     if (this.debug) console.log('[AIClient] chat:', JSON.stringify(requestBody).slice(0, 200));

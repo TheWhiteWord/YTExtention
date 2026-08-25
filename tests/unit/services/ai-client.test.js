@@ -119,6 +119,44 @@ class AIClientTestSuite {
     this.assert('explicit opt-in enables thinking', this.lastRequest().body.chat_template_kwargs?.enable_thinking === true);
   }
 
+  async test_qwenSamplingApplied() {
+    // Qwen model on local preset → recommended instruct defaults
+    this.responses.set('chat/completions', () => ({ status: 200, json: { choices: [{ message: { content: 'x' } }] } }));
+
+    const toolbox = this.clientWith(TOOLBOX_PROFILE);
+    await toolbox.chat('qwen-4b', [], {});
+    let body = this.lastRequest().body;
+    this.assert('qwen instruct defaults: temperature 0.7', body.temperature === 0.7);
+    this.assert('qwen instruct defaults: top_p 0.8', body.top_p === 0.8);
+    this.assert('qwen instruct defaults: top_k 20', body.top_k === 20);
+    this.assert('qwen instruct defaults: presence_penalty 1.5', body.presence_penalty === 1.5);
+
+    // explicit caller value wins over recommendation
+    const t2 = this.clientWith(TOOLBOX_PROFILE);
+    await t2.chat('qwen-4b', [], { temperature: 0.2 });
+    this.assert('explicit temperature overrides qwen default',
+      this.lastRequest().body.temperature === 0.2);
+
+    // non-Qwen model gets no sampling defaults
+    const t3 = this.clientWith(TOOLBOX_PROFILE);
+    await t3.chat('lexi-8b', [], {});
+    body = this.lastRequest().body;
+    this.assert('non-qwen model gets no auto sampling', body.temperature === undefined && body.top_k === undefined);
+
+    // cloud-ish custom preset: no sampling even for qwen id
+    const cloud = this.clientWith(CLOUD_PROFILE);
+    await cloud.chat('qwen-cloud-turbo', [], {});
+    body = this.lastRequest().body;
+    this.assert('custom preset sends no sampling defaults', body.temperature === undefined && body.top_k === undefined);
+
+    // thinking mode uses thinking table
+    const t4 = this.clientWith(TOOLBOX_PROFILE);
+    await t4.chat('qwen-4b', [], { thinkingMode: 'on' });
+    body = this.lastRequest().body;
+    this.assert('qwen thinking defaults: temperature 1.0', body.temperature === 1.0);
+    this.assert('qwen thinking defaults: top_p 0.95', body.top_p === 0.95);
+  }
+
   async test_generateWrapper() {
     this.responses.set('chat/completions', () => ({
       status: 200,
@@ -217,6 +255,7 @@ class AIClientTestSuite {
         () => this.test_chatPayloadAndNormalization(),
         () => this.test_authHeaderWhenApiKeySet(),
         () => this.test_providerExtrasGating(),
+        () => this.test_qwenSamplingApplied(),
         () => this.test_generateWrapper(),
         () => this.test_embeddings(),
         () => this.test_embeddingsServerDefaultWhenNoModel(),

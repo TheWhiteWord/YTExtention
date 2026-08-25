@@ -164,6 +164,26 @@ llama-server and vLLM**: `chat_template_kwargs: {"enable_thinking": bool}`.
 - Verified live through the full local chain: default-off answers directly;
   opt-in thinks and still delivers content.
 
+## Qwen Sampling Policy (decision, 2026-08-25)
+
+The app proposes a Qwen workhorse (`qwen-4b`), so when a **Qwen model runs on a
+local preset** the client auto-applies the official Qwen-recommended sampling
+parameters (services/QwenSampling.js):
+
+- Instruct (thinking off): temperature 0.7, top_p 0.8, top_k 20, min_p 0.0,
+  presence_penalty 1.5, repetition_penalty 1.0
+- Thinking mode: temperature 1.0, top_p 0.95, top_k 20, min_p 0.0,
+  presence_penalty 1.5, repetition_penalty 1.0
+
+Rules:
+- Detection by model id containing `qwen` (case-insensitive) — any Qwen
+  generation benefits, not just the proposed default.
+- Merge order: explicit caller value > Qwen recommendation. Callers always win.
+- Local presets only; cloud/custom endpoints receive only explicit values
+  (top_k/min_p/repetition_penalty are llama.cpp extensions clouds reject).
+- Coding-task and benchmark sampling tables deferred until a feature needs them.
+- Verified live on qwen-4b via Toolbox→llama-swap→llama-server.
+
 ## Success Criteria
 
 1. Chat, Analysis, Connections, Timeline all function against a Toolbox-style
