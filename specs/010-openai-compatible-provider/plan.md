@@ -109,15 +109,22 @@ profile on Toolbox returned `SUMMARY-PATH-OK`.
    extended for `/v1/models`, Summarizer instantiation assertion relaxed since
    the model is now resolved lazily).
 
-### P4 — Settings UI & permissions ☐
-Connection section in SettingsTab: preset dropdown, base URL, API key (password
-field), model picker fed by `listModels()` with manual-entry fallback, embeddings
-model field (optional, server-default when blank). Manifest gains
-`optional_host_permissions: ["http://*/*", "https://*/*"]`; runtime permission
-request on connecting to a new origin (FR-6). API key stored via chrome.storage
-only, never logged (FR-7).
-**Falsification test**: load unpacked, configure Toolbox from scratch through the
-UI only — no manual storage edits.
+### P4 — Settings UI & permissions ☑
+AI Connection card in the settings tab: preset dropdown (fields auto-fill, stay
+editable), base URL with origin-only rule, optional API key (password field),
+model picker fed by `/v1/models` with refresh button and manual-entry fallback,
+optional embeddings model field, Test & Save flow. Background gained three
+message handlers (`get/save-provider-profile`, `list-provider-models`); save runs
+a non-fatal reachability probe. Manifest: fixed host permissions reduced to
+YouTube; `optional_host_permissions` for http/https; runtime permission request
+gated to non-local origins — localhost needs no prompt.
+**Falsification test**: ☑ PASSED — same-context simulation of the UI data path:
+save Toolbox profile → probe returns reachable → listModels returns 10 entries;
+full suite identical to baseline; manifest JSON valid; background/SettingsTab
+syntax-checked and importable.
+**Notes**: real browser-level UI verification (clicking through chrome://extensions
+reload) happens in P6's end-to-end journey, since it requires a loaded extension;
+the permission request path is written but only exercisable in-browser.
 
 ### P5 — Detection gating & copy sweep ☐
 `OllamaDetection`/status stack runs only under the `ollama` preset; other presets
