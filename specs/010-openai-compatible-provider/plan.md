@@ -118,13 +118,21 @@ message handlers (`get/save-provider-profile`, `list-provider-models`); save run
 a non-fatal reachability probe. Manifest: fixed host permissions reduced to
 YouTube; `optional_host_permissions` for http/https; runtime permission request
 gated to non-local origins — localhost needs no prompt.
-**Falsification test**: ☑ PASSED — same-context simulation of the UI data path:
-save Toolbox profile → probe returns reachable → listModels returns 10 entries;
-full suite identical to baseline; manifest JSON valid; background/SettingsTab
-syntax-checked and importable.
-**Notes**: real browser-level UI verification (clicking through chrome://extensions
-reload) happens in P6's end-to-end journey, since it requires a loaded extension;
-the permission request path is written but only exercisable in-browser.
+**Falsification test**: ☑ PASSED — data path verified live (save Toolbox profile →
+probe reachable → listModels 10 entries); subsequently confirmed **in-browser by
+the user**: extension reloaded, model dropdown populated after ↻, Test & Save
+succeeded against running Toolbox.
+**Defects found during browser verification (user-reported, fixed)**:
+1. Dynamic `import()` is disallowed in MV3 service workers — provider modules
+   moved to static imports in background.js.
+2. Archived `AICoordinator` was still instantiated inside VideoEntryRepository,
+   probing Ollama at every worker boot; removed.
+3. Runtime-permission approach for localhost failed in practice (no reliable user
+   gesture through message passing → CORS preflight rejected by FastAPI);
+   localhost/127.0.0.1 restored to fixed host_permissions — granted at install.
+   Remote origins keep optional permissions + runtime request.
+4. Remaining hardcoded `127.0.0.1:11434/api/generate` calls in background.js
+   migrated to aiClient; dead fallback/403/retry machinery deleted (~370 lines).
 
 ### P5 — Detection gating & copy sweep ☐
 `OllamaDetection`/status stack runs only under the `ollama` preset; other presets
