@@ -3,6 +3,7 @@
 // Supports Phase 8 conversational RAG chat by building relevant context
 
 import { VideoEntryRepository } from '../models/VideoEntryRepository.js';
+import { EmbeddingService } from './EmbeddingService.js';
 
 /**
  * Cache utilities from background.js Service Worker
@@ -324,12 +325,7 @@ export class EmbeddingStore {
     if (typeof query === 'string') {
       if (!this.embeddingService) {
         // Fallback for tests or if not injected (try dynamic import only if not in SW)
-        try {
-          const { EmbeddingService } = await import('./EmbeddingService.js');
-          this.embeddingService = EmbeddingService;
-        } catch (e) {
-          throw new Error('EmbeddingService not available and dynamic import failed');
-        }
+        this.embeddingService = EmbeddingService;
       }
       
       const rawEmbedding = await this.embeddingService.generateEmbedding(query);
@@ -410,12 +406,7 @@ export class EmbeddingStore {
     let queryEmbedding;
     if (typeof query === 'string') {
       if (!this.embeddingService) {
-        try {
-          const { EmbeddingService } = await import('./EmbeddingService.js');
-          this.embeddingService = EmbeddingService;
-        } catch (e) {
-          throw new Error('EmbeddingService not available and dynamic import failed');
-        }
+        this.embeddingService = EmbeddingService;
       }
       
       const rawEmbedding = await this.embeddingService.generateEmbedding(query);
@@ -504,12 +495,7 @@ export class EmbeddingStore {
     let queryEmbedding;
     if (typeof query === 'string') {
       if (!this.embeddingService) {
-        try {
-          const { EmbeddingService } = await import('./EmbeddingService.js');
-          this.embeddingService = EmbeddingService;
-        } catch (e) {
-          throw new Error('EmbeddingService not available and dynamic import failed');
-        }
+        this.embeddingService = EmbeddingService;
       }
       
       const rawEmbedding = await this.embeddingService.generateEmbedding(query);

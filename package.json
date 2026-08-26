@@ -12,10 +12,8 @@
     "test:integration": "node tests/run-all.js --integration",
     "test:migration": "node --test tests/integration/database-migration.test.js"
   },
-  "dependencies": {
-    "idb": "^7.1.1"
-  },
   "devDependencies": {
+    "idb": "^7.1.1",
     "fake-indexeddb": "^6.2.4",
     "jsdom": "^27.0.0"
   },

@@ -9,13 +9,13 @@
  */
 
 import { aiClient } from './AIClient.js';
+import { getActiveProfile } from './ProviderProfile.js';
 
 // Resolve the embeddings model from the active provider profile (spec 010).
 // No hardcoded default — the endpoint is provider-agnostic, so we cannot guess
 // a valid embedding model id. If the user has not configured one, fail loud
 // rather than silently send a model name that may not exist on their endpoint.
 async function resolveEmbedModel() {
-  const { getActiveProfile } = await import('./ProviderProfile.js');
   const profile = await getActiveProfile();
   if (!profile.embedModel) {
     throw new Error(

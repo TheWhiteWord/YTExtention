@@ -70,7 +70,10 @@ class YouTubeWatcher {
   async fetchTranscriptInPage(lang) {
     try {
       const tracks = await this._fetchCaptionTracks(lang);
-      if (!tracks || tracks.length === 0) return null;
+      if (!tracks || tracks.length === 0) {
+        console.warn('[transcript] no caption tracks (InnerTube returned none)');
+        return null;
+      }
 
       const track = lang
         ? tracks.find(t => t.languageCode === lang) || tracks[0]
@@ -79,7 +82,10 @@ class YouTubeWatcher {
 
       // In-page fetch — permitted by YouTube (page context, not SW).
       const resp = await fetch(track.baseUrl);
-      if (!resp.ok) return null;
+      if (!resp.ok) {
+        console.warn('[transcript] timedtext fetch failed:', resp.status);
+        return null;
+      }
       const xml = await resp.text();
 
       const RE = /<text start="([^"]*)" dur="([^"]*)">([^<]*)<\/text>/g; // legacy XML
@@ -103,11 +109,15 @@ class YouTubeWatcher {
         if (text.trim().length === 0 || /^youtube$/i.test(text.trim())) continue;
         segments.push({ start, end: start + dur, text });
       }
-      if (segments.length === 0) return null;
+      if (segments.length === 0) {
+        console.warn('[transcript] parsed 0 segments from', xml.length, 'bytes');
+        return null;
+      }
 
+      console.log('[transcript] fetched', segments.length, 'segments (lang', track.languageCode || lang || 'en', ')');
       return { segments, language: track.languageCode || lang || 'en' };
     } catch (e) {
-      console.warn('[content] fetchTranscriptInPage failed:', e.message);
+      console.warn('[transcript] fetchTranscriptInPage failed:', e.message);
       return null;
     }
   }

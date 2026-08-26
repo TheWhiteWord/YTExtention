@@ -2,6 +2,12 @@
 // AI-powered relationship discovery across user's video collection
 
 import { SimilarityMatcher } from '../algorithms/SimilarityMatcher.js';
+import { openDB } from './vendored/idb/index.js';
+
+// DB identity must match background.js (YouTubeCollections v9, store videoEntries).
+// Opening at a lower version than an existing DB throws VersionError, so we use 9.
+const DB_NAME = 'YouTubeCollections';
+const DB_VERSION = 9;
 
 class ConnectionDiscovery {
   constructor() {
@@ -316,8 +322,7 @@ class ConnectionDiscovery {
   }
 
   async getDatabase() {
-    const { openDB } = await import('https://cdn.skypack.dev/idb');
-    return await openDB('YouTubeCollections', 1);
+    return await openDB(DB_NAME, DB_VERSION);
   }
 
   filterConnections(connections, minConfidence, preferredTypes) {

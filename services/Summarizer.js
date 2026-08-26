@@ -10,7 +10,7 @@
  * Features:
  * - Chapter-aware summarization (validates quality, chunks long chapters)
  * - Token-based chunking with 10% overlap
- * - Parallel processing (max 3 concurrent Ollama calls)
+ * - Adaptive concurrency: serialized (1) on local single-GPU endpoints, parallel on cloud
  * - Graceful degradation across source types
  */
 import { aiClient } from './AIClient.js';
@@ -19,10 +19,27 @@ import { resolveTaskModel } from './AIConfiguration.js';
 class Summarizer {
   constructor() {
     this.model = null; // resolved from active provider profile (spec 010)
-    this.maxConcurrent = 3; // Max parallel AI calls
+    // Local single-GPU endpoints (Ollama/lmstudio/localhost) serialize calls:
+    // only one inference needs to fit at a time, and parallel generations on one
+    // GPU compete for the same context and error out. Cloud endpoints can parallelize.
+    this.maxConcurrentLocal = 1;
+    this.maxConcurrentCloud = 3;
     this.maxTokensPerChunk = 1000; // ~4,000 chars (4KB chunks for better granularity)
     this.chunkOverlapTokens = 100; // 10% overlap
     this.maxChapterAvgMinutes = 30; // Quality threshold
+  }
+
+  /**
+   * Concurrency for the active profile: 1 on local single-GPU stacks, 3 on cloud.
+   * @private
+   */
+  async _maxConcurrent() {
+    try {
+      const local = await aiClient._isLocalStyle(await aiClient._profile());
+      return local ? this.maxConcurrentLocal : this.maxConcurrentCloud;
+    } catch (_) {
+      return this.maxConcurrentLocal; // safest default for unknown endpoints
+    }
   }
 
   /**
@@ -318,9 +335,10 @@ class Summarizer {
    */
   async _processBatched(tasks, processor) {
     const results = [];
-    
-    for (let i = 0; i < tasks.length; i += this.maxConcurrent) {
-      const batch = tasks.slice(i, i + this.maxConcurrent);
+    const maxConcurrent = await this._maxConcurrent();
+
+    for (let i = 0; i < tasks.length; i += maxConcurrent) {
+      const batch = tasks.slice(i, i + maxConcurrent);
       const batchResults = await Promise.allSettled(
         batch.map(task => processor(task))
       );
