@@ -1714,8 +1714,8 @@
 }
 
 .yt-shelf-status--offline {
-  background: var(--yt-shelf-gray-100);
-  color: var(--yt-shelf-gray-600);
+  background: #FEE6E6;
+  color: var(--yt-shelf-error);
 }
 
 /* =======================================================================

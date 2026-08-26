@@ -2154,7 +2154,7 @@ Format your response clearly.`;
       if (!silent) {
         this.aiStatusManager?.updateOllamaStatus({
           connected: false,
-          message: 'AI offline. Start your AI endpoint to enable insights.',
+          message: 'AI offline',
           raw: { error: error.message }
         });
       }

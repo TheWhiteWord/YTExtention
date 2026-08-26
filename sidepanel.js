@@ -1019,33 +1019,25 @@ class SidePanelInterface {
   }
 
   updateAIStatusBanner(record, ollama = {}) {
+    // Compact dot indicator: green = AI online, red = AI offline.
+    // Active task progress still shows via processing records; connection
+    // state is the only thing this persistent element communicates.
     const banner = this.elements.aiStatusBanner;
     if (!banner) return;
 
-    let state = null;
-    let message = '';
-
-    if (record && record.status) {
-      state = record.status;
-      message = this.formatStatusMessage(record);
-    } else if (ollama.message && (!this.ollamaStatus.connected || !ollama.message.includes('AI connected'))) {
-      state = ollama.connected ? 'idle' : (ollama.degraded ? 'degraded' : 'offline');
-      message = ollama.message;
-    } else if (this.ollamaStatus.connected === false) {
-      state = 'offline';
-      message = 'AI offline. Start your AI endpoint to enable enhancements.';
-    } else if (this.ollamaStatus.connected === true) {
-      // User requested to remove the "AI connected" notice as it's redundant
-      banner.style.display = 'none';
-      return;
+    let online;
+    if (ollama && typeof ollama.connected === 'boolean') {
+      online = ollama.connected;
+    } else if (this.ollamaStatus && typeof this.ollamaStatus.connected === 'boolean') {
+      online = this.ollamaStatus.connected;
     } else {
-      banner.style.display = 'none';
+      banner.style.display = 'none';   // status unknown yet
       return;
     }
 
-    const classSuffix = this.getStatusClassSuffix(state);
-    banner.className = `yt-shelf-status ${classSuffix}`;
-    banner.textContent = message;
+    banner.className = `yt-shelf-status ${online ? 'yt-shelf-status--complete' : 'yt-shelf-status--offline'}`;
+    banner.textContent = online ? '● AI online' : '● AI offline';
+    banner.title = online ? 'AI endpoint connected' : 'AI endpoint unreachable — check Settings → AI Connection';
     banner.style.display = 'block';
   }
 

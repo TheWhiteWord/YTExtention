@@ -81,7 +81,7 @@ export class SettingsTab {
         select.appendChild(opt);
         select.value = profile.model;
       }
-      this.setStatus(`Connected to ${profile.preset} · ${profile.model || 'no model set'}`, true);
+      // No persistent banner: dot indicator in the header carries connection state.
     } catch (error) {
       console.log('[SettingsTab] No stored provider profile yet:', error.message);
     }
