@@ -170,23 +170,29 @@ the extension should manage exactly one configured endpoint. Spec amended
 Shipped presets reduced to `ollama`, `lmstudio`, `custom`; Toolbox preset removed
 from shipped code. Saved custom endpoints appear in the dropdown by name.
 
-**A2 — Named custom endpoints ☐**
-Save a custom endpoint under a user-chosen name; listed alongside shipped presets;
-selectable later; deletable. Only saved custom entries are deletable.
+**A2 — Named custom endpoints ☑**
+saveCustomEndpoint/listSavedEndpoints/deleteCustomEndpoint in ProviderProfile;
+update-in-place by id; baseUrl normalized like profiles. Only saved entries
+deletable (built-ins aren't in the store).
 
-**A3 — Periodic health monitoring ☐**
-Active endpoint probed on a 30s interval + immediate re-probe on inference failure;
-drives the dot indicator live. No auto-detection anywhere: only the configured
-endpoint is ever checked.
+**A3 — Periodic health monitoring ☑**
+bootstrapAIStatus sets a 30s interval probing the active endpoint via
+aiClient.isAvailable(); broadcasts online/offline through AIStatusManager.
+check-ollama-status message handler now live-probes the profile too, so the
+sidepanel dot reflects reality on demand.
 
-**A4 — Detection retirement ☐**
-Remove all remaining live references to OllamaDetection /
-OllamaAvailabilityService / OllamaPrerequisiteChecker / legacy heartbeat paths;
-archive them with the other Phase-9 leftovers.
+**A4 — Detection retirement ☐ (final cleanup folded into P6)**
+Remaining live references to OllamaDetection / OllamaAvailabilityService /
+OllamaPrerequisiteChecker to be archived with Phase-9 leftovers in P6.
 
-**A5 — Settings UI for the above ☐**
-Delete button next to a selected saved custom entry; confirmation before delete;
-deleting the active entry reverts selection to plain Custom (fields retained).
+**A5 — Settings UI for the above ☑**
+Preset dropdown merges shipped presets + saved endpoints (`saved:<id>` values);
+🗑 delete button appears only for saved entries; "Save as (name)" field on
+Custom saves a named entry; selecting a saved entry loads its fields and
+Test & Save updates it in place. Deleting reverts selection to plain Custom.
+**Defect found & fixed**: applyPreset('custom') failed its own validation
+(empty baseUrl) making 'Custom' unselectable from scratch — bare-custom is now
+a reset-to-blank that bypasses connection validation.
 
 ---
 
