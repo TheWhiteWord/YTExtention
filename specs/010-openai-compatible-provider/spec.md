@@ -80,14 +80,22 @@ message on a non-capable endpoint.
 - **FR-2 Provider profile**: Settings define exactly one active provider profile:
   preset name, base URL, optional API key, selected model. One field set, no dual
   mode toggles.
-- **FR-3 Presets**: Built-in presets pre-fill the fields (Toolbox, Ollama local,
-  LM Studio, plus generic custom). A preset is a convenience default, never a lock-in;
-  every field stays editable.
+- **FR-3 Presets**: Shipped presets are Ollama local, LM Studio, and Custom.
+  Custom endpoints may be saved under a user-chosen name, listed in the preset
+  dropdown alongside the shipped presets, selected again later, and deleted;
+  only saved custom entries are deletable — shipped presets are permanent.
+  A preset is a convenience default, never a lock-in; every field stays editable.
+- **FR-3a Single-target health checking**: Connectivity checks apply only to
+  the configured active endpoint. No scanning, auto-detection, or probing of
+  other candidate endpoints.
 - **FR-4 Model discovery**: The model selector populates from the endpoint's model
   list endpoint; manual entry remains possible for endpoints that do not implement it.
 - **FR-5 Ollama enhancement gated by preset**: When the active preset is Ollama,
   auto-detection, rich status badge, and installed-model details behave as today.
   Other presets get reachability check + model list only.
+  *(Amended 2026-08-26: auto-detection removed entirely — see FR-3a and the
+  Health Monitoring section. The Ollama preset is configured like any other;
+  only its endpoint is ever checked.)*
 - **FR-6 Optional permissions**: Connecting to a new origin requests host permission
   at connect time (Chrome `optional_host_permissions` flow); localhost origins are
   always permitted.
@@ -107,6 +115,22 @@ message on a non-capable endpoint.
 - **Inference Client**: the one component pipelines depend on; protocol-agnostic from
   the caller's perspective.
 - **Health Status**: per-provider reachability + capability info surfaced in the UI.
+
+## Health Monitoring (amended 2026-08-26)
+
+The active endpoint is health-checked **periodically during the session**, not
+only at startup:
+
+- Lightweight probe (`GET /v1/models`) on an interval (default 30s, aligned with
+  the existing monitoring heartbeat), plus an immediate re-probe after any
+  connection failure surfaced by an inference call.
+- Result drives the single dot indicator: green ● AI online / red ● AI offline.
+  An endpoint dying mid-session flips the dot to offline within one interval.
+- No auto-detection: if nothing is configured or the configured endpoint is
+  unreachable, the dot shows offline. The system never searches for other
+  endpoints (FR-3a).
+- Ollama-specific detection services are retired from all live code paths; the
+  universal probe is the only connectivity mechanism for every preset.
 
 ## Empirical Findings (Toolbox probe, 2026-08-25)
 

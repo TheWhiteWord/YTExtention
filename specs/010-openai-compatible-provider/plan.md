@@ -160,6 +160,36 @@ cloud or LM Studio if available). Then cleanup: move `OllamaAPIClient.js` to
 
 ---
 
+## Amendment A — Single-Endpoint Model (2026-08-26)
+
+User decision after live use: Ollama auto-detection makes logs and logic messy;
+the extension should manage exactly one configured endpoint. Spec amended
+(FR-3, FR-3a, FR-5 note, Health Monitoring section). Scope of the amendment:
+
+**A1 — Preset list revision ☑**
+Shipped presets reduced to `ollama`, `lmstudio`, `custom`; Toolbox preset removed
+from shipped code. Saved custom endpoints appear in the dropdown by name.
+
+**A2 — Named custom endpoints ☐**
+Save a custom endpoint under a user-chosen name; listed alongside shipped presets;
+selectable later; deletable. Only saved custom entries are deletable.
+
+**A3 — Periodic health monitoring ☐**
+Active endpoint probed on a 30s interval + immediate re-probe on inference failure;
+drives the dot indicator live. No auto-detection anywhere: only the configured
+endpoint is ever checked.
+
+**A4 — Detection retirement ☐**
+Remove all remaining live references to OllamaDetection /
+OllamaAvailabilityService / OllamaPrerequisiteChecker / legacy heartbeat paths;
+archive them with the other Phase-9 leftovers.
+
+**A5 — Settings UI for the above ☐**
+Delete button next to a selected saved custom entry; confirmation before delete;
+deleting the active entry reverts selection to plain Custom (fields retained).
+
+---
+
 ## Checkpoints
 
 | After | Stop and reassess if |
