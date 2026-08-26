@@ -1,4 +1,4 @@
-import { PRESETS, listSavedEndpoints, saveCustomEndpoint, deleteCustomEndpoint } from '../services/ProviderProfile.js';
+import { PRESETS, listSavedEndpoints, saveCustomEndpoint, deleteCustomEndpoint, validateEndpointSecurity } from '../services/ProviderProfile.js';
 
 export class SettingsTab {
   constructor(sidePanel) {
@@ -102,6 +102,23 @@ export class SettingsTab {
   }
 
   /**
+   * Clear every editable field in the endpoint form, including the manual
+   * chat-model override. Centralised so endpoint switches never leave stale
+   * input behind (e.g. a previous endpoint's typed model id).
+   */
+  resetFormFields() {
+    document.getElementById('aiBaseUrl').value = '';
+    document.getElementById('aiApiKey').value = '';
+    document.getElementById('aiEmbedModel').value = '';
+    document.getElementById('aiSavedName').value = '';
+    document.getElementById('aiSaveNameRow').style.display = 'none';
+    const model = document.getElementById('aiChatModel');
+    if (model) model.value = '';
+    const manual = document.getElementById('aiChatModelManual');
+    if (manual) manual.value = '';
+  }
+
+  /**
    * Enter "create custom endpoint" mode: clear fields, show the name row, and
    * leave the dropdown on the placeholder. The Custom template is never an
    * activatable selection — it only feeds the form until Test & Save creates a
@@ -109,13 +126,8 @@ export class SettingsTab {
    */
   enterCreateMode() {
     this._createMode = true;
-    document.getElementById('aiBaseUrl').value = '';
-    document.getElementById('aiApiKey').value = '';
-    document.getElementById('aiEmbedModel').value = '';
-    document.getElementById('aiSavedName').value = '';
+    this.resetFormFields();
     document.getElementById('aiSaveNameRow').style.display = '';
-    const model = document.getElementById('aiChatModel');
-    if (model) model.value = '';
     this.setStatus('Enter endpoint details and give it a name, then Test & Save', null);
     this.updateDeleteVisibility();
   }
@@ -131,6 +143,8 @@ export class SettingsTab {
       const id = value.slice(6);
       const saved = (await listSavedEndpoints()).find(e => e.id === id);
       if (!saved) { this.updateDeleteVisibility(); return; }
+      // Clear first so no stale manual value from a prior endpoint lingers.
+      this.resetFormFields();
       document.getElementById('aiBaseUrl').value = saved.baseUrl;
       document.getElementById('aiApiKey').value = saved.apiKey || '';
       document.getElementById('aiEmbedModel').value = saved.embedModel || '';
@@ -147,6 +161,7 @@ export class SettingsTab {
         }
         select.value = saved.model;
       }
+      // The manual override stays blank — a loaded model lives in the dropdown.
       this.setStatus(`Loaded saved endpoint “${saved.name}” — Test & Save to activate`, null);
     } else {
       this.applyPresetToFields(value);
@@ -272,6 +287,12 @@ export class SettingsTab {
     const model = manual || document.getElementById('aiChatModel').value;
 
     if (!baseUrl) { this.setStatus('Base URL is required', false); return; }
+
+    // Early guard: refuse to send an API key over plaintext http:// to a remote
+    // host (the background enforces the same rule, but feedback here is instant).
+    const apiKey = document.getElementById('aiApiKey').value.trim();
+    const sec = validateEndpointSecurity(baseUrl, apiKey);
+    if (!sec.ok) { this.setStatus(sec.reason, false); return; }
 
     // Creating a new custom endpoint (placeholder selected or explicit create mode)
     // requires a name (Amendment A5).

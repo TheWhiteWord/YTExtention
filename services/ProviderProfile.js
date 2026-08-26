@@ -52,6 +52,41 @@ export const PRESETS = {
   }
 };
 
+/**
+ * Enforce TLS for remote endpoints that carry an API key.
+ *
+ * A Bearer token sent over plaintext http:// to a non-local host is sniffable
+ * on any shared network. Localhost/127.0.0.1 traffic never leaves the machine,
+ * so it is exempt; keyless remote http:// (e.g. LAN LM Studio) is also allowed
+ * since nothing secret travels on the wire. This is the one realistic key-leak
+ * vector for a cloud endpoint and standard practice to close.
+ *
+ * @param {string} baseUrl
+ * @param {string} apiKey
+ * @returns {{ ok: boolean, reason?: string }}
+ */
+export function validateEndpointSecurity(baseUrl, apiKey) {
+  if (!apiKey) return { ok: true };
+  let parsed;
+  try {
+    parsed = new URL(baseUrl);
+  } catch (_) {
+    // Malformed URL — let the normal "invalid URL" path reject it.
+    return { ok: true };
+  }
+  const isLocal =
+    parsed.hostname === 'localhost' ||
+    parsed.hostname === '127.0.0.1' ||
+    parsed.hostname === '::1';
+  if (parsed.protocol === 'http:' && !isLocal) {
+    return {
+      ok: false,
+      reason: 'An API key is configured but the endpoint is not HTTPS. Use an https:// URL (localhost is allowed) to avoid sending the key in plaintext.'
+    };
+  }
+  return { ok: true };
+}
+
 // Legacy presets that may exist in stored profiles/saved endpoints.
 // Recognized for migration, never offered in the UI.
 const RETIRED_PRESETS = {

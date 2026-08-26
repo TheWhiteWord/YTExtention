@@ -21,7 +21,7 @@ import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
 import { AIClient } from './services/AIClient.js';
 import { EndpointHealthMonitor } from './services/EndpointHealthMonitor.js';
-import { getActiveProfile, saveActiveProfile, deleteCustomEndpoint } from './services/ProviderProfile.js';
+import { getActiveProfile, saveActiveProfile, deleteCustomEndpoint, validateEndpointSecurity } from './services/ProviderProfile.js';
 import { resolveTaskModel } from './services/AIConfiguration.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
@@ -822,7 +822,13 @@ class YouTubeCollectionsBackground {
 
         case 'save-provider-profile': {
           try {
-            const profile = await saveActiveProfile(message.payload || {});
+            const payload = message.payload || {};
+            const sec = validateEndpointSecurity(payload.baseUrl || '', payload.apiKey || '');
+            if (!sec.ok) {
+              sendResponse({ success: false, error: sec.reason });
+              break;
+            }
+            const profile = await saveActiveProfile(payload);
             // Reachability probe (non-fatal: save stands even if unreachable)
             let reachable = false;
             try {
@@ -846,6 +852,8 @@ class YouTubeCollectionsBackground {
           try {
             const { baseUrl, apiKey } = message.payload || {};
             if (!baseUrl) throw new Error('Base URL required');
+            const sec = validateEndpointSecurity(baseUrl, apiKey || '');
+            if (!sec.ok) throw new Error(sec.reason);
             // Localhost origins are granted via fixed host_permissions (FR-6).
             const client = new AIClient({
               profile: { preset: 'custom', baseUrl, apiKey: apiKey || '', model: '', embedModel: '' }

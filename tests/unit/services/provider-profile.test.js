@@ -9,6 +9,7 @@ import {
   saveActiveProfile,
   applyPreset,
   hasEnhancedDetection,
+  validateEndpointSecurity,
   __testing__
 } from '../../../services/ProviderProfile.js';
 import { AIConfig } from '../../../services/AIConfiguration.js';
@@ -112,6 +113,30 @@ class ProviderProfileTestSuite {
     this.assert('missing/corrupt profile yields default', p.preset === 'custom' && p.baseUrl === '');
   }
 
+  async test_validateEndpointSecurityAllowsLocalAndKeyless() {
+    // Keyless remote http is fine (nothing secret on the wire)
+    this.assert('keyless remote http allowed',
+      validateEndpointSecurity('http://192.168.1.50:8000', '').ok === true);
+    // Localhost http with a key is fine (never leaves the machine)
+    this.assert('localhost http + key allowed',
+      validateEndpointSecurity('http://127.0.0.1:11434', 'sk-secret').ok === true);
+    this.assert('localhost hostname http + key allowed',
+      validateEndpointSecurity('http://localhost:1234', 'sk-secret').ok === true);
+    // https remote with a key allowed
+    this.assert('https remote + key allowed',
+      validateEndpointSecurity('https://api.example.com', 'sk-secret').ok === true);
+    // no key at all allowed
+    this.assert('https remote no key allowed',
+      validateEndpointSecurity('https://api.example.com', '').ok === true);
+  }
+
+  async test_validateEndpointSecurityBlocksRemoteHttpWithKey() {
+    const res = validateEndpointSecurity('http://api.example.com', 'sk-secret');
+    this.assert('remote http + key blocked', res.ok === false && typeof res.reason === 'string' && res.reason.length > 0);
+    const resIp = validateEndpointSecurity('http://10.0.0.5:8000', 'sk-secret');
+    this.assert('remote http IP + key blocked', resIp.ok === false);
+  }
+
   async runAll() {
     console.log('\n' + '='.repeat(70));
     console.log('Provider Profile Test Suite (010 P1)');
@@ -125,7 +150,9 @@ class ProviderProfileTestSuite {
       () => this.test_applyPresetSeedsFields(),
       () => this.test_allPresetsHaveRequiredShape(),
       () => this.test_hasEnhancedDetectionFollowsPreset(),
-      () => this.test_corruptStorageFallsBackToDefault()
+      () => this.test_corruptStorageFallsBackToDefault(),
+      () => this.test_validateEndpointSecurityAllowsLocalAndKeyless(),
+      () => this.test_validateEndpointSecurityBlocksRemoteHttpWithKey()
     ];
 
     for (const test of tests) {
