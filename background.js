@@ -20,6 +20,7 @@ import PipelineOrchestrator from './services/PipelineOrchestrator.js';
 import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
 import { AIClient } from './services/AIClient.js';
+import { getActiveProfile, saveActiveProfile } from './services/ProviderProfile.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
 
@@ -872,13 +873,11 @@ class YouTubeCollectionsBackground {
           break;
 
         case 'get-provider-profile': {
-          const { getActiveProfile } = await import('./services/ProviderProfile.js');
           sendResponse({ success: true, profile: await getActiveProfile() });
           break;
         }
 
         case 'save-provider-profile': {
-          const { saveActiveProfile } = await import('./services/ProviderProfile.js');
           try {
             const profile = await saveActiveProfile(message.payload || {});
             // Ensure host permission for the origin before probing (FR-6).
@@ -897,7 +896,6 @@ class YouTubeCollectionsBackground {
             // Reachability probe (non-fatal: save stands even if unreachable)
             let reachable = false;
             try {
-              const { AIClient } = await import('./services/AIClient.js');
               reachable = await new AIClient({ profile }).isAvailable();
             } catch (_) { reachable = false; }
             sendResponse({ success: true, profile, reachable });
@@ -909,7 +907,6 @@ class YouTubeCollectionsBackground {
 
         case 'list-provider-models': {
           try {
-            const { AIClient } = await import('./services/AIClient.js');
             const { baseUrl, apiKey } = message.payload || {};
             if (!baseUrl) throw new Error('Base URL required');
             // Same permission gate as save (FR-6)
