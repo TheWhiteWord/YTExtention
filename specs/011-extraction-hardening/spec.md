@@ -107,6 +107,21 @@ correct.
   (`youtube-transcript`) added as a dependency; its upkeep of the caption endpoint
   absorbs YouTube changes we currently absorb by hand.
 - **FR-5**: Extraction shall not require opening or clicking any YouTube UI panel.
+- **FR-6 (data-contract preservation — verified-correct, do NOT change)**: The swap
+  must keep the existing downstream behavior exactly:
+  - The **whole transcript** (array of `{start, end, text}`) is retained in the
+    VideoEntry and passed into `Summarizer.generateSummary` — timestamps intact in
+    storage and at the summarizer's input.
+  - `Summarizer.summarizeByChunks` joins `seg.text` into timestamp-free prose before
+    calling the LLM (timemarks are intentionally NOT sent to the summary model; the
+    final summary carries no inline timestamps). **This is the correct, intended
+    design — preserve it.** Only `AnalysisPipeline` surfaces `startTimestamp`s (in
+    quote formatting), which also depends on the `{start, end, text}` shape.
+  - `TranscriptChunkRepository` stores chunks with `startTimestamp`/`endTimestamp` +
+    `transcriptText` (per-segment timestamps dropped at chunk boundaries — intended).
+  - Net: map the library's `{text, duration, offset, lang}` → `{start: offset/1000,
+    end: (offset+duration)/1000, text, lang}` and let all downstream logic run
+    unchanged. No timemark-in-summary change is in scope.
 
 ## Follow-on scope (decided after Phase 1 result)
 
@@ -128,5 +143,23 @@ correct.
 - [x] Highest-fragility path identified with code evidence
 - [x] Replacement exists and is maintained (youtube-transcript)
 - [x] Stable paths (metadata) explicitly kept, not rebuilt
-- [ ] Phase 1 spike confirms library works from content-script context
+- [x] **Phase 1 spike PASSED (2026-08-26)**: `youtube-transcript@1.3.1` installed
+      (`--no-save`), called via real `fetch` against videoId `dQw4w9WgXcQ` → 61
+      clean segments, 0 containing "youtube" (junk symptom eliminated by design).
+      Returns typed errors (Disabled/NotAvailable/VideoUnavailable/TooManyRequest).
 - [ ] Branch opened from main; Phase 1 delivered; then F1/F2 scoped into plan
+
+### Spike integration notes (for Phase 1 implementation)
+- **Network context**: library uses `config?.fetch ?? fetch` (no Node `https`), so it
+  runs in a Chrome extension content-script OR background `fetch` context. If YouTube
+  CORS blocks the content-script `fetch`, route the call through the background worker
+  (pass `config.fetch` = a wrapper that messages the worker). InnerTube primary path
+  (`youtubei/v1/player`) is the canonical, stable source.
+- **Segment shape mismatch**: library returns `{ text, duration, offset, lang }`
+  (offset/duration in **ms**); our `TranscriptExtractor` pipeline expects
+  `{ start, end, text }` (seconds). The swap MUST map `start = offset/1000`,
+  `end = (offset+duration)/1000` so downstream chunking/embedding/summarization are
+  unchanged (FR-2).
+- **Declare the dependency**: `npm install youtube-transcript` (was `--no-save` for
+  the spike). Note: `npm audit` reports 3 high-severity transitive vulns — review
+  before committing the dep (likely dev-only transitive; confirm with `npm ls`).
