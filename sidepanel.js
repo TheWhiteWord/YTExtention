@@ -91,7 +91,6 @@ class SidePanelInterface {
       aiConnectionStatus: document.getElementById('aiConnectionStatus'),
       aiStatusIndicator: document.getElementById('aiStatusIndicator'),
       aiStatusText: document.getElementById('aiStatusText'),
-      aiStatusBanner: document.getElementById('aiStatusBanner'),
       
       // Save Tab Elements
       saveNotYoutube: document.getElementById('save-not-youtube'),
@@ -630,10 +629,10 @@ class SidePanelInterface {
     
     if (connected) {
       indicator.classList.add('ai-status-indicator--connected');
-      text.textContent = 'AI Features: Active';
+      text.textContent = 'AI online';
     } else {
       indicator.classList.add('ai-status-indicator--disconnected');
-      text.textContent = 'AI Features: Ollama Not Connected';
+      text.textContent = 'AI offline';
     }
     
     // Update chat tab visibility and functionality based on Ollama connection
@@ -658,7 +657,7 @@ class SidePanelInterface {
       this.elements.chatStatus.textContent = 'Chat requires an AI connection — set one up in Settings';
     }
 
-    this.updateAIStatusBanner(null, { connected: this.ollamaStatus.connected });
+    
     
     // Trigger validation when Ollama status changes (affects form validity)
     if (this.currentTab === 'save' && this.saveTab.videoData) {
@@ -1015,31 +1014,8 @@ class SidePanelInterface {
       });
     }
 
-    this.updateAIStatusBanner(record, ollama);
   }
 
-  updateAIStatusBanner(record, ollama = {}) {
-    // Compact dot indicator: green = AI online, red = AI offline.
-    // Active task progress still shows via processing records; connection
-    // state is the only thing this persistent element communicates.
-    const banner = this.elements.aiStatusBanner;
-    if (!banner) return;
-
-    let online;
-    if (ollama && typeof ollama.connected === 'boolean') {
-      online = ollama.connected;
-    } else if (this.ollamaStatus && typeof this.ollamaStatus.connected === 'boolean') {
-      online = this.ollamaStatus.connected;
-    } else {
-      banner.style.display = 'none';   // status unknown yet
-      return;
-    }
-
-    banner.className = `yt-shelf-status ${online ? 'yt-shelf-status--complete' : 'yt-shelf-status--offline'}`;
-    banner.textContent = online ? '● AI online' : '● AI offline';
-    banner.title = online ? 'AI endpoint connected' : 'AI endpoint unreachable — check Settings → AI Connection';
-    banner.style.display = 'block';
-  }
 
   getStatusClassSuffix(state) {
     switch (state) {
