@@ -137,7 +137,7 @@ class YouTubeCollectionsBackground {
     this.aiStatusManager = new AIStatusManager({
       instanceId: 'background',
       enableDomBridge: false,
-      enableRuntimeBridge: false,
+      enableRuntimeBridge: true,
       autoBroadcast: true,
       autoCleanup: true,
       immediateSnapshotOnSubscribe: false
@@ -2187,7 +2187,7 @@ Format your response clearly.`;
           raw: { error: error.message }
         });
       }
-      console.error('Failed to get Ollama models:', error);
+      console.error('[ProviderProfile] Failed to get AI endpoint models:', error);
       return null;
     }
   }

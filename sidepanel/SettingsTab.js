@@ -52,11 +52,13 @@ export class SettingsTab {
     const refreshBtn = document.getElementById('aiRefreshModelsBtn');
     const connectBtn = document.getElementById('aiConnectBtn');
     const deleteBtn = document.getElementById('aiDeleteEndpointBtn');
+    const addBtn = document.getElementById('aiAddCustomBtn');
 
     presetSelect?.addEventListener('change', () => this.onPresetSelected(presetSelect.value));
     refreshBtn?.addEventListener('click', () => this.refreshModelList());
     connectBtn?.addEventListener('click', () => this.testAndSaveConnection());
     deleteBtn?.addEventListener('click', () => this.deleteSelectedSavedEndpoint());
+    addBtn?.addEventListener('click', () => { presetSelect.value = ''; this.enterCreateMode(); });
 
     this.loadConnectionSettings();
   }
@@ -68,7 +70,12 @@ export class SettingsTab {
     const saved = await listSavedEndpoints();
 
     select.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '— select endpoint —';
+    select.appendChild(placeholder);
     for (const [value, preset] of Object.entries(PRESETS)) {
+      if (value === 'custom') continue; // created via ➕ Add, never a dropdown selection
       const opt = document.createElement('option');
       opt.value = value;
       opt.textContent = preset.label;
@@ -80,7 +87,7 @@ export class SettingsTab {
       opt.textContent = `${entry.name} (custom)`;
       select.appendChild(opt);
     }
-    if (selectedValue) select.value = selectedValue;
+    if (selectedValue !== undefined) select.value = selectedValue;
     this.updateDeleteVisibility();
   }
 
@@ -94,7 +101,32 @@ export class SettingsTab {
     if (btn) btn.style.display = this.currentSelectionIsSaved() ? '' : 'none';
   }
 
+  /**
+   * Enter "create custom endpoint" mode: clear fields, show the name row, and
+   * leave the dropdown on the placeholder. The Custom template is never an
+   * activatable selection — it only feeds the form until Test & Save creates a
+   * named saved endpoint (which then appears in the dropdown).
+   */
+  enterCreateMode() {
+    this._createMode = true;
+    document.getElementById('aiBaseUrl').value = '';
+    document.getElementById('aiApiKey').value = '';
+    document.getElementById('aiEmbedModel').value = '';
+    document.getElementById('aiSavedName').value = '';
+    document.getElementById('aiSaveNameRow').style.display = '';
+    const model = document.getElementById('aiChatModel');
+    if (model) model.value = '';
+    this.setStatus('Enter endpoint details and give it a name, then Test & Save', null);
+    this.updateDeleteVisibility();
+  }
+
   async onPresetSelected(value) {
+    this._createMode = false;
+    if (!value) {
+      // Placeholder selected — open create mode for a fresh custom endpoint.
+      this.enterCreateMode();
+      return;
+    }
     if (value.startsWith('saved:')) {
       const id = value.slice(6);
       const saved = (await listSavedEndpoints()).find(e => e.id === id);
@@ -102,6 +134,8 @@ export class SettingsTab {
       document.getElementById('aiBaseUrl').value = saved.baseUrl;
       document.getElementById('aiApiKey').value = saved.apiKey || '';
       document.getElementById('aiEmbedModel').value = saved.embedModel || '';
+      document.getElementById('aiSavedName').value = saved.name || '';
+      document.getElementById('aiSaveNameRow').style.display = '';
       if (saved.model) {
         const select = document.getElementById('aiChatModel');
         let opt = select.querySelector(`option[value="${CSS.escape(saved.model)}"]`);
@@ -137,8 +171,9 @@ export class SettingsTab {
       });
       if (!response?.success) throw new Error(response?.error || 'Delete failed');
 
-      // Revert form to plain custom, keeping the field values for inspection
-      await this.populatePresetDropdown('custom');
+      // Revert form to the placeholder/create view
+      await this.populatePresetDropdown('');
+      this.enterCreateMode();
       this.setStatus('Saved endpoint deleted', true);
     } catch (error) {
       this.setStatus(`Delete failed: ${error.message}`, false);
@@ -160,13 +195,21 @@ export class SettingsTab {
 
       // Resolution: use the stored activeEndpointId when a named endpoint is
       // active; otherwise the shipped preset key. 'Custom' is only a template.
-      let dropdownValue = profile.preset || 'custom';
+      let dropdownValue = profile.preset || '';
       if (profile.activeEndpointId) dropdownValue = `saved:${profile.activeEndpointId}`;
       await this.populatePresetDropdown(dropdownValue);
 
       document.getElementById('aiBaseUrl').value = profile.baseUrl || '';
       document.getElementById('aiApiKey').value = profile.apiKey || '';
       document.getElementById('aiEmbedModel').value = profile.embedModel || '';
+      // Rehydrate the saved endpoint's name so it doesn't regress to placeholder
+      if (profile.activeEndpointId) {
+        const saved = (await listSavedEndpoints()).find(e => e.id === profile.activeEndpointId);
+        document.getElementById('aiSavedName').value = saved?.name || '';
+        document.getElementById('aiSaveNameRow').style.display = '';
+      } else {
+        document.getElementById('aiSavedName').value = '';
+      }
       if (profile.model) {
         const select = document.getElementById('aiChatModel');
         const opt = document.createElement('option');
@@ -187,9 +230,9 @@ export class SettingsTab {
     document.getElementById('aiBaseUrl').value = preset.baseUrl;
     document.getElementById('aiApiKey').value = preset.apiKey || '';
     document.getElementById('aiEmbedModel').value = preset.embedModel || '';
-    // Amendment A5: naming a Custom endpoint is required to save it
-    document.getElementById('aiSaveNameRow').style.display =
-      presetName === 'custom' ? '' : 'none';
+    // Shipped presets are not named saved endpoints — hide the name row.
+    document.getElementById('aiSaveNameRow').style.display = 'none';
+    document.getElementById('aiSavedName').value = '';
     this.setStatus(`${preset.label} — review fields and Test & Save`, null);
   }
 
@@ -230,6 +273,15 @@ export class SettingsTab {
 
     if (!baseUrl) { this.setStatus('Base URL is required', false); return; }
 
+    // Creating a new custom endpoint (placeholder selected or explicit create mode)
+    // requires a name (Amendment A5).
+    const creatingNew = !presetRaw || this._createMode;
+    const nameInput = document.getElementById('aiSavedName')?.value.trim();
+    if (creatingNew && !nameInput) {
+      this.setStatus('Give this endpoint a name to save it', false);
+      return;
+    }
+
     // Saved custom entry selected? Update it in place under its existing name.
     if (presetRaw.startsWith('saved:')) {
       const id = presetRaw.slice(6);
@@ -237,7 +289,7 @@ export class SettingsTab {
       try {
         this.setStatus('Testing connection…');
         await saveCustomEndpoint({
-          id, name: saved?.name || 'Custom',
+          id, name: saved?.name || nameInput || 'Custom',
           baseUrl,
           apiKey: document.getElementById('aiApiKey').value.trim(),
           model,
@@ -251,6 +303,26 @@ export class SettingsTab {
       }
     }
 
+    if (creatingNew) {
+      try {
+        this.setStatus('Testing connection…');
+        const savedEntry = await saveCustomEndpoint({
+          name: nameInput,
+          baseUrl,
+          apiKey: document.getElementById('aiApiKey').value.trim(),
+          model,
+          embedModel: document.getElementById('aiEmbedModel').value.trim()
+        });
+        await this.activateProfile(
+          { preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, activeEndpointId: savedEntry.id }
+        );
+      } catch (error) {
+        this.setStatus(`Save failed: ${error.message}`, false);
+      }
+      return;
+    }
+
+    // Shipped preset (ollama/lmstudio) — activate directly, no saved endpoint.
     const profile = {
       preset: presetRaw,
       baseUrl,
@@ -258,30 +330,9 @@ export class SettingsTab {
       model,
       embedModel: document.getElementById('aiEmbedModel').value.trim()
     };
-
-    let savedEntryId = null;
     try {
       this.setStatus('Testing connection…');
-
-      // Custom endpoints REQUIRE a name (Amendment A5)
-      const nameInput = document.getElementById('aiSavedName')?.value.trim();
-      const isCustom = presetRaw === 'custom';
-      if (isCustom && !nameInput) {
-        this.setStatus('Give this endpoint a name to save it', false);
-        return;
-      }
-      if (isCustom) {
-        const savedEntry = await saveCustomEndpoint({
-          name: nameInput,
-          baseUrl,
-          apiKey: profile.apiKey,
-          model,
-          embedModel: profile.embedModel
-        });
-        savedEntryId = savedEntry.id;
-      }
-
-      await this.activateProfile(profile, savedEntryId);
+      await this.activateProfile(profile);
     } catch (error) {
       this.setStatus(`Save failed: ${error.message}`, false);
     }

@@ -60,14 +60,18 @@ const RETIRED_PRESETS = {
 
 /**
  * Fallback profile used before any user configuration exists.
- * Matches pre-010 behaviour exactly (Ollama local) so existing installs
- * migrate silently (FR-9).
+ * Endpoint-agnostic (Amendment A): no silent Ollama probe. Until the user
+ * selects/saves an endpoint the status is "not configured" → offline, not a
+ * hidden fallback to 127.0.0.1:11434.
  */
 export function getDefaultProfile() {
   return {
-    preset: 'ollama',
-    ...PRESETS.ollama,
-    model: '' // chat model empty until discovery/user choice; task routing falls back
+    preset: 'custom',
+    baseUrl: '',
+    apiKey: '',
+    model: '',
+    embedModel: '',
+    activeEndpointId: null
   };
 }
 

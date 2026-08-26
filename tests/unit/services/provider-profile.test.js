@@ -11,7 +11,7 @@ import {
   hasEnhancedDetection,
   __testing__
 } from '../../../services/ProviderProfile.js';
-import { AIConfig, getOllamaUrl } from '../../../services/AIConfiguration.js';
+import { AIConfig } from '../../../services/AIConfiguration.js';
 
 const { _fallbackStorage } = __testing__;
 
@@ -37,14 +37,12 @@ class ProviderProfileTestSuite {
     console.log(`${condition ? '✅' : '❌'} ${name}${detail && !condition ? ` — ${detail}` : ''}`);
   }
 
-  async test_defaultProfileMatchesLegacyOllama() {
+  async test_defaultProfileIsEndpointAgnostic() {
     const p = getDefaultProfile();
-    this.assert('default preset is ollama', p.preset === 'ollama');
-    this.assert('default baseUrl matches pre-010 config',
-      p.baseUrl === AIConfig.ollama.baseUrl,
-      `${p.baseUrl} !== ${AIConfig.ollama.baseUrl}`);
+    this.assert('default preset is custom (no silent Ollama fallback)', p.preset === 'custom');
+    this.assert('default baseUrl is empty (offline until configured)', p.baseUrl === '');
     this.assert('default has no apiKey', p.apiKey === '');
-    this.assert('default embedModel is nomic-embed-text', p.embedModel === 'nomic-embed-text');
+    this.assert('default model is empty', p.model === '');
   }
 
   async test_saveNormalizesBaseUrl() {
@@ -111,16 +109,7 @@ class ProviderProfileTestSuite {
     // getActiveProfile uses its own storage(); in Node this is a NEW fallback
     // (empty), so this validates the no-profile path returns defaults.
     const p = await getActiveProfile();
-    this.assert('missing/corrupt profile yields default', p.preset === 'ollama' && typeof p.baseUrl === 'string');
-  }
-
-  async test_configurationResolvesThroughProfile() {
-    // In Node, getOllamaUrl resolves against the default profile when nothing
-    // is stored. The URL must point at the profile origin with the legacy path.
-    const url = await getOllamaUrl('chat');
-    this.assert('getOllamaUrl resolves against profile origin',
-      url === `${AIConfig.ollama.baseUrl}/api/chat`, `got ${url}`);
-    this.assert('getOllamaUrl rejects unknown endpoint', await getOllamaUrl('nope').catch(() => false) === false);
+    this.assert('missing/corrupt profile yields default', p.preset === 'custom' && p.baseUrl === '');
   }
 
   async runAll() {
@@ -129,15 +118,14 @@ class ProviderProfileTestSuite {
     console.log('='.repeat(70));
 
     const tests = [
-      () => this.test_defaultProfileMatchesLegacyOllama(),
+      () => this.test_defaultProfileIsEndpointAgnostic(),
       () => this.test_saveNormalizesBaseUrl(),
       () => this.test_saveKeepsBaseUrlWhenOmitted(),
       () => this.test_unknownPresetCoercedToCustom(),
       () => this.test_applyPresetSeedsFields(),
       () => this.test_allPresetsHaveRequiredShape(),
       () => this.test_hasEnhancedDetectionFollowsPreset(),
-      () => this.test_corruptStorageFallsBackToDefault(),
-      () => this.test_configurationResolvesThroughProfile()
+      () => this.test_corruptStorageFallsBackToDefault()
     ];
 
     for (const test of tests) {

@@ -583,18 +583,17 @@
           </div>
 
           <div class="yt-shelf-mb-3">
-            <label class="yt-shelf-label" for="aiProviderPreset">Provider Preset</label>
+            <label class="yt-shelf-label" for="aiProviderPreset">AI Endpoint</label>
             <div style="display:flex; gap:8px;">
               <select class="yt-shelf-select" id="aiProviderPreset" style="flex:1;">
+                <option value="">— select endpoint —</option>
                 <option value="ollama">Ollama (local)</option>
                 <option value="lmstudio">LM Studio (local)</option>
-                <option value="custom">➕ Add Custom endpoint</option>
               </select>
+              <button class="yt-shelf-btn yt-shelf-btn--secondary yt-shelf-btn--sm" id="aiAddCustomBtn"
+                      title="Add a new custom endpoint">➕ Add</button>
               <button class="yt-shelf-btn yt-shelf-btn--secondary yt-shelf-btn--sm" id="aiDeleteEndpointBtn"
                       title="Delete this saved custom endpoint" style="display:none;">🗑</button>
-            </div>
-            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
-              Saved custom endpoints appear in this list and can be deleted; built-in presets cannot.
             </div>
           </div>
 
@@ -635,9 +634,6 @@
             <label class="yt-shelf-label" for="aiEmbedModel">Embeddings Model (optional)</label>
             <input type="text" class="yt-shelf-input" id="aiEmbedModel"
                    placeholder="Server default used when empty" />
-            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
-              Used by semantic search if the endpoint needs an explicit embed model name.
-            </div>
           </div>
 
           <div style="display:flex; gap:8px; align-items:center;">
