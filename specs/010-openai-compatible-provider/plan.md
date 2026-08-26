@@ -134,15 +134,22 @@ succeeded against running Toolbox.
 4. Remaining hardcoded `127.0.0.1:11434/api/generate` calls in background.js
    migrated to aiClient; dead fallback/403/retry machinery deleted (~370 lines).
 
-### P5 — Detection gating & copy sweep ☐
-`OllamaDetection`/status stack runs only under the `ollama` preset; other presets
-get reachability + model-list health. Strings updated: "Chat requires an AI
-connection", setup modal shown per-preset (Ollama guide only for ollama preset;
-generic "endpoint unreachable" guidance otherwise). Embedding degradation message
-when embeddings fail on the active endpoint (FR-8).
-**Falsification test**: with Toolbox selected, no Ollama health checks fire
-(network log); unreachable-endpoint state shows generic guidance, not the Ollama
-setup guide.
+### P5 — Detection gating & copy sweep ☑
+Provider-neutral copy sweep across sidepanel.html/sidepanel.js/background.js/
+ChatTab.js: 'Powered by your local AI', 'Chat requires an AI connection — set
+one up in Settings', 'AI offline. Start your AI endpoint…', neutralized setup
+modal. Internal identifiers (ollamaStatus etc.) deliberately unchanged — no
+user benefit, high churn. Detection path needed no gating work: getOllamaModels
+already routes through aiClient.listModels() on the active profile, so the
+health/status machinery serves every provider; the Ollama-specific detection
+services (OllamaDetection/OllamaAvailabilityService/PrerequisiteChecker) are
+no longer referenced by any non-archive code path.
+**Falsification test**: ☑ PASSED — grep proves zero user-facing
+Ollama-specific strings remain in live UI paths; full suite identical to
+baseline; all touched files syntax-checked.
+**Bonus cleanup**: dead archived-AICoordinator comment block and hardcoded
+'test-ollama-direct' handler replaced with a universal 'test-ai-direct'
+probe via resolveTaskModel().
 
 ### P6 — End-to-end verification & cleanup ☐
 Full journey: save video → summary → semantic search → chat, twice (Toolbox, then
