@@ -5,7 +5,6 @@ import { BaseRepository } from './BaseRepository.js';
 import { CategoryRepository } from './CategoryRepository.js';
 import { TagRepository } from './TagRepository.js';
 import { TranscriptChunkRepository } from './TranscriptChunkRepository.js';
-import { AICoordinator } from '../services/archive/AICoordinator.js';
 import { PromptTemplates } from '../services/PromptTemplates.js';
 
 class VideoEntryRepository extends BaseRepository {
@@ -14,7 +13,6 @@ class VideoEntryRepository extends BaseRepository {
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.transcriptChunkRepo = new TranscriptChunkRepository();
-    this.aiCoordinator = new AICoordinator();
     this.promptTemplates = new PromptTemplates();
   }
 
