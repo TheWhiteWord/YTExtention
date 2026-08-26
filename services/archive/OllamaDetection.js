@@ -2,7 +2,7 @@
 // Provides real-time Ollama detection, health monitoring, and graceful degradation
 // Designed to work standalone or integrate with AICoordinator
 
-import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
+import { getAIStatusCache, setAIStatusCache } from '../AIStatusCache.js';
 
 /**
  * OllamaDetection Service - Enhanced AI availability monitoring
@@ -168,7 +168,7 @@ class OllamaDetection {
   }
 
   hydrateFromCache() {
-    const cached = getOllamaStatusCache();
+    const cached = getAIStatusCache();
     if (!cached) {
       return;
     }
@@ -196,7 +196,7 @@ class OllamaDetection {
 
   syncCache(source = 'OllamaDetection') {
     const lastChecked = this.getLastCheckedTimestamp() || Date.now();
-    setOllamaStatusCache({
+    setAIStatusCache({
       connected: Boolean(this.state.connected),
       lastChecked,
       models: this.state.models,

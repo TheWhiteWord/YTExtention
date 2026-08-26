@@ -19,7 +19,7 @@ import { AIClientTestSuite } from './unit/services/ai-client.test.js';
 import { AIModelSelectorTestSuite } from './unit/services/ai-model-selector.test.js';
 import { AIPromptTemplatesTestSuite } from './unit/services/ai-prompt-templates.test.js';
 // import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
-import { OllamaAvailabilityTestSuite } from './unit/services/ollama-availability.test.js';
+import { AIEndpointMonitorTestSuite } from './unit/services/ai-endpoint-monitor.test.js';
 import { DataModelsTestSuite } from './unit/models/data-models.test.js';
 import { ContractTestSuite } from './contract/contracts.test.js';
 import { CategoryTagContractTestSuite } from './contract/category-tag-management.test.js';
@@ -31,7 +31,6 @@ import { AIProcessingWorkflowTestSuite } from './integration/ai-processing.test.
 import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
 import { MultiSelectDropdownTestSuite } from './unit/lib/multiselect-dropdown.test.js';
 import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
-import { OllamaPrerequisiteTestSuite } from './unit/services/ollama-prerequisite.test.js';
 import { ValidationTestSuite } from './unit/validation/save-form-validation.test.js';
 import { E2ESaveValidationTestSuite } from './integration/e2e-save-validation.test.js';
 import { LibraryViewTestSuite } from './integration/library-view.test.js';
@@ -91,7 +90,7 @@ class MasterTestRunner {
       '../sidepanel.js',
       '../content.js',
       // '../services/AICoordinator.js',
-      '../services/OllamaDetection.js',
+      '../services/EndpointHealthMonitor.js',
       '../models/VideoEntryRepository.js'
     ];
 
@@ -232,9 +231,9 @@ class MasterTestRunner {
 
   async validateServiceImports() {
     // const { AICoordinator } = await import('../services/AICoordinator.js');
-    const { OllamaDetection } = await import('../services/OllamaDetection.js');
+    const { EndpointHealthMonitor } = await import('../services/EndpointHealthMonitor.js');
     
-    if (/*!AICoordinator ||*/ !OllamaDetection) {
+    if (!EndpointHealthMonitor) {
       throw new Error('Core services failed to import');
     }
     console.log('✅ Service imports successful');
@@ -242,12 +241,11 @@ class MasterTestRunner {
 
   async validateBasicInstantiation() {
     // const { AICoordinator } = await import('../services/AICoordinator.js');
-    const { OllamaDetection } = await import('../services/OllamaDetection.js');
+    const { EndpointHealthMonitor } = await import('../services/EndpointHealthMonitor.js');
     
-    // const coordinator = new AICoordinator();
-    const detector = new OllamaDetection({ autoStart: false });
+    const detector = new EndpointHealthMonitor({ autoStart: false });
     
-    if (/*!coordinator.services ||*/ !detector.config) {
+    if (!detector.config) {
       throw new Error('Service instantiation failed');
     }
     console.log('✅ Basic instantiation successful');
@@ -387,12 +385,12 @@ class MasterTestRunner {
           await this.runTestSuite(AIModelSelectorTestSuite, 'AI Model Selector Tests');
           await this.runTestSuite(AIPromptTemplatesTestSuite, 'AI Prompt Templates Tests');
           // await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');
-          await this.runTestSuite(OllamaAvailabilityTestSuite, 'Ollama Availability Service Tests');
+          await this.runTestSuite(AIEndpointMonitorTestSuite, 'AI Endpoint Monitor Tests');
           await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
           await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
           await this.runTestSuite(MultiSelectDropdownTestSuite, 'MultiSelectDropdown Component Tests');
           await this.runTestSuite(PreviewModalTestSuite, 'PreviewModal Component Tests');
-          await this.runTestSuite(OllamaPrerequisiteTestSuite, 'OllamaPrerequisiteChecker Tests');
+          // OllamaPrerequisiteTestSuite removed: obsolete under single-endpoint model (P7)
           await this.runTestSuite(ValidationTestSuite, 'Save Form Validation Tests');
         }
 

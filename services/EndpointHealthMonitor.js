@@ -1,32 +1,32 @@
-// OllamaAvailabilityService.js - Auto-reconnecting Ollama monitoring service
+// EndpointHealthMonitor.js - Auto-reconnecting AI endpoint monitoring service
 // Provides continuous availability monitoring with exponential backoff retry logic
 
-import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
+import { getAIStatusCache, setAIStatusCache } from './AIStatusCache.js';
 import { aiClient } from './AIClient.js';
 import { AIConfig, calculateRetryDelay, shouldRetry } from './AIConfiguration.js';
 
 /**
- * OllamaAvailabilityService - Auto-reconnecting Ollama availability monitor
+ * EndpointHealthMonitor - Auto-reconnecting AI endpoint availability monitor
  * 
  * Features:
  * - Continuous heartbeat monitoring (default: 30s intervals)
  * - Exponential backoff retry on disconnection (1s → 2s → 4s → 8s → 16s → 30s max)
  * - Event emission for status changes (connected, disconnected, reconnecting)
- * - Integration with shared OllamaStatusCache
+ * - Integration with shared AIStatusCache
  * - Graceful handling of concurrent AI operations
  * - Adaptive monitoring (faster checks during operations, slower when idle)
  * 
  * Usage:
- *   const service = new OllamaAvailabilityService();
+ *   const service = new EndpointHealthMonitor();
  *   service.addEventListener('connected', ({ data }) => {
- *     console.log('Ollama connected:', data.models);
+ *     console.log('AI endpoint connected:', data.models);
  *   });
  *   service.addEventListener('disconnected', ({ data }) => {
- *     console.warn('Ollama disconnected:', data.reason);
+ *     console.warn('AI endpoint disconnected:', data.reason);
  *   });
  *   await service.start();
  */
-class OllamaAvailabilityService {
+class EndpointHealthMonitor {
   constructor(options = {}) {
     this.config = {
       // Monitoring intervals (milliseconds)
@@ -39,7 +39,7 @@ class OllamaAvailabilityService {
       maxConsecutiveFailures: options.maxConsecutiveFailures || AIConfig.retry.maxConsecutiveFailures,
       
       // Connection settings
-      baseUrl: options.baseUrl || AIConfig.ollama.baseUrl,
+      baseUrl: options.baseUrl || '',  // '' => resolve via active provider profile
       timeout: options.timeout || AIConfig.ollama.healthCheckTimeout,
       
       // Feature flags
@@ -96,22 +96,22 @@ class OllamaAvailabilityService {
     // Auto-start if configured
     if (this.config.autoStart) {
       this.start().catch(error => {
-        console.error('[OllamaAvailabilityService] Auto-start failed:', error);
+        console.error('[EndpointHealthMonitor] Auto-start failed:', error);
       });
     }
   }
 
   /**
-   * Start monitoring Ollama availability with heartbeat
+   * Start monitoring AI endpoint availability with heartbeat
    * @returns {Promise<void>}
    */
   async start() {
     if (this.state.isMonitoring) {
-      console.log('[OllamaAvailabilityService] Already monitoring');
+      console.log('[EndpointHealthMonitor] Already monitoring');
       return;
     }
 
-    console.log('[OllamaAvailabilityService] Starting availability monitoring...');
+    console.log('[EndpointHealthMonitor] Starting availability monitoring...');
     this.state.isMonitoring = true;
     this.analytics.startTime = Date.now();
 
@@ -137,7 +137,7 @@ class OllamaAvailabilityService {
       return;
     }
 
-    console.log('[OllamaAvailabilityService] Stopping availability monitoring...');
+    console.log('[EndpointHealthMonitor] Stopping availability monitoring...');
 
     // Clear timers
     this.clearTimers();
@@ -167,7 +167,7 @@ class OllamaAvailabilityService {
     this.analytics.totalChecks++;
 
     try {
-      console.log(`[OllamaAvailabilityService] Health check ${checkId}...`);
+      console.log(`[EndpointHealthMonitor] Health check ${checkId}...`);
 
       // Universal model list (OpenAI format); legacy getTags fallback for old mocks
       let models;
@@ -191,7 +191,7 @@ class OllamaAvailabilityService {
       this.analytics.successfulChecks++;
       this.updateAverageLatency(latency);
 
-      console.log(`[OllamaAvailabilityService] ✅ Health check ${checkId} passed (${Math.round(latency)}ms, ${models.length} models)`);
+      console.log(`[EndpointHealthMonitor] ✅ Health check ${checkId} passed (${Math.round(latency)}ms, ${models.length} models)`);
 
       return {
         success: true,
@@ -207,7 +207,7 @@ class OllamaAvailabilityService {
 
       this.analytics.failedChecks++;
 
-      console.error(`[OllamaAvailabilityService] ❌ Health check ${checkId} failed:`, error.message);
+      console.error(`[EndpointHealthMonitor] ❌ Health check ${checkId} failed:`, error.message);
 
       // Attempt auto-reconnect if not already retrying
       if (!this.state.isRetrying && shouldRetry(this.state.consecutiveFailures)) {
@@ -241,19 +241,19 @@ class OllamaAvailabilityService {
 
     // Sync to shared cache
     if (this.config.syncCache) {
-      setOllamaStatusCache({
+      setAIStatusCache({
         connected: true,
         lastChecked: now,
         models,
         healthScore: this.state.healthScore,
         recommendedModel: this.state.recommendedModel,
-        source: 'OllamaAvailabilityService'
+        source: 'EndpointHealthMonitor'
       });
     }
 
     // Emit connection event if state changed
     if (!wasConnected) {
-      console.log('[OllamaAvailabilityService] 🎉 Ollama connected');
+      console.log('[EndpointHealthMonitor] 🎉 AI endpoint connected');
       this.analytics.totalReconnections++;
       
       this.emit('connected', {
@@ -281,20 +281,20 @@ class OllamaAvailabilityService {
 
     // Sync to shared cache
     if (this.config.syncCache) {
-      setOllamaStatusCache({
+      setAIStatusCache({
         connected: false,
         lastChecked: now,
         models: [],
         healthScore: 0,
         recommendedModel: null,
-        source: 'OllamaAvailabilityService'
+        source: 'EndpointHealthMonitor'
       });
     }
 
     // Emit disconnection event if state changed
     if (wasConnected) {
       this.state.lastDisconnected = now;
-      console.warn('[OllamaAvailabilityService] ⚠️ Ollama disconnected');
+      console.warn('[EndpointHealthMonitor] ⚠️ AI endpoint disconnected');
       
       this.emit('disconnected', {
         reason: error.message,
@@ -315,7 +315,7 @@ class OllamaAvailabilityService {
 
     // Check if exceeded max failures
     if (!shouldRetry(this.state.consecutiveFailures)) {
-      console.error('[OllamaAvailabilityService] 🛑 Max consecutive failures reached, suspending auto-reconnect');
+      console.error('[EndpointHealthMonitor] 🛑 Max consecutive failures reached, suspending auto-reconnect');
       this.emit('reconnect-suspended', {
         consecutiveFailures: this.state.consecutiveFailures,
         maxFailures: this.config.maxConsecutiveFailures
@@ -330,7 +330,7 @@ class OllamaAvailabilityService {
     const delay = calculateRetryDelay(this.state.retryAttempt);
     this.state.currentRetryDelay = delay;
 
-    console.log(`[OllamaAvailabilityService] 🔄 Scheduling reconnect attempt #${this.state.retryAttempt} in ${delay}ms`);
+    console.log(`[EndpointHealthMonitor] 🔄 Scheduling reconnect attempt #${this.state.retryAttempt} in ${delay}ms`);
 
     this.emit('reconnecting', {
       attempt: this.state.retryAttempt,
@@ -343,7 +343,7 @@ class OllamaAvailabilityService {
       try {
         await this.performHealthCheck();
       } catch (error) {
-        console.error('[OllamaAvailabilityService] Reconnect attempt failed:', error);
+        console.error('[EndpointHealthMonitor] Reconnect attempt failed:', error);
       } finally {
         this.state.isRetrying = false;
       }
@@ -382,7 +382,7 @@ class OllamaAvailabilityService {
       }
     }, interval);
 
-    console.log(`[OllamaAvailabilityService] Heartbeat started (${interval}ms interval)`);
+    console.log(`[EndpointHealthMonitor] Heartbeat started (${interval}ms interval)`);
   }
 
   /**
@@ -414,7 +414,7 @@ class OllamaAvailabilityService {
       if (this.state.isMonitoring) {
         this.clearTimers();
         this.startHeartbeat();
-        console.log('[OllamaAvailabilityService] Switched to active mode (faster heartbeat)');
+        console.log('[EndpointHealthMonitor] Switched to active mode (faster heartbeat)');
       }
     }
   }
@@ -432,13 +432,13 @@ class OllamaAvailabilityService {
       if (this.state.isMonitoring) {
         this.clearTimers();
         this.startHeartbeat();
-        console.log('[OllamaAvailabilityService] Switched to idle mode (normal heartbeat)');
+        console.log('[EndpointHealthMonitor] Switched to idle mode (normal heartbeat)');
       }
     }
   }
 
   /**
-   * Public API: Check if Ollama is currently available
+   * Public API: Check if AI endpoint is currently available
    * @returns {boolean}
    */
   isAvailable() {
@@ -504,7 +504,7 @@ class OllamaAvailabilityService {
    * @returns {Promise<Object>}
    */
   async forceCheck() {
-    console.log('[OllamaAvailabilityService] Force check requested');
+    console.log('[EndpointHealthMonitor] Force check requested');
     return await this.performHealthCheck();
   }
 
@@ -513,7 +513,7 @@ class OllamaAvailabilityService {
    * @returns {Promise<void>}
    */
   async reconnect() {
-    console.log('[OllamaAvailabilityService] Manual reconnect requested');
+    console.log('[EndpointHealthMonitor] Manual reconnect requested');
     
     // Reset retry state
     this.resetRetryState();
@@ -558,7 +558,7 @@ class OllamaAvailabilityService {
       type: eventType,
       timestamp: Date.now(),
       data,
-      source: 'OllamaAvailabilityService'
+      source: 'EndpointHealthMonitor'
     };
 
     // Emit to registered listeners
@@ -567,7 +567,7 @@ class OllamaAvailabilityService {
         try {
           callback(event);
         } catch (error) {
-          console.error(`[OllamaAvailabilityService] Event listener error (${eventType}):`, error);
+          console.error(`[EndpointHealthMonitor] Event listener error (${eventType}):`, error);
         }
       });
     }
@@ -579,14 +579,14 @@ class OllamaAvailabilityService {
         document.dispatchEvent(domEvent);
       } catch (error) {
         if (process && process.env && process.env.NODE_ENV !== 'production') {
-          console.warn(`[OllamaAvailabilityService] Failed to dispatch ${eventType} event:`, error.message);
+          console.warn(`[EndpointHealthMonitor] Failed to dispatch ${eventType} event:`, error.message);
         }
       }
     }
 
     // Console log for Node.js environment
     if (typeof document === 'undefined') {
-      console.log(`📡 Ollama Event [${eventType}]:`, data);
+      console.log(`📡 AI Event [${eventType}]:`, data);
     }
   }
 
@@ -599,7 +599,7 @@ class OllamaAvailabilityService {
    * @private
    */
   hydrateFromCache() {
-    const cached = getOllamaStatusCache();
+    const cached = getAIStatusCache();
     if (!cached) {
       return;
     }
@@ -620,7 +620,7 @@ class OllamaAvailabilityService {
       this.state.lastConnected = cached.lastChecked;
     }
 
-    console.log('[OllamaAvailabilityService] Hydrated from cache:', {
+    console.log('[EndpointHealthMonitor] Hydrated from cache:', {
       connected: cached.connected,
       models: cached.models.length,
       cacheAge: Math.round(cacheAge / 1000) + 's'
@@ -673,4 +673,4 @@ class OllamaAvailabilityService {
   }
 }
 
-export { OllamaAvailabilityService };
+export { EndpointHealthMonitor };

@@ -2,9 +2,9 @@
 // Provides a simple in-memory cache on the global object to keep AI availability
 // in sync between modules without requiring tight coupling.
 
-const GLOBAL_STATUS_KEY = '__ytext_ollama_status_cache';
+const GLOBAL_STATUS_KEY = '__ytext_ai_status_cache';
 
-export function getOllamaStatusCache() {
+export function getAIStatusCache() {
   const cache = globalThis[GLOBAL_STATUS_KEY];
   if (!cache) {
     return null;
@@ -21,7 +21,7 @@ export function getOllamaStatusCache() {
   };
 }
 
-export function setOllamaStatusCache(status = {}) {
+export function setAIStatusCache(status = {}) {
   const timestamp = typeof status.lastChecked === 'number' ? status.lastChecked : Date.now();
   const cache = {
     connected: Boolean(status.connected),
@@ -37,6 +37,6 @@ export function setOllamaStatusCache(status = {}) {
   return cache;
 }
 
-export function clearOllamaStatusCache() {
+export function clearAIStatusCache() {
   delete globalThis[GLOBAL_STATUS_KEY];
 }

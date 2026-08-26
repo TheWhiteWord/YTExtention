@@ -544,7 +544,7 @@ NEXT STEPS AFTER TESTING
  * 3. Long conversations: Time-consuming (12 Q&A cycles)
  * 
  * Potential automation with mocks:
- * - Mock Ollama offline state (override OllamaAvailabilityService)
+ * - Mock Ollama offline state (override EndpointHealthMonitor)
  * - Mock empty library (clear IndexedDB programmatically)
  * - Mock no matches (override EmbeddingStore.searchSimilar)
  * 
@@ -552,8 +552,8 @@ NEXT STEPS AFTER TESTING
  * 
  * describe('Automated: Ollama Offline', () => {
  *   it('should show offline error when Ollama unavailable', async () => {
- *     // Mock OllamaAvailabilityService
- *     sinon.stub(OllamaAvailabilityService.prototype, 'checkAvailability')
+ *     // Mock EndpointHealthMonitor
+ *     sinon.stub(EndpointHealthMonitor.prototype, 'checkAvailability')
  *       .resolves({ available: false });
  *     
  *     // Trigger chat question

@@ -18,7 +18,7 @@
  * - Auto-reconnect optimized for user workflow (not background monitoring)
  */
 
-import { getOllamaStatusCache, setOllamaStatusCache } from './OllamaStatusCache.js';
+import { getAIStatusCache, setAIStatusCache } from '../AIStatusCache.js';
 
 class OllamaPrerequisiteChecker {
   constructor(options = {}) {
@@ -494,7 +494,7 @@ class OllamaPrerequisiteChecker {
    * Hydrate state from cache
    */
   _hydrateFromCache() {
-    const cached = getOllamaStatusCache();
+    const cached = getAIStatusCache();
     if (!cached) {
       return;
     }
@@ -516,7 +516,7 @@ class OllamaPrerequisiteChecker {
    * Sync state to cache
    */
   _syncCache() {
-    setOllamaStatusCache({
+    setAIStatusCache({
       connected: this.state.connected,
       lastChecked: this.state.lastChecked,
       models: this.state.models,
