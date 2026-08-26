@@ -97,7 +97,7 @@ export class SettingsTab {
   }
 
   async refreshModelList() {
-    const status = document.getElementById('aiConnectionStatus');
+    const status = document.getElementById('aiSettingsFeedback');
     const select = document.getElementById('aiChatModel');
     const baseUrl = document.getElementById('aiBaseUrl').value.trim();
     if (!baseUrl) { this.setStatus('Enter a base URL first', false); return; }
@@ -158,7 +158,7 @@ export class SettingsTab {
   }
 
   setStatus(text, ok) {
-    const el = document.getElementById('aiConnectionStatus');
+    const el = document.getElementById('aiSettingsFeedback');
     if (el) el.textContent = text;
   }
 

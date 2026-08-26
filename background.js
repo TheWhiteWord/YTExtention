@@ -1009,15 +1009,24 @@ class YouTubeCollectionsBackground {
           sendResponse(studyResult);
           break;
 
-        case 'check-ollama-status':
-          // Check Ollama availability and return status
-          const ollamaStatus = this.aiStatusManager ? this.aiStatusManager.getSnapshot() : null;
-          sendResponse({ 
-            success: true, 
-            status: ollamaStatus,
-            connected: ollamaStatus?.ollama?.connected ?? false
-          });
+        case 'check-ollama-status': {
+          // Universal health check: probe the ACTIVE provider profile (spec 010).
+          // Works for any endpoint, not just Ollama.
+          try {
+            const reachable = await this.aiClient.isAvailable();
+            sendResponse({
+              success: true,
+              connected: reachable,
+              status: {
+                ollama: { connected: reachable },
+                summary: { state: reachable ? 'idle' : 'offline' }
+              }
+            });
+          } catch (probeError) {
+            sendResponse({ success: true, connected: false, status: null });
+          }
           break;
+        }
 
         case 'extraction-priority-1-complete':
         case 'extraction-priority-2-complete':
