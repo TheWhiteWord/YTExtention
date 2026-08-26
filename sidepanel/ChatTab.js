@@ -426,7 +426,7 @@ export class ChatTab {
 
   async initChatSession() {
     if (!this.sidePanel.ollamaStatus.connected) {
-      console.log('⚠️ Chat unavailable: Ollama not connected');
+      console.log('⚠️ Chat unavailable: AI not connected');
       return;
     }
     

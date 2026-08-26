@@ -21,6 +21,7 @@ import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
 import { AIClient } from './services/AIClient.js';
 import { getActiveProfile, saveActiveProfile } from './services/ProviderProfile.js';
+import { resolveTaskModel } from './services/AIConfiguration.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
 
@@ -559,7 +560,7 @@ class YouTubeCollectionsBackground {
              sendProgress('Checking AI availability...');
              const availableModels = await this.getOllamaModels();
              if (!availableModels || availableModels.length === 0) {
-                throw new Error('Ollama not connected or no models available');
+                throw new Error('AI endpoint not connected or no models available');
              }
              
              // 1. Enrich metadata with transcript if missing
@@ -753,66 +754,7 @@ class YouTubeCollectionsBackground {
               feedback
             };
 
-            /*
-            const prompt = this.aiCoordinator.services.promptTemplates.generateRegenerationPrompt(
-              field,
-              videoData,
-              currentValue,
-              feedback,
-              refinementContext
-            );
-
-            // Select model for this task
-            const modelSelection = await this.aiCoordinator.services.modelSelector.selectModel(
-              field === 'summary' ? 'summary' : field === 'category' ? 'category' : 'tags'
-            );
-            */
-            throw new Error("AICoordinator archived. AI field generation unavailable.");
             
-            /*
-            // Call Ollama
-            const response = await fetch('http://127.0.0.1:11434/api/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                model: modelSelection.model,
-                prompt,
-                stream: false,
-                options: {
-                  temperature: 0.3,
-                  num_ctx: 4096
-                }
-              })
-            });
-
-            if (!response.ok) {
-              throw new Error(`Ollama API error: ${response.statusText}`);
-            }
-
-            const data = await response.json();
-            const aiResponse = data.response;
-
-            // Parse field-specific response
-            let newValue;
-            if (field === 'summary') {
-              newValue = aiResponse.trim();
-            } else if (field === 'category') {
-              newValue = this.aiCoordinator.services.promptTemplates.parseCategoryResponse(aiResponse);
-            } else if (field === 'tags') {
-              newValue = this.aiCoordinator.services.promptTemplates.parseTagsResponse(aiResponse);
-            }
-
-            console.log(`✅ ${field} generated successfully:`, newValue);
-
-            sendResponse({
-              success: true,
-              data: {
-                field,
-                newValue,
-                model: modelSelection.model
-              }
-            });
-            */
           } catch (error) {
             console.error(`❌ Failed to generate ${field}:`, error);
             sendResponse({
@@ -969,33 +911,22 @@ class YouTubeCollectionsBackground {
           sendResponse({ success: true, result: testResult });
           break;
 
-        case 'test-ollama-direct':
-          console.log('🧪 Testing direct Ollama call...');
+        case 'test-ai-direct': {
+          // Direct inference probe against the active provider profile (spec 010)
           try {
-            const directResponse = await fetch('http://127.0.0.1:11434/api/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                model: 'summary:latest',
-                prompt: 'Test prompt',
-                stream: false
-              })
-            });
-            console.log('📡 Direct test response status:', directResponse.status);
-            if (directResponse.ok) {
-              const result = await directResponse.json();
-              console.log('✅ Direct test successful:', result.content.substring(0, 100));
-              sendResponse({ success: true, result: 'Direct test worked' });
-            } else {
-              const errorText = await directResponse.text();
-              console.error('❌ Direct test failed:', directResponse.status, errorText);
-              sendResponse({ success: false, error: `${directResponse.status}: ${errorText}` });
-            }
+            const result = await this.aiClient.generate(
+              await resolveTaskModel(),
+              'Test prompt',
+              { maxTokens: 10 }
+            );
+            console.log('✅ Direct AI test successful:', result.content?.substring(0, 100));
+            sendResponse({ success: true, result: 'Direct test worked' });
           } catch (error) {
-            console.error('❌ Direct test exception:', error);
+            console.error('❌ Direct AI test failed:', error);
             sendResponse({ success: false, error: error.message });
           }
           break;
+        }
 
         case 'get-stats':
           console.log('🔄 Getting extension statistics...');
@@ -1571,7 +1502,7 @@ class YouTubeCollectionsBackground {
           status: 'offline',
           progress: 0,
           currentTask: 'connectOllama',
-          message: 'AI offline. Start Ollama to resume analysis.'
+          message: 'AI offline. Start your AI endpoint to resume analysis.'
         });
         return null;
       }
@@ -2223,7 +2154,7 @@ Format your response clearly.`;
       if (!silent) {
         this.aiStatusManager?.updateOllamaStatus({
           connected: false,
-          message: 'AI offline. Start Ollama to enable insights.',
+          message: 'AI offline. Start your AI endpoint to enable insights.',
           raw: { error: error.message }
         });
       }
@@ -2358,7 +2289,7 @@ Format your response clearly.`;
       if (!models) {
         return { 
           available: false, 
-          error: 'Ollama not accessible at http://127.0.0.1:11434' 
+          error: 'AI endpoint not reachable — check Settings → AI Connection'
         };
       }
 

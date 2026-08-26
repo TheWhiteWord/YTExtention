@@ -105,7 +105,7 @@
                   <span id="save-ai-status-text">When you save, AI will automatically generate a summary, suggest categories, and recommend tags.</span>
                 </div>
                 <div class="yt-shelf-text-xs yt-shelf-text-gray-500 yt-shelf-mt-2" id="save-ai-status-details">
-                  Powered by Ollama • Processing time: 5-15 seconds
+                  Powered by your local AI • Processing time: 5-15 seconds
                 </div>
               </div>
             </div>
@@ -384,7 +384,7 @@
         </div>
       </div>
 
-      <!-- Chat Tab (requires Ollama) -->
+      <!-- Chat Tab (requires AI connection) -->
       <div class="tab-pane" id="chatTabPane">
         <div id="chat-tab" class="chat-interface">
           <!-- Chat Header with New Chat button -->
@@ -395,9 +395,9 @@
             </button>
           </div>
           
-          <!-- Ollama Status Notice -->
+          <!-- AI Status Notice -->
           <div class="yt-shelf-status yt-shelf-status--offline" id="chatStatus" style="display: none;">
-            Chat requires Ollama connection
+            Chat requires an AI connection — set one up in Settings
           </div>
           
           <!-- Chat Messages Container -->
@@ -752,14 +752,14 @@
     <div class="yt-shelf-modal__backdrop"></div>
     <div class="yt-shelf-modal__container" style="max-width: 600px;">
       <div class="yt-shelf-modal__header">
-        <h2 class="yt-shelf-modal__title">🤖 Ollama Setup Required</h2>
+        <h2 class="yt-shelf-modal__title">🤖 AI Connection Required</h2>
         <button class="yt-shelf-modal__close" id="ollamaSetupCloseBtn" aria-label="Close">&times;</button>
       </div>
       
       <div class="yt-shelf-modal__content">
         <div class="yt-shelf-mb-4">
           <p class="yt-shelf-text-md yt-shelf-mb-2">
-            This extension requires <strong>Ollama</strong> to be running for AI-powered features like automatic summaries, categories, and tags.
+            This extension requires a running <strong>AI endpoint</strong> (Ollama, LM Studio, llama-swap/Toolbox, or any OpenAI-compatible server) for AI-powered features like automatic summaries, categories, and tags.
           </p>
           <p class="yt-shelf-text-sm yt-shelf-text-gray-600">
             Follow these steps to get started:
@@ -772,7 +772,7 @@
             <div class="yt-shelf-flex yt-shelf-items-start yt-shelf-gap-3">
               <div class="yt-shelf-flex-shrink-0" style="width: 32px; height: 32px; background: var(--yt-shelf-primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold;">1</div>
               <div class="yt-shelf-flex-1">
-                <h4 class="yt-shelf-font-semibold yt-shelf-mb-1">Install Ollama</h4>
+                <h4 class="yt-shelf-font-semibold yt-shelf-mb-1">Install an AI server (e.g. Ollama)</h4>
                 <p class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-2">Download and install Ollama from the official website</p>
                 <a href="https://ollama.ai/download" target="_blank" class="yt-shelf-btn yt-shelf-btn--primary yt-shelf-btn--sm">
                   📥 Download Ollama
@@ -785,8 +785,8 @@
             <div class="yt-shelf-flex yt-shelf-items-start yt-shelf-gap-3">
               <div class="yt-shelf-flex-shrink-0" style="width: 32px; height: 32px; background: var(--yt-shelf-primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold;">2</div>
               <div class="yt-shelf-flex-1">
-                <h4 class="yt-shelf-font-semibold yt-shelf-mb-1">Start Ollama</h4>
-                <p class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-2">Make sure Ollama is running in the background</p>
+                <h4 class="yt-shelf-font-semibold yt-shelf-mb-1">Start your AI endpoint</h4>
+                <p class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-2">Make sure your AI server is running (e.g. <code>ollama serve</code>, LM Studio, or your Toolbox)</p>
                 <div class="yt-shelf-code yt-shelf-text-xs" style="background: var(--yt-shelf-gray-50); padding: var(--yt-shelf-space-2); border-radius: var(--yt-shelf-radius-sm); font-family: monospace;">
                   $ ollama serve
                 </div>
@@ -828,7 +828,7 @@
         <details class="yt-shelf-mb-3">
           <summary class="yt-shelf-font-semibold yt-shelf-mb-2" style="cursor: pointer;">🔧 Troubleshooting</summary>
           <ul class="yt-shelf-text-sm yt-shelf-text-gray-600" style="list-style: disc; padding-left: var(--yt-shelf-space-5); line-height: 1.6;">
-            <li>Make sure Ollama is running on port 11434 (default)</li>
+            <li>Make sure your AI server is running (check the port in Settings → AI Connection)</li>
             <li>Check firewall settings allow localhost connections</li>
             <li>Try restarting Ollama if connection fails</li>
             <li>Verify Ollama is properly installed: <code>ollama --version</code></li>
