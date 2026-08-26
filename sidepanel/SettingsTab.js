@@ -1,3 +1,5 @@
+import { PRESETS, listSavedEndpoints, saveCustomEndpoint, deleteCustomEndpoint, validateEndpointSecurity } from '../services/ProviderProfile.js';
+
 export class SettingsTab {
   constructor(sidePanel) {
     this.sidePanel = sidePanel;
@@ -7,6 +9,7 @@ export class SettingsTab {
 
   init() {
     this.setupEventListeners();
+    this.setupConnectionUI();
   }
 
   setupEventListeners() {
@@ -40,6 +43,343 @@ export class SettingsTab {
     if (clearCacheBtn) {
       clearCacheBtn.addEventListener('click', () => this.handleClearCache());
     }
+  }
+
+  // ─── AI Connection UI (spec 010 P4) ───────────────────────────────
+
+  setupConnectionUI() {
+    const presetSelect = document.getElementById('aiProviderPreset');
+    const refreshBtn = document.getElementById('aiRefreshModelsBtn');
+    const connectBtn = document.getElementById('aiConnectBtn');
+    const deleteBtn = document.getElementById('aiDeleteEndpointBtn');
+    const addBtn = document.getElementById('aiAddCustomBtn');
+
+    presetSelect?.addEventListener('change', () => this.onPresetSelected(presetSelect.value));
+    refreshBtn?.addEventListener('click', () => this.refreshModelList());
+    connectBtn?.addEventListener('click', () => this.testAndSaveConnection());
+    deleteBtn?.addEventListener('click', () => this.deleteSelectedSavedEndpoint());
+    addBtn?.addEventListener('click', () => { presetSelect.value = ''; this.enterCreateMode(); });
+
+    this.loadConnectionSettings();
+  }
+
+  /** Populate the preset dropdown: shipped presets + saved custom endpoints. */
+  async populatePresetDropdown(selectedValue) {
+    const select = document.getElementById('aiProviderPreset');
+    if (!select) return;
+    const saved = await listSavedEndpoints();
+
+    select.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '— select endpoint —';
+    select.appendChild(placeholder);
+    for (const [value, preset] of Object.entries(PRESETS)) {
+      if (value === 'custom') continue; // created via ➕ Add, never a dropdown selection
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = preset.label;
+      select.appendChild(opt);
+    }
+    for (const entry of saved) {
+      const opt = document.createElement('option');
+      opt.value = `saved:${entry.id}`;
+      opt.textContent = `${entry.name} (custom)`;
+      select.appendChild(opt);
+    }
+    if (selectedValue !== undefined) select.value = selectedValue;
+    this.updateDeleteVisibility();
+  }
+
+  /** Is the currently selected dropdown entry a saved (deletable) endpoint? */
+  currentSelectionIsSaved() {
+    return document.getElementById('aiProviderPreset')?.value.startsWith('saved:') || false;
+  }
+
+  updateDeleteVisibility() {
+    const btn = document.getElementById('aiDeleteEndpointBtn');
+    if (btn) btn.style.display = this.currentSelectionIsSaved() ? '' : 'none';
+  }
+
+  /**
+   * Clear every editable field in the endpoint form, including the manual
+   * chat-model override. Centralised so endpoint switches never leave stale
+   * input behind (e.g. a previous endpoint's typed model id).
+   */
+  resetFormFields() {
+    document.getElementById('aiBaseUrl').value = '';
+    document.getElementById('aiApiKey').value = '';
+    document.getElementById('aiEmbedModel').value = '';
+    document.getElementById('aiSavedName').value = '';
+    document.getElementById('aiSaveNameRow').style.display = 'none';
+    const model = document.getElementById('aiChatModel');
+    if (model) model.value = '';
+    const manual = document.getElementById('aiChatModelManual');
+    if (manual) manual.value = '';
+  }
+
+  /**
+   * Enter "create custom endpoint" mode: clear fields, show the name row, and
+   * leave the dropdown on the placeholder. The Custom template is never an
+   * activatable selection — it only feeds the form until Test & Save creates a
+   * named saved endpoint (which then appears in the dropdown).
+   */
+  enterCreateMode() {
+    this._createMode = true;
+    this.resetFormFields();
+    document.getElementById('aiSaveNameRow').style.display = '';
+    this.setStatus('Enter endpoint details and give it a name, then Test & Save', null);
+    this.updateDeleteVisibility();
+  }
+
+  async onPresetSelected(value) {
+    this._createMode = false;
+    if (!value) {
+      // Placeholder selected — open create mode for a fresh custom endpoint.
+      this.enterCreateMode();
+      return;
+    }
+    if (value.startsWith('saved:')) {
+      const id = value.slice(6);
+      const saved = (await listSavedEndpoints()).find(e => e.id === id);
+      if (!saved) { this.updateDeleteVisibility(); return; }
+      // Clear first so no stale manual value from a prior endpoint lingers.
+      this.resetFormFields();
+      document.getElementById('aiBaseUrl').value = saved.baseUrl;
+      document.getElementById('aiApiKey').value = saved.apiKey || '';
+      document.getElementById('aiEmbedModel').value = saved.embedModel || '';
+      document.getElementById('aiSavedName').value = saved.name || '';
+      document.getElementById('aiSaveNameRow').style.display = '';
+      if (saved.model) {
+        const select = document.getElementById('aiChatModel');
+        let opt = select.querySelector(`option[value="${CSS.escape(saved.model)}"]`);
+        if (!opt) {
+          opt = document.createElement('option');
+          opt.value = saved.model;
+          opt.textContent = saved.model;
+          select.appendChild(opt);
+        }
+        select.value = saved.model;
+      }
+      // The manual override stays blank — a loaded model lives in the dropdown.
+      this.setStatus(`Loaded saved endpoint “${saved.name}” — Test & Save to activate`, null);
+    } else {
+      this.applyPresetToFields(value);
+    }
+    this.updateDeleteVisibility();
+  }
+
+  /**
+   * Delete the selected saved custom endpoint. Shipped presets are never
+   * deletable; deleting the active saved entry reverts fields to plain Custom.
+   */
+  async deleteSelectedSavedEndpoint() {
+    const value = document.getElementById('aiProviderPreset')?.value;
+    if (!value?.startsWith('saved:')) return;
+    const id = value.slice(6);
+
+    try {
+      const response = await this.sidePanel.sendMessage({
+        kind: 'delete-saved-endpoint',
+        payload: { id },
+        source: 'sidepanel'
+      });
+      if (!response?.success) throw new Error(response?.error || 'Delete failed');
+
+      // Revert form to the placeholder/create view
+      await this.populatePresetDropdown('');
+      this.enterCreateMode();
+      this.setStatus('Saved endpoint deleted', true);
+    } catch (error) {
+      this.setStatus(`Delete failed: ${error.message}`, false);
+    }
+  }
+
+  async loadConnectionSettings() {
+    try {
+      // Profile lives in chrome.storage; read it via the background worker
+      const response = await this.sidePanel.sendMessage({
+        kind: 'get-provider-profile',
+        source: 'sidepanel'
+      });
+      const profile = response?.profile;
+      if (!profile) {
+        await this.populatePresetDropdown('custom');
+        return;
+      }
+
+      // Resolution: use the stored activeEndpointId when a named endpoint is
+      // active; otherwise the shipped preset key. 'Custom' is only a template.
+      let dropdownValue = profile.preset || '';
+      if (profile.activeEndpointId) dropdownValue = `saved:${profile.activeEndpointId}`;
+      await this.populatePresetDropdown(dropdownValue);
+
+      document.getElementById('aiBaseUrl').value = profile.baseUrl || '';
+      document.getElementById('aiApiKey').value = profile.apiKey || '';
+      document.getElementById('aiEmbedModel').value = profile.embedModel || '';
+      // Rehydrate the saved endpoint's name so it doesn't regress to placeholder
+      if (profile.activeEndpointId) {
+        const saved = (await listSavedEndpoints()).find(e => e.id === profile.activeEndpointId);
+        document.getElementById('aiSavedName').value = saved?.name || '';
+        document.getElementById('aiSaveNameRow').style.display = '';
+      } else {
+        document.getElementById('aiSavedName').value = '';
+      }
+      if (profile.model) {
+        const select = document.getElementById('aiChatModel');
+        const opt = document.createElement('option');
+        opt.value = profile.model;
+        opt.textContent = profile.model;
+        select.appendChild(opt);
+        select.value = profile.model;
+      }
+    } catch (error) {
+      console.log('[SettingsTab] No stored provider profile yet:', error.message);
+      await this.populatePresetDropdown('custom');
+    }
+  }
+
+  applyPresetToFields(presetName) {
+    const preset = PRESETS[presetName];
+    if (!preset) return;
+    document.getElementById('aiBaseUrl').value = preset.baseUrl;
+    document.getElementById('aiApiKey').value = preset.apiKey || '';
+    document.getElementById('aiEmbedModel').value = preset.embedModel || '';
+    // Shipped presets are not named saved endpoints — hide the name row.
+    document.getElementById('aiSaveNameRow').style.display = 'none';
+    document.getElementById('aiSavedName').value = '';
+    this.setStatus(`${preset.label} — review fields and Test & Save`, null);
+  }
+
+  async refreshModelList() {
+    const status = document.getElementById('aiSettingsFeedback');
+    const select = document.getElementById('aiChatModel');
+    const baseUrl = document.getElementById('aiBaseUrl').value.trim();
+    if (!baseUrl) { this.setStatus('Enter a base URL first', false); return; }
+
+    try {
+      status.textContent = 'Fetching models…';
+      const response = await this.sidePanel.sendMessage({
+        kind: 'list-provider-models',
+        payload: { baseUrl, apiKey: document.getElementById('aiApiKey').value.trim() },
+        source: 'sidepanel'
+      });
+      if (!response?.success) throw new Error(response?.error || 'Fetch failed');
+
+      select.innerHTML = '<option value="">— select model —</option>';
+      for (const m of response.models) {
+        if (m.id === 'embedding') continue; // surfaced in its own field
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.id;
+        select.appendChild(opt);
+      }
+      this.setStatus(`${response.models.length} models found`, true);
+    } catch (error) {
+      this.setStatus(`Model fetch failed: ${error.message}`, false);
+    }
+  }
+
+  async testAndSaveConnection() {
+    const presetRaw = document.getElementById('aiProviderPreset').value;
+    const baseUrl = document.getElementById('aiBaseUrl').value.trim();
+    const manual = document.getElementById('aiChatModelManual').value.trim();
+    const model = manual || document.getElementById('aiChatModel').value;
+
+    if (!baseUrl) { this.setStatus('Base URL is required', false); return; }
+
+    // Early guard: refuse to send an API key over plaintext http:// to a remote
+    // host (the background enforces the same rule, but feedback here is instant).
+    const apiKey = document.getElementById('aiApiKey').value.trim();
+    const sec = validateEndpointSecurity(baseUrl, apiKey);
+    if (!sec.ok) { this.setStatus(sec.reason, false); return; }
+
+    // Creating a new custom endpoint (placeholder selected or explicit create mode)
+    // requires a name (Amendment A5).
+    const creatingNew = !presetRaw || this._createMode;
+    const nameInput = document.getElementById('aiSavedName')?.value.trim();
+    if (creatingNew && !nameInput) {
+      this.setStatus('Give this endpoint a name to save it', false);
+      return;
+    }
+
+    // Saved custom entry selected? Update it in place under its existing name.
+    if (presetRaw.startsWith('saved:')) {
+      const id = presetRaw.slice(6);
+      const saved = (await listSavedEndpoints()).find(e => e.id === id);
+      try {
+        this.setStatus('Testing connection…');
+        await saveCustomEndpoint({
+          id, name: saved?.name || nameInput || 'Custom',
+          baseUrl,
+          apiKey: document.getElementById('aiApiKey').value.trim(),
+          model,
+          embedModel: document.getElementById('aiEmbedModel').value.trim()
+        });
+        await this.activateProfile({ preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, activeEndpointId: id });
+        return;
+      } catch (error) {
+        this.setStatus(`Save failed: ${error.message}`, false);
+        return;
+      }
+    }
+
+    if (creatingNew) {
+      try {
+        this.setStatus('Testing connection…');
+        const savedEntry = await saveCustomEndpoint({
+          name: nameInput,
+          baseUrl,
+          apiKey: document.getElementById('aiApiKey').value.trim(),
+          model,
+          embedModel: document.getElementById('aiEmbedModel').value.trim()
+        });
+        await this.activateProfile(
+          { preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, activeEndpointId: savedEntry.id }
+        );
+      } catch (error) {
+        this.setStatus(`Save failed: ${error.message}`, false);
+      }
+      return;
+    }
+
+    // Shipped preset (ollama/lmstudio) — activate directly, no saved endpoint.
+    const profile = {
+      preset: presetRaw,
+      baseUrl,
+      apiKey: document.getElementById('aiApiKey').value.trim(),
+      model,
+      embedModel: document.getElementById('aiEmbedModel').value.trim()
+    };
+    try {
+      this.setStatus('Testing connection…');
+      await this.activateProfile(profile);
+    } catch (error) {
+      this.setStatus(`Save failed: ${error.message}`, false);
+    }
+  }
+
+  /** Push the profile to the background worker and report reachability. */
+  async activateProfile(profile, savedEntryId = null) {
+    const payload = { ...profile, activeEndpointId: savedEntryId || profile.activeEndpointId || null };
+    const response = await this.sidePanel.sendMessage({
+      kind: 'save-provider-profile',
+      payload,
+      source: 'sidepanel'
+    });
+    if (!response?.success) throw new Error(response?.error || 'Save failed');
+
+    const reachable = response.reachable ? '✓ endpoint reachable' : '⚠ saved but unreachable';
+    // Successful custom save becomes the active selection (Amendment A5)
+    if (payload.activeEndpointId) {
+      await this.populatePresetDropdown(`saved:${payload.activeEndpointId}`);
+    }
+    this.setStatus(`Saved. ${reachable}`, Boolean(response.reachable));
+  }
+
+  setStatus(text, ok) {
+    const el = document.getElementById('aiSettingsFeedback');
+    if (el) el.textContent = text;
   }
 
   async loadSettings() {

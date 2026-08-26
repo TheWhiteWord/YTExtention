@@ -8,14 +8,26 @@
  * Contract: specs/005-semantic-search-foundation/contracts/EmbeddingService.contract.json
  */
 
-import { OllamaAPIClient } from './OllamaAPIClient.js';
+import { aiClient } from './AIClient.js';
 
-const MODEL_NAME = 'embeddinggemma';
+// Resolve the embeddings model from the active provider profile (spec 010).
+// No hardcoded default — the endpoint is provider-agnostic, so we cannot guess
+// a valid embedding model id. If the user has not configured one, fail loud
+// rather than silently send a model name that may not exist on their endpoint.
+async function resolveEmbedModel() {
+  const { getActiveProfile } = await import('./ProviderProfile.js');
+  const profile = await getActiveProfile();
+  if (!profile.embedModel) {
+    throw new Error(
+      'No embeddings model configured. Open Settings → AI Endpoint and set the Embeddings Model, then save.'
+    );
+  }
+  return profile.embedModel;
+}
 const MAX_TEXT_LENGTH = 8000;
 const EMBEDDING_DIMENSIONS = 768;
 
-// Use OllamaAPIClient which handles API calls correctly
-const ollamaClient = new OllamaAPIClient();
+// Universal AI client handles API calls for all providers (spec 010)
 
 export class EmbeddingService {
   static cache = new Map();
@@ -74,8 +86,8 @@ export class EmbeddingService {
     }
     
     try {
-      // Use OllamaAPIClient.embeddings() method
-      const data = await ollamaClient.embeddings(MODEL_NAME, text);
+      // aiClient.embeddings() handles the API call (OpenAI format)
+      const data = await aiClient.embeddings(await resolveEmbedModel(), text);
       
       // Validate response
       if (!data.embedding || !Array.isArray(data.embedding)) {
@@ -358,7 +370,7 @@ export class EmbeddingService {
       }
       
       if (error.message.includes('model') || error.message.includes('embeddinggemma')) {
-        throw new Error('embeddinggemma model not found - run: ollama pull embeddinggemma');
+        throw new Error('Embeddings model not found on the configured endpoint — verify the Embeddings Model name in Settings → AI Endpoint.');
       }
       
       throw error;
@@ -376,7 +388,7 @@ export class EmbeddingService {
    * @throws {Error} If embedding is invalid (wrong length or zero vector)
    * 
    * @example
-   * const rawEmbedding = await ollamaClient.embed(text);
+   * const rawEmbedding = await aiClient.embed(text);
    * const normalized = EmbeddingService.normalize(rawEmbedding);
    * // Now: dotProduct(normalized, query) === cosineSimilarity(rawEmbedding, rawQuery)
    */

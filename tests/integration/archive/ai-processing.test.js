@@ -26,7 +26,7 @@
  */
 
 import { AICoordinator } from '../../services/archive/AICoordinator.js';
-import { AIModelSelector } from '../../services/AIModelSelector.js';
+import { AIModelSelector } from '../../services/archive/AIModelSelector.js';
 import { PromptTemplates } from '../../services/PromptTemplates.js';
 
 /**

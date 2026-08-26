@@ -2,7 +2,7 @@
 // Tests component interactions, workflows, and tier progression
 
 import { AICoordinator } from '../../services/archive/AICoordinator.js';
-import { OllamaDetection } from '../../services/OllamaDetection.js';
+import { EndpointHealthMonitor } from '../../services/EndpointHealthMonitor.js';
 import { VideoEntryRepository } from '../../models/VideoEntryRepository.js';
 import { CollectionRepository } from '../../models/CollectionRepository.js';
 import { setupMockIDB } from '../mocks/idb-mock.js';
@@ -46,7 +46,7 @@ class IntegrationTestSuite {
     console.log('   🤖 Testing AI coordination workflow...');
     
     const coordinator = new AICoordinator();
-    const detector = new OllamaDetection({ autoStart: false });
+    const detector = new EndpointHealthMonitor({ autoStart: false });
     
     // Test tier status coordination
     const tierStatus = await coordinator.getTierStatus();
@@ -101,7 +101,7 @@ class IntegrationTestSuite {
   async testTierProgressionWorkflow() {
     console.log('   📈 Testing tier progression workflow...');
     
-    const detector = new OllamaDetection({ autoStart: false });
+    const detector = new EndpointHealthMonitor({ autoStart: false });
     const coordinator = new AICoordinator();
 
     // Test Tier 1 (Basic functionality)
@@ -309,13 +309,13 @@ class IntegrationTestSuite {
   async testEventSystemIntegration() {
     console.log('   📡 Testing event system integration...');
     
-    const detector = new OllamaDetection({ autoStart: false });
+    const detector = new EndpointHealthMonitor({ autoStart: false });
     const coordinator = new AICoordinator();
     
     let eventReceived = false;
     let eventData = null;
 
-    // Test OllamaDetection event emission
+    // Test EndpointHealthMonitor event emission
     detector.addEventListener('connected', (event) => {
       eventReceived = true;
       eventData = event;

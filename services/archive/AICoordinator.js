@@ -5,8 +5,8 @@
 import { Summarizer } from '../Summarizer.js';
 import { ConnectionDiscoverySystem } from '../ConnectionDiscovery.js';
 import { PromptTemplates } from '../PromptTemplates.js';
-import { AIModelSelector } from '../AIModelSelector.js';
-import { getOllamaStatusCache, setOllamaStatusCache } from '../OllamaStatusCache.js';
+import { AIModelSelector } from '../archive/AIModelSelector.js';
+import { getAIStatusCache, setAIStatusCache } from '../AIStatusCache.js';
 import { ollamaClient } from '../OllamaAPIClient.js';
 import { AIConfig } from '../AIConfiguration.js';
 
@@ -664,7 +664,7 @@ class AICoordinator {
   }
 
   hydrateAvailabilityFromCache() {
-    const cached = getOllamaStatusCache();
+    const cached = getAIStatusCache();
     if (!cached) {
       return;
     }
@@ -751,7 +751,7 @@ class AICoordinator {
         this.availability.preferredModel = this.availability.models[0];
       }
 
-      setOllamaStatusCache({
+      setAIStatusCache({
         connected: true,
         lastChecked: Date.now(),
         models: this.availability.models,
@@ -771,7 +771,7 @@ class AICoordinator {
       this.availability.models = [];
       this.availability.lastChecked = new Date().toISOString();
 
-      setOllamaStatusCache({
+      setAIStatusCache({
         connected: false,
         lastChecked: Date.now(),
         models: [],
@@ -800,7 +800,7 @@ class AICoordinator {
     }
 
     // Attempt to hydrate from shared cache if local cache stale or unknown
-    const sharedCache = getOllamaStatusCache();
+    const sharedCache = getAIStatusCache();
     if (sharedCache && sharedCache.lastChecked) {
       const sharedAge = Date.now() - sharedCache.lastChecked;
       if (sharedAge < AIConfig.cache.ttl) {

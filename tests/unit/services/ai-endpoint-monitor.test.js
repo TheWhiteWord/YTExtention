@@ -1,11 +1,11 @@
-// Unit Tests: OllamaAvailabilityService
+// Unit Tests: EndpointHealthMonitor
 // Tests auto-reconnect, exponential backoff, event emission, and monitoring
 
-import { OllamaAvailabilityService } from '../../../services/OllamaAvailabilityService.js';
-import { clearOllamaStatusCache, getOllamaStatusCache } from '../../../services/OllamaStatusCache.js';
+import { EndpointHealthMonitor } from '../../../services/EndpointHealthMonitor.js';
+import { clearAIStatusCache, getAIStatusCache } from '../../../services/AIStatusCache.js';
 
 /**
- * OllamaAvailabilityService Test Suite
+ * EndpointHealthMonitor Test Suite
  * 
  * Coverage:
  * - Continuous monitoring with heartbeat
@@ -17,7 +17,7 @@ import { clearOllamaStatusCache, getOllamaStatusCache } from '../../../services/
  * - Manual operations (forceCheck, reconnect)
  * - Analytics tracking
  */
-class OllamaAvailabilityTestSuite {
+class AIEndpointMonitorTestSuite {
   constructor() {
     this.tests = [];
     this.passed = 0;
@@ -30,7 +30,7 @@ class OllamaAvailabilityTestSuite {
    */
   async runAllTests() {
     console.log('\n' + '='.repeat(80));
-    console.log('🧪 OllamaAvailabilityService Test Suite');
+    console.log('🧪 EndpointHealthMonitor Test Suite');
     console.log('='.repeat(80) + '\n');
 
     // Setup
@@ -90,7 +90,7 @@ class OllamaAvailabilityTestSuite {
    */
   setupMocks() {
     this.originalFetch = global.fetch;
-    clearOllamaStatusCache();
+    clearAIStatusCache();
   }
 
   /**
@@ -98,7 +98,7 @@ class OllamaAvailabilityTestSuite {
    */
   teardownMocks() {
     global.fetch = this.originalFetch;
-    clearOllamaStatusCache();
+    clearAIStatusCache();
   }
 
   /**
@@ -163,7 +163,7 @@ class OllamaAvailabilityTestSuite {
   async testInitialization() {
     this.mockOllamaSuccess();
 
-    const service = new OllamaAvailabilityService({
+    const service = new EndpointHealthMonitor({
       autoStart: false,
       heartbeatInterval: 5000
     });
@@ -182,7 +182,7 @@ class OllamaAvailabilityTestSuite {
   async testHealthCheckSuccess() {
     this.mockOllamaSuccess();
 
-    const service = new OllamaAvailabilityService({ autoStart: false });
+    const service = new EndpointHealthMonitor({ autoStart: false });
     const result = await service.performHealthCheck();
 
     this.assert(result.success === true, 'Check should succeed');
@@ -200,7 +200,7 @@ class OllamaAvailabilityTestSuite {
   async testHealthCheckFailure() {
     this.mockOllamaFailure('connection-refused');
 
-    const service = new OllamaAvailabilityService({ autoStart: false });
+    const service = new EndpointHealthMonitor({ autoStart: false });
     const result = await service.performHealthCheck();
 
     this.assert(result.success === false, 'Check should fail');
@@ -217,7 +217,7 @@ class OllamaAvailabilityTestSuite {
   async testAutoReconnect() {
     this.mockOllamaFailure('connection-refused');
 
-    const service = new OllamaAvailabilityService({
+    const service = new EndpointHealthMonitor({
       autoStart: false,
       initialRetryDelay: 100,
       maxRetryDelay: 500
@@ -254,7 +254,7 @@ class OllamaAvailabilityTestSuite {
     this.mockOllamaFailure('connection-refused');
 
     const events = [];
-    const service = new OllamaAvailabilityService({
+    const service = new EndpointHealthMonitor({
       autoStart: false,
       initialRetryDelay: 50,
       maxConsecutiveFailures: 3
@@ -291,7 +291,7 @@ class OllamaAvailabilityTestSuite {
     
     // Start connected (from cache)
     this.mockOllamaSuccess();
-    const service = new OllamaAvailabilityService({ autoStart: false });
+    const service = new EndpointHealthMonitor({ autoStart: false });
     
     // Perform initial successful check to establish connected state
     await service.performHealthCheck();
@@ -331,7 +331,7 @@ class OllamaAvailabilityTestSuite {
   async testActiveIdleMode() {
     this.mockOllamaSuccess();
 
-    const service = new OllamaAvailabilityService({
+    const service = new EndpointHealthMonitor({
       autoStart: false,
       heartbeatInterval: 1000,
       fastHeartbeatInterval: 200
@@ -359,7 +359,7 @@ class OllamaAvailabilityTestSuite {
    * Test: Health score calculation
    */
   async testHealthScoreCalculation() {
-    const service = new OllamaAvailabilityService({ autoStart: false });
+    const service = new EndpointHealthMonitor({ autoStart: false });
 
     // Excellent latency (< 1000ms)
     let score = service.calculateHealthScore(500);
@@ -388,10 +388,10 @@ class OllamaAvailabilityTestSuite {
    * Test: Cache synchronization
    */
   async testCacheSynchronization() {
-    clearOllamaStatusCache();
+    clearAIStatusCache();
     this.mockOllamaSuccess();
 
-    const service = new OllamaAvailabilityService({
+    const service = new EndpointHealthMonitor({
       autoStart: false,
       syncCache: true
     });
@@ -399,11 +399,11 @@ class OllamaAvailabilityTestSuite {
     await service.performHealthCheck();
 
     // Check cache was updated
-    const cache = getOllamaStatusCache();
+    const cache = getAIStatusCache();
     this.assert(cache !== null, 'Cache should be populated');
     this.assert(cache.connected === true, 'Cache should show connected');
     this.assert(cache.models.length === 3, 'Cache should have 3 models');
-    this.assert(cache.source === 'OllamaAvailabilityService', 'Cache should show correct source');
+    this.assert(cache.source === 'EndpointHealthMonitor', 'Cache should show correct source');
 
     console.log('   ✓ Cache synchronization working correctly');
   }
@@ -414,7 +414,7 @@ class OllamaAvailabilityTestSuite {
   async testManualReconnect() {
     this.mockOllamaFailure('connection-refused');
 
-    const service = new OllamaAvailabilityService({ autoStart: false });
+    const service = new EndpointHealthMonitor({ autoStart: false });
 
     // Trigger failure
     await service.performHealthCheck();
@@ -438,7 +438,7 @@ class OllamaAvailabilityTestSuite {
   async testForceCheck() {
     this.mockOllamaSuccess();
 
-    const service = new OllamaAvailabilityService({ autoStart: false });
+    const service = new EndpointHealthMonitor({ autoStart: false });
 
     const result = await service.forceCheck();
 
@@ -455,7 +455,7 @@ class OllamaAvailabilityTestSuite {
   async testAnalytics() {
     this.mockOllamaSuccess();
 
-    const service = new OllamaAvailabilityService({ autoStart: false });
+    const service = new EndpointHealthMonitor({ autoStart: false });
 
     // Successful check
     await service.performHealthCheck();
@@ -486,7 +486,7 @@ class OllamaAvailabilityTestSuite {
     this.mockOllamaSuccess();
 
     const events = [];
-    const service = new OllamaAvailabilityService({ autoStart: false });
+    const service = new EndpointHealthMonitor({ autoStart: false });
 
     service.addEventListener('monitoring-started', (event) => {
       events.push('started');
@@ -533,11 +533,11 @@ class OllamaAvailabilityTestSuite {
 }
 
 // Export test suite
-export { OllamaAvailabilityTestSuite };
+export { AIEndpointMonitorTestSuite };
 
 // Run tests if executed directly
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const suite = new OllamaAvailabilityTestSuite();
+  const suite = new AIEndpointMonitorTestSuite();
   const results = await suite.runAllTests();
   process.exit(results.failed > 0 ? 1 : 0);
 }

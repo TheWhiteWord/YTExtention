@@ -1,11 +1,11 @@
-// Enhanced AICoordinator Integration Example with OllamaDetection
-// Shows how to integrate the new OllamaDetection service with existing AICoordinator
+// Enhanced AICoordinator Integration Example with EndpointHealthMonitor
+// Shows how to integrate the new EndpointHealthMonitor service with existing AICoordinator
 
 import { AICoordinator } from '../services/archive/AICoordinator.js';
-import { OllamaDetection } from '../services/OllamaDetection.js';
+import { EndpointHealthMonitor } from '../services/EndpointHealthMonitor.js';
 
 /**
- * Enhanced AI Coordinator that uses dedicated OllamaDetection service
+ * Enhanced AI Coordinator that uses dedicated EndpointHealthMonitor service
  * This example shows how to integrate the new service with existing functionality
  */
 class EnhancedAICoordinator extends AICoordinator {
@@ -13,7 +13,7 @@ class EnhancedAICoordinator extends AICoordinator {
     super();
     
     // Replace built-in Ollama detection with dedicated service
-    this.ollamaDetection = new OllamaDetection({
+    this.endpointMonitor = new EndpointHealthMonitor({
       autoStart: false, // We'll control when to start
       quickCheckInterval: options.quickCheckInterval || 30000,
       backgroundInterval: options.backgroundInterval || 300000,
@@ -28,29 +28,29 @@ class EnhancedAICoordinator extends AICoordinator {
   }
 
   /**
-   * Enhanced AI availability checking using OllamaDetection
+   * Enhanced AI availability checking using EndpointHealthMonitor
    */
   async isAIAvailable() {
     // Use the dedicated detection service instead of built-in method
-    return this.ollamaDetection.isAIAvailable();
+    return this.endpointMonitor.isAIAvailable();
   }
 
   /**
    * Enhanced tier status with detailed AI information
    */
   async getTierStatus() {
-    const ollamaStatus = this.ollamaDetection.getStatus();
-    const ollamaModels = this.ollamaDetection.getModels();
-    const degradationStrategy = this.ollamaDetection.getDegradationStrategy();
+    const status = this.endpointMonitor.getStatus();
+    const models = this.endpointMonitor.getModels();
+    const degradationStrategy = this.endpointMonitor.getDegradationStrategy();
     
     return {
       currentTier: degradationStrategy.tier,
       availableTiers: this.getAvailableTiers(degradationStrategy.tier),
       aiStatus: {
-        connected: ollamaStatus.connected,
-        models: ollamaStatus.models,
-        preferredModel: ollamaStatus.recommendedModel,
-        lastChecked: ollamaStatus.lastChecked,
+        connected: status.connected,
+        models: status.models,
+        preferredModel: status.recommendedModel,
+        lastChecked: status.lastChecked,
         healthScore: ollamaStatus.healthScore,
         responseTime: ollamaStatus.responseTime,
         monitoringActive: ollamaStatus.isMonitoring
@@ -61,7 +61,7 @@ class EnhancedAICoordinator extends AICoordinator {
         reason: degradationStrategy.reason,
         tier: degradationStrategy.tier
       },
-      analytics: this.ollamaDetection.getAnalytics()
+      analytics: this.endpointMonitor.getAnalytics()
     };
   }
 
@@ -74,10 +74,10 @@ class EnhancedAICoordinator extends AICoordinator {
     const mode = options.monitoringMode || 'background';
     
     // Start Ollama monitoring
-    await this.ollamaDetection.startMonitoring(mode);
+    await this.endpointMonitor.startMonitoring(mode);
     
     // Perform initial comprehensive check
-    const initialStatus = await this.ollamaDetection.performComprehensiveCheck();
+    const initialStatus = await this.endpointMonitor.performComprehensiveCheck();
     
     console.log(`✅ AI coordination started - Tier ${initialStatus.connected ? '2/3' : '1'} available`);
     
@@ -95,11 +95,11 @@ class EnhancedAICoordinator extends AICoordinator {
   stopCoordination() {
     console.log('⏹️ Stopping AI coordination...');
     
-    this.ollamaDetection.stopMonitoring();
+    this.endpointMonitor.stopMonitoring();
     
     return {
       stopped: true,
-      finalAnalytics: this.ollamaDetection.getAnalytics()
+      finalAnalytics: this.endpointMonitor.getAnalytics()
     };
   }
 
@@ -109,7 +109,7 @@ class EnhancedAICoordinator extends AICoordinator {
   async processVideoEntry(videoData, options = {}) {
     try {
       // Check AI availability with detailed status
-      const degradationStrategy = this.ollamaDetection.getDegradationStrategy();
+      const degradationStrategy = this.endpointMonitor.getDegradationStrategy();
       
       if (degradationStrategy.tier < 2) {
         console.log(`⚠️ AI processing limited: ${degradationStrategy.reason}`);
@@ -119,7 +119,7 @@ class EnhancedAICoordinator extends AICoordinator {
       }
 
       // Update preferred model from detection service
-      const ollamaModels = this.ollamaDetection.getModels();
+      const models = this.endpointMonitor.getModels();
       if (ollamaModels.recommended) {
         this.availability.preferredModel = ollamaModels.recommended;
       }
@@ -130,7 +130,7 @@ class EnhancedAICoordinator extends AICoordinator {
       // Enhance result with detection analytics
       result.aiMetadata = {
         ...result.aiMetadata,
-        ollamaStatus: this.ollamaDetection.getStatus(),
+        ollamaStatus: this.endpointMonitor.getStatus(),
         degradationStrategy,
         processingTier: degradationStrategy.tier
       };
@@ -141,11 +141,11 @@ class EnhancedAICoordinator extends AICoordinator {
       console.error('Enhanced video processing failed:', error);
       
       // Check if error is due to AI unavailability
-      const isAIError = !this.ollamaDetection.isAIAvailable();
+      const isAIError = !this.endpointMonitor.isAIAvailable();
       
       if (isAIError) {
         console.log('🔄 AI became unavailable, switching to degraded mode...');
-        return this.createDegradedResult(videoData, this.ollamaDetection.getDegradationStrategy());
+        return this.createDegradedResult(videoData, this.endpointMonitor.getDegradationStrategy());
       }
       
       throw error;
@@ -156,7 +156,7 @@ class EnhancedAICoordinator extends AICoordinator {
    * Enhanced conversational query with AI status awareness
    */
   async processConversationalQuery(userInput, context = {}) {
-    const degradationStrategy = this.ollamaDetection.getDegradationStrategy();
+    const degradationStrategy = this.endpointMonitor.getDegradationStrategy();
     
     if (degradationStrategy.tier < 3) {
       console.log(`⚠️ Conversational AI limited: ${degradationStrategy.reason}`);
@@ -167,7 +167,7 @@ class EnhancedAICoordinator extends AICoordinator {
 
     try {
       // Use recommended model from detection service
-      const ollamaModels = this.ollamaDetection.getModels();
+      const models = this.endpointMonitor.getModels();
       if (ollamaModels.recommended) {
         this.availability.preferredModel = ollamaModels.recommended;
       }
@@ -177,7 +177,7 @@ class EnhancedAICoordinator extends AICoordinator {
       
       // Enhance with AI status information
       result.aiMetadata = {
-        ollamaStatus: this.ollamaDetection.getStatus(),
+        ollamaStatus: this.endpointMonitor.getStatus(),
         processingTier: degradationStrategy.tier,
         modelUsed: this.availability.preferredModel
       };
@@ -188,8 +188,8 @@ class EnhancedAICoordinator extends AICoordinator {
       console.error('Enhanced conversational query failed:', error);
       
       // Auto-fallback on AI errors
-      if (!this.ollamaDetection.isAIAvailable()) {
-        return this.createEnhancedOfflineResponse(userInput, context, this.ollamaDetection.getDegradationStrategy());
+      if (!this.endpointMonitor.isAIAvailable()) {
+        return this.createEnhancedOfflineResponse(userInput, context, this.endpointMonitor.getDegradationStrategy());
       }
       
       throw error;
@@ -197,11 +197,11 @@ class EnhancedAICoordinator extends AICoordinator {
   }
 
   /**
-   * Set up event forwarding from OllamaDetection to maintain compatibility
+   * Set up event forwarding from EndpointHealthMonitor to maintain compatibility
    */
   setupOllamaEventForwarding() {
     // Forward connection events
-    this.ollamaDetection.addEventListener('connected', (event) => {
+    this.endpointMonitor.addEventListener('connected', (event) => {
       this.availability.ollama = true;
       this.availability.models = event.data.models;
       this.availability.lastChecked = new Date().toISOString();
@@ -212,7 +212,7 @@ class EnhancedAICoordinator extends AICoordinator {
       console.log('🟢 Ollama connected via enhanced detection');
     });
 
-    this.ollamaDetection.addEventListener('disconnected', (event) => {
+    this.endpointMonitor.addEventListener('disconnected', (event) => {
       this.availability.ollama = false;
       this.availability.models = [];
       this.availability.lastChecked = new Date().toISOString();
@@ -223,8 +223,8 @@ class EnhancedAICoordinator extends AICoordinator {
     });
 
     // Forward health updates
-    this.ollamaDetection.addEventListener('health-update', (event) => {
-      console.log(`💚 Ollama health: ${Math.round(event.data.healthScore * 100)}% (${event.data.status})`);
+    this.endpointMonitor.addEventListener('health-update', (event) => {
+      console.log(`💚 Endpoint health: ${Math.round(event.data.healthScore * 100)}% (${event.data.status})`);
       
       // Emit custom health event
       this.emitProcessingEvent('health-update', 'info', {
@@ -236,11 +236,11 @@ class EnhancedAICoordinator extends AICoordinator {
     });
 
     // Forward check completion events
-    this.ollamaDetection.addEventListener('check-completed', (event) => {
+    this.endpointMonitor.addEventListener('check-completed', (event) => {
       console.log(`✅ Ollama check completed - ${event.data.models.length} models available`);
     });
 
-    this.ollamaDetection.addEventListener('check-failed', (event) => {
+    this.endpointMonitor.addEventListener('check-failed', (event) => {
       console.log(`❌ Ollama check failed: ${event.data.error}`);
     });
   }
@@ -282,7 +282,7 @@ class EnhancedAICoordinator extends AICoordinator {
         degraded: true,
         reason: degradationStrategy.reason,
         strategy: degradationStrategy.strategy,
-        ollamaStatus: this.ollamaDetection.getStatus()
+        ollamaStatus: this.endpointMonitor.getStatus()
       }
     };
   }
@@ -311,7 +311,7 @@ class EnhancedAICoordinator extends AICoordinator {
         ...context,
         degraded: true,
         degradationStrategy,
-        aiStatus: this.ollamaDetection.getStatus(),
+        aiStatus: this.endpointMonitor.getStatus(),
         tierAvailable: degradationStrategy.tier
       }
     };
@@ -342,24 +342,24 @@ class EnhancedAICoordinator extends AICoordinator {
    * Get comprehensive AI status for UI integration
    */
   getComprehensiveAIStatus() {
-    const ollamaStatus = this.ollamaDetection.getStatus();
-    const ollamaModels = this.ollamaDetection.getModels();
-    const analytics = this.ollamaDetection.getAnalytics();
-    const degradation = this.ollamaDetection.getDegradationStrategy();
+    const status = this.endpointMonitor.getStatus();
+    const models = this.endpointMonitor.getModels();
+    const analytics = this.endpointMonitor.getAnalytics();
+    const degradation = this.endpointMonitor.getDegradationStrategy();
     
     return {
       // Current status
-      connected: ollamaStatus.connected,
-      available: this.ollamaDetection.isAIAvailable(),
+      connected: status.connected,
+      available: this.endpointMonitor.isAIAvailable(),
       tier: degradation.tier,
       strategy: degradation.strategy,
       reason: degradation.reason,
       
       // Model information
       models: {
-        total: ollamaStatus.models.length,
-        available: ollamaStatus.models,
-        recommended: ollamaStatus.recommendedModel,
+        total: status.models.length,
+        available: status.models,
+        recommended: status.recommendedModel,
         compatible: ollamaModels.compatible
       },
       
@@ -375,7 +375,7 @@ class EnhancedAICoordinator extends AICoordinator {
       monitoring: {
         active: ollamaStatus.isMonitoring,
         mode: ollamaStatus.monitoringMode,
-        lastChecked: ollamaStatus.lastChecked
+        lastChecked: status.lastChecked
       },
       
       // Usage statistics

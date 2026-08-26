@@ -19,7 +19,10 @@ import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js
 import PipelineOrchestrator from './services/PipelineOrchestrator.js';
 import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
-import { OllamaAPIClient } from './services/OllamaAPIClient.js';
+import { AIClient } from './services/AIClient.js';
+import { EndpointHealthMonitor } from './services/EndpointHealthMonitor.js';
+import { getActiveProfile, saveActiveProfile, deleteCustomEndpoint, validateEndpointSecurity } from './services/ProviderProfile.js';
+import { resolveTaskModel } from './services/AIConfiguration.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
 
@@ -134,7 +137,7 @@ class YouTubeCollectionsBackground {
     this.aiStatusManager = new AIStatusManager({
       instanceId: 'background',
       enableDomBridge: false,
-      enableRuntimeBridge: false,
+      enableRuntimeBridge: true,
       autoBroadcast: true,
       autoCleanup: true,
       immediateSnapshotOnSubscribe: false
@@ -202,7 +205,7 @@ class YouTubeCollectionsBackground {
       
       // Initialize Pipeline Orchestrator (Phase 9)
       this.studyRepo = new StudyRepository();
-      this.ollamaClient = new OllamaAPIClient();
+      this.aiClient = new AIClient();
       this.ragService = new RAGService();
       this.connectionDiscovery = new ConnectionDiscovery();
       this.embeddingStore = new EmbeddingStore({ embeddingService: this.embeddingService });
@@ -217,7 +220,7 @@ class YouTubeCollectionsBackground {
         studyRepo: this.studyRepo,
         collectionRepo: this.collectionRepo,
         connectionDiscovery: this.connectionDiscovery,
-        ollamaClient: this.ollamaClient,
+        aiClient: this.aiClient,
         ragService: this.ragService,
         embeddingService: this.embeddingService,
         transcriptChunkRepo: this.transcriptChunkRepo
@@ -553,12 +556,12 @@ class YouTubeCollectionsBackground {
             }).catch(() => {}); // Ignore errors if sidepanel closed
           };
 
-          // Check if Ollama is available
+          // Check if AI endpoint is available
           try {
              sendProgress('Checking AI availability...');
              const availableModels = await this.getOllamaModels();
              if (!availableModels || availableModels.length === 0) {
-                throw new Error('Ollama not connected or no models available');
+                throw new Error('AI endpoint not connected or no models available');
              }
              
              // 1. Enrich metadata with transcript if missing
@@ -596,11 +599,11 @@ class YouTubeCollectionsBackground {
                existingCategories: categoryNames
              });
              
-             const categoryResponse = await this.ollamaClient.generate(this.summarizer.model, categoryPrompt, {
+             const categoryResponse = await this.aiClient.generate(this.summarizer.model, categoryPrompt, {
                temperature: 0.3
              });
              
-             const suggestedCategoryName = this.promptTemplates.parseCategoryResponse(categoryResponse.response);
+             const suggestedCategoryName = this.promptTemplates.parseCategoryResponse(categoryResponse.content);
              console.log(`✅ Category suggested: ${suggestedCategoryName}`);
 
              // 4. Generate Tags using PromptTemplates
@@ -618,11 +621,11 @@ class YouTubeCollectionsBackground {
                maxTags: 8
              });
              
-             const tagsResponse = await this.ollamaClient.generate(this.summarizer.model, tagsPrompt, {
+             const tagsResponse = await this.aiClient.generate(this.summarizer.model, tagsPrompt, {
                temperature: 0.5
              });
              
-             const suggestedTagNames = this.promptTemplates.parseTagsResponse(tagsResponse.response);
+             const suggestedTagNames = this.promptTemplates.parseTagsResponse(tagsResponse.content);
              console.log(`✅ Tags suggested: ${suggestedTagNames.join(', ')}`);
 
              const insights = {
@@ -752,66 +755,7 @@ class YouTubeCollectionsBackground {
               feedback
             };
 
-            /*
-            const prompt = this.aiCoordinator.services.promptTemplates.generateRegenerationPrompt(
-              field,
-              videoData,
-              currentValue,
-              feedback,
-              refinementContext
-            );
-
-            // Select model for this task
-            const modelSelection = await this.aiCoordinator.services.modelSelector.selectModel(
-              field === 'summary' ? 'summary' : field === 'category' ? 'category' : 'tags'
-            );
-            */
-            throw new Error("AICoordinator archived. AI field generation unavailable.");
             
-            /*
-            // Call Ollama
-            const response = await fetch('http://127.0.0.1:11434/api/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                model: modelSelection.model,
-                prompt,
-                stream: false,
-                options: {
-                  temperature: 0.3,
-                  num_ctx: 4096
-                }
-              })
-            });
-
-            if (!response.ok) {
-              throw new Error(`Ollama API error: ${response.statusText}`);
-            }
-
-            const data = await response.json();
-            const aiResponse = data.response;
-
-            // Parse field-specific response
-            let newValue;
-            if (field === 'summary') {
-              newValue = aiResponse.trim();
-            } else if (field === 'category') {
-              newValue = this.aiCoordinator.services.promptTemplates.parseCategoryResponse(aiResponse);
-            } else if (field === 'tags') {
-              newValue = this.aiCoordinator.services.promptTemplates.parseTagsResponse(aiResponse);
-            }
-
-            console.log(`✅ ${field} generated successfully:`, newValue);
-
-            sendResponse({
-              success: true,
-              data: {
-                field,
-                newValue,
-                model: modelSelection.model
-              }
-            });
-            */
           } catch (error) {
             console.error(`❌ Failed to generate ${field}:`, error);
             sendResponse({
@@ -870,6 +814,68 @@ class YouTubeCollectionsBackground {
           await this.savePreferences(message.payload);
           sendResponse({ success: true });
           break;
+
+        case 'get-provider-profile': {
+          sendResponse({ success: true, profile: await getActiveProfile() });
+          break;
+        }
+
+        case 'save-provider-profile': {
+          try {
+            const payload = message.payload || {};
+            const sec = validateEndpointSecurity(payload.baseUrl || '', payload.apiKey || '');
+            if (!sec.ok) {
+              sendResponse({ success: false, error: sec.reason });
+              break;
+            }
+            const profile = await saveActiveProfile(payload);
+            // Reachability probe (non-fatal: save stands even if unreachable)
+            let reachable = false;
+            try {
+              reachable = await new AIClient({ profile }).isAvailable();
+            } catch (_) { reachable = false; }
+            const endpointLabel = profile.activeEndpointId
+              ? `saved endpoint ${profile.activeEndpointId}`
+              : (profile.preset || 'custom');
+            console.log(`[ProviderProfile] Saved active endpoint — preset: ${profile.preset}, ` +
+              `baseUrl: ${profile.baseUrl}, reachable: ${reachable ? 'yes' : 'no'}` +
+              (profile.activeEndpointId ? ` (${endpointLabel})` : ''));
+            sendResponse({ success: true, profile, reachable });
+          } catch (error) {
+            console.error('[ProviderProfile] Save failed:', error.message);
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'list-provider-models': {
+          try {
+            const { baseUrl, apiKey } = message.payload || {};
+            if (!baseUrl) throw new Error('Base URL required');
+            const sec = validateEndpointSecurity(baseUrl, apiKey || '');
+            if (!sec.ok) throw new Error(sec.reason);
+            // Localhost origins are granted via fixed host_permissions (FR-6).
+            const client = new AIClient({
+              profile: { preset: 'custom', baseUrl, apiKey: apiKey || '', model: '', embedModel: '' }
+            });
+            const { models } = await client.listModels();
+            sendResponse({ success: true, models });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'delete-saved-endpoint': {
+          try {
+            const deleted = await deleteCustomEndpoint(message.payload?.id);
+            console.log(`[ProviderProfile] Deleted saved endpoint ${message.payload?.id}: ${deleted ? 'ok' : 'not found'}`);
+            sendResponse({ success: true, deleted });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
 
         case 'export-data':
           const exportData = await this.exportData(message.payload);
@@ -932,33 +938,22 @@ class YouTubeCollectionsBackground {
           sendResponse({ success: true, result: testResult });
           break;
 
-        case 'test-ollama-direct':
-          console.log('🧪 Testing direct Ollama call...');
+        case 'test-ai-direct': {
+          // Direct inference probe against the active provider profile (spec 010)
           try {
-            const directResponse = await fetch('http://127.0.0.1:11434/api/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                model: 'summary:latest',
-                prompt: 'Test prompt',
-                stream: false
-              })
-            });
-            console.log('📡 Direct test response status:', directResponse.status);
-            if (directResponse.ok) {
-              const result = await directResponse.json();
-              console.log('✅ Direct test successful:', result.response.substring(0, 100));
-              sendResponse({ success: true, result: 'Direct test worked' });
-            } else {
-              const errorText = await directResponse.text();
-              console.error('❌ Direct test failed:', directResponse.status, errorText);
-              sendResponse({ success: false, error: `${directResponse.status}: ${errorText}` });
-            }
+            const result = await this.aiClient.generate(
+              await resolveTaskModel(),
+              'Test prompt',
+              { maxTokens: 10 }
+            );
+            console.log('✅ Direct AI test successful:', result.content?.substring(0, 100));
+            sendResponse({ success: true, result: 'Direct test worked' });
           } catch (error) {
-            console.error('❌ Direct test exception:', error);
+            console.error('❌ Direct AI test failed:', error);
             sendResponse({ success: false, error: error.message });
           }
           break;
+        }
 
         case 'get-stats':
           console.log('🔄 Getting extension statistics...');
@@ -1041,15 +1036,24 @@ class YouTubeCollectionsBackground {
           sendResponse(studyResult);
           break;
 
-        case 'check-ollama-status':
-          // Check Ollama availability and return status
-          const ollamaStatus = this.aiStatusManager ? this.aiStatusManager.getSnapshot() : null;
-          sendResponse({ 
-            success: true, 
-            status: ollamaStatus,
-            connected: ollamaStatus?.ollama?.connected ?? false
-          });
+        case 'check-ollama-status': {
+          // Universal health check: probe the ACTIVE provider profile (spec 010).
+          // Works for any endpoint, not just Ollama.
+          try {
+            const reachable = await this.aiClient.isAvailable();
+            sendResponse({
+              success: true,
+              connected: reachable,
+              status: {
+                ollama: { connected: reachable },
+                summary: { state: reachable ? 'idle' : 'offline' }
+              }
+            });
+          } catch (probeError) {
+            sendResponse({ success: true, connected: false, status: null });
+          }
           break;
+        }
 
         case 'extraction-priority-1-complete':
         case 'extraction-priority-2-complete':
@@ -1525,16 +1529,16 @@ class YouTubeCollectionsBackground {
         metadata: { trigger: triggerSource }
       });
 
-      // Check Ollama availability and get available models
+      // Check AI endpoint availability and get available models
       const availableModels = await this.getOllamaModels();
       if (!availableModels) {
-        console.log('⚠️ Ollama not available, skipping AI insights');
+        console.log('⚠️ AI endpoint not available, skipping AI insights');
         this.aiStatusManager?.handleProcessingUpdate({
           processingId,
           status: 'offline',
           progress: 0,
           currentTask: 'connectOllama',
-          message: 'AI offline. Start Ollama to resume analysis.'
+          message: 'AI offline. Start your AI endpoint to resume analysis.'
         });
         return null;
       }
@@ -1547,10 +1551,11 @@ class YouTubeCollectionsBackground {
         message: `Selecting optimal model from ${availableModels.length} options.`
       });
 
-      console.log('🎯 Available Ollama models:', availableModels.map(m => m.name).join(', '));
+      console.log('🎯 Available AI models:', availableModels.map(m => m.name).join(', '));
       
-      // Select best model for summarization
-      const selectedModel = this.selectBestModel(availableModels);
+      // Select model from the active provider profile (spec 010: one
+      // user-configured workhorse, no hardcoded Qwen/Lexi/Gemma names).
+      const selectedModel = await resolveTaskModel();
       console.log('✨ Selected model:', selectedModel);
       this.aiStatusManager?.handleProcessingUpdate({
         processingId,
@@ -1576,12 +1581,12 @@ Please provide:
 
 Format your response clearly.`;
 
-      console.log('🚀 Calling Ollama API with prompt...');
+      console.log('🚀 Calling AI endpoint with prompt...');
       console.log('📝 Prompt preview:', prompt.substring(0, 200) + '...');
       console.log('🎯 Using model:', selectedModel);
 
       // Simple approach - just try to generate directly
-      // Ollama will auto-load the model if it exists
+      // The endpoint will auto-load the model if it exists
 
       // Prepare request payload
       const requestPayload = {
@@ -1605,24 +1610,16 @@ Format your response clearly.`;
         message: `Requesting analysis from ${selectedModel}.`
       });
 
-      const response = await fetch('http://127.0.0.1:11434/api/generate', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(requestPayload)
+      // Universal client on the active provider profile (spec 010)
+      const result = await this.aiClient.generate(selectedModel, requestPayload.prompt, {
+        maxTokens: requestPayload.options?.num_predict
       });
-
-      console.log('📡 Ollama response status:', response.status, response.statusText);
-
-      if (response.ok) {
-        const result = await response.json();
-        console.log('🎉 Ollama response received, length:', result.response?.length || 0);
+      const response = { ok: true };
+      console.log('📡 AI response received, length:', result.content?.length || 0);
         
         const insights = {
           videoId: videoId,
-          summary: result.response,
+          summary: result.content,
           generatedAt: new Date().toISOString(),
           model: selectedModel,
           modelInfo: availableModels.find(m => m.name === selectedModel)
@@ -1638,7 +1635,7 @@ Format your response clearly.`;
 
         await this._saveInsightsToVideo(videoId, insights);
         console.log('✨ AI insights saved for:', videoEntry.title);
-        console.log('📊 Summary preview:', result.response.substring(0, 150) + '...');
+        console.log('📊 Summary preview:', result.content.substring(0, 150) + '...');
 
         // Generate multi-level embeddings after summary is saved
         try {
@@ -1712,360 +1709,8 @@ Format your response clearly.`;
         
         // Save insights directly to video entry
         await this._saveInsightsToVideo(videoId, insights);
-        
+
         return insights;
-      } else {
-        const errorText = await response.text();
-        console.error('❌ Ollama API error:', response.status, errorText);
-        
-        // Handle specific error cases
-        if (response.status === 404) {
-          console.log('� Model not found, trying a fallback model...');
-          
-          // Try with a different available model
-          const fallbackModels = ['qwen3:14B', 'qwen3:8B', 'qwen3:4B'];
-          for (const fallbackModel of fallbackModels) {
-            if (availableModels.find(m => m.name === fallbackModel)) {
-              console.log(`🔄 Retrying with fallback model: ${fallbackModel}`);
-              
-              const fallbackResponse = await fetch('http://127.0.0.1:11434/api/generate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  model: fallbackModel,
-                  prompt: prompt,
-                  stream: false,
-                  options: {
-                    temperature: 0.7,
-                    num_predict: 500,
-                    top_k: 40,
-                    top_p: 0.9
-                  }
-                })
-              });
-              
-              if (fallbackResponse.ok) {
-                const fallbackResult = await fallbackResponse.json();
-                console.log('✅ Fallback model worked!');
-                
-                const insights = {
-                  videoId: videoId,
-                  summary: fallbackResult.response,
-                  generatedAt: new Date().toISOString(),
-                  model: fallbackModel,
-                  modelInfo: availableModels.find(m => m.name === fallbackModel),
-                  fallbackUsed: true
-                };
-
-                await this._saveInsightsToVideo(videoId, insights);
-                console.log('✨ AI insights saved with fallback model:', videoEntry.title);
-
-                // Generate multi-level embeddings after summary is saved
-                try {
-                  this.aiStatusManager?.handleProcessingUpdate({
-                    processingId,
-                    status: 'processing',
-                    progress: 90,
-                    currentTask: 'generateEmbeddings',
-                    message: 'Generating semantic embeddings...'
-                  });
-
-                  // Get transcript chunks if available
-                  const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
-                  
-                  // Chunk the summary into sections
-                  const sections = await SemanticChunker.chunkSummary(
-                    insights.summary,
-                    videoEntry.chapters || []
-                  );
-                  
-                  // Generate multi-level embeddings
-                  const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
-                    summary: insights.summary,
-                    sections: sections,
-                    transcriptChunks: transcriptChunks
-                  });
-                  
-                  // Attach embeddings to sections
-                  const sectionsWithEmbeddings = sections.map((section, i) => ({
-                    ...section,
-                    embedding: embeddings.sectionEmbeddings[i]
-                  }));
-                  
-                  // Update video entry with sections
-                  await this.videoRepo.update(videoEntry.videoEntryId, {
-                    sections: sectionsWithEmbeddings
-                  });
-                  
-                  // Update transcript chunks with embeddings
-                  if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
-                    for (let i = 0; i < transcriptChunks.length; i++) {
-                      const chunk = transcriptChunks[i];
-                      const chunkEmbedding = embeddings.chunkEmbeddings[i];
-                      if (chunkEmbedding && !chunk.embedding) {
-                        await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
-                      }
-                    }
-                  }
-
-                  console.log('✨ Multi-level embeddings generated and stored');
-                } catch (embeddingError) {
-                  console.error('❌ Error generating embeddings:', embeddingError);
-                  // Don't fail the entire process for embedding errors
-                }
-
-                this.aiStatusManager?.handleProcessingUpdate({
-                  processingId,
-                  status: 'complete',
-                  progress: 100,
-                  completedAt: Date.now(),
-                  results: {
-                    aiInsights: this.formatInsightsForManager(insights)
-                  },
-                  metadata: {
-                    trigger: triggerSource,
-                    durationMs: Date.now() - startTime,
-                    model: fallbackModel,
-                    fallback: true
-                  },
-                  message: `AI analysis complete using fallback model ${fallbackModel}.`
-                });
-                return insights;
-              }
-            }
-          }
-        }
-        
-        if (response.status === 403) {
-          console.log('🔍 403 Forbidden - trying simplified request and fallback models...');
-          
-          // Try simplified request first
-          try {
-            const simplePayload = {
-              model: selectedModel,
-              prompt: prompt,
-              stream: false
-            };
-            
-            console.log('🔄 Retrying with simplified payload');
-            
-            const retryResponse = await fetch('http://127.0.0.1:11434/api/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(simplePayload)
-            });
-            
-            if (retryResponse.ok) {
-              const retryResult = await retryResponse.json();
-              console.log('✅ Simplified request succeeded!');
-              
-              const insights = {
-                videoId: videoId,
-                summary: retryResult.response,
-                generatedAt: new Date().toISOString(),
-                model: selectedModel,
-                modelInfo: availableModels.find(m => m.name === selectedModel),
-                simplifiedRequest: true
-              };
-
-              await this._saveInsightsToVideo(videoId, insights);
-              console.log('✨ AI insights saved with simplified request:', videoEntry.title);
-
-              // Generate multi-level embeddings after summary is saved
-              try {
-                this.aiStatusManager?.handleProcessingUpdate({
-                  processingId,
-                  status: 'processing',
-                  progress: 90,
-                  currentTask: 'generateEmbeddings',
-                  message: 'Generating semantic embeddings...'
-                });
-
-                // Get transcript chunks if available
-                const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
-                
-                // Chunk the summary into sections
-                const sections = await SemanticChunker.chunkSummary(
-                  insights.summary,
-                  videoEntry.chapters || []
-                );
-                
-                // Generate multi-level embeddings
-                const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
-                  summary: insights.summary,
-                  sections: sections,
-                  transcriptChunks: transcriptChunks
-                });
-                
-                // Attach embeddings to sections
-                const sectionsWithEmbeddings = sections.map((section, i) => ({
-                  ...section,
-                  embedding: embeddings.sectionEmbeddings[i]
-                }));
-                
-                // Update video entry with sections
-                await this.videoRepo.update(videoEntry.videoEntryId, {
-                  sections: sectionsWithEmbeddings
-                });
-                
-                // Update transcript chunks with embeddings
-                if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
-                  for (let i = 0; i < transcriptChunks.length; i++) {
-                    const chunk = transcriptChunks[i];
-                    const chunkEmbedding = embeddings.chunkEmbeddings[i];
-                    if (chunkEmbedding && !chunk.embedding) {
-                      await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
-                    }
-                  }
-                }
-
-                console.log('✨ Multi-level embeddings generated and stored');
-              } catch (embeddingError) {
-                console.error('❌ Error generating embeddings:', embeddingError);
-                // Don't fail the entire process for embedding errors
-              }
-
-              this.aiStatusManager?.handleProcessingUpdate({
-                processingId,
-                status: 'complete',
-                progress: 100,
-                completedAt: Date.now(),
-                results: {
-                  aiInsights: this.formatInsightsForManager(insights)
-                },
-                metadata: {
-                  trigger: triggerSource,
-                  durationMs: Date.now() - startTime,
-                  model: selectedModel,
-                  simplifiedRequest: true
-                },
-                message: 'AI analysis complete (simplified request).'
-              });
-              return insights;
-            }
-          } catch (retryError) {
-            console.error('❌ Simplified request failed:', retryError);
-          }
-          
-          // If simplified request fails, try fallback models
-          console.log('🔄 Trying fallback models for 403 error...');
-          const fallbackModels = ['qwen3:4B', 'qwen3:8B', 'qwen3:2B'];
-          for (const fallbackModel of fallbackModels) {
-            if (availableModels.find(m => m.name === fallbackModel)) {
-              console.log(`🔄 Trying fallback model for 403: ${fallbackModel}`);
-              
-              try {
-                const fallbackResponse = await fetch('http://127.0.0.1:11434/api/generate', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    model: fallbackModel,
-                    prompt: prompt,
-                    stream: false
-                  })
-                });
-                
-                if (fallbackResponse.ok) {
-                  const fallbackResult = await fallbackResponse.json();
-                  console.log('✅ Fallback model worked for 403!');
-                  
-                  const insights = {
-                    videoId: videoId,
-                    summary: fallbackResult.response,
-                    generatedAt: new Date().toISOString(),
-                    model: fallbackModel,
-                    modelInfo: availableModels.find(m => m.name === fallbackModel),
-                    fallbackUsed: true,
-                    originalError: '403 Forbidden'
-                  };
-
-                  await this._saveInsightsToVideo(videoId, insights);
-                  console.log('✨ AI insights saved with fallback for 403:', videoEntry.title);
-
-                  // Generate multi-level embeddings after summary is saved
-                  try {
-                    this.aiStatusManager?.handleProcessingUpdate({
-                      processingId,
-                      status: 'processing',
-                      progress: 90,
-                      currentTask: 'generateEmbeddings',
-                      message: 'Generating semantic embeddings...'
-                    });
-
-                    // Get transcript chunks if available
-                    const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
-                    
-                    // Chunk the summary into sections
-                    const sections = await SemanticChunker.chunkSummary(
-                      insights.summary,
-                      videoEntry.chapters || []
-                    );
-                    
-                    // Generate multi-level embeddings
-                    const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
-                      summary: insights.summary,
-                      sections: sections,
-                      transcriptChunks: transcriptChunks
-                    });
-                    
-                    // Attach embeddings to sections
-                    const sectionsWithEmbeddings = sections.map((section, i) => ({
-                      ...section,
-                      embedding: embeddings.sectionEmbeddings[i]
-                    }));
-                    
-                    // Update video entry with sections
-                    await this.videoRepo.update(videoEntry.videoEntryId, {
-                      sections: sectionsWithEmbeddings
-                    });
-                    
-                    // Update transcript chunks with embeddings
-                    if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
-                      for (let i = 0; i < transcriptChunks.length; i++) {
-                        const chunk = transcriptChunks[i];
-                        const chunkEmbedding = embeddings.chunkEmbeddings[i];
-                        if (chunkEmbedding && !chunk.embedding) {
-                          await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
-                        }
-                      }
-                    }
-
-                    console.log('✨ Multi-level embeddings generated and stored');
-                  } catch (embeddingError) {
-                    console.error('❌ Error generating embeddings:', embeddingError);
-                    // Don't fail the entire process for embedding errors
-                  }
-
-                  this.aiStatusManager?.handleProcessingUpdate({
-                    processingId,
-                    status: 'complete',
-                    progress: 100,
-                    completedAt: Date.now(),
-                    results: {
-                      aiInsights: this.formatInsightsForManager(insights)
-                    },
-                    metadata: {
-                      trigger: triggerSource,
-                      durationMs: Date.now() - startTime,
-                      model: fallbackModel,
-                      fallback: true,
-                      originalError: '403 Forbidden'
-                    },
-                    message: `AI analysis complete using fallback model ${fallbackModel}.`
-                  });
-                  return insights;
-                }
-              } catch (fallbackError) {
-                console.error(`❌ Fallback model ${fallbackModel} also failed:`, fallbackError);
-              }
-            }
-          }
-          
-          throw new Error('All models failed with 403 Forbidden - check Ollama server configuration');
-        }
-        
-        throw new Error(`Ollama API error: ${response.status} - ${errorText}`);
-      }
 
     } catch (error) {
       console.error('❌ Error processing AI insights:', error);
@@ -2339,7 +1984,8 @@ Format your response clearly.`;
 
   async getTierStatus() {
     try {
-      const models = await this.getOllamaModels({ silent: false });
+      // Silent: EndpointHealthMonitor owns the visible status during bootstrap.
+      const models = await this.getOllamaModels({ silent: true });
       const availableModels = Array.isArray(models) ? models.map(model => model.name || model) : [];
 
       let currentTier = 1;
@@ -2526,21 +2172,10 @@ Format your response clearly.`;
     const startTime = Date.now();
 
     try {
-      const response = await fetch('http://127.0.0.1:11434/api/tags');
-      if (!response.ok) {
-        if (!silent) {
-          this.aiStatusManager?.updateOllamaStatus({
-            connected: false,
-            message: `AI offline (status ${response.status}).`,
-            raw: { status: response.status }
-          });
-        }
-        return null;
-      }
-      
-      const data = await response.json();
-      const models = data.models || [];
-      if (!silent) console.log(`✅ Ollama: ${models.length} models available`);
+      // Universal model list on the active provider profile (spec 010)
+      const { models: modelList } = await this.aiClient.listModels();
+      const models = modelList.map(m => ({ name: m.id || m.name }));
+      if (!silent) console.log(`✅ AI endpoint: ${models.length} models available`);
 
       if (!silent) {
         this.aiStatusManager?.updateOllamaStatus({
@@ -2548,7 +2183,7 @@ Format your response clearly.`;
           models: models.map(model => model.name || model),
           latency: Date.now() - startTime,
           message: models.length ? `AI connected • ${models.length} models available.` : 'AI connected. No models detected.',
-          raw: data
+          raw: modelList
         });
       }
       
@@ -2557,69 +2192,13 @@ Format your response clearly.`;
       if (!silent) {
         this.aiStatusManager?.updateOllamaStatus({
           connected: false,
-          message: 'AI offline. Start Ollama to enable insights.',
+          message: 'AI offline',
           raw: { error: error.message }
         });
       }
-      console.error('Failed to get Ollama models:', error);
+      console.error('[ProviderProfile] Failed to get AI endpoint models:', error);
       return null;
     }
-  }
-
-  selectBestModel(availableModels) {
-    if (!availableModels || availableModels.length === 0) {
-      return 'qwen3:4B'; // fallback
-    }
-
-    // Priority order for model selection (best to fallback)
-    const modelPriorities = [
-      // Fine-tuned summarization models (highest priority)
-      /^summary/i,  // Your fine-tuned model!
-      /summariz/i,
-      /instruct/i,
-      
-      // Large Qwen models (your collection)
-      /qwen3:14b/i,  // 14.8B - best quality
-      /qwen3:8b/i,   // 8.2B - good balance
-      /gpt-oss:20b/i, // 20.9B - very large
-      
-      // Medium Qwen models
-      /qwen3:4b/i,   // 4.0B 
-      /qwen3:2b/i,   // 1.7B
-      /qwen.*7b/i,   // Vision models if needed
-      
-      // General models
-      /lexi/i,       // Your custom model
-      /llama/i,
-      /mixtral/i,
-      /phi/i,
-      /gemma/i,
-      
-      // Small models (last resort)  
-      /qwen3:1b/i,   // 596M - smallest
-      /.*3b/i,
-      /.*1b/i
-    ];
-
-    // Find the best available model
-    for (const priority of modelPriorities) {
-      const match = availableModels.find(model => 
-        priority.test(model.name) && !model.name.includes('embed')
-      );
-      if (match) {
-        console.log(`🎯 Selected model: ${match.name} (${match.size ? this.formatBytes(match.size) : 'size unknown'})`);
-        return match.name;
-      }
-    }
-
-    // Fallback to first non-embedding model
-    const fallback = availableModels.find(model => !model.name.includes('embed'));
-    if (fallback) {
-      console.log(`🔄 Fallback model: ${fallback.name}`);
-      return fallback.name;
-    }
-
-    return 'llama3.2:3b';
   }
 
   setupSidePanel() {
@@ -2677,6 +2256,23 @@ Format your response clearly.`;
     } catch (error) {
       console.error('Failed to bootstrap AI status:', error);
     }
+    // Amendment P7: single endpoint-agnostic health monitor.
+    // EndpointHealthMonitor (formerly OllamaAvailabilityService) probes the
+    // ACTIVE provider profile via aiClient.listModels and emits connected/
+    // disconnected with retry/backoff; it drives the dot indicator directly.
+    if (this._healthMonitor) {
+      try { this._healthMonitor.stop(); } catch (_) {}
+    }
+    this._healthMonitor = new EndpointHealthMonitor();
+    this._healthMonitor.addEventListener('connected', () => {
+      this.aiStatusManager?.updateOllamaStatus({ connected: true, message: 'AI online' });
+    });
+    this._healthMonitor.addEventListener('disconnected', () => {
+      this.aiStatusManager?.updateOllamaStatus({ connected: false, message: 'AI offline' });
+    });
+    this._healthMonitor.start().catch(error => {
+      console.error('[HealthMonitor] start failed:', error);
+    });
   }
 
   formatBytes(bytes) {
@@ -2692,11 +2288,11 @@ Format your response clearly.`;
       if (!models) {
         return { 
           available: false, 
-          error: 'Ollama not accessible at http://127.0.0.1:11434' 
+          error: 'AI endpoint not reachable — check Settings → AI Connection'
         };
       }
 
-      const selectedModel = this.selectBestModel(models);
+      const selectedModel = models[0]?.name || null;
       
       // Categorize models
       const categories = {

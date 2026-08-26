@@ -1,8 +1,8 @@
 // DescriptionFilter.js - Filters noisy YouTube descriptions using Ollama
 // Removes promotions, CTAs, and social links while preserving goals/resources
 
-import { ollamaClient } from './OllamaAPIClient.js';
-import { AIConfig } from './AIConfiguration.js';
+import { aiClient } from './AIClient.js';
+import { AIConfig, resolveTaskCall } from './AIConfiguration.js';
 
 /**
  * DescriptionFilter
@@ -32,10 +32,15 @@ import { AIConfig } from './AIConfiguration.js';
  */
 class DescriptionFilter {
   constructor(options = {}) {
-    this.model = options.model || (AIConfig.models.description?.preferred || 'qwen3:2B');
+    this._modelOverride = options.model || null; // null → resolved from active profile at call time
     this.queue = [];
     this.processing = false;
     this.maxRetries = options.maxRetries || 3;
+  }
+
+  /** Resolve the model from the active profile unless an override was given. */
+  async _resolveModel() {
+    return this._modelOverride || (await resolveTaskCall('chat')).model;
   }
 
   /**
@@ -75,7 +80,7 @@ class DescriptionFilter {
       try {
         job.attempts++;
 
-        const available = await ollamaClient.isAvailable({ timeout: AIConfig.ollama.healthCheckTimeout });
+        const available = await aiClient.isAvailable({ timeout: AIConfig.ollama.healthCheckTimeout });
         if (!available) {
           // Re-queue with backoff
           job.status = 'deferred';
@@ -85,12 +90,14 @@ class DescriptionFilter {
 
         job.status = 'processing';
 
+        const model = await this._resolveModel();
+
         // Pre-extract hashtags from raw description (client-side parsing, no AI needed)
         const extractedHashtags = this._extractHashtags(job.rawDescription);
 
         const prompt = this._buildPrompt(job.rawDescription, job.videoMetadata, job.options);
 
-        const response = await ollamaClient.generate(this.model, prompt, {
+        const response = await aiClient.generate(model, prompt, {
           temperature: 0.0,
           maxTokens: 1500,
           timeout: AIConfig.ollama.generateTimeout
@@ -134,7 +141,7 @@ class DescriptionFilter {
               suggestedTags: extractedHashtags // Use pre-extracted hashtags
             },
             removedSections: [],
-            model: this.model
+            model: model
           };
         } else {
           // Merge AI-extracted tags with pre-extracted hashtags
@@ -153,7 +160,7 @@ class DescriptionFilter {
             },
             removedSections: parsed.removedSections || parsed.removed_sections || [],
             rawResponse: parsed,
-            model: this.model
+            model: model
           };
         }
 

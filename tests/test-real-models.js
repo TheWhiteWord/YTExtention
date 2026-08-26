@@ -1,7 +1,7 @@
 // Quick test to verify AI services work with available qwen models
 // This demonstrates that the system now uses your actual Ollama models
 
-import { OllamaDetection } from '../services/OllamaDetection.js';
+import { EndpointHealthMonitor } from '../services/EndpointHealthMonitor.js';
 import { AICoordinator } from '../services/archive/AICoordinator.js';
 
 async function testWithRealModels() {
@@ -9,8 +9,8 @@ async function testWithRealModels() {
 
   try {
     // Test 1: OllamaDetection with real models
-    console.log('1. Testing OllamaDetection with your models...');
-    const detector = new OllamaDetection({ autoStart: false });
+    console.log('1. Testing EndpointHealthMonitor with your models...');
+    const detector = new EndpointHealthMonitor({ autoStart: false });
     
     const checkResult = await detector.performComprehensiveCheck();
     
@@ -68,7 +68,7 @@ async function testWithRealModels() {
     }
 
     console.log('\n🎉 Model Configuration Test Summary:');
-    console.log('   ✅ OllamaDetection: Using your available models');
+    console.log('   ✅ EndpointHealthMonitor: Using your available models');
     console.log('   ✅ AICoordinator: Configured with qwen3:4B');
     console.log('   ✅ Service Integration: Working correctly');
     console.log('   ✅ Model Compatibility: Detecting qwen models properly');

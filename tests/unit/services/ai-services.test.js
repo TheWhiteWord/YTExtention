@@ -4,7 +4,7 @@
 import { Summarizer } from '../../../services/Summarizer.js';
 import { ConnectionDiscoverySystem } from '../../../services/ConnectionDiscovery.js';
 import { AICoordinator } from '../../../services/archive/AICoordinator.js';
-import { OllamaDetection } from '../../../services/OllamaDetection.js';
+import { EndpointHealthMonitor } from '../../../services/EndpointHealthMonitor.js';
 import { PromptTemplates } from '../../../services/PromptTemplates.js';
 
 class AIServicesTestSuite {
@@ -54,13 +54,13 @@ class AIServicesTestSuite {
     };
   }
 
-  // OllamaDetection Service Tests
-  async testOllamaDetection() {
-    const detector = new OllamaDetection({ autoStart: false });
+  // EndpointHealthMonitor Service Tests
+  async testEndpointMonitor() {
+    const detector = new EndpointHealthMonitor({ autoStart: false });
 
     // Test instantiation
     if (!detector || !detector.config) {
-      throw new Error('OllamaDetection failed to instantiate');
+      throw new Error('EndpointHealthMonitor failed to instantiate');
     }
 
     // Test configuration with your models
@@ -91,8 +91,8 @@ class AIServicesTestSuite {
     const summarizer = new Summarizer();
     const videoData = this.getTestVideoData();
 
-    // Test instantiation
-    if (!summarizer || !summarizer.model) {
+    // Test instantiation (model is resolved lazily from the provider profile since 010)
+    if (!summarizer) {
       throw new Error('Summarizer failed to instantiate');
     }
 
@@ -300,7 +300,7 @@ class AIServicesTestSuite {
     console.log('\n🧪 AI Services Test Suite');
     console.log('='.repeat(50));
 
-    await this.runTest('OllamaDetection Service', () => this.testOllamaDetection());
+    await this.runTest('EndpointHealthMonitor Service', () => this.testEndpointMonitor());
     await this.runTest('Summarizer Service', () => this.testDynamicSummarizer());
     await this.runTest('ConnectionDiscovery Service', () => this.testConnectionDiscovery());
     await this.runTest('AICoordinator Service', () => this.testAICoordinator());

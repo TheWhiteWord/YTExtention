@@ -31,13 +31,11 @@
       </div>
     </div>
 
-    <!-- AI Connection Status -->
-    <div class="ai-connection-status" id="aiConnectionStatus">
-      <div class="ai-status-indicator" id="aiStatusIndicator"></div>
-      <span id="aiStatusText">AI Features: Checking...</span>
+    <!-- AI Connection Status: single compact dot + label -->
+    <div class="ai-connection-status" id="aiConnectionStatus" title="">
+      <div class="ai-status-indicator ai-status-indicator--checking" id="aiStatusIndicator"></div>
+      <span id="aiStatusText">AI checking…</span>
     </div>
-
-    <div class="yt-shelf-status yt-shelf-status--gray" id="aiStatusBanner" style="display: none;"></div>
 
     <!-- Tab Navigation -->
         <div class="sidepanel-tabs">
@@ -105,7 +103,7 @@
                   <span id="save-ai-status-text">When you save, AI will automatically generate a summary, suggest categories, and recommend tags.</span>
                 </div>
                 <div class="yt-shelf-text-xs yt-shelf-text-gray-500 yt-shelf-mt-2" id="save-ai-status-details">
-                  Powered by Ollama • Processing time: 5-15 seconds
+                  Powered by your local AI • Processing time: 5-15 seconds
                 </div>
               </div>
             </div>
@@ -384,7 +382,7 @@
         </div>
       </div>
 
-      <!-- Chat Tab (requires Ollama) -->
+      <!-- Chat Tab (requires AI connection) -->
       <div class="tab-pane" id="chatTabPane">
         <div id="chat-tab" class="chat-interface">
           <!-- Chat Header with New Chat button -->
@@ -395,9 +393,9 @@
             </button>
           </div>
           
-          <!-- Ollama Status Notice -->
+          <!-- AI Status Notice -->
           <div class="yt-shelf-status yt-shelf-status--offline" id="chatStatus" style="display: none;">
-            Chat requires Ollama connection
+            Chat requires an AI connection — set one up in Settings
           </div>
           
           <!-- Chat Messages Container -->
@@ -577,6 +575,73 @@
 
       <!-- Settings Tab -->
       <div class="tab-pane" id="settingsTabPane">
+        <!-- AI Connection (spec 010 P4) -->
+        <div class="yt-shelf-card yt-shelf-mb-4">
+          <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">🔌 AI Connection</h3>
+          <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mb-2">
+            Connect to any OpenAI-compatible endpoint. Presets fill the fields; everything stays editable.
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiProviderPreset">AI Endpoint</label>
+            <div style="display:flex; gap:8px;">
+              <select class="yt-shelf-select" id="aiProviderPreset" style="flex:1;">
+                <option value="">— select endpoint —</option>
+                <option value="ollama">Ollama (local)</option>
+                <option value="lmstudio">LM Studio (local)</option>
+              </select>
+              <button class="yt-shelf-btn yt-shelf-btn--secondary yt-shelf-btn--sm" id="aiAddCustomBtn"
+                      title="Add a new custom endpoint">➕ Add</button>
+              <button class="yt-shelf-btn yt-shelf-btn--secondary yt-shelf-btn--sm" id="aiDeleteEndpointBtn"
+                      title="Delete this saved custom endpoint" style="display:none;">🗑</button>
+            </div>
+          </div>
+
+          <div class="yt-shelf-mb-3" id="aiSaveNameRow" style="display:none;">
+            <label class="yt-shelf-label" for="aiSavedName">Save as (name)</label>
+            <input type="text" class="yt-shelf-input" id="aiSavedName"
+                   placeholder="e.g. My server" />
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiBaseUrl">Base URL</label>
+            <input type="text" class="yt-shelf-input" id="aiBaseUrl"
+                   placeholder="http://127.0.0.1:8000" />
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
+              Origin only — /v1/* paths are appended automatically.
+            </div>
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiApiKey">API Key (optional)</label>
+            <input type="password" class="yt-shelf-input" id="aiApiKey"
+                   placeholder="Leave empty for local endpoints" autocomplete="off" />
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiChatModel">Chat Model</label>
+            <div style="display:flex; gap:8px;">
+              <select class="yt-shelf-select" id="aiChatModel" style="flex:1;">
+                <option value="">— fetch models —</option>
+              </select>
+              <button class="yt-shelf-btn yt-shelf-btn--ghost yt-shelf-btn--sm" id="aiRefreshModelsBtn">↻</button>
+              <input type="text" class="yt-shelf-input" id="aiChatModelManual"
+                     placeholder="or type model id" style="flex:1;" />
+            </div>
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiEmbedModel">Embeddings Model (optional)</label>
+            <input type="text" class="yt-shelf-input" id="aiEmbedModel"
+                   placeholder="Server default used when empty" />
+          </div>
+
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button class="yt-shelf-btn yt-shelf-btn--sm" id="aiConnectBtn">Test &amp; Save</button>
+            <span class="yt-shelf-text-xs" id="aiSettingsFeedback"></span>
+          </div>
+        </div>
+
         <!-- AI Settings -->
         <div class="yt-shelf-card yt-shelf-mb-4">
           <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">🤖 AI Settings</h3>
@@ -693,14 +758,14 @@
     <div class="yt-shelf-modal__backdrop"></div>
     <div class="yt-shelf-modal__container" style="max-width: 600px;">
       <div class="yt-shelf-modal__header">
-        <h2 class="yt-shelf-modal__title">🤖 Ollama Setup Required</h2>
+        <h2 class="yt-shelf-modal__title">🤖 AI Connection Required</h2>
         <button class="yt-shelf-modal__close" id="ollamaSetupCloseBtn" aria-label="Close">&times;</button>
       </div>
       
       <div class="yt-shelf-modal__content">
         <div class="yt-shelf-mb-4">
           <p class="yt-shelf-text-md yt-shelf-mb-2">
-            This extension requires <strong>Ollama</strong> to be running for AI-powered features like automatic summaries, categories, and tags.
+            This extension requires a running <strong>AI endpoint</strong> (Ollama, LM Studio, llama-swap/Toolbox, or any OpenAI-compatible server) for AI-powered features like automatic summaries, categories, and tags.
           </p>
           <p class="yt-shelf-text-sm yt-shelf-text-gray-600">
             Follow these steps to get started:
@@ -713,7 +778,7 @@
             <div class="yt-shelf-flex yt-shelf-items-start yt-shelf-gap-3">
               <div class="yt-shelf-flex-shrink-0" style="width: 32px; height: 32px; background: var(--yt-shelf-primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold;">1</div>
               <div class="yt-shelf-flex-1">
-                <h4 class="yt-shelf-font-semibold yt-shelf-mb-1">Install Ollama</h4>
+                <h4 class="yt-shelf-font-semibold yt-shelf-mb-1">Install an AI server (e.g. Ollama)</h4>
                 <p class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-2">Download and install Ollama from the official website</p>
                 <a href="https://ollama.ai/download" target="_blank" class="yt-shelf-btn yt-shelf-btn--primary yt-shelf-btn--sm">
                   📥 Download Ollama
@@ -726,8 +791,8 @@
             <div class="yt-shelf-flex yt-shelf-items-start yt-shelf-gap-3">
               <div class="yt-shelf-flex-shrink-0" style="width: 32px; height: 32px; background: var(--yt-shelf-primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold;">2</div>
               <div class="yt-shelf-flex-1">
-                <h4 class="yt-shelf-font-semibold yt-shelf-mb-1">Start Ollama</h4>
-                <p class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-2">Make sure Ollama is running in the background</p>
+                <h4 class="yt-shelf-font-semibold yt-shelf-mb-1">Start your AI endpoint</h4>
+                <p class="yt-shelf-text-sm yt-shelf-text-gray-600 yt-shelf-mb-2">Make sure your AI server is running (e.g. <code>ollama serve</code>, LM Studio, or your Toolbox)</p>
                 <div class="yt-shelf-code yt-shelf-text-xs" style="background: var(--yt-shelf-gray-50); padding: var(--yt-shelf-space-2); border-radius: var(--yt-shelf-radius-sm); font-family: monospace;">
                   $ ollama serve
                 </div>
@@ -769,7 +834,7 @@
         <details class="yt-shelf-mb-3">
           <summary class="yt-shelf-font-semibold yt-shelf-mb-2" style="cursor: pointer;">🔧 Troubleshooting</summary>
           <ul class="yt-shelf-text-sm yt-shelf-text-gray-600" style="list-style: disc; padding-left: var(--yt-shelf-space-5); line-height: 1.6;">
-            <li>Make sure Ollama is running on port 11434 (default)</li>
+            <li>Make sure your AI server is running (check the port in Settings → AI Connection)</li>
             <li>Check firewall settings allow localhost connections</li>
             <li>Try restarting Ollama if connection fails</li>
             <li>Verify Ollama is properly installed: <code>ollama --version</code></li>

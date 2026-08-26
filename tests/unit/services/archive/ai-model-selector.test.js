@@ -1,7 +1,7 @@
 // ai-model-selector.test.js - Unit tests for AIModelSelector service
 // Tests model selection logic, fallback chains, and user preferences
 
-import { AIModelSelector } from '../../../services/AIModelSelector.js';
+import { AIModelSelector } from '../../../services/archive/AIModelSelector.js';
 
 /**
  * Mock Ollama API responses for testing
@@ -28,7 +28,17 @@ class MockOllamaAPI {
         })
       };
     }
-    
+
+    if (url.includes('/v1/models')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: this.models.map(id => ({ id, object: 'model' }))
+        })
+      };
+    }
+
     throw new Error('Unknown endpoint');
   }
 

@@ -91,7 +91,6 @@ class SidePanelInterface {
       aiConnectionStatus: document.getElementById('aiConnectionStatus'),
       aiStatusIndicator: document.getElementById('aiStatusIndicator'),
       aiStatusText: document.getElementById('aiStatusText'),
-      aiStatusBanner: document.getElementById('aiStatusBanner'),
       
       // Save Tab Elements
       saveNotYoutube: document.getElementById('save-not-youtube'),
@@ -350,7 +349,7 @@ class SidePanelInterface {
 
     // Back to library button moved to LibraryTab
 
-    // Chat functionality (requires Ollama) - T023
+    // Chat functionality (requires AI connection) - T023
     if (this.elements.chatInput) {
       // T026: Enter to send (unless Shift+Enter for newline)
       this.elements.chatInput.addEventListener('keypress', (e) => {
@@ -630,10 +629,10 @@ class SidePanelInterface {
     
     if (connected) {
       indicator.classList.add('ai-status-indicator--connected');
-      text.textContent = 'AI Features: Active';
+      text.textContent = 'AI online';
     } else {
       indicator.classList.add('ai-status-indicator--disconnected');
-      text.textContent = 'AI Features: Ollama Not Connected';
+      text.textContent = 'AI offline';
     }
     
     // Update chat tab visibility and functionality based on Ollama connection
@@ -655,10 +654,10 @@ class SidePanelInterface {
       this.elements.chatInput.disabled = true;
       this.elements.sendChatBtn.disabled = true;
       this.elements.chatStatus.className = 'yt-shelf-status yt-shelf-status--offline';
-      this.elements.chatStatus.textContent = 'Chat requires Ollama connection';
+      this.elements.chatStatus.textContent = 'Chat requires an AI connection — set one up in Settings';
     }
 
-    this.updateAIStatusBanner(null, { connected: this.ollamaStatus.connected });
+    
     
     // Trigger validation when Ollama status changes (affects form validity)
     if (this.currentTab === 'save' && this.saveTab.videoData) {
@@ -1015,39 +1014,8 @@ class SidePanelInterface {
       });
     }
 
-    this.updateAIStatusBanner(record, ollama);
   }
 
-  updateAIStatusBanner(record, ollama = {}) {
-    const banner = this.elements.aiStatusBanner;
-    if (!banner) return;
-
-    let state = null;
-    let message = '';
-
-    if (record && record.status) {
-      state = record.status;
-      message = this.formatStatusMessage(record);
-    } else if (ollama.message && (!this.ollamaStatus.connected || !ollama.message.includes('AI connected'))) {
-      state = ollama.connected ? 'idle' : (ollama.degraded ? 'degraded' : 'offline');
-      message = ollama.message;
-    } else if (this.ollamaStatus.connected === false) {
-      state = 'offline';
-      message = 'AI offline. Start Ollama to enable enhancements.';
-    } else if (this.ollamaStatus.connected === true) {
-      // User requested to remove the "AI connected" notice as it's redundant
-      banner.style.display = 'none';
-      return;
-    } else {
-      banner.style.display = 'none';
-      return;
-    }
-
-    const classSuffix = this.getStatusClassSuffix(state);
-    banner.className = `yt-shelf-status ${classSuffix}`;
-    banner.textContent = message;
-    banner.style.display = 'block';
-  }
 
   getStatusClassSuffix(state) {
     switch (state) {
@@ -1093,7 +1061,7 @@ class SidePanelInterface {
       case 'error':
         return record.error?.message ? `AI analysis failed: ${record.error.message}` : 'AI analysis failed.';
       case 'offline':
-        return 'AI offline. Start Ollama to resume analysis.';
+        return 'AI offline. Start your AI endpoint to resume analysis.';
       default:
         return 'AI status update received.';
     }

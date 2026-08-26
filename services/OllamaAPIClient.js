@@ -17,7 +17,7 @@ import { AIConfig, getOllamaUrl, getTimeout } from './AIConfiguration.js';
  */
 class OllamaAPIClient {
   constructor(options = {}) {
-    this.baseUrl = options.baseUrl || AIConfig.ollama.baseUrl;
+    this.baseUrl = options.baseUrl || AIConfig.ollama.baseUrl; // legacy fallback; profile-resolved URLs come via getOllamaUrl()
     this.defaultTimeout = options.timeout || AIConfig.ollama.timeout;
     this.debug = options.debug || false;
   }
@@ -30,7 +30,7 @@ class OllamaAPIClient {
    * @returns {Promise<Object>} Response with models array
    */
   async getTags(options = {}) {
-    const url = getOllamaUrl('tags');
+    const url = await getOllamaUrl('tags');
     const timeout = options.timeout || getTimeout('health');
     
     if (this.debug) {
@@ -84,7 +84,7 @@ class OllamaAPIClient {
    * @returns {Promise<Object>} Response with generated text
    */
   async generate(model, prompt, options = {}) {
-    const url = getOllamaUrl('generate');
+    const url = await getOllamaUrl('generate');
     const timeout = options.timeout || getTimeout('generate');
     
     if (this.debug) {
@@ -196,7 +196,7 @@ class OllamaAPIClient {
    * @returns {Promise<Object>} Response with embedding vector
    */
   async embeddings(model, text, options = {}) {
-    const url = getOllamaUrl('embeddings');
+    const url = await getOllamaUrl('embeddings');
     const timeout = options.timeout || getTimeout('generate');
     
     if (this.debug) {
@@ -256,7 +256,7 @@ class OllamaAPIClient {
    * @returns {Promise<Object>} Response with message and tool_calls
    */
   async chat(model, messages, options = {}) {
-    const url = getOllamaUrl('chat');
+    const url = await getOllamaUrl('chat');
     const timeout = options.timeout || getTimeout('generate');
     
     if (this.debug) {

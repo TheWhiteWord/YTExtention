@@ -1,10 +1,12 @@
+import { resolveTaskCall } from '../AIConfiguration.js';
+
 export default class AnalysisPipeline {
-  constructor({ embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, ollamaClient }) {
+  constructor({ embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, aiClient }) {
     this.embeddingStore = embeddingStore;
     this.embeddingService = embeddingService;
     this.videoEntryRepo = videoEntryRepo;
     this.transcriptChunkRepo = transcriptChunkRepo;
-    this.ollamaClient = ollamaClient;
+    this.aiClient = aiClient;
   }
 
   /**
@@ -162,17 +164,18 @@ export default class AnalysisPipeline {
     Format as Markdown.
     `;
 
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'quick', startTime);
 
     // Stage 3: Tag Generation
     this._updateStage(stages, 'tagging', 'in-progress', 0, 'Generating tags...', onProgress, pipelineId, 'analyze', 'quick', startTime);
-    const tags = await this._generateTags(topic, response.response);
+    const tags = await this._generateTags(topic, response.content);
     this._updateStage(stages, 'tagging', 'completed', 100, `Generated ${tags.length} tags`, onProgress, pipelineId, 'analyze', 'quick', startTime);
 
     return {
       title: `Quick Analysis: ${topic}`,
-      content: response.response,
+      content: response.content,
       tags,
       sources: candidates.slice(0, 5).map(c => c.videoId),
       metadata: {
@@ -263,8 +266,9 @@ export default class AnalysisPipeline {
       
       Is this content highly relevant to the topic? Answer YES or NO.
       `;
-      const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-      if (response.response.toLowerCase().includes('yes')) {
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+      if (response.content.toLowerCase().includes('yes')) {
         verifiedItems.push(item);
       }
     }
@@ -282,9 +286,10 @@ export default class AnalysisPipeline {
     Return JSON: { "Theme Name": [chunk_indices] }
     `;
 
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
-      const mapping = this._parseJSON(response.response);
+      const mapping = this._parseJSON(response.content);
       const themes = {};
       for (const [theme, indices] of Object.entries(mapping)) {
         themes[theme] = indices.map(i => chunks[i-1]).filter(c => c);
@@ -308,8 +313,9 @@ export default class AnalysisPipeline {
       
       Write a detailed section about this theme.
       `;
-      const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-      themeAnalyses.push(`## ${theme}\n\n${response.response}`);
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+      themeAnalyses.push(`## ${theme}\n\n${response.content}`);
     }
 
     // Pass 2: Combine
@@ -322,8 +328,9 @@ export default class AnalysisPipeline {
     Return the full markdown.
     `;
     
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-    return response.response;
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+    return response.content;
   }
 
   async _executeCompare(params, depth, onProgress, pipelineId, startTime) {
@@ -407,10 +414,11 @@ export default class AnalysisPipeline {
     Analyze how this video approaches the topic. What are the key points and perspective?
     `;
     
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return {
       videoTitle: videoContent.video.title,
-      analysis: response.response
+      analysis: response.content
     };
   }
 
@@ -429,8 +437,9 @@ export default class AnalysisPipeline {
     4. Synthesis
     `;
     
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-    return response.response;
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+    return response.content;
   }
 
   // --- Helper Methods ---
@@ -470,9 +479,10 @@ export default class AnalysisPipeline {
     Example: [1, 3, 5]
     `;
 
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
-      const indices = this._parseJSON(response.response);
+      const indices = this._parseJSON(response.content);
       return indices.map(i => candidates[i-1]).filter(c => c);
     } catch (e) {
       console.warn('Failed to parse LLM filter response, keeping top 5', e);
@@ -494,7 +504,8 @@ export default class AnalysisPipeline {
       Return ONLY the query string.
       `;
       
-      const refinedQueryResponse = await this.ollamaClient.generate('qwen3:4B', refinePrompt);
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+      const refinedQueryResponse = await this.aiClient.generate(model, refinePrompt, { thinkingMode });
       const refinedQuery = refinedQueryResponse.response.trim();
       
       const embedding = await this.embeddingService.generateEmbedding(refinedQuery);
@@ -577,8 +588,9 @@ export default class AnalysisPipeline {
     Format as Markdown.
     `;
 
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt);
-    return response.response;
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+    return response.content;
   }
 
   async _executeGaps(params, depth, onProgress, pipelineId, startTime) {
@@ -666,9 +678,10 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     Example: ["React Hooks", "State Management", "Context API"]
     `;
 
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
-      return this._parseJSON(response.response);
+      return this._parseJSON(response.content);
     } catch (e) {
       return [];
     }
@@ -692,9 +705,10 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     }
     `;
 
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
-      return this._parseJSON(response.response);
+      return this._parseJSON(response.content);
     } catch (e) {
       console.error('Coverage analysis failed', e);
       return {
@@ -772,9 +786,10 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     Example: ["Machine Learning", "Neural Networks", "Deep Learning"]
     `;
 
-    const response = await this.ollamaClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
-      return this._parseJSON(response.response);
+      return this._parseJSON(response.content);
     } catch (e) {
       console.warn('Tag generation failed', e);
       return ['agent-result'];

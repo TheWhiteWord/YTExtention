@@ -1,8 +1,8 @@
 // AIModelSelector.js - Model Selection and Routing Service
 // Routes AI tasks to appropriate Ollama models based on task type, content, and availability
 
-import { ollamaClient } from './OllamaAPIClient.js';
-import { AIConfig, getModelPreferences } from './AIConfiguration.js';
+import { aiClient } from '../AIClient.js';
+import { AIConfig } from '../AIConfiguration.js';
 
 /**
  * AIModelSelector - Intelligent model selection for different AI tasks
@@ -132,9 +132,10 @@ class AIModelSelector {
         : [this.userPreferences[taskType].preferred, ...this.userPreferences[taskType].alternatives];
     }
     
-    // Use default preferences from configuration
-    const prefs = getModelPreferences(taskType);
-    return [prefs.preferred, ...(prefs.alternatives || [])];
+    // Archived: default preference chain used to come from getModelPreferences,
+    // which was removed in spec 010 (single-model policy). Fall back to empty.
+    const prefs = { preferred: this.userPreferences?.default?.preferred || null, alternatives: [] };
+    return [prefs.preferred, ...(prefs.alternatives || [])].filter(Boolean);
   }
 
   /**
@@ -275,11 +276,17 @@ class AIModelSelector {
    */
   async checkModelAvailability() {
     try {
-      const data = await ollamaClient.getTags({
-        timeout: AIConfig.ollama.healthCheckTimeout
-      });
-      
-      this.availableModels = data.models?.map(m => m.name) || [];
+      // Prefer the universal model list; fall back to legacy getTags mocks
+      let modelIds = null;
+      if (typeof aiClient.listModels === 'function') {
+        const { models } = await aiClient.listModels({ timeout: AIConfig.ollama.healthCheckTimeout });
+        modelIds = (models || []).map(m => m.id || m.name);
+      } else {
+        const data = await aiClient.getTags({ timeout: AIConfig.ollama.healthCheckTimeout });
+        modelIds = (data.models || []).map(m => m.name);
+      }
+
+      this.availableModels = modelIds.filter(Boolean);
       this.lastChecked = Date.now();
       
       console.log(`✅ AIModelSelector: Found ${this.availableModels.length} models:`, this.availableModels);

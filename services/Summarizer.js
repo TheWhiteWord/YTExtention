@@ -13,10 +13,13 @@
  * - Parallel processing (max 3 concurrent Ollama calls)
  * - Graceful degradation across source types
  */
+import { aiClient } from './AIClient.js';
+import { resolveTaskModel } from './AIConfiguration.js';
+
 class Summarizer {
   constructor() {
-    this.model = 'qwen3:4B'; // Standardized model
-    this.maxConcurrent = 3; // Max parallel Ollama calls
+    this.model = null; // resolved from active provider profile (spec 010)
+    this.maxConcurrent = 3; // Max parallel AI calls
     this.maxTokensPerChunk = 1000; // ~4,000 chars (4KB chunks for better granularity)
     this.chunkOverlapTokens = 100; // 10% overlap
     this.maxChapterAvgMinutes = 30; // Quality threshold
@@ -362,15 +365,14 @@ class Summarizer {
    * @private
    */
   async _synthesizeChapterSummary(combinedText, chapter, chapterIndex) {
-    const prompt = `/no_think
-
+    const prompt = `
 Synthesize these chunk summaries into a coherent chapter summary for "${chapter.title}":
 
 ${combinedText}
 
 Provide a concise summary (3-5 sentences) capturing the main points.`;
     
-    const response = await this._callOllama(prompt);
+    const response = await this._callOllama(prompt, 'on');
     
     return {
       chapterIndex,
@@ -457,7 +459,7 @@ Create a DETAILED summary that:
 
 Begin your response with the summary now:`;
     
-    const response = await this._callOllama(prompt);
+    const response = await this._callOllama(prompt, 'on');
     const extracted = this._extractSummaryText(response);
     return extracted;
   }
@@ -559,33 +561,15 @@ Summary:`;
   }
 
   /**
-   * Call Ollama API
+   * Call the active AI provider (OpenAI-compatible chat endpoint)
    * @private
    */
-  async _callOllama(prompt) {
-    const response = await fetch('http://127.0.0.1:11434/api/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: this.model,
-        prompt: prompt,
-        stream: false,
-        think: false,  // Ollama API parameter to disable thinking (May 2025 feature)
-        options: {
-          temperature: 0.7,  // Qwen3 non-thinking mode recommended settings
-          top_p: 0.8,
-          top_k: 20,
-          num_predict: 12000  // Increased from 6000 to 12000 for very long comprehensive summaries
-        }
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error(`Ollama API error: ${response.status} ${response.statusText}`);
+  async _callOllama(prompt, thinkingMode = 'off') {
+    if (!this.model) {
+      this.model = await resolveTaskModel('summary');
     }
-
-    const result = await response.json();
-    return result.response;
+    const result = await aiClient.generate(this.model, prompt, { maxTokens: 12000, thinkingMode });
+    return result.content;
   }
 
   /**
