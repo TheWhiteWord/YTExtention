@@ -194,6 +194,70 @@ Test & Save updates it in place. Deleting reverts selection to plain Custom.
 (empty baseUrl) making 'Custom' unselectable from scratch — bare-custom is now
 a reset-to-blank that bypasses connection validation.
 
+**A4 — Detection retirement ☐ → RESOLVED by P7 below**
+Remaining live references to OllamaDetection / OllamaAvailabilityService /
+OllamaPrerequisiteChecker are removed in P7 (unify on one health monitor).
+
+---
+
+## Amendment P7 — Unify on a single endpoint-agnostic health monitor (2026-08-26)
+
+Investigation (no code yet): the four `services/Ollama*.js` files were measured.
+Findings:
+
+- `OllamaAvailabilityService` (676 LOC): heartbeat, retry/backoff, latency
+  analytics, model list, event emitter, status cache. Its `performHealthCheck()`
+  calls `aiClient.listModels()` — OpenAI-compatible, reads the **active profile**.
+  Only the constructor's *default* baseUrl is Ollama-flavored, and it's overridden
+  by options. → **logic is universal, name is misleading.**
+- `OllamaStatusCache` (42 LOC): trivial shared `{connected, models}` cache. →
+  **endpoint-agnostic, rename only.**
+- `OllamaDetection` (918 LOC): core probes hit raw `/api/tags` (Ollama-native) and
+  emit `ollama-*` DOM events. → **Ollama-specific probe layer; redundant with the
+  service's `aiClient.listModels` path.**
+- `OllamaPrerequisiteChecker` (600 LOC): "is Ollama installed/running → setup
+  guide" UX, hardcodes `127.0.0.1:11434`. → **obsolete under single-endpoint
+  model (user configures any endpoint, no auto-discovery).**
+
+Decisive fact: **none of the four are imported by production code**
+(`background.js`, `sidepanel*`, `lib/AIStatusManager.js`). Only tests/examples
+consume them. Meanwhile Amendment A3 built a *second, thinner* monitor
+(`setInterval → aiClient.isAvailable()`) in `background.js`. That duplication is
+the "detector doesn't work well with the health check" symptom: two monitors
+thinking they own the status.
+
+**P7 plan (user-approved):**
+
+**P7.1 — Rename & generalize (no logic rewrite)**
+`OllamaAvailabilityService` → `EndpointHealthMonitor`; `OllamaStatusCache` →
+`AIStatusCache`. Constructor default baseUrl stops forcing Ollama; it reads the
+active profile via `aiClient` like everything else. Git rename + internal refs.
+
+**P7.2 — Wire the rich monitor as the single source**
+Instantiate `EndpointHealthMonitor` once in the background worker. Its `start()`
+does initial check + `startHeartbeat()` (reuses `AIConfig.monitoring.*`). On state
+change it emits `connected`/`disconnected` → push into `AIStatusManager`
+(the same sink the dot already reads). Remove the A3 `setInterval` block.
+Adds backoff + a `reconnect` event so the dot flips to green the moment the
+endpoint returns, without waiting a full cycle.
+
+**P7.3 — Delete the obsolete Ollama-specific files**
+`OllamaDetection.js` + `OllamaPrerequisiteChecker.js` and their test files
+(`ollama-availability` stays, renamed). Setup guidance already replaced by the
+provider-neutral "AI Server Setup Required" modal in `sidepanel.html`.
+Net deletion ≈ 1500 LOC of dead/duplicate code.
+
+**P7.4 — Tests**
+`ollama-availability.test.js` → `ai-endpoint-monitor.test.js` (rename + s/ollama/
+endpoint); remove `ollama-detection` / `ollama-prerequisite` test files. Update
+`tests/run-all.js`, integration, e2e, and `examples/enhanced-ai-coordinator.js`
+references.
+
+**P7.5 — Verify**
+`npm run test` green, `node --check` on touched files, **then hand to user for
+in-browser health check** (endpoint up → green; kill it → dot goes red within a
+cycle; restart → flips green without manual refresh) **before committing.**
+
 ---
 
 ## Checkpoints

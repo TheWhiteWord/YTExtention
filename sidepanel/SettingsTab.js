@@ -158,13 +158,10 @@ export class SettingsTab {
         return;
       }
 
-      // Retired preset (e.g. toolbox) or saved entry? Match by baseUrl+fields.
+      // Resolution: use the stored activeEndpointId when a named endpoint is
+      // active; otherwise the shipped preset key. 'Custom' is only a template.
       let dropdownValue = profile.preset || 'custom';
-      if (!PRESETS[dropdownValue]) {
-        const saved = await listSavedEndpoints();
-        const match = saved.find(e => e.baseUrl === profile.baseUrl);
-        dropdownValue = match ? `saved:${match.id}` : 'custom';
-      }
+      if (profile.activeEndpointId) dropdownValue = `saved:${profile.activeEndpointId}`;
       await this.populatePresetDropdown(dropdownValue);
 
       document.getElementById('aiBaseUrl').value = profile.baseUrl || '';
@@ -190,6 +187,9 @@ export class SettingsTab {
     document.getElementById('aiBaseUrl').value = preset.baseUrl;
     document.getElementById('aiApiKey').value = preset.apiKey || '';
     document.getElementById('aiEmbedModel').value = preset.embedModel || '';
+    // Amendment A5: naming a Custom endpoint is required to save it
+    document.getElementById('aiSaveNameRow').style.display =
+      presetName === 'custom' ? '' : 'none';
     this.setStatus(`${preset.label} — review fields and Test & Save`, null);
   }
 
@@ -243,7 +243,7 @@ export class SettingsTab {
           model,
           embedModel: document.getElementById('aiEmbedModel').value.trim()
         });
-        await this.activateProfile({ preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model });
+        await this.activateProfile({ preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, activeEndpointId: id });
         return;
       } catch (error) {
         this.setStatus(`Save failed: ${error.message}`, false);
@@ -259,39 +259,49 @@ export class SettingsTab {
       embedModel: document.getElementById('aiEmbedModel').value.trim()
     };
 
+    let savedEntryId = null;
     try {
       this.setStatus('Testing connection…');
 
-      // Custom endpoint with a name given? Save it as a named entry too.
+      // Custom endpoints REQUIRE a name (Amendment A5)
       const nameInput = document.getElementById('aiSavedName')?.value.trim();
       const isCustom = presetRaw === 'custom';
-      if (isCustom && nameInput) {
-        await saveCustomEndpoint({
+      if (isCustom && !nameInput) {
+        this.setStatus('Give this endpoint a name to save it', false);
+        return;
+      }
+      if (isCustom) {
+        const savedEntry = await saveCustomEndpoint({
           name: nameInput,
           baseUrl,
           apiKey: profile.apiKey,
           model,
           embedModel: profile.embedModel
         });
-        await this.populatePresetDropdown('custom');
+        savedEntryId = savedEntry.id;
       }
 
-      await this.activateProfile(profile);
+      await this.activateProfile(profile, savedEntryId);
     } catch (error) {
       this.setStatus(`Save failed: ${error.message}`, false);
     }
   }
 
   /** Push the profile to the background worker and report reachability. */
-  async activateProfile(profile) {
+  async activateProfile(profile, savedEntryId = null) {
+    const payload = { ...profile, activeEndpointId: savedEntryId || profile.activeEndpointId || null };
     const response = await this.sidePanel.sendMessage({
       kind: 'save-provider-profile',
-      payload: profile,
+      payload,
       source: 'sidepanel'
     });
     if (!response?.success) throw new Error(response?.error || 'Save failed');
 
     const reachable = response.reachable ? '✓ endpoint reachable' : '⚠ saved but unreachable';
+    // Successful custom save becomes the active selection (Amendment A5)
+    if (payload.activeEndpointId) {
+      await this.populatePresetDropdown(`saved:${payload.activeEndpointId}`);
+    }
     this.setStatus(`Saved. ${reachable}`, Boolean(response.reachable));
   }
 

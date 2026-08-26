@@ -20,6 +20,7 @@ import PipelineOrchestrator from './services/PipelineOrchestrator.js';
 import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
 import { AIClient } from './services/AIClient.js';
+import { EndpointHealthMonitor } from './services/EndpointHealthMonitor.js';
 import { getActiveProfile, saveActiveProfile, deleteCustomEndpoint } from './services/ProviderProfile.js';
 import { resolveTaskModel } from './services/AIConfiguration.js';
 import { RAGService } from './services/RAGService.js';
@@ -555,7 +556,7 @@ class YouTubeCollectionsBackground {
             }).catch(() => {}); // Ignore errors if sidepanel closed
           };
 
-          // Check if Ollama is available
+          // Check if AI endpoint is available
           try {
              sendProgress('Checking AI availability...');
              const availableModels = await this.getOllamaModels();
@@ -827,8 +828,15 @@ class YouTubeCollectionsBackground {
             try {
               reachable = await new AIClient({ profile }).isAvailable();
             } catch (_) { reachable = false; }
+            const endpointLabel = profile.activeEndpointId
+              ? `saved endpoint ${profile.activeEndpointId}`
+              : (profile.preset || 'custom');
+            console.log(`[ProviderProfile] Saved active endpoint — preset: ${profile.preset}, ` +
+              `baseUrl: ${profile.baseUrl}, reachable: ${reachable ? 'yes' : 'no'}` +
+              (profile.activeEndpointId ? ` (${endpointLabel})` : ''));
             sendResponse({ success: true, profile, reachable });
           } catch (error) {
+            console.error('[ProviderProfile] Save failed:', error.message);
             sendResponse({ success: false, error: error.message });
           }
           break;
@@ -853,6 +861,7 @@ class YouTubeCollectionsBackground {
         case 'delete-saved-endpoint': {
           try {
             const deleted = await deleteCustomEndpoint(message.payload?.id);
+            console.log(`[ProviderProfile] Deleted saved endpoint ${message.payload?.id}: ${deleted ? 'ok' : 'not found'}`);
             sendResponse({ success: true, deleted });
           } catch (error) {
             sendResponse({ success: false, error: error.message });
@@ -1512,10 +1521,10 @@ class YouTubeCollectionsBackground {
         metadata: { trigger: triggerSource }
       });
 
-      // Check Ollama availability and get available models
+      // Check AI endpoint availability and get available models
       const availableModels = await this.getOllamaModels();
       if (!availableModels) {
-        console.log('⚠️ Ollama not available, skipping AI insights');
+        console.log('⚠️ AI endpoint not available, skipping AI insights');
         this.aiStatusManager?.handleProcessingUpdate({
           processingId,
           status: 'offline',
@@ -1534,7 +1543,7 @@ class YouTubeCollectionsBackground {
         message: `Selecting optimal model from ${availableModels.length} options.`
       });
 
-      console.log('🎯 Available Ollama models:', availableModels.map(m => m.name).join(', '));
+      console.log('🎯 Available AI models:', availableModels.map(m => m.name).join(', '));
       
       // Select best model for summarization
       const selectedModel = this.selectBestModel(availableModels);
@@ -1563,12 +1572,12 @@ Please provide:
 
 Format your response clearly.`;
 
-      console.log('🚀 Calling Ollama API with prompt...');
+      console.log('🚀 Calling AI endpoint with prompt...');
       console.log('📝 Prompt preview:', prompt.substring(0, 200) + '...');
       console.log('🎯 Using model:', selectedModel);
 
       // Simple approach - just try to generate directly
-      // Ollama will auto-load the model if it exists
+      // The endpoint will auto-load the model if it exists
 
       // Prepare request payload
       const requestPayload = {
@@ -1966,7 +1975,8 @@ Format your response clearly.`;
 
   async getTierStatus() {
     try {
-      const models = await this.getOllamaModels({ silent: false });
+      // Silent: EndpointHealthMonitor owns the visible status during bootstrap.
+      const models = await this.getOllamaModels({ silent: true });
       const availableModels = Array.isArray(models) ? models.map(model => model.name || model) : [];
 
       let currentTier = 1;
@@ -2156,7 +2166,7 @@ Format your response clearly.`;
       // Universal model list on the active provider profile (spec 010)
       const { models: modelList } = await this.aiClient.listModels();
       const models = modelList.map(m => ({ name: m.id || m.name }));
-      if (!silent) console.log(`✅ Ollama: ${models.length} models available`);
+      if (!silent) console.log(`✅ AI endpoint: ${models.length} models available`);
 
       if (!silent) {
         this.aiStatusManager?.updateOllamaStatus({
@@ -2164,7 +2174,7 @@ Format your response clearly.`;
           models: models.map(model => model.name || model),
           latency: Date.now() - startTime,
           message: models.length ? `AI connected • ${models.length} models available.` : 'AI connected. No models detected.',
-          raw: data
+          raw: modelList
         });
       }
       
@@ -2293,23 +2303,23 @@ Format your response clearly.`;
     } catch (error) {
       console.error('Failed to bootstrap AI status:', error);
     }
-    // Amendment A3: periodic health monitoring of the ACTIVE endpoint only.
-    // No auto-detection — the configured endpoint is the only one probed.
-    if (this._healthTimer) clearInterval(this._healthTimer);
-    this._healthTimer = setInterval(async () => {
-      try {
-        const reachable = await this.aiClient.isAvailable();
-        const prev = this.lastHealthState;
-        if (prev !== reachable) {
-          console.log(`[HealthMonitor] AI endpoint ${reachable ? 'online' : 'offline'}`);
-          this.lastHealthState = reachable;
-        }
-        this.aiStatusManager?.updateOllamaStatus({
-          connected: reachable,
-          message: reachable ? 'AI online' : 'AI offline'
-        });
-      } catch (_) { /* probe failure = offline; next interval retries */ }
-    }, AIConfig.monitoring.heartbeatInterval);
+    // Amendment P7: single endpoint-agnostic health monitor.
+    // EndpointHealthMonitor (formerly OllamaAvailabilityService) probes the
+    // ACTIVE provider profile via aiClient.listModels and emits connected/
+    // disconnected with retry/backoff; it drives the dot indicator directly.
+    if (this._healthMonitor) {
+      try { this._healthMonitor.stop(); } catch (_) {}
+    }
+    this._healthMonitor = new EndpointHealthMonitor();
+    this._healthMonitor.addEventListener('connected', () => {
+      this.aiStatusManager?.updateOllamaStatus({ connected: true, message: 'AI online' });
+    });
+    this._healthMonitor.addEventListener('disconnected', () => {
+      this.aiStatusManager?.updateOllamaStatus({ connected: false, message: 'AI offline' });
+    });
+    this._healthMonitor.start().catch(error => {
+      console.error('[HealthMonitor] start failed:', error);
+    });
   }
 
   formatBytes(bytes) {

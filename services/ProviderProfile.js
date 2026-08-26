@@ -120,6 +120,18 @@ export async function getActiveProfile() {
 }
 
 /**
+ * The dropdown value that represents the active profile: a shipped preset key,
+ * or `saved:<id>` when a named custom endpoint is selected. 'Custom' itself is
+ * only a template — never a persisted resolution (Amendment A).
+ * @returns {Promise<string>}
+ */
+export async function getActiveDropdownValue() {
+  const profile = await getActiveProfile();
+  if (profile.activeEndpointId) return `saved:${profile.activeEndpointId}`;
+  return PRESETS[profile.preset] ? profile.preset : 'custom';
+}
+
+/**
  * Persist a profile. Validates required fields and normalises the shape
  * (trims strings, drops unknown keys).
  * @param {Object} partial - fields to set; omitted fields keep current values
@@ -132,7 +144,8 @@ export async function saveActiveProfile(partial) {
     baseUrl: current.baseUrl,
     apiKey: current.apiKey,
     model: current.model,
-    embedModel: current.embedModel
+    embedModel: current.embedModel,
+    activeEndpointId: current.activeEndpointId || null
   };
   for (const key of Object.keys(next)) {
     if (partial[key] !== undefined) {
