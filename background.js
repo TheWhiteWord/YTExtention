@@ -1553,8 +1553,9 @@ class YouTubeCollectionsBackground {
 
       console.log('🎯 Available AI models:', availableModels.map(m => m.name).join(', '));
       
-      // Select best model for summarization
-      const selectedModel = this.selectBestModel(availableModels);
+      // Select model from the active provider profile (spec 010: one
+      // user-configured workhorse, no hardcoded Qwen/Lexi/Gemma names).
+      const selectedModel = await resolveTaskModel();
       console.log('✨ Selected model:', selectedModel);
       this.aiStatusManager?.handleProcessingUpdate({
         processingId,
@@ -2200,62 +2201,6 @@ Format your response clearly.`;
     }
   }
 
-  selectBestModel(availableModels) {
-    if (!availableModels || availableModels.length === 0) {
-      return 'qwen3:4B'; // fallback
-    }
-
-    // Priority order for model selection (best to fallback)
-    const modelPriorities = [
-      // Fine-tuned summarization models (highest priority)
-      /^summary/i,  // Your fine-tuned model!
-      /summariz/i,
-      /instruct/i,
-      
-      // Large Qwen models (your collection)
-      /qwen3:14b/i,  // 14.8B - best quality
-      /qwen3:8b/i,   // 8.2B - good balance
-      /gpt-oss:20b/i, // 20.9B - very large
-      
-      // Medium Qwen models
-      /qwen3:4b/i,   // 4.0B 
-      /qwen3:2b/i,   // 1.7B
-      /qwen.*7b/i,   // Vision models if needed
-      
-      // General models
-      /lexi/i,       // Your custom model
-      /llama/i,
-      /mixtral/i,
-      /phi/i,
-      /gemma/i,
-      
-      // Small models (last resort)  
-      /qwen3:1b/i,   // 596M - smallest
-      /.*3b/i,
-      /.*1b/i
-    ];
-
-    // Find the best available model
-    for (const priority of modelPriorities) {
-      const match = availableModels.find(model => 
-        priority.test(model.name) && !model.name.includes('embed')
-      );
-      if (match) {
-        console.log(`🎯 Selected model: ${match.name} (${match.size ? this.formatBytes(match.size) : 'size unknown'})`);
-        return match.name;
-      }
-    }
-
-    // Fallback to first non-embedding model
-    const fallback = availableModels.find(model => !model.name.includes('embed'));
-    if (fallback) {
-      console.log(`🔄 Fallback model: ${fallback.name}`);
-      return fallback.name;
-    }
-
-    return 'llama3.2:3b';
-  }
-
   setupSidePanel() {
     // Open sidepanel when extension icon is clicked
     chrome.action.onClicked.addListener(async (tab) => {
@@ -2347,7 +2292,7 @@ Format your response clearly.`;
         };
       }
 
-      const selectedModel = this.selectBestModel(models);
+      const selectedModel = models[0]?.name || null;
       
       // Categorize models
       const categories = {

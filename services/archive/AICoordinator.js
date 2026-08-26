@@ -5,7 +5,7 @@
 import { Summarizer } from '../Summarizer.js';
 import { ConnectionDiscoverySystem } from '../ConnectionDiscovery.js';
 import { PromptTemplates } from '../PromptTemplates.js';
-import { AIModelSelector } from '../AIModelSelector.js';
+import { AIModelSelector } from '../archive/AIModelSelector.js';
 import { getAIStatusCache, setAIStatusCache } from '../AIStatusCache.js';
 import { ollamaClient } from '../OllamaAPIClient.js';
 import { AIConfig } from '../AIConfiguration.js';

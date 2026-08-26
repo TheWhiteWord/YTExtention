@@ -3,7 +3,7 @@ import ChatPipeline from './pipelines/ChatPipeline.js';
 import AnalysisPipeline from './pipelines/AnalysisPipeline.js';
 import ConnectionsPipeline from './pipelines/ConnectionsPipeline.js';
 import TimelinePipeline from './pipelines/TimelinePipeline.js';
-import { resolveTaskModel } from './AIConfiguration.js';
+import { resolveTaskModel, resolveTaskCall } from './AIConfiguration.js';
 
 /**
  * PipelineOrchestrator.js
@@ -695,7 +695,8 @@ Output Format:
 1. **[Topic]**: [Reason]
 ...`;
 
-       const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+       const { model, thinkingMode } = await resolveTaskCall('exploration');
+       const response = await this.aiClient.generate(model, prompt, { thinkingMode });
        
        return {
          type: 'exploration',
@@ -793,7 +794,8 @@ DRAFT NOTE: [The note content here]
 
 Shall I save this note?`;
     
-    const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+    const { model, thinkingMode } = await resolveTaskCall('chat');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     
     // Extract draft content for UI button
     const draftMatch = response.content.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
@@ -875,7 +877,8 @@ ${historyText}
 
 Title:`;
 
-      const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+      const { model, thinkingMode } = await resolveTaskCall('chat');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
       let title = response.content.trim();
       // Remove quotes if any
       title = title.replace(/^["']|["']$/g, '');
@@ -962,7 +965,8 @@ At the very end, on a new line, output the tags in this format:
 TAGS: tag1, tag2, tag3`;
       }
 
-      const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+      const { model, thinkingMode } = await resolveTaskCall('chat');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
       let draftContent = response.content;
       
       // Extract Tags
@@ -1401,12 +1405,13 @@ You can view it or discard it below.`,
     try {
       const prompt = this.promptTemplates.generateIntentClassificationPrompt(userMessage, context);
       
-      // Use qwen3:4B or preferred model
-      const model = 'qwen3:4B'; 
+      // Intent classification: fast, latency-sensitive → thinking off
+      const { model, thinkingMode } = await resolveTaskCall('chat');
       
       const response = await this.aiClient.generate(model, prompt, {
         temperature: 0.1, // Low temperature for classification
-        format: 'json' // Force JSON output
+        format: 'json', // Force JSON output
+        thinkingMode
       });
 
       let result;

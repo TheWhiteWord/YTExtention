@@ -10,14 +10,19 @@
 
 import { aiClient } from './AIClient.js';
 
-const MODEL_NAME = 'embeddinggemma'; // legacy default; superseded by profile.embedModel
-
-// Resolve the embeddings model from the active provider profile (spec 010),
-// falling back to the legacy constant when unset.
+// Resolve the embeddings model from the active provider profile (spec 010).
+// No hardcoded default — the endpoint is provider-agnostic, so we cannot guess
+// a valid embedding model id. If the user has not configured one, fail loud
+// rather than silently send a model name that may not exist on their endpoint.
 async function resolveEmbedModel() {
   const { getActiveProfile } = await import('./ProviderProfile.js');
   const profile = await getActiveProfile();
-  return profile.embedModel || MODEL_NAME;
+  if (!profile.embedModel) {
+    throw new Error(
+      'No embeddings model configured. Open Settings → AI Endpoint and set the Embeddings Model, then save.'
+    );
+  }
+  return profile.embedModel;
 }
 const MAX_TEXT_LENGTH = 8000;
 const EMBEDDING_DIMENSIONS = 768;
@@ -365,7 +370,7 @@ export class EmbeddingService {
       }
       
       if (error.message.includes('model') || error.message.includes('embeddinggemma')) {
-        throw new Error('embeddinggemma model not found - run: ollama pull embeddinggemma');
+        throw new Error('Embeddings model not found on the configured endpoint — verify the Embeddings Model name in Settings → AI Endpoint.');
       }
       
       throw error;

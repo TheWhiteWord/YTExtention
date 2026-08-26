@@ -1,7 +1,7 @@
 // ai-model-selector.test.js - Unit tests for AIModelSelector service
 // Tests model selection logic, fallback chains, and user preferences
 
-import { AIModelSelector } from '../../../services/AIModelSelector.js';
+import { AIModelSelector } from '../../../services/archive/AIModelSelector.js';
 
 /**
  * Mock Ollama API responses for testing

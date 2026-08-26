@@ -137,28 +137,43 @@ class AIClient {
 
   /**
    * Thinking control via the portable convention shared by llama.cpp
-   * llama-server and vLLM: chat template kwargs. Applies to LOCAL presets
-   * only — strict cloud APIs reject unknown body fields with 400, and the
-   * custom preset is indistinguishable from a cloud URL, so it stays clean.
+   * llama-server and vLLM: chat template kwargs. Applies to LOCAL-style stacks
+   * only — strict cloud APIs reject unknown body fields with 400.
    *
-   * Defaults to disabled for local presets: thinking models otherwise burn
-   * the token budget in reasoning_content and return empty content
-   * (verified on qwen3.5 via Toolbox→llama-swap→llama-server).
-   * Callers opt in per call with options.thinkingMode.
+   * Local-style = the ollama/lmstudio presets, OR a `custom` endpoint whose
+   * origin is localhost/127.0.0.1 (e.g. Toolbox behind llama-swap). A `custom`
+   * endpoint pointing at a real cloud host (api.openai.com, etc.) stays clean.
+   *
+   * Defaults to disabled; callers opt in per call with options.thinkingMode,
+   * and resolveTaskCall() sets it from the spec 010 task→thinking policy
+   * (thinking greatly helps a small local LLM on hard reasoning/assembly).
    * @param {Object} profile - active profile
    * @param {Object} options - call options
    * @returns {Object} extra body fields (may be empty)
    */
   _providerExtras(profile, options) {
+    if (!this._isLocalStyle(profile)) return {};
+    return {
+      chat_template_kwargs: {
+        enable_thinking: options.thinkingMode !== undefined ? options.thinkingMode === 'on' : false
+      }
+    };
+  }
+
+  /** Is this profile a local-style stack that understands chat_template_kwargs? */
+  _isLocalStyle(profile) {
+    if (!profile) return false;
     const localPresets = ['ollama', 'lmstudio'];
-    if (localPresets.includes(profile.preset)) {
-      return {
-        chat_template_kwargs: {
-          enable_thinking: options.thinkingMode !== undefined ? options.thinkingMode === 'on' : false
-        }
-      };
+    if (localPresets.includes(profile.preset)) return true;
+    if (profile.preset === 'custom') {
+      try {
+        const host = new URL(profile.baseUrl || '').hostname;
+        return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+      } catch (_) {
+        return false; // unparseable URL — treat as cloud-safe (no extras)
+      }
     }
-    return {};
+    return false;
   }
 
   /**
@@ -201,7 +216,7 @@ class AIClient {
     const data = await response.json();
     const message = data.choices?.[0]?.message || {};
     return {
-      content: message.content ?? '',
+      content: stripThinking(message.content ?? ''),
       message,           // includes tool_calls when present
       raw: data
     };
@@ -272,3 +287,19 @@ class AIClient {
 export { AIClient };
 export const aiClient = new AIClient();
 export const __testing__ = { AIClient };
+
+/**
+ * Strip a `` reasoning block from a model response, returning the
+ * post-think answer. llama.cpp/vLLM emit the final answer AFTER the think
+ * block when enable_thinking is on; without this, `content` is empty and
+ * callers (summary, analysis) get nothing. If no think block is present,
+ * the text is returned unchanged.
+ */
+export function stripThinking(text) {
+  if (typeof text !== 'string') return text;
+  const s = text.indexOf('<think>');
+  if (s === -1) return text.trim();
+  const e = text.indexOf('</think>', s);
+  const after = e === -1 ? text.slice(s + '<think>'.length) : text.slice(e + '</think>'.length);
+  return after.trim() || text.trim();
+}

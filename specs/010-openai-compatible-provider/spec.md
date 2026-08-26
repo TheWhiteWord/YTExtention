@@ -239,3 +239,74 @@ Rules:
 > fields (thinking mode/budget, preset profiles, sampling overrides). A later phase
 > could surface these as advanced per-provider options; nothing in this spec's model
 > needs to change to allow it.
+
+---
+
+## Amendment B — Single-Model Policy & Per-Task Thinking (implemented 2026-08-26)
+
+**Trigger**: End-to-end testing surfaced two design gaps that the original spec
+left implicit. Both are now resolved in code on branch `010-openai-compatible-provider`.
+
+### B.1 One workhorse model, derived — no hardcoded names
+- `resolveTaskModel(taskType)` returns **only** the user-configured
+  `profile.model`. If empty → throws `"No AI model configured..."` (fail loud),
+  never silently falls back to a vendor name.
+- The prior `AIConfig.models` per-task preferred table (`qwen3:2B`,
+  `qwen3:4B`, `nomic-embed-text`, …) was removed.
+- All generation sites now route through `resolveTaskCall(taskType)` which returns
+  `{ model, thinkingMode }` from one source of truth:
+  `PipelineOrchestrator` (exploration/chat), `AnalysisPipeline` (analysis),
+  `Summarizer` (summary), `ReRankingService` (rerank), `DescriptionFilter`
+  (chat), `SemanticChunker` (chat title), `background.js` legacy + display paths.
+- `EmbeddingService.resolveEmbedModel()` throws if `profile.embedModel` is empty
+  (no `embeddinggemma` guess). Endpoint-agnostic: we cannot know a valid embed id.
+- `EndpointHealthMonitor.selectRecommendedModel()` now suggests the first
+  non-embedding model (was a hardcoded Qwen priority list) — suggestion only;
+  the user still chooses.
+
+### B.2 Thinking is per-task, hardcoded by us, not user-exposed
+- Policy map `AIConfig.thinkingPolicy` (single source):
+  `{ summary.synthesis, analysis, extraction, exploration → on }`,
+  `{ summary.extraction, category, tags, chat, rerank → off }`.
+- The Summary task (system core) uses thinking **only for the assembly steps**
+  (chapter synthesis + final synthesis); per-chunk extraction stays off — best
+  quality/latency balance on a small local LLM.
+- The hardcoded `<think:6124c78e>\n\n` directive previously injected into the summary
+  prompts was **removed** — it fought the API `enable_thinking` flag and is why
+  thinking never engaged.
+- `AIClient._providerExtras` sends `chat_template_kwargs.enable_thinking` for
+  local-style stacks: `ollama`/`lmstudio` presets **and `custom` when baseUrl is
+  localhost/127.0.0.1**. Cloud hosts (api.openai.com, *.openai.azure.com, …) get
+  no extras (strict APIs reject unknown body fields). Per-task thinking value
+  comes from the policy map; an explicit caller `thinkingMode` still wins.
+
+### B.3 Archive (verified no live dependency)
+- `AIModelSelector.js` and `background.selectBestModel()` (Qwen/Lexi/Gemma
+  priority chains) archived to `services/archive/` and `tests/.../archive/`.
+  Verified: `AIModelSelector` was instantiated only in tests; `selectBestModel`
+  only at a legacy "Simple AI prompt" branch (now uses `resolveTaskModel`) and a
+  `getOllamaInfo` display path (now `models[0]`). No production inference relied
+  on them.
+
+### B.4 Live e2e validation (2026-08-26, against Toolbox `127.0.0.1:8000`)
+Probe used the REAL `AIClient` / `AIConfiguration` / `ProviderProfile` modules
+(no mocks), driving a real profile (custom preset, `model: qwen-4b`,
+`embedModel: embedding`):
+- `resolveTaskModel('summary')` → `qwen-4b` (no hardcoded `qwen3:4B`). ✅
+- `summary.synthesis` → `{qwen-4b, thinking:on}`; `summary.extraction` →
+  `{qwen-4b, thinking:off}`; `analysis` → `{qwen-4b, thinking:on}`. ✅
+- Live `generate` with `thinkingMode:'on'` returned the correct answer
+  (`"4"`) after reasoning; `thinkingMode:'off'` returned instantly. ✅
+- Live `embeddings('embedding', …)` → 768-dim vector. ✅
+- Unset model → `"No AI model configured…"` fail-loud (as designed). ✅
+
+### B.5 Bug found + fixed during e2e: thinking responses
+- `AIClient.chat` returned empty `content` when the model replied with
+  `reasoning_content` (OpenAI thinking format) and the answer landed in
+  `content` only after reasoning consumed the budget. Two fixes:
+  1. Added `stripThinking()` (exported) as a safety net for providers that
+     embed `` in `content` — strips the block, returns the post-think answer.
+  2. **`maxTokens` must be generous on thinking tasks** — a small cap truncates
+     reasoning and yields empty `content`. Summary synthesis already uses
+     `maxTokens: 12000`; analysis/exploration pass no cap (no truncation). Do
+     NOT add low `maxTokens` caps to any `thinking:on` task.

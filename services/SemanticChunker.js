@@ -18,7 +18,7 @@
  */
 
 import { aiClient } from './AIClient.js';
-import { getActiveProfile } from './ProviderProfile.js';
+import { resolveTaskCall } from './AIConfiguration.js';
 
 /**
  * SemanticChunker - Chunk summaries into semantic sections
@@ -196,7 +196,9 @@ export class SemanticChunker {
    */
   static async generateSectionTitle(sectionText, model = null) {
     try {
-      model = model || await getActiveProfile().then(p => p.model || 'qwen-4b');
+      // Resolve from active profile when no model injected (fail-loud if unset)
+      const resolved = model || (await resolveTaskCall('chat')).model;
+      const thinkingMode = 'off'; // tiny title generation; no reasoning needed
       // Use first 500 chars to keep prompt small
       const excerpt = sectionText.slice(0, 500);
       
@@ -207,8 +209,9 @@ ${excerpt}
 
 Title:`;
       
-      const response = await aiClient.generate(model, prompt, {
-        maxTokens: 15
+      const response = await aiClient.generate(resolved, prompt, {
+        maxTokens: 15,
+        thinkingMode
       });
 
       const title = response.content.trim().replace(/^["']|["']$/g, ''); // Remove quotes if present

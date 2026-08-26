@@ -70,64 +70,38 @@ export const AIConfig = {
   },
 
   /**
-   * Model preferences by task type
-   * Used by AIModelSelector for intelligent routing
+   * Thinking (reasoning) policy per task type — spec 010 model policy.
+   *
+   * The system runs on a small local LLM (recommended Qwen ~4B). Thinking
+   * greatly improves hard reasoning/assembly tasks but adds latency, so it is
+   * reserved for the steps that need it:
+   *   - summary synthesis (chapter + final): the core output; quality matters
+   *     most here, so the assembly steps think (cheap per-chunk extraction does
+   *     not — it runs many times).
+   *   - analysis / extraction (JSON theme/clustering, exploration): reasoning
+   *     helps structure.
+   *   - category / tags / chat / rerank: fast, latency-sensitive, no reasoning
+   *     needed → thinking off.
+   *
+   * Hardcoded by design (not user-exposed). A caller may still override per
+   * call via options.thinkingMode.
    */
-  models: {
-    // Summary generation
-    summary: {
-      preferred: 'qwen3:4B',
-      alternatives: ['qwen3:8B'],
-      minSize: '4B',
-      temperature: 0.7
-    },
-    
-    // Category classification
-    category: {
-      preferred: 'qwen3:4B',
-      alternatives: ['qwen3:8B', 'qwen3:14B'],
-      minSize: '4B',
-      temperature: 0.4
-    },
-    
-    // Tag generation
-    tags: {
-      preferred: 'qwen3:2B',
-      alternatives: ['qwen3:4B'],
-      minSize: '2B',
-      temperature: 0.5
-    },
-    
-    // Embeddings
-    embeddings: {
-      preferred: 'nomic-embed-text',
-      alternatives: ['mxbai-embed-large'],
-      minSize: null
-    },
-    
-    // Thinking/reasoning tasks
-    thinking: {
-      preferred: 'qwen3-4B-thinking',
-      alternatives: ['qwen3:14B', 'qwen3:8B'],
-      minSize: '8B',
-      temperature: 0.3
-    },
-    
-    // General purpose
-    general: {
-      preferred: 'qwen3:4B',
-      alternatives: ['qwen3:8B', 'qwen3:2B'],
-      minSize: '4B',
-      temperature: 0.7
-    },
-    
-    // Fallback for refused content
-    fallback: {
-      preferred: 'Lexi',
-      alternatives: [],
-      minSize: null,
-      temperature: 0.8
-    }
+  thinkingPolicy: {
+    summary:       false, // per-chunk extraction is cheap; synthesis steps opt in below
+    'summary.synthesis': true,
+    category:      false,
+    tags:          false,
+    analysis:      true,
+    extraction:    true,
+    exploration:   true,
+    chat:          false,
+    rerank:        false
+  },
+
+  /** Resolve whether a task should use thinking mode. */
+  thinkingForTask(taskType) {
+    if (taskType in this.thinkingPolicy) return this.thinkingPolicy[taskType];
+    return false;
   },
 
   /**
@@ -177,32 +151,39 @@ export function calculateRetryDelay(attemptNumber) {
 }
 
 /**
- * Get model preferences for a task type
- * @param {string} taskType - Task type ('summary', 'category', 'tags', etc.)
- * @returns {Object} Model preferences
+ * Resolve the model for a task type against the ACTIVE provider profile
+ * (spec 010 Model Policy): one chat workhorse the user configures. No
+ * hardcoded model names — the endpoint is provider-agnostic, so we cannot
+ * guess a valid model id. If the user has not chosen a model, fail loud
+ * rather than silently pick one that may not exist on their endpoint.
+ * @param {string} [taskType] - 'summary', 'category', 'tags', etc. (passed for
+ *   future per-task override hooks; resolution is single-source today)
+ * @returns {Promise<string>} model id for generation calls
+ * @throws {Error} when no model is configured
  */
-export function getModelPreferences(taskType) {
-  const preferences = AIConfig.models[taskType];
-  if (!preferences) {
-    console.warn(`Unknown task type: ${taskType}, using general preferences`);
-    return AIConfig.models.general;
+export async function resolveTaskModel(_taskType = 'general') {
+  const profile = await getActiveProfile();
+  if (!profile.model) {
+    throw new Error(
+      'No AI model configured. Open Settings → AI Endpoint and choose a Chat Model, then save.'
+    );
   }
-  return preferences;
+  return profile.model;
 }
 
 /**
- * Resolve the model for a task type against the ACTIVE provider profile
- * (spec 010 Model Policy): one chat workhorse today; per-task overrides may
- * be added here later without caller changes.
- * @param {string} [taskType] - 'summary', 'category', 'tags', etc.
- * @returns {Promise<string>} model id for generation calls
+ * Resolve both the model and the thinking mode for a task in one call, so
+ * every generation site stays consistent with the spec 010 model policy.
+ * @param {string} [taskType] - task key from AIConfig.thinkingPolicy
+ *   ('summary','analysis','extraction','exploration','category','tags','chat',
+ *    'rerank','summary.synthesis'). Defaults to 'general' (thinking off).
+ * @returns {Promise<{model: string, thinkingMode: 'on'|'off'}>}
+ * @throws {Error} when no model is configured (see resolveTaskModel)
  */
-export async function resolveTaskModel(taskType = 'general') {
-  const profile = await getActiveProfile();
-  if (profile.model) return profile.model;
-  // Profile has no model chosen: fall back to legacy task preference table
-  const prefs = getModelPreferences(taskType);
-  return prefs?.preferred || AIConfig.models.general.preferred;
+export async function resolveTaskCall(taskType = 'general') {
+  const model = await resolveTaskModel(taskType);
+  const thinkingMode = AIConfig.thinkingForTask(taskType) ? 'on' : 'off';
+  return { model, thinkingMode };
 }
 
 /**
@@ -261,7 +242,6 @@ export const __testing__ = {
   AIConfig,
   getOllamaUrl,
   calculateRetryDelay,
-  getModelPreferences,
   getTimeout,
   shouldRetry,
   validateVideoData

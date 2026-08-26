@@ -365,15 +365,14 @@ class Summarizer {
    * @private
    */
   async _synthesizeChapterSummary(combinedText, chapter, chapterIndex) {
-    const prompt = `/no_think
-
+    const prompt = `
 Synthesize these chunk summaries into a coherent chapter summary for "${chapter.title}":
 
 ${combinedText}
 
 Provide a concise summary (3-5 sentences) capturing the main points.`;
     
-    const response = await this._callOllama(prompt);
+    const response = await this._callOllama(prompt, 'on');
     
     return {
       chapterIndex,
@@ -460,7 +459,7 @@ Create a DETAILED summary that:
 
 Begin your response with the summary now:`;
     
-    const response = await this._callOllama(prompt);
+    const response = await this._callOllama(prompt, 'on');
     const extracted = this._extractSummaryText(response);
     return extracted;
   }
@@ -565,11 +564,11 @@ Summary:`;
    * Call the active AI provider (OpenAI-compatible chat endpoint)
    * @private
    */
-  async _callOllama(prompt) {
+  async _callOllama(prompt, thinkingMode = 'off') {
     if (!this.model) {
       this.model = await resolveTaskModel('summary');
     }
-    const result = await aiClient.generate(this.model, prompt, { maxTokens: 12000 });
+    const result = await aiClient.generate(this.model, prompt, { maxTokens: 12000, thinkingMode });
     return result.content;
   }
 

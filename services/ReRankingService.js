@@ -18,11 +18,12 @@
 
 import { AIClient } from './AIClient.js';
 import { AIConfig } from './AIConfiguration.js';
+import { resolveTaskCall } from './AIConfiguration.js';
 
 class ReRankingService {
   constructor(options = {}) {
     this.aiClient = options.aiClient || new AIClient();
-    this.model = options.model || 'qwen3:4B'; // Use 4B model per research.md decision #4
+    this.model = options.model || null; // null → resolved from active profile at call time
     this.timeout = options.timeout || 10000; // 10s total budget for 10 items
     this.perItemTimeout = options.perItemTimeout || 1500; // 1.5s max per item
     this.debug = options.debug || false;
@@ -149,12 +150,14 @@ class ReRankingService {
     const prompt = this._buildScoringPrompt(query, candidate.chunkText);
 
     try {
-      const response = await this.aiClient.generate(this.model, prompt, {
+      // Resolve model from the active profile when none was injected.
+      const model = this.model || (await resolveTaskCall('rerank')).model;
+      const response = await this.aiClient.generate(model, prompt, {
         temperature: 0.0, // Deterministic scoring
         maxTokens: 10,    // Just need a number 0-100
         stream: false,
         timeout: timeout,
-        think: false      // Disable thinking - return direct answer only
+        thinkingMode: 'off' // scoring is a tiny direct answer; no reasoning needed
       });
 
       // Parse score from response (expect "85" or "Score: 85")

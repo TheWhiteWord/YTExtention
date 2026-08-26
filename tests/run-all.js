@@ -16,7 +16,6 @@
 import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
 import { ProviderProfileTestSuite } from './unit/services/provider-profile.test.js';
 import { AIClientTestSuite } from './unit/services/ai-client.test.js';
-import { AIModelSelectorTestSuite } from './unit/services/ai-model-selector.test.js';
 import { AIPromptTemplatesTestSuite } from './unit/services/ai-prompt-templates.test.js';
 // import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
 import { AIEndpointMonitorTestSuite } from './unit/services/ai-endpoint-monitor.test.js';
@@ -27,7 +26,7 @@ import { SaveVideoContractTestSuite } from './contract/save-video.test.js';
 import { IntegrationTestSuite } from './integration/integration.test.js';
 import { VideoMetadataExtractionTestSuite } from './integration/video-metadata-extraction.test.js';
 import { SaveWorkflowTestSuite } from './integration/save-workflow.test.js';
-import { AIProcessingWorkflowTestSuite } from './integration/ai-processing.test.js';
+// import { AIProcessingWorkflowTestSuite } from './integration/ai-processing.test.js'; // archived with AIModelSelector
 import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
 import { MultiSelectDropdownTestSuite } from './unit/lib/multiselect-dropdown.test.js';
 import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
@@ -382,7 +381,6 @@ class MasterTestRunner {
           await this.runTestSuite(AIServicesTestSuite, 'AI Services Tests');
           await this.runTestSuite(ProviderProfileTestSuite, 'Provider Profile Tests (010 P1)');
           await this.runTestSuite(AIClientTestSuite, 'AI Client Tests (010 P2)');
-          await this.runTestSuite(AIModelSelectorTestSuite, 'AI Model Selector Tests');
           await this.runTestSuite(AIPromptTemplatesTestSuite, 'AI Prompt Templates Tests');
           // await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');
           await this.runTestSuite(AIEndpointMonitorTestSuite, 'AI Endpoint Monitor Tests');
@@ -404,7 +402,7 @@ class MasterTestRunner {
           await this.runTestSuite(IntegrationTestSuite, 'Integration Tests');
           await this.runTestSuite(VideoMetadataExtractionTestSuite, 'Video Metadata Extraction Tests');
           await this.runTestSuite(SaveWorkflowTestSuite, 'Save Workflow Integration Tests');
-          await this.runTestSuite(AIProcessingWorkflowTestSuite, 'AI Processing Workflow Integration Tests');
+          // AIProcessingWorkflowTestSuite archived with AIModelSelector
           await this.runTestSuite(E2ESaveValidationTestSuite, 'E2E Save Validation Tests');
           await this.runTestSuite(LibraryViewTestSuite, 'Library View Integration Tests');
         }

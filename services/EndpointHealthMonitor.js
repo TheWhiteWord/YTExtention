@@ -632,17 +632,11 @@ class EndpointHealthMonitor {
    * @private
    */
   selectRecommendedModel(models) {
-    // Prefer qwen3:4B for balance of speed and quality
-    const preferredModels = ['qwen3:4B', 'qwen3:8B', 'qwen3:2B', 'summary:latest'];
-    
-    for (const preferred of preferredModels) {
-      if (models.includes(preferred)) {
-        return preferred;
-      }
-    }
-
-    // Fallback to first available
-    return models.length > 0 ? models[0] : null;
+    if (!models || models.length === 0) return null;
+    // Suggest the first non-embedding model — endpoint-agnostic (no hardcoded
+    // vendor names). The user still makes the final choice in Settings.
+    const nonEmbed = models.find(m => !/embed/i.test(m));
+    return nonEmbed || models[0];
   }
 
   /**

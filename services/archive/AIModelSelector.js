@@ -1,8 +1,8 @@
 // AIModelSelector.js - Model Selection and Routing Service
 // Routes AI tasks to appropriate Ollama models based on task type, content, and availability
 
-import { aiClient } from './AIClient.js';
-import { AIConfig, getModelPreferences } from './AIConfiguration.js';
+import { aiClient } from '../AIClient.js';
+import { AIConfig } from '../AIConfiguration.js';
 
 /**
  * AIModelSelector - Intelligent model selection for different AI tasks
@@ -132,9 +132,10 @@ class AIModelSelector {
         : [this.userPreferences[taskType].preferred, ...this.userPreferences[taskType].alternatives];
     }
     
-    // Use default preferences from configuration
-    const prefs = getModelPreferences(taskType);
-    return [prefs.preferred, ...(prefs.alternatives || [])];
+    // Archived: default preference chain used to come from getModelPreferences,
+    // which was removed in spec 010 (single-model policy). Fall back to empty.
+    const prefs = { preferred: this.userPreferences?.default?.preferred || null, alternatives: [] };
+    return [prefs.preferred, ...(prefs.alternatives || [])].filter(Boolean);
   }
 
   /**

@@ -1,4 +1,4 @@
-import { resolveTaskModel } from '../AIConfiguration.js';
+import { resolveTaskCall } from '../AIConfiguration.js';
 
 export default class AnalysisPipeline {
   constructor({ embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, aiClient }) {
@@ -164,7 +164,8 @@ export default class AnalysisPipeline {
     Format as Markdown.
     `;
 
-    const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'quick', startTime);
 
     // Stage 3: Tag Generation
@@ -265,7 +266,8 @@ export default class AnalysisPipeline {
       
       Is this content highly relevant to the topic? Answer YES or NO.
       `;
-      const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
       if (response.content.toLowerCase().includes('yes')) {
         verifiedItems.push(item);
       }
@@ -284,7 +286,8 @@ export default class AnalysisPipeline {
     Return JSON: { "Theme Name": [chunk_indices] }
     `;
 
-    const response = await this.aiClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
       const mapping = this._parseJSON(response.content);
       const themes = {};
@@ -310,7 +313,8 @@ export default class AnalysisPipeline {
       
       Write a detailed section about this theme.
       `;
-      const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
       themeAnalyses.push(`## ${theme}\n\n${response.content}`);
     }
 
@@ -324,7 +328,8 @@ export default class AnalysisPipeline {
     Return the full markdown.
     `;
     
-    const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return response.content;
   }
 
@@ -409,7 +414,8 @@ export default class AnalysisPipeline {
     Analyze how this video approaches the topic. What are the key points and perspective?
     `;
     
-    const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return {
       videoTitle: videoContent.video.title,
       analysis: response.content
@@ -431,7 +437,8 @@ export default class AnalysisPipeline {
     4. Synthesis
     `;
     
-    const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return response.content;
   }
 
@@ -472,7 +479,8 @@ export default class AnalysisPipeline {
     Example: [1, 3, 5]
     `;
 
-    const response = await this.aiClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
       const indices = this._parseJSON(response.content);
       return indices.map(i => candidates[i-1]).filter(c => c);
@@ -496,7 +504,8 @@ export default class AnalysisPipeline {
       Return ONLY the query string.
       `;
       
-      const refinedQueryResponse = await this.aiClient.generate(await resolveTaskModel(), refinePrompt);
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+      const refinedQueryResponse = await this.aiClient.generate(model, refinePrompt, { thinkingMode });
       const refinedQuery = refinedQueryResponse.response.trim();
       
       const embedding = await this.embeddingService.generateEmbedding(refinedQuery);
@@ -579,7 +588,8 @@ export default class AnalysisPipeline {
     Format as Markdown.
     `;
 
-    const response = await this.aiClient.generate(await resolveTaskModel(), prompt);
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return response.content;
   }
 
@@ -668,7 +678,8 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     Example: ["React Hooks", "State Management", "Context API"]
     `;
 
-    const response = await this.aiClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
       return this._parseJSON(response.content);
     } catch (e) {
@@ -694,7 +705,8 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     }
     `;
 
-    const response = await this.aiClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
       return this._parseJSON(response.content);
     } catch (e) {
@@ -774,7 +786,8 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     Example: ["Machine Learning", "Neural Networks", "Deep Learning"]
     `;
 
-    const response = await this.aiClient.generate('qwen3:4B', prompt, { format: 'json' });
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
     try {
       return this._parseJSON(response.content);
     } catch (e) {
