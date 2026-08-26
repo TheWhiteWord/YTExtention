@@ -880,19 +880,6 @@ class YouTubeCollectionsBackground {
         case 'save-provider-profile': {
           try {
             const profile = await saveActiveProfile(message.payload || {});
-            // Ensure host permission for the origin before probing (FR-6).
-            // Localhost origins are always allowed by Chrome; remote origins
-            // require optional_host_permissions + a user-gesture-initiated request.
-            try {
-              if (chrome?.permissions?.request && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(profile.baseUrl)) {
-                const originPattern = new URL(profile.baseUrl).origin + '/*';
-                const granted = await chrome.permissions.request({ origins: [originPattern] });
-                if (!granted) throw new Error('Host permission denied for ' + originPattern);
-              }
-            } catch (permError) {
-              sendResponse({ success: false, error: permError.message });
-              break;
-            }
             // Reachability probe (non-fatal: save stands even if unreachable)
             let reachable = false;
             try {
@@ -909,11 +896,7 @@ class YouTubeCollectionsBackground {
           try {
             const { baseUrl, apiKey } = message.payload || {};
             if (!baseUrl) throw new Error('Base URL required');
-            // Same permission gate as save (FR-6)
-            if (chrome?.permissions?.request && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(baseUrl)) {
-              const originPattern = new URL(baseUrl).origin + '/*';
-              await chrome.permissions.request({ origins: [originPattern] });
-            }
+            // Localhost origins are granted via fixed host_permissions (FR-6).
             const client = new AIClient({
               profile: { preset: 'custom', baseUrl, apiKey: apiKey || '', model: '', embedModel: '' }
             });

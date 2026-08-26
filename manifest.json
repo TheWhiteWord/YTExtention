@@ -14,12 +14,14 @@
     "sidePanel"
   ],
   "host_permissions": [
-   "https://www.youtube.com/*"
-  ],
-  "optional_host_permissions": [
+   "https://www.youtube.com/*",
+   "http://localhost/*",
+   "http://127.0.0.1/*"
+ ],
+ "optional_host_permissions": [
    "http://*/*",
    "https://*/*"
-  ],
+ ],
   "background": {
     "service_worker": "background.js",
     "type": "module"
