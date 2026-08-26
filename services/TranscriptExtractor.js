@@ -18,6 +18,7 @@
  */
 
 import { EmbeddingService } from './EmbeddingService.js';
+import { fetchTranscriptSegments } from './transcript/youtubeTranscriptSource.js';
 
 /**
  * Custom error for unavailable transcripts
@@ -194,47 +195,30 @@ export class TranscriptExtractor {
    * Execute transcript extraction in content script
    * @private
    */
+  /**
+   * Fetch raw transcript segments for a video from the canonical caption source.
+   * Phase 1 (spec 011): replaced the content-script DOM scrape with the maintained
+   * `youtube-transcript` library (background-worker fetch). The `{ tabId }` parameter
+   * is retained for call-site compatibility but no longer drives a tab message.
+   * @param {number} tabId - (unused post-Phase-1) kept for signature stability
+   * @param {string} videoId - 11-char YouTube video id
+   * @returns {Promise<{segments: Array<{start:number,end:number,text:string}>, language: string}>}
+   */
   async _executeContentScriptExtraction(tabId, videoId) {
     try {
-      // Send message to content script to extract transcript
-      const response = await chrome.tabs.sendMessage(tabId, {
-        kind: 'extract-transcript',
-        payload: { videoId }
-      });
-
-      if (response && response.success) {
-        return response.data;
-      } else {
-        throw new Error(response?.error || 'Content script extraction failed');
+      const result = await fetchTranscriptSegments(videoId);
+      if (!result || !result.segments || result.segments.length === 0) {
+        throw new TranscriptNotAvailableError(
+          videoId,
+          'Video has no transcript or captions available'
+        );
       }
+      return result;
     } catch (error) {
-      // If content script not loaded, try injecting it
-      if (error.message?.includes('Receiving end does not exist')) {
-        console.log('⚠️ Content script not loaded, attempting injection...');
-        
-        try {
-          await chrome.scripting.executeScript({
-            target: { tabId },
-            files: ['content-scripts/YouTubeExtractor.js']
-          });
-          
-          // Retry after injection
-          await this._delay(1000);
-          
-          const retryResponse = await chrome.tabs.sendMessage(tabId, {
-            kind: 'extract-transcript',
-            payload: { videoId }
-          });
-          
-          if (retryResponse && retryResponse.success) {
-            return retryResponse.data;
-          }
-        } catch (injectionError) {
-          console.error('❌ Failed to inject content script:', injectionError);
-        }
-      }
-      
-      throw error;
+      if (error instanceof TranscriptNotAvailableError) throw error;
+      // Retryable rate-limit or any other failure -> degrade to not-available so the
+      // caller surfaces a clear message instead of junk.
+      throw new TranscriptNotAvailableError(videoId, error.message || 'Transcript fetch failed');
     }
   }
 

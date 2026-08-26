@@ -491,6 +491,14 @@ class YouTubeExtractor {
   }
 
   /**
+   * @deprecated since spec 011 Phase 1 — DOM-scrape transcript robot.
+   * The primary transcript source is now `services/transcript/youtubeTranscriptSource.js`
+   * (canonical caption endpoint via `youtube-transcript`), wired through
+   * `TranscriptExtractor._executeContentScriptExtraction`. This method is retained
+   * only for the legacy `content.js` 'extract-transcript' message handler; it is no
+   * longer part of the summary/chunk pipeline. Do not extend it. Remove in a later
+   * cleanup once the content-script path is fully retired.
+   *
    * Extract transcript data using DOM-based approach (clicks "Show transcript" button)
    * This bypasses YouTube's timedtext API blocking by interacting with the UI
    * @param {string} videoId - YouTube video ID

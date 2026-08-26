@@ -91,6 +91,33 @@ timestamp-free prose, chunking/embedding/analysis unchanged.
     → assert ms→s mapping (`start:1.36`, `end:3.04` for offset 1360/dur 1680).
   - assert `YoutubeTranscriptDisabledError` → `TranscriptNotAvailableError`.
   - assert junk-free (no "youtube" tokens) — guard the regression we saw.
+
+### P1.5 — CRITICAL FINDING: SW cannot reach YouTube endpoints (403) → in-page fetch
+Implemented during build (supersedes the P1.2 SW-fetch assumption).
+
+- **Discovered empirically**: the background **service worker** `fetch` to
+  `https://www.youtube.com/youtubei/v1/player` (and timedtext) returns **403
+  Forbidden**. Root cause: the SW fetch carries no page session context
+  (cookies/origin), so YouTube rejects it. Switching the vendored lib's client
+  ANDROID→WEB did not help — the 403 is origin-based, not UA-based.
+- **Fix**: move the caption fetch into the **content script (page context)**, where
+  `fetch` to `*.youtube.com` is permitted. The content script already has
+  `window.ytInitialPlayerResponse` (the same stable source the metadata extractor
+  uses). `content.js` now exposes `YouTubeWatcher.fetchTranscriptInPage(lang)`:
+  reads `captionTracks[].baseUrl` from `ytInitialPlayerResponse`, `fetch`es the
+  timedtext XML **in-page**, parses `<text start dur>` → `{start,end,text}`.
+  NO DOM transcript-panel scraping → the old "youtube youtube youtube" junk bug
+  cannot occur (canonical source, not UI-scrape).
+- `background.js:_fetchTranscriptFromTab` now queries the active YouTube tab and
+  sends `{kind:'fetch-transcript-inpage'}`; the content-script listener returns
+  `{success, data:{segments, language}}` or `{success:false}`. SW no longer calls
+  `fetchTranscriptSegments` (the lib wrapper remains for `TranscriptExtractor`
+  node tests + future SW-context use, but is off the save path).
+- **Why not the `youtube-transcript` library for the in-page path?** The content
+  script is a classic (non-module) script; importing the vendored ESM lib there is
+  awkward. The in-page XML fetch+parse is ~15 lines and reads the same
+  `ytInitialPlayerResponse` the library would use, so no capability is lost and no
+  extra dependency surface is added in the page context.
 - Run `npm run test`; expect same baseline (ProviderProfile 34/34, AIClient
   34/35, etc.) + new source suite green.
 

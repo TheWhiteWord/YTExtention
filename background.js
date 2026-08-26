@@ -2372,94 +2372,33 @@ Format your response clearly.`;
    * @private
    */
   async _fetchTranscriptFromTab(videoId) {
+    // Phase 1 (spec 011): fetch transcript from the canonical caption source via the
+    // content script, IN-PAGE. The SW cannot call YouTube's InnerTube/timedtext
+    // endpoints (403 — SW fetch lacks page session context), so we ask the content
+    // script on the active YouTube tab to do it. No DOM transcript-panel scraping.
     try {
-      // Try to find the tab with this video
-      const tabs = await chrome.tabs.query({ url: `*://www.youtube.com/watch?v=${videoId}*` });
-      
-      if (tabs.length > 0) {
-        // Prefer active tab if multiple
-        const activeTab = tabs.find(t => t.active) || tabs[0];
-        return await this._requestTranscriptFromTab(activeTab.id, videoId);
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      const activeTab = tabs[0];
+      if (!activeTab || !activeTab.url || !activeTab.url.includes(videoId)) {
+        return null;
       }
-      
-      // Fallback: check current active tab even if URL match isn't perfect (e.g. playlist)
-      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (activeTab && activeTab.url.includes(videoId)) {
-        return await this._requestTranscriptFromTab(activeTab.id, videoId);
+      const response = await new Promise((resolve) => {
+        chrome.tabs.sendMessage(activeTab.id, { kind: 'fetch-transcript-inpage', payload: { videoId } }, (resp) => {
+          if (chrome.runtime.lastError) resolve({ success: false, error: chrome.runtime.lastError.message });
+          else resolve(resp || { success: false });
+        });
+      });
+      if (response && response.success && response.data && response.data.segments && response.data.segments.length > 0) {
+        // Callers expect `videoMetadata.transcript` = array of {start,end,text}.
+        return response.data.segments;
       }
-      
       return null;
     } catch (error) {
-      console.warn('Failed to fetch transcript from tab:', error);
+      console.warn('Transcript fetch failed (falling back to description):', error.message);
       return null;
     }
   }
 
-  async _requestTranscriptFromTab(tabId, videoId) {
-    try {
-      // Use a timeout promise to prevent hanging
-      const timeoutPromise = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Transcript request timeout')), 5000)
-      );
-      
-      const requestPromise = new Promise((resolve) => {
-        chrome.tabs.sendMessage(tabId, { 
-          kind: 'extract-transcript',
-          payload: { videoId }
-        }, (response) => {
-          if (chrome.runtime.lastError) {
-            console.warn('Tab message error:', chrome.runtime.lastError);
-            resolve({ error: chrome.runtime.lastError });
-          } else {
-            resolve(response);
-          }
-        });
-      });
-      
-      let response = await Promise.race([requestPromise, timeoutPromise]);
-      
-      // If connection failed, try to inject content script and retry
-      if (response && response.error && response.error.message && 
-          response.error.message.includes('Receiving end does not exist')) {
-        console.log('🔄 Content script missing, attempting to inject...');
-        
-        try {
-          await chrome.scripting.executeScript({
-            target: { tabId },
-            files: ['content.js']
-          });
-          
-          // Wait a moment for script to initialize
-          await new Promise(resolve => setTimeout(resolve, 500));
-          
-          console.log('🔄 Retrying transcript request...');
-          response = await new Promise((resolve) => {
-            chrome.tabs.sendMessage(tabId, { 
-              kind: 'extract-transcript',
-              payload: { videoId }
-            }, (resp) => {
-              if (chrome.runtime.lastError) {
-                console.warn('Retry failed:', chrome.runtime.lastError);
-                resolve(null);
-              } else {
-                resolve(resp);
-              }
-            });
-          });
-        } catch (injectError) {
-          console.error('❌ Failed to inject content script:', injectError);
-        }
-      }
-      
-      if (response && response.success && response.data) {
-        return response.data.segments; // Array of {text, start, duration}
-      }
-      return null;
-    } catch (error) {
-      console.warn(`Transcript request to tab ${tabId} failed:`, error);
-      return null;
-    }
-  }
 }
 
 // Initialize background service

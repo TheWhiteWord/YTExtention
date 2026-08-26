@@ -1,6 +1,18 @@
 // content.js - Content script for YouTube pages
 // Simplified vanilla JavaScript without ES6 imports
 
+// Decode the few HTML entities YouTube uses in timedtext XML.
+function decodeHtmlEntities(str) {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'")
+    .replace(/&nbsp;/g, ' ');
+}
+
 class YouTubeWatcher {
   constructor() {
     this.videoId = null;
@@ -35,6 +47,128 @@ class YouTubeWatcher {
     
     // Set up video progress tracking
     this.setupProgressTracking();
+  }
+
+  /**
+   * Fetch transcript from the canonical caption source, IN-PAGE (Phase 1 / spec 011).
+   *
+   * Why in-page: the background service worker cannot call YouTube's InnerTube /
+   * timedtext endpoints — they return 403 because the SW fetch lacks the page's
+   * session context. The content script runs on the YouTube page, where `fetch` to
+   * `*.youtube.com` is permitted. We request the player response directly from the
+   * InnerTube endpoint (same data `ytInitialPlayerResponse` carries) and read the
+   * caption track URLs, then fetch the timedtext XML — NO DOM scraping of the
+   * transcript panel, so the old "youtube youtube youtube" junk bug cannot occur.
+   *
+   * Note: `window.ytInitialPlayerResponse` is NOT reliably visible to the content
+   * script (YouTube may set it in a sandbox/isolated scope), so we fetch it directly
+   * via InnerTube instead of relying on the global.
+   *
+   * @param {string} [lang] - optional ISO language code; defaults to first track
+   * @returns {Promise<{segments: Array<{start:number,end:number,text:string}>, language: string}|null>}
+   */
+  async fetchTranscriptInPage(lang) {
+    try {
+      const tracks = await this._fetchCaptionTracks(lang);
+      if (!tracks || tracks.length === 0) return null;
+
+      const track = lang
+        ? tracks.find(t => t.languageCode === lang) || tracks[0]
+        : tracks[0];
+      if (!track?.baseUrl) return null;
+
+      // In-page fetch — permitted by YouTube (page context, not SW).
+      const resp = await fetch(track.baseUrl);
+      if (!resp.ok) return null;
+      const xml = await resp.text();
+
+      const RE = /<text start="([^"]*)" dur="([^"]*)">([^<]*)<\/text>/g; // legacy XML
+      const RE_SRV3 = /<p t="(\d+)" d="(\d+)"[^>]*>([\s\S]*?)<\/p>/g;           // srv3/TTML format=3 (default)
+      const segments = [];
+      let m;
+      while ((m = RE.exec(xml)) !== null) {
+        const start = parseFloat(m[1]) || 0;
+        const dur = parseFloat(m[2]) || 0;
+        const text = decodeHtmlEntities(m[3] || '');
+        if (text.trim().length === 0 || /^youtube$/i.test(text.trim())) continue;
+        segments.push({ start, end: start + dur, text });
+      }
+      // srv3/TTML format=3: <p t="ms" d="ms"><s>word</s>...</p> — convert ms→s,
+      // strip inner <s>/<w> tags, then decode entities.
+      while ((m = RE_SRV3.exec(xml)) !== null) {
+        const start = (parseFloat(m[1]) || 0) / 1000;
+        const dur = (parseFloat(m[2]) || 0) / 1000;
+        const inner = (m[3] || '').replace(/<[^>]+>/g, ''); // remove <s ...>, </s>, <w/>
+        const text = decodeHtmlEntities(inner);
+        if (text.trim().length === 0 || /^youtube$/i.test(text.trim())) continue;
+        segments.push({ start, end: start + dur, text });
+      }
+      if (segments.length === 0) return null;
+
+      return { segments, language: track.languageCode || lang || 'en' };
+    } catch (e) {
+      console.warn('[content] fetchTranscriptInPage failed:', e.message);
+      return null;
+    }
+  }
+
+  /**
+   * Get the caption track list for a video, by fetching the player response in-page.
+   * Falls back to `window.ytInitialPlayerResponse` only if it happens to be visible.
+   * @private
+   */
+  async _fetchCaptionTracks(lang) {
+    // Fast path: if the global is visible in this context, use it.
+    const pr = window.ytInitialPlayerResponse;
+    const fromGlobal = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    if (Array.isArray(fromGlobal) && fromGlobal.length > 0) return fromGlobal;
+
+    // Primary path: fetch player response via InnerTube (page context → no 403).
+    // Use the ANDROID client context — the WEB client strips captionTracks from the
+    // response, while ANDROID returns them (this is what the `youtube-transcript`
+    // library relies on). UA header is not set (forbidden in fetch); the client
+    // context in the body is what matters server-side.
+    try {
+      const resp = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          context: {
+            client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 30 }
+          },
+          videoId: this.videoId
+        })
+      });
+      if (!resp.ok) {
+        return null;
+      }
+      const data = await resp.json();
+      let tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+      if (!Array.isArray(tracks) || tracks.length === 0) {
+        // Fallback: tv_html5 client sometimes exposes captions when ANDROID doesn't.
+        const resp2 = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            context: {
+              client: { clientName: 'TVHTML5', clientVersion: '7.20240826.00.00' }
+            },
+            videoId: this.videoId
+          })
+        });
+        if (!resp2.ok) {
+          return null;
+        }
+        const data2 = await resp2.json();
+        tracks = data2?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+      }
+      if (!Array.isArray(tracks) || tracks.length === 0) {
+        return null;
+      }
+      return tracks;
+    } catch (e) {
+      return null;
+    }
   }
 
   watchForVideoChanges() {
@@ -375,59 +509,24 @@ window.youtubeWatcher = youtubeWatcher;
 
 // Set up message listener for metadata extraction requests
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  // Handle transcript extraction (Phase 8 - Conversational Chat)
-  if (message.kind === 'extract-transcript') {
-    console.log('📝 Transcript extraction request:', message.payload?.videoId);
-    
+  // Phase 1 (spec 011): transcript from canonical caption source, fetched IN-PAGE
+  // (the SW cannot reach YouTube's endpoints — 403). Returns {segments, language} or null.
+  if (message.kind === 'fetch-transcript-inpage') {
     (async () => {
       try {
-        if (!youtubeWatcher.extractor) {
-          sendResponse({ 
-            success: false, 
-            error: 'YouTubeExtractor not loaded',
-            data: null 
-          });
-          return;
-        }
-        
-        const videoId = message.payload?.videoId || youtubeWatcher.videoId;
-        if (!videoId) {
-          sendResponse({ 
-            success: false, 
-            error: 'No video ID provided',
-            data: null 
-          });
-          return;
-        }
-        
-        // Call YouTubeExtractor.extractTranscript()
-        const transcript = await youtubeWatcher.extractor.extractTranscript(videoId);
-        
-        if (transcript && transcript.segments && transcript.segments.length > 0) {
-          sendResponse({ 
-            success: true, 
-            data: transcript 
-          });
+        const result = await youtubeWatcher.fetchTranscriptInPage(message.payload?.lang);
+        if (result && result.segments && result.segments.length > 0) {
+          sendResponse({ success: true, data: result });
         } else {
-          sendResponse({ 
-            success: false, 
-            error: 'No transcript available for this video',
-            data: null 
-          });
+          sendResponse({ success: false, error: 'No transcript available for this video' });
         }
-      } catch (error) {
-        console.error('❌ Transcript extraction failed:', error);
-        sendResponse({ 
-          success: false, 
-          error: error.message || 'Transcript extraction failed',
-          data: null 
-        });
+      } catch (e) {
+        sendResponse({ success: false, error: e.message || 'Transcript fetch failed' });
       }
     })();
-    
-    return true; // Keep channel open for async response
+    return true; // keep channel open for async response
   }
-  
+
   if (message.kind === 'extract-video-metadata') {
     const mode = message.payload?.minimal ? 'minimal' : 'full';
     console.log(`📩 Metadata request (${mode})`);
