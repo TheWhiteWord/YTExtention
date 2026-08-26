@@ -20,7 +20,7 @@ import PipelineOrchestrator from './services/PipelineOrchestrator.js';
 import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
 import { AIClient } from './services/AIClient.js';
-import { getActiveProfile, saveActiveProfile } from './services/ProviderProfile.js';
+import { getActiveProfile, saveActiveProfile, deleteCustomEndpoint } from './services/ProviderProfile.js';
 import { resolveTaskModel } from './services/AIConfiguration.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
@@ -844,6 +844,16 @@ class YouTubeCollectionsBackground {
             });
             const { models } = await client.listModels();
             sendResponse({ success: true, models });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'delete-saved-endpoint': {
+          try {
+            const deleted = await deleteCustomEndpoint(message.payload?.id);
+            sendResponse({ success: true, deleted });
           } catch (error) {
             sendResponse({ success: false, error: error.message });
           }
@@ -2283,6 +2293,23 @@ Format your response clearly.`;
     } catch (error) {
       console.error('Failed to bootstrap AI status:', error);
     }
+    // Amendment A3: periodic health monitoring of the ACTIVE endpoint only.
+    // No auto-detection — the configured endpoint is the only one probed.
+    if (this._healthTimer) clearInterval(this._healthTimer);
+    this._healthTimer = setInterval(async () => {
+      try {
+        const reachable = await this.aiClient.isAvailable();
+        const prev = this.lastHealthState;
+        if (prev !== reachable) {
+          console.log(`[HealthMonitor] AI endpoint ${reachable ? 'online' : 'offline'}`);
+          this.lastHealthState = reachable;
+        }
+        this.aiStatusManager?.updateOllamaStatus({
+          connected: reachable,
+          message: reachable ? 'AI online' : 'AI offline'
+        });
+      } catch (_) { /* probe failure = offline; next interval retries */ }
+    }, AIConfig.monitoring.heartbeatInterval);
   }
 
   formatBytes(bytes) {

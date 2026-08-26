@@ -120,7 +120,7 @@ class AIClient {
    * @private
    */
   _samplingFor(profile, modelId, thinking, options) {
-    const localPresets = ['toolbox', 'ollama', 'lmstudio'];
+    const localPresets = ['ollama', 'lmstudio'];
     const explicit = {
       temperature: options.temperature,
       top_p: options.topP,
@@ -150,7 +150,7 @@ class AIClient {
    * @returns {Object} extra body fields (may be empty)
    */
   _providerExtras(profile, options) {
-    const localPresets = ['toolbox', 'ollama', 'lmstudio'];
+    const localPresets = ['ollama', 'lmstudio'];
     if (localPresets.includes(profile.preset)) {
       return {
         chat_template_kwargs: {

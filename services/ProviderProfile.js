@@ -6,7 +6,7 @@
 //
 // Profile shape:
 //   {
-//     preset:    string   – which preset seeded these values ('toolbox'|'ollama'|'lmstudio'|'custom')
+//     preset:    string   – which preset seeded these values ('ollama'|'lmstudio'|'custom',
 //     baseUrl:   string   – origin root WITHOUT /v1 (client appends /v1/<route>)
 //     apiKey:    string   – optional Bearer token ('' when none)
 //     model:     string   – chat/generation model name
@@ -17,24 +17,20 @@ const KEY_PROVIDER_PROFILE = 'aiProviderProfile';
 
 /**
  * Built-in presets. Values are convenience defaults only — every field stays
- * editable after selection. Only 'ollama' enables enhanced detection UX.
+ * editable after selection.
+ *
+ * Amendment A: Toolbox preset removed from shipped code; saved custom
+ * endpoints are stored separately and merged into the selectable list.
  */
 export const PRESETS = {
-  toolbox: {
-    label: 'Toolbox (llama-swap)',
-    baseUrl: 'http://127.0.0.1:8000',
-    apiKey: '',
-    model: 'qwen-4b',
-    embedModel: 'embedding',
-    enhancedDetection: false
-  },
   ollama: {
     label: 'Ollama (local)',
     baseUrl: 'http://127.0.0.1:11434',
     apiKey: '',
     model: '',
     embedModel: 'nomic-embed-text',
-    enhancedDetection: true
+    enhancedDetection: false,
+    builtin: true
   },
   lmstudio: {
     label: 'LM Studio (local)',
@@ -42,7 +38,8 @@ export const PRESETS = {
     apiKey: '',
     model: '',
     embedModel: '',
-    enhancedDetection: false
+    enhancedDetection: false,
+    builtin: true
   },
   custom: {
     label: 'Custom endpoint',
@@ -50,8 +47,15 @@ export const PRESETS = {
     apiKey: '',
     model: '',
     embedModel: '',
-    enhancedDetection: false
+    enhancedDetection: false,
+    builtin: true
   }
+};
+
+// Legacy presets that may exist in stored profiles/saved endpoints.
+// Recognized for migration, never offered in the UI.
+const RETIRED_PRESETS = {
+  toolbox: { baseUrl: 'http://127.0.0.1:8000' }
 };
 
 /**
@@ -155,6 +159,21 @@ export async function saveActiveProfile(partial) {
 export async function applyPreset(presetName, overrides = {}) {
   const preset = PRESETS[presetName];
   if (!preset) throw new Error(`Unknown preset: ${presetName}`);
+
+  // Selecting bare 'custom' is a reset-to-blank, not a connection: it must
+  // not fail validation even though it has no baseUrl (Amendment A).
+  if (!preset.baseUrl && !overrides.baseUrl) {
+    const next = {
+      preset: 'custom',
+      baseUrl: '',
+      apiKey: '',
+      model: '',
+      embedModel: ''
+    };
+    await storage().set({ [KEY_PROVIDER_PROFILE]: next });
+    return next;
+  }
+
   return saveActiveProfile({
     preset: presetName,
     baseUrl: preset.baseUrl,
@@ -174,7 +193,79 @@ export async function hasEnhancedDetection() {
   return Boolean(PRESETS[profile.preset]?.enhancedDetection);
 }
 
+// ─── Saved custom endpoints (Amendment A2) ──────────────────────────
+
+const KEY_SAVED_ENDPOINTS = 'aiSavedEndpoints';
+
+/**
+ * List saved custom endpoints.
+ * Shape: [{ id, name, baseUrl, apiKey, model, embedModel, createdAt }]
+ * @returns {Promise<Array>}
+ */
+export async function listSavedEndpoints() {
+  try {
+    const result = await storage().get(KEY_SAVED_ENDPOINTS);
+    const list = result[KEY_SAVED_ENDPOINTS];
+    return Array.isArray(list) ? list : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+/**
+ * Save a custom endpoint under a user-chosen name. Updates in place when
+ * an entry with the same id exists; otherwise appends with a fresh id.
+ * @param {Object} entry - { id?, name, baseUrl, apiKey?, model?, embedModel? }
+ * @returns {Promise<Object>} the saved entry (with id)
+ */
+export async function saveCustomEndpoint(entry) {
+  if (!entry?.name || !entry?.baseUrl) {
+    throw new Error('Saved endpoint requires a name and a baseUrl');
+  }
+  const list = await listSavedEndpoints();
+  const now = new Date().toISOString();
+  const clean = {
+    name: String(entry.name).trim(),
+    baseUrl: String(entry.baseUrl).trim().replace(/\/+$/, '').replace(/\/v1$/, ''),
+    apiKey: (entry.apiKey || '').trim(),
+    model: (entry.model || '').trim(),
+    embedModel: (entry.embedModel || '').trim()
+  };
+  let saved;
+  if (entry.id) {
+    const idx = list.findIndex(e => e.id === entry.id);
+    if (idx === -1) throw new Error(`Unknown saved endpoint: ${entry.id}`);
+    saved = { ...list[idx], ...clean, updatedAt: now };
+    list[idx] = saved;
+  } else {
+    saved = {
+      id: `saved_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      ...clean,
+      createdAt: now
+    };
+    list.push(saved);
+  }
+  await storage().set({ [KEY_SAVED_ENDPOINTS]: list });
+  return saved;
+}
+
+/**
+ * Delete a saved custom endpoint by id. Only saved entries can be deleted —
+ * built-in presets are not stored here and therefore cannot be addressed.
+ * @param {string} id
+ * @returns {Promise<boolean>} true when an entry was removed
+ */
+export async function deleteCustomEndpoint(id) {
+  const list = await listSavedEndpoints();
+  const next = list.filter(e => e.id !== id);
+  if (next.length === list.length) return false;
+  await storage().set({ [KEY_SAVED_ENDPOINTS]: next });
+  return true;
+}
+
 export const __testing__ = {
   KEY_PROVIDER_PROFILE,
+  KEY_SAVED_ENDPOINTS,
+  RETIRED_PRESETS,
   _fallbackStorage: fallbackStorage
 };

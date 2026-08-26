@@ -1,4 +1,4 @@
-import { PRESETS } from '../services/ProviderProfile.js';
+import { PRESETS, listSavedEndpoints, saveCustomEndpoint, deleteCustomEndpoint } from '../services/ProviderProfile.js';
 
 export class SettingsTab {
   constructor(sidePanel) {
@@ -51,12 +51,98 @@ export class SettingsTab {
     const presetSelect = document.getElementById('aiProviderPreset');
     const refreshBtn = document.getElementById('aiRefreshModelsBtn');
     const connectBtn = document.getElementById('aiConnectBtn');
+    const deleteBtn = document.getElementById('aiDeleteEndpointBtn');
 
-    presetSelect?.addEventListener('change', () => this.applyPresetToFields(presetSelect.value));
+    presetSelect?.addEventListener('change', () => this.onPresetSelected(presetSelect.value));
     refreshBtn?.addEventListener('click', () => this.refreshModelList());
     connectBtn?.addEventListener('click', () => this.testAndSaveConnection());
+    deleteBtn?.addEventListener('click', () => this.deleteSelectedSavedEndpoint());
 
     this.loadConnectionSettings();
+  }
+
+  /** Populate the preset dropdown: shipped presets + saved custom endpoints. */
+  async populatePresetDropdown(selectedValue) {
+    const select = document.getElementById('aiProviderPreset');
+    if (!select) return;
+    const saved = await listSavedEndpoints();
+
+    select.innerHTML = '';
+    for (const [value, preset] of Object.entries(PRESETS)) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = preset.label;
+      select.appendChild(opt);
+    }
+    for (const entry of saved) {
+      const opt = document.createElement('option');
+      opt.value = `saved:${entry.id}`;
+      opt.textContent = `${entry.name} (custom)`;
+      select.appendChild(opt);
+    }
+    if (selectedValue) select.value = selectedValue;
+    this.updateDeleteVisibility();
+  }
+
+  /** Is the currently selected dropdown entry a saved (deletable) endpoint? */
+  currentSelectionIsSaved() {
+    return document.getElementById('aiProviderPreset')?.value.startsWith('saved:') || false;
+  }
+
+  updateDeleteVisibility() {
+    const btn = document.getElementById('aiDeleteEndpointBtn');
+    if (btn) btn.style.display = this.currentSelectionIsSaved() ? '' : 'none';
+  }
+
+  async onPresetSelected(value) {
+    if (value.startsWith('saved:')) {
+      const id = value.slice(6);
+      const saved = (await listSavedEndpoints()).find(e => e.id === id);
+      if (!saved) { this.updateDeleteVisibility(); return; }
+      document.getElementById('aiBaseUrl').value = saved.baseUrl;
+      document.getElementById('aiApiKey').value = saved.apiKey || '';
+      document.getElementById('aiEmbedModel').value = saved.embedModel || '';
+      if (saved.model) {
+        const select = document.getElementById('aiChatModel');
+        let opt = select.querySelector(`option[value="${CSS.escape(saved.model)}"]`);
+        if (!opt) {
+          opt = document.createElement('option');
+          opt.value = saved.model;
+          opt.textContent = saved.model;
+          select.appendChild(opt);
+        }
+        select.value = saved.model;
+      }
+      this.setStatus(`Loaded saved endpoint “${saved.name}” — Test & Save to activate`, null);
+    } else {
+      this.applyPresetToFields(value);
+    }
+    this.updateDeleteVisibility();
+  }
+
+  /**
+   * Delete the selected saved custom endpoint. Shipped presets are never
+   * deletable; deleting the active saved entry reverts fields to plain Custom.
+   */
+  async deleteSelectedSavedEndpoint() {
+    const value = document.getElementById('aiProviderPreset')?.value;
+    if (!value?.startsWith('saved:')) return;
+    const id = value.slice(6);
+
+    try {
+      const response = await this.sidePanel.sendMessage({
+        kind: 'delete-saved-endpoint',
+        payload: { id },
+        source: 'sidepanel'
+      });
+      if (!response?.success) throw new Error(response?.error || 'Delete failed');
+
+      // Revert form to plain custom, keeping the field values for inspection
+      await this.populatePresetDropdown('custom');
+      this.setStatus('Saved endpoint deleted', true);
+    } catch (error) {
+      this.setStatus(`Delete failed: ${error.message}`, false);
+    }
   }
 
   async loadConnectionSettings() {
@@ -67,9 +153,20 @@ export class SettingsTab {
         source: 'sidepanel'
       });
       const profile = response?.profile;
-      if (!profile) return;
+      if (!profile) {
+        await this.populatePresetDropdown('custom');
+        return;
+      }
 
-      document.getElementById('aiProviderPreset').value = profile.preset || 'custom';
+      // Retired preset (e.g. toolbox) or saved entry? Match by baseUrl+fields.
+      let dropdownValue = profile.preset || 'custom';
+      if (!PRESETS[dropdownValue]) {
+        const saved = await listSavedEndpoints();
+        const match = saved.find(e => e.baseUrl === profile.baseUrl);
+        dropdownValue = match ? `saved:${match.id}` : 'custom';
+      }
+      await this.populatePresetDropdown(dropdownValue);
+
       document.getElementById('aiBaseUrl').value = profile.baseUrl || '';
       document.getElementById('aiApiKey').value = profile.apiKey || '';
       document.getElementById('aiEmbedModel').value = profile.embedModel || '';
@@ -81,9 +178,9 @@ export class SettingsTab {
         select.appendChild(opt);
         select.value = profile.model;
       }
-      // No persistent banner: dot indicator in the header carries connection state.
     } catch (error) {
       console.log('[SettingsTab] No stored provider profile yet:', error.message);
+      await this.populatePresetDropdown('custom');
     }
   }
 
@@ -126,15 +223,36 @@ export class SettingsTab {
   }
 
   async testAndSaveConnection() {
-    const preset = document.getElementById('aiProviderPreset').value;
+    const presetRaw = document.getElementById('aiProviderPreset').value;
     const baseUrl = document.getElementById('aiBaseUrl').value.trim();
     const manual = document.getElementById('aiChatModelManual').value.trim();
     const model = manual || document.getElementById('aiChatModel').value;
 
     if (!baseUrl) { this.setStatus('Base URL is required', false); return; }
 
+    // Saved custom entry selected? Update it in place under its existing name.
+    if (presetRaw.startsWith('saved:')) {
+      const id = presetRaw.slice(6);
+      const saved = (await listSavedEndpoints()).find(e => e.id === id);
+      try {
+        this.setStatus('Testing connection…');
+        await saveCustomEndpoint({
+          id, name: saved?.name || 'Custom',
+          baseUrl,
+          apiKey: document.getElementById('aiApiKey').value.trim(),
+          model,
+          embedModel: document.getElementById('aiEmbedModel').value.trim()
+        });
+        await this.activateProfile({ preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model });
+        return;
+      } catch (error) {
+        this.setStatus(`Save failed: ${error.message}`, false);
+        return;
+      }
+    }
+
     const profile = {
-      preset,
+      preset: presetRaw,
       baseUrl,
       apiKey: document.getElementById('aiApiKey').value.trim(),
       model,
@@ -143,18 +261,38 @@ export class SettingsTab {
 
     try {
       this.setStatus('Testing connection…');
-      const response = await this.sidePanel.sendMessage({
-        kind: 'save-provider-profile',
-        payload: profile,
-        source: 'sidepanel'
-      });
-      if (!response?.success) throw new Error(response?.error || 'Save failed');
 
-      const reachable = response.reachable ? '✓ endpoint reachable' : '⚠ saved but unreachable';
-      this.setStatus(`Saved. ${reachable}`, Boolean(response.reachable));
+      // Custom endpoint with a name given? Save it as a named entry too.
+      const nameInput = document.getElementById('aiSavedName')?.value.trim();
+      const isCustom = presetRaw === 'custom';
+      if (isCustom && nameInput) {
+        await saveCustomEndpoint({
+          name: nameInput,
+          baseUrl,
+          apiKey: profile.apiKey,
+          model,
+          embedModel: profile.embedModel
+        });
+        await this.populatePresetDropdown('custom');
+      }
+
+      await this.activateProfile(profile);
     } catch (error) {
       this.setStatus(`Save failed: ${error.message}`, false);
     }
+  }
+
+  /** Push the profile to the background worker and report reachability. */
+  async activateProfile(profile) {
+    const response = await this.sidePanel.sendMessage({
+      kind: 'save-provider-profile',
+      payload: profile,
+      source: 'sidepanel'
+    });
+    if (!response?.success) throw new Error(response?.error || 'Save failed');
+
+    const reachable = response.reachable ? '✓ endpoint reachable' : '⚠ saved but unreachable';
+    this.setStatus(`Saved. ${reachable}`, Boolean(response.reachable));
   }
 
   setStatus(text, ok) {

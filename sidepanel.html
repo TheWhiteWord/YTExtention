@@ -584,12 +584,24 @@
 
           <div class="yt-shelf-mb-3">
             <label class="yt-shelf-label" for="aiProviderPreset">Provider Preset</label>
-            <select class="yt-shelf-select" id="aiProviderPreset">
-              <option value="toolbox">Toolbox (llama-swap)</option>
-              <option value="ollama">Ollama (local)</option>
-              <option value="lmstudio">LM Studio (local)</option>
-              <option value="custom">Custom endpoint</option>
-            </select>
+            <div style="display:flex; gap:8px;">
+              <select class="yt-shelf-select" id="aiProviderPreset" style="flex:1;">
+                <option value="ollama">Ollama (local)</option>
+                <option value="lmstudio">LM Studio (local)</option>
+                <option value="custom">Custom endpoint</option>
+              </select>
+              <button class="yt-shelf-btn yt-shelf-btn--secondary yt-shelf-btn--sm" id="aiDeleteEndpointBtn"
+                      title="Delete this saved custom endpoint" style="display:none;">🗑</button>
+            </div>
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
+              Saved custom endpoints appear in this list and can be deleted; built-in presets cannot.
+            </div>
+          </div>
+
+          <div class="yt-shelf-mb-3" id="aiSaveNameRow" style="display:none;">
+            <label class="yt-shelf-label" for="aiSavedName">Save as (name)</label>
+            <input type="text" class="yt-shelf-input" id="aiSavedName"
+                   placeholder="e.g. My server" />
           </div>
 
           <div class="yt-shelf-mb-3">

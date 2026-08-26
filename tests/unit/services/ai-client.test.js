@@ -5,8 +5,8 @@
 import { AIClient } from '../../../services/AIClient.js';
 import http from 'node:http';
 
-const TOOLBOX_PROFILE = {
-  preset: 'toolbox',
+const LOCAL_PROFILE = {
+  preset: 'ollama',
   baseUrl: 'http://127.0.0.1:8000',
   apiKey: '',
   model: 'qwen-4b',
@@ -76,7 +76,7 @@ class AIClientTestSuite {
       status: 200,
       json: { choices: [{ message: { role: 'assistant', content: 'HELLO', tool_calls: [{ id: 't1' }] }, finish_reason: 'stop' }] }
     }));
-    const client = this.clientWith(TOOLBOX_PROFILE);
+    const client = this.clientWith(LOCAL_PROFILE);
     const result = await client.chat('qwen-4b', [{ role: 'user', content: 'hi' }], { temperature: 0.4, maxTokens: 100 });
 
     const req = this.lastRequest();
@@ -104,8 +104,8 @@ class AIClientTestSuite {
     // chat-template kwargs); cloud-ish custom preset must NOT
     this.responses.set('chat/completions', () => ({ status: 200, json: { choices: [{ message: { content: 'x' } }] } }));
 
-    const toolbox = this.clientWith(TOOLBOX_PROFILE);
-    await toolbox.chat('m', [], {});
+    const local = this.clientWith(LOCAL_PROFILE);
+    await local.chat('m', [], {});
     this.assert('local preset defaults enable_thinking false',
       this.lastRequest().body.chat_template_kwargs?.enable_thinking === false);
 
@@ -114,7 +114,7 @@ class AIClientTestSuite {
     this.assert('custom preset sends no template kwargs',
       this.lastRequest().body.chat_template_kwargs === undefined);
 
-    const t2 = this.clientWith(TOOLBOX_PROFILE);
+    const t2 = this.clientWith(LOCAL_PROFILE);
     await t2.chat('m', [], { thinkingMode: 'on' });
     this.assert('explicit opt-in enables thinking', this.lastRequest().body.chat_template_kwargs?.enable_thinking === true);
   }
@@ -123,8 +123,8 @@ class AIClientTestSuite {
     // Qwen model on local preset → recommended instruct defaults
     this.responses.set('chat/completions', () => ({ status: 200, json: { choices: [{ message: { content: 'x' } }] } }));
 
-    const toolbox = this.clientWith(TOOLBOX_PROFILE);
-    await toolbox.chat('qwen-4b', [], {});
+    const local = this.clientWith(LOCAL_PROFILE);
+    await local.chat('qwen-4b', [], {});
     let body = this.lastRequest().body;
     this.assert('qwen instruct defaults: temperature 0.7', body.temperature === 0.7);
     this.assert('qwen instruct defaults: top_p 0.8', body.top_p === 0.8);
@@ -132,13 +132,13 @@ class AIClientTestSuite {
     this.assert('qwen instruct defaults: presence_penalty 1.5', body.presence_penalty === 1.5);
 
     // explicit caller value wins over recommendation
-    const t2 = this.clientWith(TOOLBOX_PROFILE);
+    const t2 = this.clientWith(LOCAL_PROFILE);
     await t2.chat('qwen-4b', [], { temperature: 0.2 });
     this.assert('explicit temperature overrides qwen default',
       this.lastRequest().body.temperature === 0.2);
 
     // non-Qwen model gets no sampling defaults
-    const t3 = this.clientWith(TOOLBOX_PROFILE);
+    const t3 = this.clientWith(LOCAL_PROFILE);
     await t3.chat('lexi-8b', [], {});
     body = this.lastRequest().body;
     this.assert('non-qwen model gets no auto sampling', body.temperature === undefined && body.top_k === undefined);
@@ -150,7 +150,7 @@ class AIClientTestSuite {
     this.assert('custom preset sends no sampling defaults', body.temperature === undefined && body.top_k === undefined);
 
     // thinking mode uses thinking table
-    const t4 = this.clientWith(TOOLBOX_PROFILE);
+    const t4 = this.clientWith(LOCAL_PROFILE);
     await t4.chat('qwen-4b', [], { thinkingMode: 'on' });
     body = this.lastRequest().body;
     this.assert('qwen thinking defaults: temperature 1.0', body.temperature === 1.0);
@@ -162,7 +162,7 @@ class AIClientTestSuite {
       status: 200,
       json: { choices: [{ message: { role: 'assistant', content: 'PROMPT-REPLY' } }] }
     }));
-    const client = this.clientWith(TOOLBOX_PROFILE);
+    const client = this.clientWith(LOCAL_PROFILE);
     const result = await client.generate('qwen-4b', 'do thing');
     const req = this.lastRequest();
     this.assert('generate wraps prompt as user message',
@@ -175,7 +175,7 @@ class AIClientTestSuite {
       status: 200,
       json: { object: 'list', data: [{ index: 0, object: 'embedding', embedding: [0.1, 0.2, 0.3] }] }
     }));
-    const client = this.clientWith(TOOLBOX_PROFILE);
+    const client = this.clientWith(LOCAL_PROFILE);
     const result = await client.embeddings('embedding', 'some text');
     const req = this.lastRequest();
 
@@ -195,7 +195,7 @@ class AIClientTestSuite {
 
   async test_emptyEmbeddingRejected() {
     this.responses.set('embeddings', () => ({ status: 200, json: { data: [] } }));
-    const client = this.clientWith(TOOLBOX_PROFILE);
+    const client = this.clientWith(LOCAL_PROFILE);
     let threw = false;
     try { await client.embeddings('embedding', 'text'); } catch (_) { threw = true; }
     this.assert('empty embedding throws', threw);
@@ -206,14 +206,14 @@ class AIClientTestSuite {
       status: 200,
       json: { data: [{ id: 'a' }, { id: 'b' }] }
     }));
-    const client = this.clientWith(TOOLBOX_PROFILE);
+    const client = this.clientWith(LOCAL_PROFILE);
     const result = await client.listModels();
     this.assert('models listed', result.models.length === 2 && result.models[1].id === 'b');
     this.assert('GET used for model list', this.lastRequest().method === 'GET');
   }
 
   async test_isAvailableTrueAndFalse() {
-    const client = this.clientWith(TOOLBOX_PROFILE);
+    const client = this.clientWith(LOCAL_PROFILE);
     this.responses.set('models', () => ({ status: 200, json: { data: [] } }));
     this.assert('isAvailable true on 200', await client.isAvailable() === true);
 
@@ -225,7 +225,7 @@ class AIClientTestSuite {
     // 400 must fail fast (no retry storm)
     let hits = 0;
     this.responses.set('chat/completions', () => { hits++; return { status: 400, json: {} }; });
-    const client = this.clientWith(TOOLBOX_PROFILE);
+    const client = this.clientWith(LOCAL_PROFILE);
     let threw = false;
     try { await client.chat('m', [], { timeout: 2000 }); } catch (_) { threw = true; }
     this.assert('400 throws', threw);
@@ -238,7 +238,7 @@ class AIClientTestSuite {
       hits++;
       return hits < 3 ? { status: 503, json: {} } : { status: 200, json: { choices: [{ message: { content: 'ok-after-retry' } }] } };
     });
-    const client = this.clientWith(TOOLBOX_PROFILE);
+    const client = this.clientWith(LOCAL_PROFILE);
     const result = await client.chat('m', [], { timeout: 5000 });
     this.assert('503 retried then succeeds', result.content === 'ok-after-retry');
     this.assert('recovers within MAX_TRANSIENT_RETRIES+1 attempts', hits === AIClient.MAX_TRANSIENT_RETRIES + 1, `hits=${hits}`);

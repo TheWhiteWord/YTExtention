@@ -49,23 +49,23 @@ class ProviderProfileTestSuite {
 
   async test_saveNormalizesBaseUrl() {
     const stored = await saveActiveProfile({
-      preset: 'toolbox',
-      baseUrl: 'http://127.0.0.1:8000/v1/',
+      preset: 'custom',
+      baseUrl: 'http://192.168.1.50:8000/v1/',
       model: 'lexi-8b'
     });
-    this.assert('trailing slash and /v1 stripped', stored.baseUrl === 'http://127.0.0.1:8000');
+    this.assert('trailing slash and /v1 stripped', stored.baseUrl === 'http://192.168.1.50:8000');
     this.assert('model saved', stored.model === 'lexi-8b');
 
     const reread = await getActiveProfile();
-    this.assert('profile persists across reads', reread.baseUrl === 'http://127.0.0.1:8000');
+    this.assert('profile persists across reads', reread.baseUrl === 'http://192.168.1.50:8000');
   }
 
-  async test_saveRejectsEmptyBaseUrl() {
-    let threw = false;
-    try {
-      await saveActiveProfile({ baseUrl: '   ' });
-    } catch (_) { threw = true; }
-    this.assert('empty baseUrl rejected', threw);
+  async test_saveKeepsBaseUrlWhenOmitted() {
+    // Merging semantics: omitting baseUrl keeps the stored value
+    const before = await getActiveProfile();
+    const after = await saveActiveProfile({ model: 'some-model' });
+    this.assert('omitted baseUrl preserved on merge',
+      after.baseUrl === before.baseUrl && after.model === 'some-model');
   }
 
   async test_unknownPresetCoercedToCustom() {
@@ -79,9 +79,9 @@ class ProviderProfileTestSuite {
     this.assert('preset recorded', stored.preset === 'lmstudio');
 
     // overrides win over preset values
-    const overridden = await applyPreset('toolbox', { model: 'qwen-0.8b' });
-    this.assert('override applied on top of preset', overridden.model === 'qwen-0.8b');
-    this.assert('preset field still toolbox', overridden.preset === 'toolbox');
+    const overridden = await applyPreset('lmstudio', { model: 'qwen-4b' });
+    this.assert('override applied on top of preset', overridden.model === 'qwen-4b');
+    this.assert('preset field still lmstudio', overridden.preset === 'lmstudio');
 
     await applyPreset('ollama'); // restore default-ish state
   }
@@ -93,15 +93,15 @@ class ProviderProfileTestSuite {
       this.assert(`preset '${name}' declares enhancedDetection`,
         typeof preset.enhancedDetection === 'boolean');
     }
-    this.assert('only ollama is enhanced', Object.entries(PRESETS).filter(([, p]) => p.enhancedDetection).map(([n]) => n).join(',') === 'ollama');
+    this.assert('no preset is enhanced (Amendment A)', Object.values(PRESETS).every(p => !p.enhancedDetection));
   }
 
   async test_hasEnhancedDetectionFollowsPreset() {
-    await applyPreset('ollama');
-    this.assert('ollama preset → detection on', await hasEnhancedDetection() === true);
-    await applyPreset('toolbox');
-    this.assert('toolbox preset → detection off', await hasEnhancedDetection() === false);
-    await applyPreset('ollama'); // restore
+    // Amendment A: auto-detection removed — no preset is enhanced
+    for (const name of Object.keys(PRESETS)) {
+      await applyPreset(name);
+      this.assert(`preset '${name}' → detection off`, await hasEnhancedDetection() === false);
+    }
   }
 
   async test_corruptStorageFallsBackToDefault() {
@@ -131,7 +131,7 @@ class ProviderProfileTestSuite {
     const tests = [
       () => this.test_defaultProfileMatchesLegacyOllama(),
       () => this.test_saveNormalizesBaseUrl(),
-      () => this.test_saveRejectsEmptyBaseUrl(),
+      () => this.test_saveKeepsBaseUrlWhenOmitted(),
       () => this.test_unknownPresetCoercedToCustom(),
       () => this.test_applyPresetSeedsFields(),
       () => this.test_allPresetsHaveRequiredShape(),
