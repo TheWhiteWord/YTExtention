@@ -366,7 +366,6 @@ export class EmbeddingStore {
         videoId: video.videoEntryId,  // Use videoEntryId (internal UUID) not youtubeId
         videoTitle: video.title,
         channelTitle: video.channelTitle,
-        description: video.description,
         summary: video.summary || video.aiInsights?.summary,
         summaryText: video.summaryText,
         score

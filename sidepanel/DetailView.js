@@ -504,7 +504,6 @@ export class DetailView {
           youtubeId: video.youtubeId,
           title: video.title,
           channelTitle: video.channelTitle,
-          description: video.description || '',
           publishedAt: video.publishedAt,
           durationSeconds: video.durationSeconds,
           thumbnailUrl: video.thumbnailUrl,
