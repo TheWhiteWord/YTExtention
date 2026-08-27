@@ -222,6 +222,45 @@ class RegenerateAIFieldTestSuite {
     assert.strictEqual(regenUsed, false, 'feedback-aware prompt must NOT be used when no feedback');
   }
 
+  // Initial "AI guidance (optional)" field (userContext.naturalInput) must reach the SUMMARY
+  // generation only — never the category/tags prompts. Drives the real generate-preview-insights
+  // handler via handleMessage with stubbed deps.
+  async testInitialGuidanceReachesSummaryOnly() {
+    const bg = this.makeInstance();
+    // The generate-preview-insights handler calls chrome.runtime.sendMessage for progress;
+    // stub it so the handler runs under Node.
+    const prevChrome = globalThis.chrome;
+    globalThis.chrome = { runtime: { sendMessage: async () => ({}) } };
+    let summaryOpts = null;
+    let categoryArgs = null;
+    let tagsArgs = null;
+    bg.getOllamaModels = async () => ['m'];
+    bg._fetchTranscriptFromTab = async () => [{ text: 't' }];
+    bg.summarizer.generateSummary = async (vd, opts) => { summaryOpts = opts; return { summary: 'S', summaryConfidence: 0.9 }; };
+    bg.promptTemplates.generateCategoryPrompt = (vd, ctx) => { categoryArgs = ctx; return 'cat'; };
+    bg.promptTemplates.generateTagsPrompt = (vd, ctx) => { tagsArgs = ctx; return 'tags'; };
+    bg.promptTemplates.parseCategoryResponse = () => 'Programming';
+    bg.promptTemplates.parseTagsResponse = () => ['js'];
+    bg.aiClient.generate = async () => ({ content: 'ok' });
+    bg.summarizer.model = 'test-model';
+
+    let resolved = null;
+    await bg.handleMessage(
+      { kind: 'generate-preview-insights', payload: { videoMetadata: { youtubeId: 'y1', title: 'T' }, userContext: { naturalInput: 'focus on technical details' } } },
+      {},
+      (r) => { resolved = r; }
+    );
+
+    assert.ok(resolved && resolved.success, 'handler should succeed');
+    assert.ok(summaryOpts, 'generateSummary should have been called');
+    assert.strictEqual(summaryOpts.feedback, 'focus on technical details', 'initial guidance must reach summary as feedback');
+    assert.ok(categoryArgs, 'category prompt should be built');
+    assert.strictEqual(categoryArgs.feedback, undefined, 'category prompt must NOT receive guidance');
+    assert.ok(tagsArgs, 'tags prompt should be built');
+    assert.strictEqual(tagsArgs.feedback, undefined, 'tags prompt must NOT receive guidance');
+    globalThis.chrome = prevChrome;
+  }
+
   async runAllTests() {
     console.log('🔬 Testing: regenerateAIField handler (background.js)');
     await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () => this.testSummaryRegenCallsUpdate());
@@ -239,6 +278,7 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('feedback reaches tags regeneration prompt', () => this.testFeedbackReachesTagsPrompt());
     await this.runTest('feedback reaches summary refinement', () => this.testFeedbackReachesSummaryRefinement());
     await this.runTest('no feedback uses standard prompts (no regen path)', () => this.testNoFeedbackUsesStandardPrompts());
+    await this.runTest('initial AI guidance reaches summary only (not category/tags)', () => this.testInitialGuidanceReachesSummaryOnly());
     return this.getSummary();
   }
 
