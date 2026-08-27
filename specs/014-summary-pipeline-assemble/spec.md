@@ -1,0 +1,114 @@
+# Spec 014 — Summary pipeline: assemble, don't re-summarize (+ final-call context cap)
+
+**Status:** Draft (PRIORITY over embedding — user decision 2026-08-27)
+**Branch (proposed):** `014-summary-pipeline-assemble` (cut from `main` after 013 merges)
+**Parent:** 013 (transcript-only summary established; regenerate path built). 014 fixes the
+*quality* of the summary the pipeline already produces.
+
+## Context — confirmed from code read (services/Summarizer.js, 2026-08-27)
+
+The user reports final summaries are poor quality / sometimes "overwhelm the model." Investigation
+of the actual LLM calls confirms the design logic is flawed. Two-stage pipeline:
+
+- **Stage 1 — per-section summaries** (`_summarizeChunk` 404, `_summarizeChapter` 358): each ~4KB
+  chunk (or chapter) gets a "Detailed Summary" prompt (lines 500-513), asking for 4-30 sentences.
+  This is a SUMMARY of raw transcript.
+- **Stage 2 — final synthesis** (`_synthesizeFinalSummary` 425-478): concatenates ALL stage-1
+  summaries (`combinedText`) and sends ONE prompt telling the model to "Synthesize these N section
+  summaries into a unified, comprehensive video summary" with length guidance up to `65-85 sentences`.
+
+User's hypothesis (verified correct): the final prompt should ASSEMBLE the previous summaries, not
+re-summarize them — summarizing summaries compresses further instead of making the summary more
+complete. The code confirms this and adds two more defects.
+
+## Confirmed defects (with line evidence)
+
+**Defect 1 — final prompt re-summarizes instead of assembling.**
+`_synthesizeFinalSummary` line 461: `Create a DETAILED summary that: - Covers ALL major topics...
+- Preserves specific details...`. This is a summarization instruction on already-summarized text.
+Stage-1 outputs are already condensed ~10×; the final pass condenses them AGAIN. Result: reduction,
+not completeness. The "comprehensive" target length fights a model told to summarize summarized
+input. Fix: final call must INTEGRATE/ASSEMBLE section summaries (treat each as authoritative content
+to include), not re-condense.
+
+**Defect 2 — final call can overflow context (the "overwhelm" symptom).**
+- `_callOllama` uses a FIXED `maxTokens: 12000` (line 565) for every call, including the final.
+- The final prompt concatenates ALL section summaries as one monolithic `combinedText` (line 426-429).
+  There is NO second-level chunking / map-reduce at the top level. For a long video (many sections),
+  `combinedText` + 65-85-sentence output can exceed the model's context → truncation/garbling. This
+  is the "sometimes overwhelming the model / poor quality" failure. Fix: cap the final input; if it
+  exceeds a budget, split section summaries into groups, synthesize each group, then assemble
+  (map-reduce), instead of one 12000-token monolith.
+
+**Defect 3 — stage-1 input is silently truncated (early info loss).**
+`_summarizeChunk` line 409 and `_summarizeChapter` line 361 both do `text.slice(0, 2000)` — the chunk
+text is truncated to 2000 chars before summarization, even though chunks are up to 4000 chars
+(`maxTokensPerChunk = 1000` → 4000 chars, line 28). So stage 1 drops ~half the chunk content, and
+the loss is permanent before it reaches the final call. Fix: stop truncating; summarize the full
+chunk (or raise the slice to match chunk size).
+
+**Defect 4 — chapter structure lost by the final call.**
+`summarizeByChapters` (104) produces ordered chapter summaries, but `_synthesizeFinalSummary` receives
+only the flattened `combinedText` (line 426-429) — chapter titles/order are NOT passed to the final
+prompt. So chapter-aware input collapses to a flat list at the final stage, losing narrative order.
+Fix: pass chapter title + order with each section summary into the final assembly prompt.
+
+## Variable attachment per summary type (what the user asked to investigate)
+
+| Type | Prompt carries | Source |
+|------|----------------|--------|
+| chunk (`_summarizeChunk` 404) | `Context: {timestamp or "Part of: <title>"}` + `Content` (TRUNCATED 2000) | 405-410 |
+| chapter (`_summarizeChapter` 358) | `Chapter: <title>` + `Content` (TRUNCATED 2000) | 360-362 |
+| within-chapter sub-chunk (`_chunkWithinBoundary` 251 → `_synthesizeChapterSummary` 380) | hardcoded "Synthesize these chunk summaries into a coherent chapter summary (3-5 sentences)" — correctly says "synthesize", but the result is re-summarized again at the final stage | 380-386 |
+| final (`_synthesizeFinalSummary` 425) | NO chapter structure; flat `combinedText` of all summaries; length guidance 10-85 sentences | 455-473 |
+
+Note the within-chapter synthesizer (380) already uses assemble-language ("Synthesize these chunk
+summaries"), but then `_synthesizeFinalSummary` re-summarizes its output — so the good instinct is
+undone at the top level.
+
+## Fix direction (agreed)
+
+1. **Final call = assemble, not summarize.** Rewrite `_synthesizeFinalSummary` to instruct: "You are
+   given N section summaries (in order, with chapter labels). Produce ONE coherent video summary that
+   INTEGRATES them — preserve their facts, examples, structure, and order; do not re-condense; treat
+   each section summary as authoritative content to include." Drop "covers all major topics / preserve
+   specific details" summarize-language.
+2. **Cap/segment the final input.** If `combinedText` exceeds a token budget, do a second map-reduce
+   (group section summaries → synthesize each group → assemble) instead of one 12000-token monolith.
+   Consider raising the final `maxTokens` and guarding input length.
+3. **Stop truncating stage-1 input at 2000** — summarize the full chunk (align slice with chunk size).
+4. **Preserve chapter structure into the final call** (pass chapter title + order per section summary)
+   so assembly keeps narrative order.
+5. Keep `_callOllama` non-blocking / error-tolerant (consistent with 013 embedding handling).
+
+## Acceptance (for 014)
+
+1. Final summary preserves the content of all stage-1 section summaries (no further ~10× compression
+   at the final stage) — verifiable by comparing section-summary token/info content vs final.
+2. Long videos (many sections) no longer overflow the final call — final input is capped / map-reduced.
+3. Stage-1 summaries cover the full chunk (no 2000-char silent truncation).
+4. Chapter titles/order survive into the final assembly.
+5. No regression to 013 (transcript-only; no title/description fallback).
+
+## Embedding (DEFERRED → becomes Spec 015, not opened yet)
+
+The embedding work the user previously scoped is rolled into the next branch. Preserved findings:
+
+- **When embeddings fire (confirmed):** only at save (gated on `aiInsights.summary`,
+  `background.js:1304`) + `processVideoWithAI` (1700); transcript-chunk embedding at save-transcript
+  time (1460). Three levels: summary / sections / chunks via `EmbeddingService.generateMultiLevelEmbeddings`.
+- **Preview never persists embeddings (correct, preserve):** preview generate/regenerate updates
+  display only; `PreviewModal._handleRegenerate` blocks pre-save (`'video entry not saved yet'`).
+- **regenerateAIField (013 P4) does NOT re-embed** → summary-regenerate leaves `sections[].embedding` stale.
+- **OPEN bug:** embeddings "not working" end-to-end. Investigate at 015 start: (a) embedding endpoint/
+  model resolution under 010 single-endpoint model — `generateMultiLevelEmbeddings` may need its own
+  model separate from `resolveTaskModel`; (b) `EmbeddingStore` / `transcriptChunkRepo.updateEmbedding`
+  write succeeds + dimension matches `semanticSearch`/`ContextSelector`; (c) the 1304 summary-gate skips
+  embeddings on offline saves; (d) consumer/search actually reads `sections[].embedding` +
+  `transcriptChunk.embedding`. Reproduce with a real endpoint + summarized video first.
+- **Agreed solution for regenerate (015):** regenerate-summary re-embeds ONLY summary/section levels
+  via `generateMultiLevelEmbeddings({ summary, sections, transcriptChunks: [] })`, non-blocking, no
+  chunk re-embed. Honors "don't re-run the whole embedding process on regenerate."
+
+**Sequence:** finish 014 (summary quality) → then cut `015-embedding` from the 014-merged `main`,
+starting from the notes above. Do NOT open 015 yet.
