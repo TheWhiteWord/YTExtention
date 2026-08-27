@@ -237,7 +237,6 @@ export class SaveTab {
         youtubeId: this.videoData.youtubeId,
         title: this.videoData.title,
         channelTitle: this.videoData.channelTitle,
-        description: this.videoData.description || '',
         publishedAt: this.videoData.publishedAt,
         durationSeconds: this.videoData.durationSeconds,
         thumbnailUrl: this.videoData.thumbnailUrl,
@@ -369,7 +368,6 @@ export class SaveTab {
           youtubeId: sourceData.youtubeId,
           title: sourceData.title,
           channelTitle: sourceData.channelTitle,
-          description: sourceData.description,
           publishedAt: sourceData.publishedAt,
           durationSeconds: sourceData.durationSeconds,
           thumbnailUrl: sourceData.thumbnailUrl,
@@ -659,8 +657,7 @@ export class SaveTab {
         kind: 'generate-insights',
         payload: {
           videoId: this.videoData.youtubeId,
-          title: this.videoData.title,
-          description: this.videoData.description
+          title: this.videoData.title
         }
       });
 
