@@ -1335,7 +1335,6 @@ class YouTubeExtractor {
     if (!ExtractionHelpers.hasValidPlayerResponse(data)) {
       console.warn('[Priority 2] No videoDetails in player response');
       return {
-        description: '',
         durationSeconds: 0,
         publishedAt: null,
         channelId: null
@@ -1347,9 +1346,6 @@ class YouTubeExtractor {
     
     // Extract Priority 2 fields using validated JSON paths
     const priority2 = {
-      // CRITICAL: Use microformat description (full text), NOT videoDetails.shortDescription (truncated)
-      description: microformat?.description?.simpleText || '',
-      
       // Duration in seconds (convert string to number)
       durationSeconds: parseInt(videoDetails.lengthSeconds) || 0,
       
@@ -1435,7 +1431,6 @@ class YouTubeExtractor {
       thumbnailUrl: ExtractionHelpers.normalizeThumbnailUrl(ExtractionHelpers.getMetaContent('og:image')) || 
                     ExtractionHelpers.normalizeThumbnailUrl(ExtractionHelpers.getMetaContent('twitter:image')) || 
                     ExtractionHelpers.buildThumbnailUrl(videoId),
-      description: ExtractionHelpers.getMetaContent('og:description') || ExtractionHelpers.getMetaContent('twitter:description') || '',
       publishedAt: ExtractionHelpers.getMetaContent('datePublished') || null,
       
       // Fields unavailable in meta tags (will be null)
@@ -1496,7 +1491,6 @@ class YouTubeExtractor {
       thumbnailUrl: ExtractionHelpers.normalizeThumbnailUrl(videoElement?.poster) || ExtractionHelpers.buildThumbnailUrl(videoId),
       
       // FR-013: Description NOT extracted from DOM (causes pollution)
-      description: '',
       
       // Duration from video element
       durationSeconds: videoElement ? Math.floor(videoElement.duration) : 0,
