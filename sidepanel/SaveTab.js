@@ -411,6 +411,7 @@ export class SaveTab {
 
       // Prepare save payload
       const saveData = {
+        videoEntryId: this.currentVideoEntryId || null, // Set when updating an existing entry (banner path)
         metadata: {
           youtubeId: sourceData.youtubeId,
           title: sourceData.title,

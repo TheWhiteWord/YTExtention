@@ -215,11 +215,18 @@ class VideoEntryRepository extends BaseRepository {
     return this._executeWithRetry('create', async () => {
       const db = await this.getDatabase();
       
-      // Check for existing entry with same YouTube ID (deduplication)
-      const existing = await this.findByYoutubeId(input.youtubeId);
-      if (existing) {
+      // Check for existing entry with same YouTube ID (deduplication).
+      // If an explicit videoEntryId is supplied, this is an INTENTIONAL update (Save-over-existing /
+      // "Update Video") — skip the duplicate guard and let the upsert below overwrite that specific
+      // entry. The guard still throws for accidental no-id duplicates (prevents silent dupes).
+      const existingByYoutube = await this.findByYoutubeId(input.youtubeId);
+      if (existingByYoutube && !input.videoEntryId) {
         throw new Error(`Video with YouTube ID ${input.youtubeId} already exists`);
       }
+      // For an explicit update, load the target entry so immutable/aux fields are preserved on overwrite.
+      const existingEntry = input.videoEntryId
+        ? await this.findById(input.videoEntryId)
+        : (existingByYoutube || null);
 
       const now = new Date().toISOString();
       
@@ -280,7 +287,7 @@ class VideoEntryRepository extends BaseRepository {
       }
       
       const videoEntry = {
-        videoEntryId: this.generateId(),
+        videoEntryId: input.videoEntryId || this.generateId(),
         youtubeId: input.youtubeId,
         canonicalUrl: input.canonicalUrl,
         title: input.title,
@@ -365,6 +372,23 @@ class VideoEntryRepository extends BaseRepository {
         updatedAt: now
       };
 
+      // Preserve immutable / user-owned fields when this is an update (explicit videoEntryId).
+      // Without this, an upsert would wipe watch progress, connections, edit history, and createdAt.
+      if (existingEntry) {
+        videoEntry.watchStatus = existingEntry.watchStatus ?? videoEntry.watchStatus;
+        videoEntry.watchPercent = existingEntry.watchPercent ?? videoEntry.watchPercent;
+        videoEntry.lastWatchedAt = existingEntry.lastWatchedAt ?? videoEntry.lastWatchedAt;
+        videoEntry.createdAt = existingEntry.createdAt ?? videoEntry.createdAt;
+        videoEntry.insightBundleId = existingEntry.insightBundleId ?? null;
+        videoEntry.bookmarked = (input.bookmarked !== undefined)
+          ? input.bookmarked
+          : (existingEntry.bookmarked ?? videoEntry.bookmarked);
+        videoEntry.connections = existingEntry.connections ?? videoEntry.connections;
+        videoEntry.uiMetadata = {
+          ...(existingEntry.uiMetadata || {}),
+          editHistory: existingEntry.uiMetadata?.editHistory || []
+        };
+      }
       try {
         await db.put('videoEntries', videoEntry);
         console.log('✅ Enhanced video entry created:', videoEntry.title);
