@@ -372,6 +372,25 @@ export class SaveTab {
         findConnections: this.elements.saveAiConnections?.checked || false
       };
 
+      // Resolve transcript: prefer what we already have (post-analysis store or modal data),
+      // but if it's missing — e.g. this.videoData was replaced by a re-extraction on SPA nav —
+      // fetch it from the active tab so it still reaches storage (Spec 013: transcript → storage).
+      let transcript = this.videoData?.transcript || sourceData.transcript || null;
+      if (!transcript && sourceData.youtubeId) {
+        try {
+          const txResp = await this.sidePanel.sendMessage({
+            kind: 'get-transcript',
+            payload: { youtubeId: sourceData.youtubeId }
+          });
+          if (txResp && txResp.success && txResp.transcript) {
+            transcript = txResp.transcript;
+            this.videoData.transcript = transcript; // cache for any later use
+          }
+        } catch (txErr) {
+          console.warn('⚠️ Could not fetch transcript at save time:', txErr.message);
+        }
+      }
+
       // Prepare save payload
       const saveData = {
         metadata: {
@@ -382,7 +401,7 @@ export class SaveTab {
           durationSeconds: sourceData.durationSeconds,
           thumbnailUrl: sourceData.thumbnailUrl,
           canonicalUrl: sourceData.canonicalUrl,
-          transcript: sourceData.transcript || this.videoData?.transcript // Ensure transcript is passed
+          transcript: transcript || null
         },
         collection: data.collections[0], // Primary collection
         collections: data.collections,

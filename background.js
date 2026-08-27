@@ -780,6 +780,19 @@ export class YouTubeCollectionsBackground {
           break;
         }
 
+        case 'get-transcript': {
+          // Return the active tab's transcript segments so the sidepanel can persist them at
+          // save time even if its local videoData was replaced by a re-extraction (SPA nav).
+          const { youtubeId } = message.payload || {};
+          if (!youtubeId) {
+            sendResponse({ success: false, error: 'Missing youtubeId' });
+            break;
+          }
+          const transcript = await this._fetchTranscriptFromTab(youtubeId);
+          sendResponse({ success: !!transcript, transcript });
+          break;
+        }
+
         case 'regenerate-ai-field': {
           // Delegate to the extracted, unit-testable method.
           try {
