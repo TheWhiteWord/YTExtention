@@ -913,12 +913,8 @@ class SidePanelInterface {
                       document.querySelector('ytd-channel-name a');
             return c?.textContent?.trim() || 'Unknown Channel';
           };
-          const getDescription = () => {
-            if (vd?.shortDescription != null) return vd.shortDescription;
-            const d = document.querySelector('#description-text') ||
-                      document.querySelector('#description-inline-expander');
-            return d?.textContent?.trim() || '';
-          };
+          // NOTE (Spec 012): getDescription() removed. YouTube descriptions are
+          // promo/SEO noise; not extracted, stored, or used anywhere.
           const getThumbnail = () => {
             if (!urlId) return '';
             return `https://i.ytimg.com/vi/${urlId}/hqdefault.jpg`;
@@ -948,7 +944,6 @@ class SidePanelInterface {
           return {
             title: getTitle(),
             channelTitle: getChannel(),
-            description: getDescription(),
             thumbnailUrl: getThumbnail(),
             durationSeconds: getDuration(),
             publishedAt: getPublishedAt(),

@@ -313,39 +313,9 @@ class YouTubeWatcher {
         'ytd-channel-name a'
       );
       
-      // Try multiple selectors for description
-      // CRITICAL: YouTube collapses descriptions, so we need to either:
-      // 1. Click the "Show more" button to expand it
-      // 2. Find the container that has the full text in its attributes
-      const descSelectors = [
-        // Try to get the expandable container first (has full text)
-        'ytd-expandable-video-description-body-renderer',
-        'ytd-text-inline-expander#description-inline-expander',
-        '#description-inline-expander',
-        
-        // Try the attributed string containers
-        '#description-inline-expander yt-attributed-string',
-        'ytd-text-inline-expander yt-attributed-string',
-        'yt-attributed-string.ytd-text-inline-expander',
-        
-        // Fallback to older selectors
-        '#description-inline-expander yt-attributed-string span',
-        'ytd-text-inline-expander yt-attributed-string span',
-        '#description-text',
-        '#meta-contents #description',
-        '.content.ytd-video-secondary-info-renderer',
-        'yt-formatted-string.ytd-text-inline-expander',
-        '#description.ytd-watch-metadata'
-      ];
-      
-      let descElement = null;
-      let foundSelector = '';
-      
-      // NOTE: Full description comes from metadata (microformat), so no need to expand
-      // This is just a fallback extraction - DON'T use DOM, it's polluted with UI elements
-      // Return empty description and let YouTubeExtractor handle it properly
-      
-      const description = ''; // Disabled - DOM extraction includes UI junk
+      // NOTE (Spec 012): description is no longer extracted. YouTube
+      // descriptions are promo/SEO noise and must not feed storage or the
+      // summarizer. Removed the dead selector block that sourced it.
       
       if (!titleElement) {
         console.log('⚠️ Video title not found - selectors:', {
@@ -366,7 +336,6 @@ class YouTubeWatcher {
             youtubeId: this.videoId,
             title: pageTitle,
             channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
-            description: description || '',
             canonicalUrl: window.location.href,
             thumbnailUrl: this.getThumbnailUrl(),
             durationSeconds: this.getVideoDuration(),
@@ -392,7 +361,6 @@ class YouTubeWatcher {
         youtubeId: this.videoId,
         title: titleElement.textContent?.trim() || document.title.replace(' - YouTube', ''),
         channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
-        description: description || '',
         canonicalUrl: window.location.href,
         thumbnailUrl: this.getThumbnailUrl(),
         durationSeconds: this.getVideoDuration(),
@@ -403,13 +371,7 @@ class YouTubeWatcher {
       console.log('✅ Metadata extracted:', {
         title: metadata.title.substring(0, 50) + '...',
         channel: metadata.channelTitle,
-        duration: metadata.durationSeconds + 's',
-        hasDescription: !!metadata.description,
-        descriptionLength: metadata.description.length,
-        descriptionPreview: metadata.description.substring(0, 100),
-        descElementFound: !!descElement,
-        descElementTag: descElement?.tagName || 'none',
-        descElementSelector: descElement?.className || descElement?.id || 'no-id-or-class'
+        duration: metadata.durationSeconds + 's'
       });
       
       return metadata;

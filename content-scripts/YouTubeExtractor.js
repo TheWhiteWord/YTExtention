@@ -326,11 +326,11 @@ class YouTubeExtractor {
                      'Unknown Channel',
         
         channelId: initialData?.channelId || metaData?.channelId,
-        
-        description: initialData?.description ||   // Priority 1: Full description from ytInitialPlayerResponse
-                    metaData?.description ||       // Priority 2: Description from meta tags
-                    '',                            // Priority 3: Empty (DOM extraction disabled - too polluted)
-        
+
+        // description: intentionally NOT extracted (Spec 012). YouTube
+        // descriptions are promo/SEO noise and must not feed storage or the
+        // summarizer's transcript fallback.
+
         publishedAt: initialData?.publishedAt || 
                     metaData?.publishedAt || 
                     new Date().toISOString(),
