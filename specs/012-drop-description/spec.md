@@ -45,14 +45,29 @@ that is a collection, not a video, and stays.
   `test-scenario-7-method-fallback.js`, `extraction-helpers.test.js` (if any)
 - Docs: `tests/manual/*.md`, `tests/fixtures/README.md` (informational — trim)
 
-## Acceptance
+## Status: COMPLETE (local, push gated on browser OK)
 
-- `npm run test` EXIT=0; no test asserts `description`/`filteredDescription` on a video.
-- `grep -rn "description" <source>` returns only `collection.description` (background.js:1924) and comments.
-- A video saved with no transcript yields `aiInsights.summary = null`, never a promo-derived summary.
-- Similarity/search run on title + tags + transcript embed only.
+All phases committed on `012-drop-description`. Final grep: **zero** `video.description` /
+`filteredDescription` reads remain in active source or tests (archive/ + `Category.description`
+intentionally kept — collection, not video). `npm run test` → 12 suites, no description regression.
 
-## Verification gate
+### Commits (local, branch `012-drop-description` off `main` @ `31f0a0a`)
+- P1 stop extracting description (content.js, YouTubeExtractor.js, sidepanel.js)
+- P2 drop description/filteredDescription from VideoEntry storage
+- P3 drop description from SimilarityMatcher + search (renormalized weights 0.5/0.25/0.25)
+- P4 summarizer transcript-only, no fallback (throws without transcript)
+- P5 remove description from AI prompt + dead fallback logs
+- P6 retire DescriptionFilter service (dead code) + its 2 test files
+- P7+P8 remove description from tests/docs + all residual consumers (DetailView, VideoEntryRepository search, ConnectionDiscovery, PromptTemplates, AIConfiguration, EmbeddingStore, PipelineOrchestrator, AnalysisPipeline, Summarizer)
+- P8b fix last two live reads (DetailView metadata, EmbeddingStore result)
+- P9 final test alignment (no-transcript rejects; drop description fixtures)
 
-Each phase committed locally; full `npm run test` green before browser handover.
-Push to `main` only after user browser-confirms (standing rule).
+### Acceptance check
+- [x] No scraping of description/shortDescription
+- [x] No storage of description/filteredDescription (columns removed from VideoEntryRepository)
+- [x] No summarizer fallback — transcript-only, throws otherwise
+- [x] No description in similarity/search/AI prompts
+- [x] DescriptionFilter deleted
+- [x] npm run test green (12 suites)
+- [ ] Browser confirm: save a video with no transcript → no summary, panel shows title/thumbnail only; saved entry has no description field
+
