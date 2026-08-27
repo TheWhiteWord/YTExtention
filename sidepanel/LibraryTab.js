@@ -109,8 +109,7 @@ export class LibraryTab {
     if (searchQuery) {
       filteredVideos = filteredVideos.filter(v => 
         v.title?.toLowerCase().includes(searchQuery) ||
-        v.channelTitle?.toLowerCase().includes(searchQuery) ||
-        v.description?.toLowerCase().includes(searchQuery)
+        v.channelTitle?.toLowerCase().includes(searchQuery)
       );
     }
 

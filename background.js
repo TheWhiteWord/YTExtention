@@ -1851,7 +1851,6 @@ Format your response clearly.`;
       const results = allVideos.filter(video => 
         video.title.toLowerCase().includes(queryLower) ||
         video.channelTitle.toLowerCase().includes(queryLower) ||
-        video.description.toLowerCase().includes(queryLower) ||
         video.tags.some(tag => tag.toLowerCase().includes(queryLower))
       );
 

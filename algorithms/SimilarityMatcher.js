@@ -150,37 +150,31 @@ class ThematicSimilarityStrategy extends SimilarityStrategy {
     if (titleSimilarity > 0.1) {
       factors.push('title-similarity');
       evidence.push(`Title similarity: ${Math.round(titleSimilarity * 100)}%`);
-      totalScore += titleSimilarity * 0.4;
+      totalScore += titleSimilarity * 0.5;
     }
-    weights += 0.4;
+    weights += 0.5;
 
-    // Description similarity (weight: 0.3)
-    if (sourceVideo.description && targetVideo.description) {
-      const descSimilarity = this.calculateJaccardSimilarity(sourceVideo.description, targetVideo.description);
-      if (descSimilarity > 0.05) {
-        factors.push('description-similarity');
-        evidence.push(`Description similarity: ${Math.round(descSimilarity * 100)}%`);
-        totalScore += descSimilarity * 0.3;
-      }
-      weights += 0.3;
-    }
+    // Description similarity removed (Spec 012): video descriptions are
+    // promo/SEO noise and no longer stored, so they can't contribute. The
+    // remaining weights are renormalized to sum to 1.0 (title 0.5, tag 0.25,
+    // channel 0.25) — see finalScore normalization below.
 
-    // Tag overlap (weight: 0.2)
+    // Tag overlap (weight: 0.25)
     const tagOverlap = this.calculateTagOverlap(sourceVideo.tags || [], targetVideo.tags || []);
     if (tagOverlap > 0) {
       factors.push('tag-overlap');
       evidence.push(`${tagOverlap} shared tags`);
-      totalScore += Math.min(tagOverlap / 5, 1) * 0.2; // Normalize to max 5 tags
+      totalScore += Math.min(tagOverlap / 5, 1) * 0.25; // Normalize to max 5 tags
     }
-    weights += 0.2;
+    weights += 0.25;
 
     // Channel similarity bonus (weight: 0.1)
     if (sourceVideo.channelTitle === targetVideo.channelTitle) {
       factors.push('same-channel');
       evidence.push(`Same creator: ${sourceVideo.channelTitle}`);
-      totalScore += 0.1;
+      totalScore += 0.25;
     }
-    weights += 0.1;
+    weights += 0.25;
 
     const finalScore = weights > 0 ? totalScore / weights : 0;
     const confidence = this.calculateConfidence(factors, evidence);
@@ -206,8 +200,8 @@ class ThematicSimilarityStrategy extends SimilarityStrategy {
   }
 
   extractCommonThemes(video1, video2) {
-    const text1 = `${video1.title} ${video1.description || ''}`.toLowerCase();
-    const text2 = `${video2.title} ${video2.description || ''}`.toLowerCase();
+    const text1 = `${video1.title}`.toLowerCase();
+    const text2 = `${video2.title}`.toLowerCase();
     
     // Simple keyword extraction
     const keywords1 = new Set(text1.split(/\s+/).filter(word => word.length > 4));
@@ -392,8 +386,8 @@ class ComplementarySimilarityStrategy extends SimilarityStrategy {
 
     // Different perspectives on same topic
     const topicalSimilarity = this.calculateJaccardSimilarity(
-      video1.title + ' ' + (video1.description || ''),
-      video2.title + ' ' + (video2.description || '')
+      video1.title,
+      video2.title
     );
 
     if (topicalSimilarity > 0.3) {
@@ -432,8 +426,8 @@ class ComplementarySimilarityStrategy extends SimilarityStrategy {
   identifyDifferentApproaches(video1, video2) {
     const approaches = [];
     
-    const approaches1 = this.extractApproachKeywords(video1.title + ' ' + (video1.description || ''));
-    const approaches2 = this.extractApproachKeywords(video2.title + ' ' + (video2.description || ''));
+    const approaches1 = this.extractApproachKeywords(video1.title);
+    const approaches2 = this.extractApproachKeywords(video2.title);
     
     const uniqueApproaches1 = approaches1.filter(a => !approaches2.includes(a));
     const uniqueApproaches2 = approaches2.filter(a => !approaches1.includes(a));
@@ -463,7 +457,7 @@ class ComplementarySimilarityStrategy extends SimilarityStrategy {
     };
 
     const getLevel = (video) => {
-      const text = (video.title + ' ' + (video.description || '')).toLowerCase();
+      const text = (video.title).toLowerCase();
       if (levelKeywords.advanced.some(k => text.includes(k))) return 'advanced';
       if (levelKeywords.intermediate.some(k => text.includes(k))) return 'intermediate';
       if (levelKeywords.beginner.some(k => text.includes(k))) return 'beginner';
@@ -490,7 +484,7 @@ class ComplementarySimilarityStrategy extends SimilarityStrategy {
     };
 
     const getFormat = (video) => {
-      const text = (video.title + ' ' + (video.description || '')).toLowerCase();
+      const text = (video.title).toLowerCase();
       const theoreticalScore = formatKeywords.theoretical.reduce((score, keyword) => 
         score + (text.includes(keyword) ? 1 : 0), 0);
       const practicalScore = formatKeywords.practical.reduce((score, keyword) => 
