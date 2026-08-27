@@ -674,19 +674,63 @@ class YouTubeCollectionsBackground {
           console.log(`💬 User feedback: ${feedback || '(none)'}`);
 
           try {
-            // Call VideoEntryRepository.regenerateAIInsights
-            const updatedEntry = await this.videoRepo.regenerateAIInsights(
-              videoEntryId,
-              field,
-              feedback || null
-            );
+            const entry = await this.videoRepo.findById(videoEntryId);
+            if (!entry) {
+              throw new Error(`Video entry ${videoEntryId} not found`);
+            }
+
+            let partialInsights = {};
+
+            if (field === 'summary') {
+              // Transcript-only summary (never title-only). Throws on no transcript.
+              const summaryResult = await this.summarizer.generateSummary(
+                {
+                  ...entry,
+                  transcript: entry.transcript,
+                  chapters: entry.chapters
+                },
+                { feedback: feedback || null }
+              );
+              partialInsights = {
+                summary: summaryResult.summary,
+                summaryConfidence: summaryResult.summaryConfidence,
+                processingStatus: 'complete'
+              };
+            } else if (field === 'category') {
+              const existingCategories = (await this.categoryRepo.getAll()).map(c => c.name);
+              const categoryPrompt = this.promptTemplates.generateCategoryPrompt(entry, {
+                summary: entry.aiInsights?.summary || '',
+                existingCategories
+              });
+              const categoryResponse = await this.aiClient.generate(this.summarizer.model, categoryPrompt, { temperature: 0.3 });
+              partialInsights = {
+                suggestedCategory: this.promptTemplates.parseCategoryResponse(categoryResponse.content),
+                processingStatus: 'complete'
+              };
+            } else if (field === 'tags') {
+              const existingTags = (await this.tagRepo.getAll()).map(t => t.name);
+              const tagsPrompt = this.promptTemplates.generateTagsPrompt(entry, {
+                summary: entry.aiInsights?.summary || '',
+                category: entry.aiInsights?.suggestedCategoryId || entry.aiInsights?.suggestedCategory || '',
+                existingTags,
+                userTags: [],
+                maxTags: 8
+              });
+              const tagsResponse = await this.aiClient.generate(this.summarizer.model, tagsPrompt, { temperature: 0.5 });
+              partialInsights = {
+                generatedTags: this.promptTemplates.parseTagsResponse(tagsResponse.content),
+                processingStatus: 'complete'
+              };
+            }
+
+            const updatedEntry = await this.videoRepo.updateAIInsights(videoEntryId, partialInsights);
 
             // Extract the regenerated value
             let newValue;
             if (field === 'summary') {
               newValue = updatedEntry.aiInsights.summary;
             } else if (field === 'category') {
-              newValue = updatedEntry.aiInsights.suggestedCategory;
+              newValue = updatedEntry.aiInsights.suggestedCategoryId;
             } else if (field === 'tags') {
               newValue = updatedEntry.aiInsights.generatedTags;
             }
@@ -709,7 +753,7 @@ class YouTubeCollectionsBackground {
             console.error(`❌ Failed to regenerate ${field}:`, error);
             sendResponse({
               success: false,
-              error: error.message
+              error: `Regeneration failed: ${error.message}`
             });
           }
           break;

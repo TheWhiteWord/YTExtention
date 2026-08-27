@@ -583,6 +583,55 @@ class VideoEntryRepository extends BaseRepository {
   }
 
   /**
+   * Merge a partial AI-insights object into a stored video entry (Task 031 contract).
+   * Used by the regenerate flow to persist a re-generated summary/category/tags without
+   * overwriting the rest of aiInsights. Field-name mapping matches update(): suggestedCategory
+   * -> suggestedCategoryId, generatedTags -> suggestedTagIds.
+   * @param {string} videoEntryId
+   * @param {Object} partial - aiInsights fields to merge (summary, suggestedCategory, generatedTags, confidence, processingStatus, errorMessage, ...)
+   * @returns {Promise<Object>} updated entry
+   */
+  async updateAIInsights(videoEntryId, partial = {}) {
+    return this._executeWithRetry('updateAIInsights', async () => {
+      const db = await this.getDatabase();
+      const existing = await db.get('videoEntries', videoEntryId);
+      if (!existing) {
+        throw new Error(`Video entry ${videoEntryId} not found`);
+      }
+
+      const prev = existing.aiInsights || {};
+      const merged = {
+        ...prev,
+        summary: partial.summary !== undefined ? partial.summary : prev.summary,
+        summaryConfidence: partial.summaryConfidence !== undefined ? partial.summaryConfidence : prev.summaryConfidence,
+        suggestedCategoryId: partial.suggestedCategory !== undefined ? partial.suggestedCategory : prev.suggestedCategoryId,
+        generatedTags: partial.generatedTags !== undefined ? partial.generatedTags : prev.generatedTags,
+        confidence: partial.confidence !== undefined ? partial.confidence : prev.confidence,
+        processingStatus: partial.processingStatus !== undefined ? partial.processingStatus : prev.processingStatus,
+        errorMessage: partial.errorMessage !== undefined ? partial.errorMessage : prev.errorMessage,
+        directionalSummaries: partial.directionalSummaries !== undefined ? partial.directionalSummaries : prev.directionalSummaries,
+        lastProcessed: partial.lastProcessed !== undefined ? partial.lastProcessed : new Date().toISOString(),
+        ollamaModel: partial.ollamaModel !== undefined ? partial.ollamaModel : prev.ollamaModel,
+        promptVersion: partial.promptVersion !== undefined ? partial.promptVersion : prev.promptVersion
+      };
+
+      const updatedEntry = {
+        ...existing,
+        aiInsights: merged,
+        updatedAt: new Date().toISOString(),
+        syncState: 'dirty'
+      };
+
+      delete updatedEntry.tagDetails;
+      delete updatedEntry.aiInsights?.suggestedCategoryDetails;
+      delete updatedEntry.aiInsights?.generatedTagDetails;
+
+      await db.put('videoEntries', updatedEntry);
+      return updatedEntry;
+    }, { videoEntryId });
+  }
+
+  /**
    * Add a tag to a video entry
    * @param {string} videoEntryId 
    * @param {string} tagName 
