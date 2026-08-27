@@ -110,5 +110,30 @@ The embedding work the user previously scoped is rolled into the next branch. Pr
   via `generateMultiLevelEmbeddings({ summary, sections, transcriptChunks: [] })`, non-blocking, no
   chunk re-embed. Honors "don't re-run the whole embedding process on regenerate."
 
+### Sequence-consistency defect (confirmed live 2026-08-27, no re-run needed)
+The save-then-embed ordering leaves the stored video entry with **stale embedding metadata**:
+- `saveVideo` (1202) calls `videoRepo.create` (1271) **first**, while transcript chunks + embeddings
+  do not yet exist. The AI Insights block written at that point (VideoEntryRepository ~371) carries
+  `hasEmbedding:false, embeddingDimensions:0, hasChunkEmbeddings:false, chunkCount:0`.
+- **After** the save, `saveVideo` generates + stores transcript chunks (1303 `saveTranscriptChunks`,
+  which DOES embed + persist the 4 chunks) and the multi-level embeddings, then updates the entry with
+  `sections` only (1347 `videoRepo.update({ sections })`). It **never writes back** `hasChunkEmbeddings`,
+  `chunkCount`, or `hasEmbedding`/`embeddingDimensions`.
+- Net result: entry persisted with `chunkCount:0` / `hasChunkEmbeddings:false` even though 4 chunks +
+  embeddings now exist in `TranscriptChunkRepository`. Consumers reading `entry.chunkCount` /
+  `entry.hasChunkEmbeddings` get permanently-stale false/0 → semantic search / "has embeddings" UI
+  shows wrong state. The actual chunk embeddings ARE stored (just the parent-entry flags are not
+  refreshed post-save).
+- **015 fix:** after the post-save embedding block, update the video entry's embedding flags
+  (`hasChunkEmbeddings:true`, `chunkCount`, `hasEmbedding`, `embeddingDimensions`) to reflect what was
+  actually generated — OR generate chunks/embeddings *before* `videoRepo.create` so the initial write is
+  correct. Also confirm the summary-level embedding from `generateMultiLevelEmbeddings` is attached to
+  the entry (currently only `sections` is written back at 1347).
+- **Endpoint gap seen live:** `EmbeddingService.js:123 "No embeddings model configured. Open Settings →
+  AI Endpoint and set the Embeddings Model"` — the embedding model is a separate setting from the chat
+  model and was unset; until configured, `generateMultiLevelEmbeddings` aborts. 015 must ensure the
+  embeddings model is resolved (likely its own `resolveEmbeddingModel`) and surface a clear UI state
+  rather than silently skipping. This is the "not working end-to-end" root cause for the user.
+
 **Sequence:** finish 014 (summary quality) → then cut `015-embedding` from the 014-merged `main`,
 starting from the notes above. Do NOT open 015 yet.

@@ -689,7 +689,7 @@ export class YouTubeCollectionsBackground {
              // 1. Enrich metadata with transcript if missing
              let transcript = videoMetadata.transcript;
              if (!transcript) {
-               console.log('📝 Transcript missing in metadata, attempting to fetch from tab...');
+               console.log('📝 Transcript not in metadata — fetching from tab...');
                sendProgress('Fetching video transcript...');
                transcript = await this._fetchTranscriptFromTab(videoMetadata.youtubeId);
                if (transcript) {
