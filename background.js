@@ -1561,62 +1561,50 @@ class YouTubeCollectionsBackground {
       
       // Continue with AI processing
 
-      // Simple AI prompt
-      const prompt = `Analyze this YouTube video and provide a brief summary:
+      // Build a transcript-only summary via the shared Summarizer (never title-only).
+      // generateSummary throws (no summary) when there is no transcript — we surface that to
+      // the user instead of synthesizing a hallucinated summary from title/channel.
+      let insights;
+      try {
+        this.aiStatusManager?.handleProcessingUpdate({
+          processingId,
+          status: 'processing',
+          progress: 45,
+          currentTask: 'requestAnalysis',
+          message: `Generating transcript summary from ${this.summarizer.model}.`
+        });
 
-Title: ${videoEntry.title}
-Channel: ${videoEntry.channelTitle}
+        const summaryResult = await this.summarizer.generateSummary(
+          {
+            ...videoEntry,
+            transcript: videoEntry.transcript,
+            chapters: videoEntry.chapters
+          },
+          { feedback: context.feedback }
+        );
 
-Please provide:
-1. A brief summary (2-3 sentences)
-2. Key takeaways (3-5 bullet points)
-3. Relevant tags
-
-Format your response clearly.`;
-
-      console.log('🚀 Calling AI endpoint with prompt...');
-      console.log('📝 Prompt preview:', prompt.substring(0, 200) + '...');
-      console.log('🎯 Using model:', selectedModel);
-
-      // Simple approach - just try to generate directly
-      // The endpoint will auto-load the model if it exists
-
-      // Prepare request payload
-      const requestPayload = {
-        model: selectedModel,
-        prompt: prompt,
-        stream: false,
-        options: {
-          temperature: 0.7,
-          num_predict: 500
-        }
-      };
-
-      console.log('📤 Request payload:', JSON.stringify(requestPayload, null, 2));
-
-      // Call Ollama API with selected model
-      this.aiStatusManager?.handleProcessingUpdate({
-        processingId,
-        status: 'processing',
-        progress: 45,
-        currentTask: 'requestAnalysis',
-        message: `Requesting analysis from ${selectedModel}.`
-      });
-
-      // Universal client on the active provider profile (spec 010)
-      const result = await this.aiClient.generate(selectedModel, requestPayload.prompt, {
-        maxTokens: requestPayload.options?.num_predict
-      });
-      const response = { ok: true };
-      console.log('📡 AI response received, length:', result.content?.length || 0);
-        
-        const insights = {
+        insights = {
           videoId: videoId,
-          summary: result.content,
+          summary: summaryResult.summary,
+          summaryConfidence: summaryResult.summaryConfidence,
           generatedAt: new Date().toISOString(),
-          model: selectedModel,
-          modelInfo: availableModels.find(m => m.name === selectedModel)
+          model: this.summarizer.model,
+          modelInfo: availableModels.find(m => m.name === this.summarizer.model)
         };
+      } catch (summaryError) {
+        const msg = `Summarization failed: ${summaryError.message}`;
+        console.error('❌', msg);
+        this.aiStatusManager?.handleProcessingUpdate({
+          processingId,
+          status: 'error',
+          progress: 0,
+          error: { message: summaryError.message },
+          currentTask: 'summarize',
+          message: msg
+        });
+        // Do NOT overwrite an existing summary. The user can regenerate (which re-runs this path).
+        return null;
+      }
 
         this.aiStatusManager?.handleProcessingUpdate({
           processingId,
@@ -1628,7 +1616,7 @@ Format your response clearly.`;
 
         await this._saveInsightsToVideo(videoId, insights);
         console.log('✨ AI insights saved for:', videoEntry.title);
-        console.log('📊 Summary preview:', result.content.substring(0, 150) + '...');
+        console.log('📊 Summary preview:', insights.summary?.substring(0, 150) + '...');
 
         // Generate multi-level embeddings after summary is saved
         try {

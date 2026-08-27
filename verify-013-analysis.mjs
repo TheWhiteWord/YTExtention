@@ -57,12 +57,12 @@ const guardFires = (t) => t.aiInsights?.processingStatus !== 'complete';
 ok("A: guard (1293) FIRES (status 'offline' != 'complete') -> processVideoWithAI runs -> clobber", guardFires(A) === true);
 ok('B: guard (1293) does NOT fire -> processVideoWithAI skipped', guardFires(B) === false);
 
-// Confirm processVideoWithAI prompt is title-only (no transcript token) — read real source
+// Confirm processVideoWithAI no longer builds a title-only prompt (P3) — read real source
 const bg = readFileSync('./background.js', 'utf8');
-const promptBlock = bg.slice(bg.indexOf('Simple AI prompt'), bg.indexOf('Format your response clearly.'));
-ok('processVideoWithAI prompt is title-only (has Title)', promptBlock.includes('Title:'));
-ok('processVideoWithAI prompt has NO transcript token', !/transcript/i.test(promptBlock));
-ok('processVideoWithAI prompt has NO Description token (012 dropped it)', !/Description:/.test(promptBlock));
+ok('processVideoWithAI: title-only prompt removed', !bg.includes('Analyze this YouTube video'));
+ok('processVideoWithAI: routes through Summarizer.generateSummary', bg.includes('this.summarizer.generateSummary'));
+ok('processVideoWithAI: surfaces failure via aiStatusManager error status', bg.includes("status: 'error'") && bg.includes('Summarization failed'));
+ok('processVideoWithAI: no leftover result.content reference', !bg.includes('result.content.substring'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
