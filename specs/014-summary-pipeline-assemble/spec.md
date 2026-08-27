@@ -201,5 +201,20 @@ The save-then-embed ordering leaves the stored video entry with **stale embeddin
   embeddings model is resolved (likely its own `resolveEmbeddingModel`) and surface a clear UI state
   rather than silently skipping. This is the "not working end-to-end" root cause for the user.
 
+- **Catalog lifecycle vs embeddings (015 — NEW, added 2026-08-27):** beyond the save path, 015 must audit
+  how library entries are **updated**, **post-save regenerated**, and **deleted**, and whether embeddings stay
+  consistent at each step:
+  - **Update (save-over-existing):** the 013 `videoRepo.create` upsert-on-`videoEntryId` (commit `0db8418`) now
+    overwrites the entry — but does it also refresh `hasChunkEmbeddings`/`chunkCount`/`hasEmbedding`/
+    `embeddingDimensions` and re-embed (or preserve) the stored transcript chunks? Confirm update does NOT leave
+    stale embedding flags/chunks behind, and does NOT silently drop existing chunks when only summary/metadata changes.
+  - **Post-save regeneration (`regenerateAIField` / DetailView):** summary regen already does NOT re-embed (known
+    gap, solution B above). Audit category/tags regen too — do they touch `suggestedCategoryId`/`suggestedTagIds`
+    only (safe) or incidentally invalidate embedding-derived data? Confirm regen never orphans chunk embeddings.
+  - **Delete:** when a video entry is removed, are its `TranscriptChunkRepository` rows + their `transcriptChunk.embedding`
+    vectors deleted too, or do they leak (orphaned chunks/vectors bloating the store and polluting semantic search)?
+    Verify delete cascades to chunks, or document that it must (015 fix).
+  - Net: 015 must define the embeddings sync contract for all three lifecycle ops (update / regen / delete), not just save.
+
 **Sequence:** finish 014 (summary quality) → then cut `015-embedding` from the 014-merged `main`,
 starting from the notes above. Do NOT open 015 yet.
