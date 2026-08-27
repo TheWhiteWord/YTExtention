@@ -110,7 +110,6 @@ export const AIConfig = {
   limits: {
     maxConcurrentProcessing: 5,   // Max concurrent AI operations
     maxVideoTitleLength: 200,      // Max video title length
-    maxVideoDescriptionLength: 10000, // Max description length
     maxTagsPerVideo: 20,           // Max tags per video
     maxBatchSize: 10               // Max videos in batch processing
   },
@@ -221,10 +220,6 @@ export function validateVideoData(videoData) {
   
   if (videoData.title && videoData.title.length > AIConfig.limits.maxVideoTitleLength) {
     errors.push(`Title exceeds maximum length of ${AIConfig.limits.maxVideoTitleLength} characters`);
-  }
-  
-  if (videoData.description && videoData.description.length > AIConfig.limits.maxVideoDescriptionLength) {
-    errors.push(`Description exceeds maximum length of ${AIConfig.limits.maxVideoDescriptionLength} characters`);
   }
   
   if (videoData.tags && videoData.tags.length > AIConfig.limits.maxTagsPerVideo) {

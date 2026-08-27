@@ -538,7 +538,7 @@ Summary:`;
     } else if (type === 'final') {
       // For final summaries: base on content complexity
       const hasChapters = data.chapters?.length > 0;
-      const contentLength = data.transcript?.length || data.description?.length || 0;
+      const contentLength = data.transcript?.length || 0;
       
       if (contentLength < 1000) {
         return '5-8 sentences (comprehensive brief video)';

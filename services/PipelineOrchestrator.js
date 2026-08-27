@@ -623,7 +623,7 @@ class PipelineOrchestrator {
          id: v.videoEntryId,
          title: v.title,
          relevance: 1.0,
-         summary: v.aiInsights?.summary || v.description?.substring(0, 100) + '...',
+         summary: v.aiInsights?.summary || 'No summary yet.',
          metadata: {
            reason: 'Saved >30 days ago, never watched',
            savedAt: new Date(v.createdAt).toLocaleDateString()
@@ -1147,7 +1147,7 @@ You can view it or discard it below.`,
         videoId: result.videoId,
         title: result.videoTitle,
         relevance: result.score,
-        summary: result.summary || result.description?.substring(0, 150) + '...',
+        summary: result.summary || 'No summary yet.',
         metadata: {
           channelTitle: result.channelTitle
         }

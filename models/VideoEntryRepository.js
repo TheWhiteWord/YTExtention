@@ -726,7 +726,6 @@ class VideoEntryRepository extends BaseRepository {
         const searchableText = [
           video.title,
           video.channelTitle,
-          video.description,
           ...video.tags,
           video.notes
         ].join(' ').toLowerCase();
@@ -848,7 +847,6 @@ class VideoEntryRepository extends BaseRepository {
           const searchableText = [
             video.title,
             video.channelTitle,
-            video.description,
             ...(video.tags || []),
             video.notes || ''
           ].join(' ').toLowerCase();

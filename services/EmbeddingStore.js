@@ -175,7 +175,7 @@ export class EmbeddingStore {
         
         if (embedding instanceof Float32Array && embedding.length === 768) {
           bestSimilarity = this.computeSimilarity(queryEmbedding, embedding, true);
-          matchedChunk = video.aiInsights?.summary?.substring(0, 200) || video.description?.substring(0, 200) || '';
+          matchedChunk = video.aiInsights?.summary?.substring(0, 200) || '';
         }
       }
       

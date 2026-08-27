@@ -151,7 +151,7 @@ export default class AnalysisPipeline {
     
     const context = candidates.slice(0, 5).map(c => {
       return `Video: ${c.video.title}
-      Summary: ${c.video.description?.substring(0, 500)}...`;
+      Summary: ${c.video.aiInsights?.summary?.substring(0, 500) || c.video.title}`;
     }).join('\n\n');
 
     const prompt = `
@@ -384,7 +384,7 @@ export default class AnalysisPipeline {
       // Just summaries
       return validVideos.map(v => ({
         video: v,
-        content: v.description || 'No description available.'
+        content: v.aiInsights?.summary || `No summary available for "${v.title}".`
       }));
     }
 
@@ -472,7 +472,7 @@ export default class AnalysisPipeline {
     
     Candidates:
     ${candidates.map((c, i) => `${i+1}. ${c.video.title} (ID: ${c.videoId})
-       Summary: ${c.video.description?.substring(0, 200)}...`).join('\n')}
+       Summary: ${c.video.aiInsights?.summary?.substring(0, 200) || c.video.title}`).join('\n')}
     
     Task: Identify which of these videos are truly relevant to the topic.
     Return ONLY a JSON array of indices (1-based) of relevant videos.
@@ -498,7 +498,7 @@ export default class AnalysisPipeline {
       const refinePrompt = `
       Topic: "${topic}"
       Video: "${item.video.title}"
-      Summary: "${item.video.description?.substring(0, 300)}..."
+      Summary: "${item.video.aiInsights?.summary?.substring(0, 300) || item.video.title}"
       
       Task: Generate a specific search query to find the most relevant sections in this video about the topic.
       Return ONLY the query string.
@@ -671,7 +671,7 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
   async _extractConcepts(video) {
     const prompt = `
     Video: "${video.title}"
-    Summary: "${video.description?.substring(0, 500)}..."
+    Summary: "${video.aiInsights?.summary?.substring(0, 500) || video.title}"
     
     Extract 3-5 key technical concepts covered in this video.
     Return ONLY a JSON array of strings.

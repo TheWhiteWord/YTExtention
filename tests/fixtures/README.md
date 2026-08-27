@@ -142,7 +142,7 @@ Each fixture includes a `_fixtureMetadata` object (NOT part of real ytInitialPla
 | `author` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `thumbnailUrl` | ✅ (5 sizes) | ✅ (5 sizes) | ✅ (4 sizes) | ✅ (3 sizes) | ✅ (2 sizes) |
 | **Priority 2** |
-| `description (full)` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `description (full)` | ❌ **removed (Spec 012)** — descriptions are promo/SEO noise; no longer extracted or stored |
 | `durationSeconds` | ✅ (212) | ⚠️ (0) | ✅ (45) | ✅ (180) | ✅ (95) |
 | `publishedAt` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `channelId` | ✅ | ✅ | ✅ | ✅ | ✅ |

@@ -178,30 +178,6 @@ class MethodFallbackIntegrationTest {
     });
   }
 
-  // Test 5: DOM description limitation (FR-013)
-  async testDOMDescriptionLimitation() {
-    await this.runTest('DOM mode does not extract description (FR-013)', async () => {
-      global.window.location = { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', search: '?v=dQw4w9WgXcQ' };
-      
-      global.document.querySelector = (selector) => {
-        if (selector === '#movie_player') return null;
-        if (selector.includes('meta')) return null;
-        if (selector.includes('h1.ytd-watch-metadata')) return { textContent: 'Title' };
-        if (selector.includes('ytd-channel-name')) return { textContent: 'Channel' };
-        return null;
-      };
-
-      const extractor = new YouTubeExtractor();
-      const metadata = await extractor.extractWithFallback('dQw4w9WgXcQ');
-
-      this.assert(metadata !== null, 'Should extract from DOM');
-      this.assert(
-        metadata.description === '' || metadata.description === undefined,
-        'Description should NOT be extracted from DOM per FR-013'
-      );
-    });
-  }
-
   async runAllTests() {
     console.log('\n🧪 Scenario 7: Method Fallback Integration Test');
     console.log('='.repeat(70));
@@ -211,7 +187,6 @@ class MethodFallbackIntegrationTest {
     await this.testMetaTagsFallback();
     await this.testDOMFallback();
     await this.testPartialMetadata();
-    await this.testDOMDescriptionLimitation();
 
     this.printSummary();
     return this.getResults();

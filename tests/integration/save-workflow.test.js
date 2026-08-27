@@ -101,7 +101,6 @@ class MockVideoEntryRepository {
       title: data.title,
       channelTitle: data.channelTitle,
       channelId: data.channelId || '',
-      description: data.description || '',
       publishedAt: data.publishedAt,
       durationSeconds: data.durationSeconds,
       thumbnailUrl: data.thumbnailUrl,
@@ -336,7 +335,6 @@ export class SaveWorkflowTestSuite {
         title: 'Test Video Title',
         channelTitle: 'Test Channel',
         channelId: 'UC123456',
-        description: 'Video description',
         publishedAt: '2025-01-01T00:00:00Z',
         durationSeconds: 212,
         thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
@@ -393,7 +391,6 @@ export class SaveWorkflowTestSuite {
         youtubeId: 'test123',
         title: 'JavaScript Tutorial',
         channelTitle: 'Code Channel',
-        description: 'Learn JavaScript basics',
         publishedAt: '2025-01-01T00:00:00Z',
         durationSeconds: 600,
         thumbnailUrl: 'https://example.com/thumb.jpg',
@@ -874,7 +871,7 @@ export class SaveWorkflowTestSuite {
       // Sequential processing: summary → category → tags
       const summaryResponse = await this.ollamaAPI.generate({
         model: 'summary:latest',
-        prompt: `Summarize this video: ${metadata.title}. ${metadata.description || ''}`
+        prompt: `Summarize this video: ${metadata.title}.`
       });
 
       const categoryResponse = await this.ollamaAPI.generate({

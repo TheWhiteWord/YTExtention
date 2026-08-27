@@ -144,14 +144,9 @@ export class DetailView {
     `;
 
     // Description
-    if (video.description) {
-      html += `
-        <div class="detail-section">
-          <div class="detail-section-title">📝 Description</div>
-          <div class="detail-description">${escapeHtml(video.description)}</div>
-        </div>
-      `;
-    }
+    // NOTE (Spec 012): video.description is no longer stored, so the
+    // description section is not rendered.
+
 
     // Collections (v3 schema: resolve IDs to names)
     if (video.collections && video.collections.length > 0) {

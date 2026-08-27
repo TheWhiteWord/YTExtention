@@ -34,12 +34,6 @@ class PromptTemplates {
 **Duration**: ${this.formatDuration(videoData.durationSeconds || videoData.duration)}`;
     }
 
-    if (videoData.description) {
-      const desc = videoData.filteredDescription || videoData.description;
-      prompt += `
-**Description**: ${desc.slice(0, 400)}${desc.length > 400 ? '...' : ''}`;
-    }
-
     if (previousSummary) {
       prompt += `
 
@@ -92,12 +86,6 @@ Category:`;
     if (videoData.durationSeconds || videoData.duration) {
       prompt += `
 **Duration**: ${this.formatDuration(videoData.durationSeconds || videoData.duration)}`;
-    }
-
-    if (videoData.description) {
-      const desc = videoData.filteredDescription || videoData.description;
-      prompt += `
-**Description**: ${desc.slice(0, 400)}${desc.length > 400 ? '...' : ''}`;
     }
 
     if (previousSummary) {
@@ -181,12 +169,6 @@ Tags:`;
 
 **Title**: ${videoData.title}
 **Channel**: ${videoData.channelTitle || videoData.channel || 'Unknown'}`;
-
-    if (videoData.description) {
-      const desc = videoData.filteredDescription || videoData.description;
-      prompt += `
-**Description**: ${desc.slice(0, 300)}${desc.length > 300 ? '...' : ''}`;
-    }
 
     if (summary && fieldName !== 'summary') {
       prompt += `

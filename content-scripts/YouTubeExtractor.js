@@ -180,30 +180,8 @@ class YouTubeExtractor {
         '.ytd-video-owner-renderer a'
       );
       
-      // Try multiple selectors to find the description container
-      // NOTE: We don't expand description here - full text comes from metadata (microformat)
-      // DOM extraction is just a fallback if metadata unavailable
-      const descriptionSelectors = [
-        '#description-inline-expander yt-attributed-string',  // Container with full text
-        'ytd-text-inline-expander yt-attributed-string',
-        '#description-inline-expander',
-        'ytd-text-inline-expander',
-        '#description-text',
-        '.content.style-scope.ytd-video-secondary-info-renderer',
-        '#description .content',
-        'yt-formatted-string#content'
-      ];
-      
-      let descriptionElement = null;
-      for (const selector of descriptionSelectors) {
-        const element = document.querySelector(selector);
-        if (element && element.textContent?.trim()) {
-          descriptionElement = element;
-          console.log(`🔍 Found description with selector: ${selector} (${element.textContent.length} chars)`);
-          break;
-        }
-      }
-      
+      // NOTE (Spec 012): description is no longer extracted (promo/SEO noise).
+      // The dead DOM description-selector block that lived here was removed.
       const viewCountElement = document.querySelector(
         '#info span.view-count, .view-count, ' +
         '#count .view-count, ' +
@@ -263,16 +241,12 @@ class YouTubeExtractor {
       }
       
       // DON'T extract from DOM - it includes UI elements and other junk
-      // Description should ONLY come from metadata (initialData or metaData)
-      const domDescription = ''; // Disabled - causes pollution with UI elements
-      
+      // NOTE (Spec 012): description is not extracted. Logging of
+      // initialData/metaData description removed.
       console.log('📊 Full extraction:', {
         title: titleElement?.textContent?.trim()?.substring(0, 40),
         hasInitialData: !!initialData,
-        initialDataDesc: initialData?.description?.substring(0, 100),
-        hasMetaData: !!metaData,
-        metaDataDesc: metaData?.description?.substring(0, 100),
-        descSource: initialData?.description ? 'initialData' : (metaData?.description ? 'metaData' : 'none')
+        hasMetaData: !!metaData
       });
 
       // Get video element for duration
@@ -1345,11 +1319,12 @@ class YouTubeExtractor {
   /**
    * T016: Extract Priority 2 fields from player response
    * 
-   * Priority 2 (Hidden Critical): description, durationSeconds, publishedAt, channelId
+   * Priority 2 (Hidden Critical): durationSeconds, publishedAt, channelId
    * Target: < 500ms cumulative performance (p95)
    * 
-   * CRITICAL: Description MUST come from microformat.playerMicroformatRenderer.description.simpleText
-   * NOT from DOM (per FR-013 - DOM extraction causes pollution).
+   * NOTE (Spec 012): description is intentionally NOT extracted — YouTube
+   * descriptions are promo/SEO noise and must not feed storage or the
+   * summarizer's transcript fallback.
    * 
    * Based on validated JSON paths from Phase 0 R003.
    * 

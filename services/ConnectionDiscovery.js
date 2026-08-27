@@ -384,9 +384,9 @@ class ConnectionDiscovery {
   }
 
   async analyzeTopicalSimilarity(video1, video2) {
-    // Simple topical similarity based on title and description keywords
-    const text1 = `${video1.title} ${video1.description}`.toLowerCase();
-    const text2 = `${video2.title} ${video2.description}`.toLowerCase();
+    // Simple topical similarity based on title keywords (Spec 012: no description)
+    const text1 = `${video1.title}`.toLowerCase();
+    const text2 = `${video2.title}`.toLowerCase();
     
     const words1 = new Set(text1.split(/\s+/).filter(word => word.length > 3));
     const words2 = new Set(text2.split(/\s+/).filter(word => word.length > 3));

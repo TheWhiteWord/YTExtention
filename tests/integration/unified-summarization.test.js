@@ -35,7 +35,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Summarizer } from '../../services/Summarizer.js';
-import { DescriptionFilter } from '../../services/DescriptionFilter.js';
 import { ollamaClient } from '../../services/OllamaAPIClient.js';
 
 // Test configuration
@@ -59,11 +58,9 @@ try {
 
 describe('T053 Unified Summarization System', () => {
   let summarizer;
-  let descriptionFilter;
 
   before(() => {
     summarizer = new Summarizer();
-    descriptionFilter = new DescriptionFilter();
   });
 
   // ============================================================
@@ -375,7 +372,6 @@ describe('T053 Unified Summarization System', () => {
       console.log(`   ✅ Offline: graceful degradation working`);
     });
   });
-
   // ============================================================
   // Scenario 8: Storage validation (10 diverse videos)
   // ============================================================
