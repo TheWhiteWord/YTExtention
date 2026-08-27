@@ -20,6 +20,7 @@ import { AIPromptTemplatesTestSuite } from './unit/services/ai-prompt-templates.
 // import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
 import { AIEndpointMonitorTestSuite } from './unit/services/ai-endpoint-monitor.test.js';
 import { DataModelsTestSuite } from './unit/models/data-models.test.js';
+import { RegenerateAIFieldTestSuite } from './unit/background/regenerate-ai-field.test.js';
 import { ContractTestSuite } from './contract/contracts.test.js';
 import { CategoryTagContractTestSuite } from './contract/category-tag-management.test.js';
 import { SaveVideoContractTestSuite } from './contract/save-video.test.js';
@@ -386,6 +387,7 @@ class MasterTestRunner {
           // await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');
           await this.runTestSuite(AIEndpointMonitorTestSuite, 'AI Endpoint Monitor Tests');
           await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
+          await this.runTestSuite(RegenerateAIFieldTestSuite, 'Regenerate AI Field Handler (013 P4)');
           await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
           await this.runTestSuite(ExtractionHelpersTestSuite, 'Extraction Helpers Tests (Phase 2 F1)');
           await this.runTestSuite(MultiSelectDropdownTestSuite, 'MultiSelectDropdown Component Tests');

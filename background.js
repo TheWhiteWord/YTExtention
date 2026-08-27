@@ -120,7 +120,7 @@ const saveLogger = new SaveWorkflowLogger('background');
 const saveValidator = new SaveDataValidator();
 const saveTransformer = new PreviewDataTransformer();
 
-class YouTubeCollectionsBackground {
+export class YouTubeCollectionsBackground {
   constructor() {
     // Services will be lazy loaded when needed
     this.summarizer = null;
@@ -154,6 +154,11 @@ class YouTubeCollectionsBackground {
   }
 
   async init() {
+    // Under Node (unit tests) there is no chrome runtime — skip all browser wiring so the
+    // module can be imported and its methods exercised directly.
+    if (typeof chrome === 'undefined' || !chrome.runtime) {
+      return;
+    }
     console.log('🎯 YouTube Collections loaded');
     
     // Set up message listeners FIRST
@@ -183,6 +188,123 @@ class YouTubeCollectionsBackground {
     this.setupKeepAlive();
 
     await this.bootstrapAIStatus();
+  }
+
+  /**
+   * Resolve the workhorse model for AI generation (spec 010: one user-configured
+   * profile workhorse, no hardcoded model names). Isolated as a method so unit tests
+   * can override it without mocking the provider-profile module.
+   * @returns {Promise<string|null>}
+   */
+  async resolveModel() {
+    try {
+      return await resolveTaskModel();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * Regenerate a single AI field (summary | category | tags) for a saved video.
+   * Transcript-only for summary (never title-only; throws on no transcript). Persists the
+   * result via VideoEntryRepository.updateAIInsights. Returns a response-shaped object
+   * ({ success, data } or { success:false, error }) so the message handler can forward it.
+   * @param {{videoEntryId:string, field:string, feedback?:string}} payload
+   */
+  async regenerateAIField({ videoEntryId, field, feedback }) {
+    if (!videoEntryId) {
+      throw new Error('Missing videoEntryId for regenerate-ai-field');
+    }
+    if (!field || !['summary', 'category', 'tags'].includes(field)) {
+      throw new Error('Invalid field for regeneration. Must be summary, category, or tags');
+    }
+
+    console.log(`🔄 Regenerating ${field} for video ${videoEntryId}`);
+    console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+    const entry = await this.videoRepo.findById(videoEntryId);
+    if (!entry) {
+      throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+
+    // Resolve the model from the active provider profile — never rely on this.summarizer.model
+    // being pre-set (it defaults to null). No model configured ⇒ surface a clear failure.
+    const selectedModel = await this.resolveModel();
+    if (!selectedModel) {
+      return { success: false, error: 'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.' };
+    }
+    this.summarizer.model = selectedModel;
+
+    let partialInsights = {};
+
+    if (field === 'summary') {
+      // Transcript-only summary (never title-only). Throws on no transcript.
+      const summaryResult = await this.summarizer.generateSummary(
+        {
+          ...entry,
+          transcript: entry.transcript,
+          chapters: entry.chapters
+        },
+        { feedback: feedback || null }
+      );
+      partialInsights = {
+        summary: summaryResult.summary,
+        summaryConfidence: summaryResult.summaryConfidence,
+        processingStatus: 'complete'
+      };
+    } else if (field === 'category') {
+      const existingCategories = (await this.categoryRepo.getAll()).map(c => c.name);
+      const categoryPrompt = this.promptTemplates.generateCategoryPrompt(entry, {
+        summary: entry.aiInsights?.summary || '',
+        existingCategories
+      });
+      const categoryResponse = await this.aiClient.generate(selectedModel, categoryPrompt, { temperature: 0.3 });
+      partialInsights = {
+        suggestedCategory: this.promptTemplates.parseCategoryResponse(categoryResponse.content),
+        processingStatus: 'complete'
+      };
+    } else if (field === 'tags') {
+      const existingTags = (await this.tagRepo.getAll()).map(t => t.name);
+      const tagsPrompt = this.promptTemplates.generateTagsPrompt(entry, {
+        summary: entry.aiInsights?.summary || '',
+        category: entry.aiInsights?.suggestedCategoryId || entry.aiInsights?.suggestedCategory || '',
+        existingTags,
+        userTags: [],
+        maxTags: 8
+      });
+      const tagsResponse = await this.aiClient.generate(selectedModel, tagsPrompt, { temperature: 0.5 });
+      partialInsights = {
+        generatedTags: this.promptTemplates.parseTagsResponse(tagsResponse.content),
+        processingStatus: 'complete'
+      };
+    }
+
+    const updatedEntry = await this.videoRepo.updateAIInsights(videoEntryId, partialInsights);
+
+    // Extract the regenerated value
+    let newValue;
+    if (field === 'summary') {
+      newValue = updatedEntry.aiInsights.summary;
+    } else if (field === 'category') {
+      newValue = updatedEntry.aiInsights.suggestedCategoryId;
+    } else if (field === 'tags') {
+      newValue = updatedEntry.aiInsights.generatedTags;
+    }
+
+    console.log(`✅ ${field} regenerated successfully:`, newValue);
+
+    return {
+      success: true,
+      data: {
+        videoEntryId,
+        field,
+        newValue,
+        updatedEntry: {
+          aiInsights: updatedEntry.aiInsights,
+          uiMetadata: updatedEntry.uiMetadata
+        }
+      }
+    };
   }
 
   async initializeRepositories() {
@@ -659,115 +781,13 @@ class YouTubeCollectionsBackground {
         }
 
         case 'regenerate-ai-field': {
-          // Regenerate specific AI field with user feedback
-          const { videoEntryId, field, feedback } = message.payload;
-          
-          if (!videoEntryId) {
-            throw new Error('Missing videoEntryId for regenerate-ai-field');
-          }
-          
-          if (!field || !['summary', 'category', 'tags'].includes(field)) {
-            throw new Error('Invalid field for regeneration. Must be summary, category, or tags');
-          }
-
-          console.log(`🔄 Regenerating ${field} for video ${videoEntryId}`);
-          console.log(`💬 User feedback: ${feedback || '(none)'}`);
-
+          // Delegate to the extracted, unit-testable method.
           try {
-            const entry = await this.videoRepo.findById(videoEntryId);
-            if (!entry) {
-              throw new Error(`Video entry ${videoEntryId} not found`);
-            }
-
-            // Resolve the workhorse model from the active provider profile (spec 010),
-            // exactly like processVideoWithAI — never rely on this.summarizer.model being
-            // pre-set (it defaults to null). Guard: no endpoint ⇒ surface a clear failure.
-            let selectedModel = null;
-            try {
-              selectedModel = await resolveTaskModel();
-            } catch (_) { /* handled below */ }
-            if (!selectedModel) {
-              sendResponse({ success: false, error: 'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.' });
-              break;
-            }
-            this.summarizer.model = selectedModel;
-
-            let partialInsights = {};
-
-            if (field === 'summary') {
-              // Transcript-only summary (never title-only). Throws on no transcript.
-              const summaryResult = await this.summarizer.generateSummary(
-                {
-                  ...entry,
-                  transcript: entry.transcript,
-                  chapters: entry.chapters
-                },
-                { feedback: feedback || null }
-              );
-              partialInsights = {
-                summary: summaryResult.summary,
-                summaryConfidence: summaryResult.summaryConfidence,
-                processingStatus: 'complete'
-              };
-            } else if (field === 'category') {
-              const existingCategories = (await this.categoryRepo.getAll()).map(c => c.name);
-              const categoryPrompt = this.promptTemplates.generateCategoryPrompt(entry, {
-                summary: entry.aiInsights?.summary || '',
-                existingCategories
-              });
-              const categoryResponse = await this.aiClient.generate(selectedModel, categoryPrompt, { temperature: 0.3 });
-              partialInsights = {
-                suggestedCategory: this.promptTemplates.parseCategoryResponse(categoryResponse.content),
-                processingStatus: 'complete'
-              };
-            } else if (field === 'tags') {
-              const existingTags = (await this.tagRepo.getAll()).map(t => t.name);
-              const tagsPrompt = this.promptTemplates.generateTagsPrompt(entry, {
-                summary: entry.aiInsights?.summary || '',
-                category: entry.aiInsights?.suggestedCategoryId || entry.aiInsights?.suggestedCategory || '',
-                existingTags,
-                userTags: [],
-                maxTags: 8
-              });
-              const tagsResponse = await this.aiClient.generate(selectedModel, tagsPrompt, { temperature: 0.5 });
-              partialInsights = {
-                generatedTags: this.promptTemplates.parseTagsResponse(tagsResponse.content),
-                processingStatus: 'complete'
-              };
-            }
-
-            const updatedEntry = await this.videoRepo.updateAIInsights(videoEntryId, partialInsights);
-
-            // Extract the regenerated value
-            let newValue;
-            if (field === 'summary') {
-              newValue = updatedEntry.aiInsights.summary;
-            } else if (field === 'category') {
-              newValue = updatedEntry.aiInsights.suggestedCategoryId;
-            } else if (field === 'tags') {
-              newValue = updatedEntry.aiInsights.generatedTags;
-            }
-
-            console.log(`✅ ${field} regenerated successfully:`, newValue);
-
-            sendResponse({
-              success: true,
-              data: {
-                videoEntryId,
-                field,
-                newValue,
-                updatedEntry: {
-                  aiInsights: updatedEntry.aiInsights,
-                  uiMetadata: updatedEntry.uiMetadata
-                }
-              }
-            });
+            const result = await this.regenerateAIField(message.payload);
+            sendResponse(result);
           } catch (error) {
-            console.error(`❌ Failed to regenerate ${field}:`, error);
-            sendResponse({
-              success: false,
-              error: `Regeneration failed: ${error.message}`
-            });
+            console.error(`❌ Failed to regenerate ${message.payload?.field}:`, error);
+            sendResponse({ success: false, error: `Regeneration failed: ${error.message}` });
           }
           break;
         }

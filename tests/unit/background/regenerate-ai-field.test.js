@@ -1,0 +1,167 @@
+// Unit test for the regenerate-ai-field handler logic (Spec 013 P4).
+//
+// Exercises the REAL background.js method YouTubeCollectionsBackground.prototype.regenerateAIField
+// without constructing the full service worker (which spins up AIStatusManager timers). We build a
+// bare instance off the class prototype and inject stub dependencies, so the test runs under Node
+// with no browser/endpoint. This closes the gap the Task-031 repo test left open: it only covered
+// VideoEntryRepository.updateAIInsights in isolation, never the regenerate handler wiring.
+
+import { YouTubeCollectionsBackground } from '../../../background.js';
+import assert from 'node:assert';
+
+class RegenerateAIFieldTestSuite {
+  constructor() {
+    this.results = [];
+    this.passed = 0;
+    this.failed = 0;
+    this.startTime = Date.now();
+  }
+
+  async runTest(testName, testFunction) {
+    try {
+      await testFunction();
+      this.passed++;
+      this.results.push({ testName, passed: true });
+      console.log(`   ✅ ${testName}`);
+    } catch (error) {
+      this.failed++;
+      this.results.push({ testName, passed: false, message: error.message });
+      console.log(`   ❌ ${testName}: ${error.message}`);
+    }
+  }
+
+  // Build a bare instance off the prototype (skips the constructor's AIStatusManager timers).
+  makeInstance(overrides = {}) {
+    const bg = Object.create(YouTubeCollectionsBackground.prototype);
+    bg.resolveModel = async () => 'test-model'; // injectable model resolution
+    bg.summarizer = { model: null, generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }) };
+    bg.videoRepo = {
+      findById: async (id) => (id === 'missing' ? null : {
+        videoEntryId: id, title: 'T', channelTitle: 'C',
+        transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
+        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] }
+      }),
+      updateAIInsights: async (id, partial) => ({
+        videoEntryId: id,
+        aiInsights: {
+          summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'],
+          ...partial,
+          // mirror real repo mapping: suggestedCategory -> suggestedCategoryId
+          suggestedCategoryId: partial.suggestedCategory !== undefined ? partial.suggestedCategory : 'cat-1'
+        },
+        uiMetadata: {}
+      })
+    };
+    bg.categoryRepo = { getAll: async () => [{ name: 'Programming' }] };
+    bg.tagRepo = { getAll: async () => [{ name: 'js' }] };
+    bg.promptTemplates = {
+      generateCategoryPrompt: () => 'cat-prompt',
+      parseCategoryResponse: () => 'Programming',
+      generateTagsPrompt: () => 'tag-prompt',
+      parseTagsResponse: () => ['js', 'web']
+    };
+    bg.aiClient = { generate: async () => ({ content: 'ok' }) };
+    return Object.assign(bg, overrides);
+  }
+
+  async testSummaryRegenCallsUpdate() {
+    const calls = [];
+    const bg = this.makeInstance({
+      videoRepo: {
+        findById: async () => ({ videoEntryId: 'v1', transcript: [{ text: 'x' }], aiInsights: {} }),
+        updateAIInsights: async (id, p) => { calls.push(p); return { videoEntryId: id, aiInsights: p, uiMetadata: {} }; }
+      }
+    });
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.data.field, 'summary');
+    assert.strictEqual(res.data.newValue, 'S');
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].summary, 'S');
+    assert.strictEqual(calls[0].processingStatus, 'complete');
+  }
+
+  async testSummaryPassesTranscriptNotDescription() {
+    let seen = null;
+    const bg = this.makeInstance({
+      summarizer: { model: null, generateSummary: async (vd) => { seen = vd; return { summary: 'S', summaryConfidence: 1 }; } }
+    });
+    await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
+    assert.ok(seen && seen.transcript && seen.transcript.length > 0, 'transcript must reach Summarizer');
+    assert.ok(!('description' in seen), 'description must NOT be passed (Spec 012)');
+  }
+
+  async testCategoryRegen() {
+    const bg = this.makeInstance();
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'category' });
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.data.newValue, 'Programming');
+    assert.strictEqual(res.data.updatedEntry.aiInsights.suggestedCategoryId, 'Programming');
+  }
+
+  async testTagsRegen() {
+    const bg = this.makeInstance();
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'tags' });
+    assert.strictEqual(res.success, true);
+    assert.deepStrictEqual(res.data.newValue, ['js', 'web']);
+  }
+
+  async testNoModelConfigured() {
+    const bg = this.makeInstance({ resolveModel: async () => null });
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
+    assert.strictEqual(res.success, false);
+    assert.match(res.error, /no AI model configured/);
+  }
+
+  async testMissingEntry() {
+    const bg = this.makeInstance();
+    let caught = null;
+    try { await bg.regenerateAIField({ videoEntryId: 'missing', field: 'summary' }); }
+    catch (e) { caught = e; }
+    assert.ok(caught, 'should throw');
+    assert.match(caught.message, /not found/);
+  }
+
+  async testInvalidField() {
+    const bg = this.makeInstance();
+    let caught = null;
+    try { await bg.regenerateAIField({ videoEntryId: 'v1', field: 'bogus' }); }
+    catch (e) { caught = e; }
+    assert.ok(caught, 'should throw');
+    assert.match(caught.message, /Invalid field/);
+  }
+
+  async testSetsModel() {
+    const bg = this.makeInstance();
+    await bg.regenerateAIField({ videoEntryId: 'v1', field: 'category' });
+    assert.strictEqual(bg.summarizer.model, 'test-model');
+  }
+
+  async runAllTests() {
+    console.log('🔬 Testing: regenerateAIField handler (background.js)');
+    await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () => this.testSummaryRegenCallsUpdate());
+    await this.runTest('summary regen: passes transcript, not description', () => this.testSummaryPassesTranscriptNotDescription());
+    await this.runTest('category regen: returns suggested category', () => this.testCategoryRegen());
+    await this.runTest('tags regen: returns generated tags', () => this.testTagsRegen());
+    await this.runTest('no model configured: friendly failure (no throw)', () => this.testNoModelConfigured());
+    await this.runTest('missing entry: throws not-found', () => this.testMissingEntry());
+    await this.runTest('invalid field: throws', () => this.testInvalidField());
+    await this.runTest('sets this.summarizer.model from resolved model', () => this.testSetsModel());
+    return this.getSummary();
+  }
+
+  getSummary() {
+    const duration = Math.round((Date.now() - this.startTime) / 1000);
+    return {
+      category: 'Regenerate AI Field Handler',
+      total: this.passed + this.failed,
+      passed: this.passed,
+      failed: this.failed,
+      duration,
+      successRate: this.passed / (this.passed + this.failed || 1),
+      results: this.results
+    };
+  }
+}
+
+export { RegenerateAIFieldTestSuite };

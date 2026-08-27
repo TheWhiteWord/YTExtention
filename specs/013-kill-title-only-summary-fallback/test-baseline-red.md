@@ -1,7 +1,8 @@
 # Test-suite red baseline (reference — do NOT re-investigate each run)
 
-**Recorded:** 2026-08-27, through 013 P4 (updateAIInsights + regenerate rewire).
-**Command:** `npm run test`
+**Recorded:** 2026-08-27, through 013 P4 (updateAIInsights + regenerate rewire + handler test).
+**Command:** `npm run test` (NOTE: do not re-run the full suite to verify 013 — it hangs on
+AIStatusManager timers under Node. Verify 013 with the bounded checks at the bottom instead.)
 
 These failures are **pre-existing and stable**. NONE are regressions from 013 phases 1–4.
 Re-running the suite reproduces the same set; do not re-triage unless a NEW failure appears.
@@ -28,34 +29,33 @@ Re-running the suite reproduces the same set; do not re-triage unless a NEW fail
 - `Parse Feedback with Context Valid/Invalid`: `this.templates.parseFeedbackWithContext is not a function`
 - `Model Recommendations *`: `this.templates.getRecommendedModels is not a function`
 - `Version Updated: Expected version 2.0.0, got 3.0.0` — version constant drift in a test.
+- `Regeneration Prompt Summary: Regeneration prompt missing summary requirements` — PromptTemplates gap.
 
-## Bucket C — Was "missing repo methods"; RESOLVED by P4
-- `VideoEntryRepository.updateAIInsights()` — **IMPLEMENTED in P4**; Task 031 test now PASSES
-  (the transient `❌ non-existent-id not found` is `_executeWithRetry` logging the *expected*
-  throw, which the test asserts — final result is `✅`).
+## Resolved by 013 (no longer red — do NOT re-investigate)
+- `VideoEntryRepository.updateAIInsights()` — IMPLEMENTED in P4; Task 031 test passes. The
+  transient `❌ non-existent-id not found` is `_executeWithRetry` logging the *expected* throw
+  (the test asserts it), final result is `✅`.
 - `VideoEntryRepository.regenerateAIInsights(): repo.regenerateAIInsights is not a function` —
-  this method was **intentionally removed** by the 013 redesign (regeneration is now the
-  background.js `regenerate-ai-field` handler + `updateAIInsights`). The test still asserts the
-  old API. EXPECTED RED until the obsolete test is updated (not a regression; out of P4 scope).
-- `VideoEntryRepository CRUD: Failed to update video entry` — **NOT a P4 regression and not a
-  cascade**. Root cause: the CRUD test calls `repo.update(id, { watchStatus: 'watched' })`
-  (top-level `watchStatus`), but `update()` only maps `updates.userInputs.watchStatus`
-  (VideoEntryRepository.js:558) and never copies a top-level `watchStatus` into the entry,
-  so the assertion (`updated.watchStatus === 'watched'`) fails. Pre-existing `update()` gap,
-  orthogonal to 013. Out of P4 scope; would need its own fix.
-- `Regeneration Prompt Summary: Regeneration prompt missing summary requirements` — belongs to
-  Bucket B PromptTemplates gap, not the repo method.
+  the obsolete Task-032 test + its call in the CRUD test were DELETED in P4 (regeneration is now
+  the `regenerate-ai-field` handler + `updateAIInsights`). Test removed, so this red is gone.
+- `regenerate-ai-field` handler logic — now covered by a real unit test
+  (`tests/unit/background/regenerate-ai-field.test.js`, 8/8 passing, run via the runner).
 
-## What 013 phases clear
-- **P4** implemented `updateAIInsights` (Task 031 now green) and rewired `regenerate-ai-field`
-  (no longer calls the undefined `regenerateAIInsights`).
-- Buckets A/B are environmental / out of 013 scope; not addressed by this spec.
+## Still-red, out of 013 scope (own fix needed)
+- `VideoEntryRepository CRUD: Failed to update video entry` — root cause: the CRUD test calls
+  `repo.update(id, { watchStatus: 'watched' })` (top-level `watchStatus`), but `update()` only
+  maps `updates.userInputs.watchStatus` (VideoEntryRepository.js:558) and never copies a
+  top-level `watchStatus` into the entry, so `updated.watchStatus === 'watched'` fails.
+  Pre-existing `update()` gap, orthogonal to 013.
 
-## Green checks that ARE meaningful for 013
-- `node --check` on every changed file.
+## Green checks that ARE meaningful for 013 (bounded — run these, NOT the full suite)
+- `node --check background.js && node --check tests/run-all.js && node --check tests/unit/background/regenerate-ai-field.test.js && node --check tests/unit/models/data-models.test.js`
 - `verify-013-analysis.mjs` (13/13): transformer plumbing + title-only prompt removed + routes
   through Summarizer + surfaces failure.
 - `verify-013-p1.mjs` (9/9): save payload carries transcript + completed insights; guard will not fire.
+- `tests/unit/background/regenerate-ai-field.test.js` (8/8): real handler — summary/category/tags
+  regen, no-model friendly failure, missing-entry + invalid-field throws, transcript (not
+  description) reaches Summarizer, model resolved from `resolveModel()`.
 - `grep auto-save background.js` → NONE (P2 auto-call removed).
-- `grep regenerateAIInsights --include=*.js (source)` → NONE (P4 removed the dead call site).
-- `updateAIInsights` defined (VideoEntryRepository.js:594) + called (background.js:726).
+- `grep 'regenerateAIInsights is not a function' tests/ background.js models/` → 0 (obsolete test deleted).
+- `updateAIInsights` defined (VideoEntryRepository.js) + called (background.js regenerateAIField).
