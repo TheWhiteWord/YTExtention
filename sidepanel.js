@@ -533,6 +533,21 @@ class SidePanelInterface {
           // These messages are handled elsewhere or are informational only
           // No action needed here
           break;
+
+        case 'video-detected':
+          // T025/F1: SPA navigation detected by content script (YouTube switches
+          // watch pages via history.pushState, which does NOT fire tabs.onUpdated).
+          // Re-extract the NEW video so the Save form shows its title/thumbnail.
+          if (this.currentTab === 'save' && message.payload?.videoId) {
+            console.log('🔄 SPA video change detected, reloading Save form for:', message.payload.videoId);
+            this.saveTab.videoDataLoaded = false;
+            this.saveTab.videoData = null;
+            // Small delay to let the new page's DOM/player response settle
+            setTimeout(() => {
+              this.saveTab.checkYouTubeContext();
+            }, 400);
+          }
+          break;
           
         default:
           console.log('Unknown message action:', action);
@@ -861,12 +876,36 @@ class SidePanelInterface {
     try {
       const results = await chrome.scripting.executeScript({
         target: { tabId },
-        function: () => {
+        function: async () => {
           const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string') || document.querySelector('h1.title yt-formatted-string');
           const channelElement = document.querySelector('#owner #channel-name a') || document.querySelector('ytd-channel-name a');
           const descElement = document.querySelector('#description-text') || document.querySelector('#description-inline-expander');
           
-          const getThumbnail = () => {
+          // F1: Prefer the in-page player response (ytInitialPlayerResponse), which
+          // always reflects the CURRENT video — unlike og:image / image_src / video.poster,
+          // which lag or keep the PREVIOUS video's values during YouTube SPA navigation.
+          // Poll briefly (YouTube swaps playerResponse shortly after navigation) and only
+          // accept a thumbnail whose videoId matches the current URL — never the stale one.
+          const getThumbnail = async () => {
+            const urlId = new URLSearchParams(window.location.search).get('v');
+            const pickFromPlayer = () => {
+              const pr = window.ytInitialPlayerResponse;
+              const vd = pr?.videoDetails;
+              if (!vd || !vd.thumbnail || !vd.thumbnail.thumbnails) return null;
+              if (urlId && vd.videoId && vd.videoId !== urlId) return null; // stale (previous video)
+              const thumbs = vd.thumbnail.thumbnails;
+              const last = thumbs[thumbs.length - 1];
+              const url = last?.url || '';
+              if (!/^https:\/\/(i\.ytimg\.com|.*\.ggpht\.com)\//.test(url)) return null;
+              return url;
+            };
+            // Non-blocking poll (YouTube swaps playerResponse shortly after SPA nav)
+            for (let i = 0; i < 6; i++) {
+              const url = pickFromPlayer();
+              if (url) return url;
+              await new Promise(r => setTimeout(r, 200));
+            }
+            // Last-resort DOM fallbacks (may lag on SPA; better than nothing)
             const link = document.querySelector('link[rel="image_src"]');
             if (link) return link.href;
             const meta = document.querySelector('meta[property="og:image"]');
@@ -902,7 +941,7 @@ class SidePanelInterface {
             title: titleElement?.textContent?.trim() || document.title,
             channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
             description: descElement?.textContent?.trim() || '',
-            thumbnailUrl: getThumbnail(),
+            thumbnailUrl: await getThumbnail(),
             durationSeconds: getDuration(),
             publishedAt: getPublishedAt(),
             canonicalUrl: getCanonicalUrl()

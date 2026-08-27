@@ -1935,8 +1935,15 @@ Format your response clearly.`;
 
   async handleVideoDetected(videoData) {
     try {
-      console.log('📺 Video detected:', videoData.title);
-      // Just log for now - could be enhanced later
+      console.log('📺 Video detected:', videoData?.youtubeId || videoData?.title);
+      // T025/F1: Forward SPA-navigation video changes to the side panel so it
+      // re-extracts the new video. Chrome.tabs.onUpdated does NOT fire for
+      // YouTube's in-page watch-page navigations, so this is the only reliable
+      // signal that the displayed video changed.
+      chrome.runtime.sendMessage({
+        kind: 'video-detected',
+        payload: { videoId: videoData?.youtubeId, extractionMethod: videoData?.extractionMethod }
+      }).catch(() => {}); // Ignore if sidepanel closed
     } catch (error) {
       console.error('❌ Error handling video detection:', error);
     }

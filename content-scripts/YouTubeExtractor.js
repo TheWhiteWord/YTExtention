@@ -340,10 +340,12 @@ class YouTubeExtractor {
                         metaData?.durationSeconds || 
                         0,
         
-        // Validate thumbnail URL contains correct video ID, otherwise use fallback
-        thumbnailUrl: (initialData?.thumbnailUrl?.includes(videoId) ? initialData.thumbnailUrl : null) ||
-                     (metaData?.thumbnailUrl?.includes(videoId) ? metaData.thumbnailUrl : null) ||
-                     `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        // Thumbnail: trust known YouTube still-CDN hosts; otherwise build the
+        // canonical URL. Replaces the brittle includes(videoId) gate that rejected
+        // valid CDN URLs (yt3.ggpht.com, vi.webp) not containing the raw id.
+        thumbnailUrl: ExtractionHelpers.normalizeThumbnailUrl(initialData?.thumbnailUrl) ||
+                     ExtractionHelpers.normalizeThumbnailUrl(metaData?.thumbnailUrl) ||
+                     ExtractionHelpers.buildThumbnailUrl(videoId),
         
         canonicalUrl: window.location.href,
         
@@ -1324,13 +1326,11 @@ class YouTubeExtractor {
         thumbnailUrl = thumbnails[lastIndex].url;
       }
     }
-    
-    // Final validation of thumbnail (critical field)
-    if (!thumbnailUrl) {
-      console.warn('[Priority 1] Missing thumbnail URL');
-      return null;
-    }
-    
+    // NOTE: do NOT null the whole Priority-1 object when the thumbnail array is
+    // momentarily empty (YT sometimes populates `thumbnail` slightly after
+    // videoDetails on a fresh SPA nav). Return thumbnailUrl as null; the
+    // downstream gate + buildThumbnailUrl() supplies the canonical still, so a
+    // transient miss no longer discards title/channel/thumbnail together.
     // T042: Single object creation (no spread operators, no intermediate objects)
     return {
       youtubeId: youtubeId,
@@ -1456,8 +1456,9 @@ class YouTubeExtractor {
       youtubeId: videoId, // From URL, not from meta tags
       title: ExtractionHelpers.getMetaContent('og:title') || ExtractionHelpers.getMetaContent('twitter:title') || 'Unknown Title',
       channelTitle: ExtractionHelpers.getMetaContent('og:site_name') || 'Unknown Channel',
-      thumbnailUrl: ExtractionHelpers.getMetaContent('og:image') || ExtractionHelpers.getMetaContent('twitter:image') || 
-                    `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      thumbnailUrl: ExtractionHelpers.normalizeThumbnailUrl(ExtractionHelpers.getMetaContent('og:image')) || 
+                    ExtractionHelpers.normalizeThumbnailUrl(ExtractionHelpers.getMetaContent('twitter:image')) || 
+                    ExtractionHelpers.buildThumbnailUrl(videoId),
       description: ExtractionHelpers.getMetaContent('og:description') || ExtractionHelpers.getMetaContent('twitter:description') || '',
       publishedAt: ExtractionHelpers.getMetaContent('datePublished') || null,
       
@@ -1516,7 +1517,7 @@ class YouTubeExtractor {
              document.title.replace(' - YouTube', '') || 
              'Unknown Title',
       channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
-      thumbnailUrl: videoElement?.poster || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      thumbnailUrl: ExtractionHelpers.normalizeThumbnailUrl(videoElement?.poster) || ExtractionHelpers.buildThumbnailUrl(videoId),
       
       // FR-013: Description NOT extracted from DOM (causes pollution)
       description: '',

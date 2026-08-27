@@ -25,6 +25,7 @@ import { CategoryTagContractTestSuite } from './contract/category-tag-management
 import { SaveVideoContractTestSuite } from './contract/save-video.test.js';
 import { IntegrationTestSuite } from './integration/integration.test.js';
 import { VideoMetadataExtractionTestSuite } from './integration/video-metadata-extraction.test.js';
+import { ExtractionHelpersTestSuite } from './unit/content-scripts/extraction-helpers.test.js';
 import { SaveWorkflowTestSuite } from './integration/save-workflow.test.js';
 // import { AIProcessingWorkflowTestSuite } from './integration/ai-processing.test.js'; // archived with AIModelSelector
 import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
@@ -386,6 +387,7 @@ class MasterTestRunner {
           await this.runTestSuite(AIEndpointMonitorTestSuite, 'AI Endpoint Monitor Tests');
           await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
           await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
+          await this.runTestSuite(ExtractionHelpersTestSuite, 'Extraction Helpers Tests (Phase 2 F1)');
           await this.runTestSuite(MultiSelectDropdownTestSuite, 'MultiSelectDropdown Component Tests');
           await this.runTestSuite(PreviewModalTestSuite, 'PreviewModal Component Tests');
           // OllamaPrerequisiteTestSuite removed: obsolete under single-endpoint model (P7)

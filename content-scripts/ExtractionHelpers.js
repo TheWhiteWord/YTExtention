@@ -139,3 +139,36 @@ export function logPriorityExtraction(priority, success = true, message = '') {
   const fullMessage = message ? `: ${message}` : '';
   console.log(`[Priority ${priority}] ${icon} ${fullMessage || (success ? 'Complete' : 'Failed')}`);
 }
+
+/**
+ * Canonical, always-valid YouTube still URL for a video id.
+ * Uses maxresdefault; callers may fall back to hqdefault if maxres is unproven.
+ * @param {string} videoId - 11-char YouTube video id
+ * @returns {string} `https://i.ytimg.com/vi/<id>/maxresdefault.jpg`
+ */
+export function buildThumbnailUrl(videoId) {
+  return `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
+}
+
+/**
+ * Normalize a thumbnail URL to a usable still, or return null if it cannot be
+ * trusted. Replaces the brittle `url.includes(videoId)` gate that rejected valid
+ * CDN URLs (e.g. yt3.ggpht.com, vi.webp hosts) whose URL form does not contain
+ * the raw 11-char id.
+ *
+ * - Null/empty -> null (let caller fall back to buildThumbnailUrl).
+ * - Known YouTube thumbnail hosts -> returned as-is (most-specific size wins).
+ * - Anything else (unknown/3rd-party host) -> null (caller builds canonical URL).
+ *
+ * @param {string|null|undefined} url
+ * @param {string} [videoId] - optional, unused for validation (host-based)
+ * @returns {string|null}
+ */
+export function normalizeThumbnailUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  // Accept the canonical i.ytimg.com/vi/<id>/ form and any *.ggpht.com host
+  // (yt3.ggpht.com, etc.) — both are YouTube-owned still CDNs.
+  if (/^https:\/\/i\.ytimg\.com\/vi\//.test(url)) return url;
+  if (/^https:\/\/.+\.ggpht\.com\//.test(url)) return url;
+  return null;
+}

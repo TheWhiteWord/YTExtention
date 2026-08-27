@@ -225,8 +225,11 @@ class YouTubeWatcher {
         this.extractor.clearCache();
       }
       
-      // Don't auto-extract - let sidepanel request data when user opens it
-      // This eliminates duplicate extraction and improves performance
+      // T025/F1: Notify the side panel on SPA navigation so it re-extracts the
+      // NEW video. YouTube switches watch pages via history.pushState, which does
+      // NOT fire chrome.tabs.onUpdated — so without this, the panel keeps showing
+      // the previous video's title/thumbnail until a full reload.
+      this.notifyVideoDetected({ youtubeId: videoId, extractionMethod: 'spa-navigation' });
     }
   }
 
