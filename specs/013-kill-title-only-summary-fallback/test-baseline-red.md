@@ -37,8 +37,12 @@ Re-running the suite reproduces the same set; do not re-triage unless a NEW fail
   this method was **intentionally removed** by the 013 redesign (regeneration is now the
   background.js `regenerate-ai-field` handler + `updateAIInsights`). The test still asserts the
   old API. EXPECTED RED until the obsolete test is updated (not a regression; out of P4 scope).
-- `VideoEntryRepository CRUD: Failed to update video entry` — was a cascade of the missing
-  `updateAIInsights`; re-verify after P4 (may now be environmental/endpoint).
+- `VideoEntryRepository CRUD: Failed to update video entry` — **NOT a P4 regression and not a
+  cascade**. Root cause: the CRUD test calls `repo.update(id, { watchStatus: 'watched' })`
+  (top-level `watchStatus`), but `update()` only maps `updates.userInputs.watchStatus`
+  (VideoEntryRepository.js:558) and never copies a top-level `watchStatus` into the entry,
+  so the assertion (`updated.watchStatus === 'watched'`) fails. Pre-existing `update()` gap,
+  orthogonal to 013. Out of P4 scope; would need its own fix.
 - `Regeneration Prompt Summary: Regeneration prompt missing summary requirements` — belongs to
   Bucket B PromptTemplates gap, not the repo method.
 
