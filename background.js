@@ -1289,14 +1289,9 @@ class YouTubeCollectionsBackground {
       
       saveLogger.groupEnd();
 
-      // Trigger AI processing in background if needed
-      if (transformed.aiInsights?.processingStatus !== 'complete') {
-        this.processVideoWithAI(entry, {
-          processingId: `auto-${entry.videoEntryId}-${Date.now()}`,
-          trigger: 'auto-save',
-          source: 'background'
-        }).catch(err => saveLogger.error('❌', 'Background AI processing failed', err.message));
-      }
+      // No silent post-save AI re-run. The preview already produced (or failed to produce) the
+      // summary; the user sees it before saving and can use the regenerate button. The only AI
+      // re-triggers are the explicit regenerate / library-analyze actions, which surface failures.
 
       return { success: true, entry };
 
