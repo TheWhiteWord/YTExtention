@@ -81,6 +81,53 @@ undone at the top level.
    so assembly keeps narrative order.
 5. Keep `_callOllama` non-blocking / error-tolerant (consistent with 013 embedding handling).
 
+## Feedback integration into summaries (014 scope)
+
+**Status: in-scope for this branch** — not deferred. The summary pipeline and feedback injection are the
+same surface; 014 must leave feedback working correctly under the new assemble semantics.
+
+### Current state (shipped in 013 P4)
+User guidance reaches the summary via **one path only — the final/aggregation level**, reusing
+`Summarizer._refineSummaryWithFeedback` (a single extra `_callOllama` call after the normal pipeline).
+Two distinct inputs flow through it:
+
+- **First generation (initial "AI guidance" field):** `SaveTab` sends `userContext.naturalInput`;
+  `generate-preview-insights` (`background.js:718`) passes it as `feedback` to `generateSummary`.
+  Summary-scoped only — category/tags receive the shaped summary as context but never the raw guidance
+  string (enforced + unit-tested: `testInitialGuidanceReachesSummaryOnly`).
+- **Regeneration (preview pre-save + saved post-save):** `_generateSingleField` passes the user's
+  regenerate feedback as `options.feedback` to `generateSummary`. Category/tags use the dedicated
+  `PromptTemplates.generateRegenerationPrompt` (injects `## User Feedback`); tags remain overwrite
+  (not additive), confirmed desired.
+
+In both cases the directive is applied **after** chunk/chapter summarization; the section prompts
+(`_summarizeChunk` 404, `_summarizeChapter` 358) carry no feedback today.
+
+### Investigation — where should the directive be injected? (014 deliverable)
+The current "final-level-only" choice is the *easiest working* option, not a proven-best one. 014 must
+determine the optimal injection point(s) and implement the chosen design:
+
+1. **Final level only (current):** directive steers the assembled summary. Pros: simple, one extra call.
+   Cons: section drafts are blind to the directive, so "focus on technical details" can't bias *which*
+   content is extracted at section level — only how the final is reshaped. Low-signal moments may be
+   lost in stage-1 before the final call sees them.
+2. **Chunk/chapter level only:** inject the directive into each `_summarizeChunk`/`_summarizeChapter`
+   prompt so sections are extracted already biased toward the directive. Pros: influences what is kept at
+   the source. Cons: N extra injections; risk of over-biasing; consistency across chunks harder.
+3. **Both levels:** directive in section prompts AND final refinement. Pros: most control. Cons: most
+   tokens/calls; possible redundancy/contradiction if not phrased carefully.
+
+The investigation must cover **both first-generation and regeneration** (they share
+`_refineSummaryWithFeedback`, so the conclusion applies to both).
+
+**Hard constraint from 014's primary fix:** once the final call becomes *assemble, not re-summarize*,
+the final-level refinement prompt MUST be re-expressed to *edit/assemble toward the directive* rather
+than re-summarize — otherwise it fights the new assemble instruction. So 014's summary-pipeline change
+and its feedback-injection change are coupled and must land together.
+
+**Decision record:** "final level only" is the deliberate interim answer as of 013 merge; 014 owns the
+definitive resolution (may move injection to chunk/chapter and/or both).
+
 ## Acceptance (for 014)
 
 1. Final summary preserves the content of all stage-1 section summaries (no further ~10× compression
@@ -134,53 +181,6 @@ The save-then-embed ordering leaves the stored video entry with **stale embeddin
   model and was unset; until configured, `generateMultiLevelEmbeddings` aborts. 015 must ensure the
   embeddings model is resolved (likely its own `resolveEmbeddingModel`) and surface a clear UI state
   rather than silently skipping. This is the "not working end-to-end" root cause for the user.
-
-### Feedback integration into summaries (013 P4 — shipped; 015 to investigate level)
-
-**How feedback is integrated NOW (committed in 013 P4, `cbf271c`):**
-User guidance reaches the summary via **one path only — the final/aggregation level**, reusing
-`Summarizer._refineSummaryWithFeedback` (a single extra `_callOllama` call after the normal
-pipeline). There are two distinct inputs that both flow through it:
-
-- **First generation (initial "AI guidance" field):** `SaveTab` sends `userContext.naturalInput`.
-  `generate-preview-insights` (`background.js:718`) passes it as `feedback` to `generateSummary`.
-  → summary only; category/tags receive the shaped summary as context but never the raw guidance
-  string (enforced + unit-tested: `testInitialGuidanceReachesSummaryOnly`).
-- **Regeneration (preview pre-save + saved post-save):** `_generateSingleField` passes the user's
-  regenerate feedback as `options.feedback` to `generateSummary`. Category/tags use the dedicated
-  `PromptTemplates.generateRegenerationPrompt` (which *does* inject `## User Feedback`) — so for
-  category/tags the directive goes into their own prompt; for summary it goes through the final-level
-  refinement. Tags remain overwrite (not additive) — confirmed desired.
-
-In both cases the summary directive is applied **after** chunk/chapter summarization, never inside it.
-(Chunk/chapter prompts — `_summarizeChunk` 404, `_summarizeChapter` 358, `_synthesizeFinalSummary` 425 —
-are untouched and carry no feedback.)
-
-**OPEN INVESTIGATION for 015 — where should the directive be injected?**
-Current choice (final-level-only) is the *easiest working* option, not a proven-best one. 015 should
-determine the optimal injection point(s), weighing:
-
-1. **Final level only (current):** directive steers the assembled summary. Pros: simple, one extra
-   call, works today. Cons: chunk/chapter drafts are made blind to the directive, so a "focus on X"
-   instruction can't bias *which* content gets extracted at the section level — only how the final is
-   re-shaped. For "make it shorter" this is fine; for "focus on technical details" it may under-perform
-   because low-signal technical moments can be lost in stage-1 before the final call sees them.
-2. **Chunk/chapter level only:** inject the directive into each `_summarizeChunk`/`_summarizeChapter`
-   prompt so sections are extracted already biased toward the directive. Pros: directive influences
-   what is kept at the source. Cons: N extra prompt injections; risk of over-biasing every section the
-   same way; harder to keep consistent across chunks.
-3. **Both levels:** directive in section prompts AND in the final refinement. Pros: most control.
-   Cons: most tokens/calls; possible redundancy/contradiction between levels if not phrased carefully.
-
-The investigation must cover **both first-generation and regeneration** (they currently share the same
-`_refineSummaryWithFeedback` mechanism, so the conclusion applies to both). Decide per the 014
-assemble-vs-re-summarize work: once 014 changes the final-call semantics (assemble, not re-summarize),
-the final-level refinement prompt must be re-expressed to *edit/assemble toward the directive* rather
-than re-summarize, or it will fight the new assemble instruction.
-
-**Decision record:** as of 013 merge, "final level only" is the deliberate interim answer; 015 owns
-the definitive resolution and may move injection to chunk/chapter and/or both. No code change pending
-until 015.
 
 **Sequence:** finish 014 (summary quality) → then cut `015-embedding` from the 014-merged `main`,
 starting from the notes above. Do NOT open 015 yet.
