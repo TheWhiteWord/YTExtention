@@ -154,13 +154,18 @@ The embedding work the user previously scoped is rolled into the next branch. Pr
   `_selectSourceAndStrategy` (210) returns a transcript strategy only if `videoData.transcript` exists;
   it never reads `sections[].embedding` / `transcriptChunk.embedding`. So summary regen is independent
   of any vector.
-- **Two embedding paths — only one failed live:** the live log showed BOTH "Generated 4/4 transcript
-  chunk embeddings" (chunk vectors WERE saved at save-transcript time, 1460) AND the `EmbeddingService`
-  failure "No embeddings model configured" (123). The failure is `generateMultiLevelEmbeddings`
-  (summary+sections levels), which uses a DIFFERENT model resolver than the chunk embedder (015 OPEN
-  bug (a)). So: transcript-chunk embeddings exist; summary/section embeddings are missing. Summary regen
-  needs NEITHER (it reads raw transcript text). "Summary regenerated fine" + "embeddings broken" are
-  therefore consistent, not contradictory — transcript availability ≠ embedding availability.
+- **Two embedding calls, one resolver:** both `saveTranscriptChunks` (1513 → `generateEmbedding`) and
+  `generateMultiLevelEmbeddings` (1365/1763 → `generateEmbedding`) go through the SAME
+  `EmbeddingService.generateEmbedding` → `resolveEmbedModel()` (90). The live "Generated 4/4 transcript
+  chunk embeddings" (1530) was from an EARLIER save-transcript run when the embeddings model resolved;
+  the later "No embeddings model configured" (22) is the same resolver now returning unset (015 OPEN
+  bug (a) — the embeddings-model setting is separate from the chat model and was cleared/unset). So the
+  two logs are different runs/config states, not two code paths with different resolvers.
+- **Summary regen needs NONE of this:** `generateSummary` / `_generateSingleField` read RAW transcript
+  TEXT only (`videoData.transcript`; `_selectSourceAndStrategy` 210 returns a transcript strategy iff
+  `videoData.transcript` exists — never reads `sections[].embedding` / `transcriptChunk.embedding`). So
+  "summary regenerated fine" is independent of both embedding calls. Transcript TEXT availability ≠
+  embedding availability. The two facts are consistent, not contradictory.
 - **OPEN bug:** embeddings "not working" end-to-end. Investigate at 015 start: (a) embedding endpoint/
   model resolution under 010 single-endpoint model — `generateMultiLevelEmbeddings` may need its own
   model separate from `resolveTaskModel`; (b) `EmbeddingStore` / `transcriptChunkRepo.updateEmbedding`
