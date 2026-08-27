@@ -575,8 +575,8 @@ class YouTubeCollectionsBackground {
                  videoMetadata.transcript = transcript;
                  sendProgress(`Transcript fetched (${transcript.length} segments)...`);
                } else {
-                 console.log('⚠️ Could not fetch transcript, proceeding with description only');
-                 sendProgress('Transcript unavailable, using description...');
+                 console.log('⚠️ Could not fetch transcript — summary requires a transcript, skipping summary');
+                 sendProgress('Transcript unavailable — no summary generated');
                }
              }
 
@@ -743,7 +743,6 @@ class YouTubeCollectionsBackground {
               youtubeId: videoMetadata.youtubeId,
               title: videoMetadata.title,
               channelTitle: videoMetadata.channelTitle,
-              description: videoMetadata.description || '',
               duration: videoMetadata.duration,
               publishedAt: videoMetadata.publishedAt
             };
@@ -1572,7 +1571,6 @@ class YouTubeCollectionsBackground {
 
 Title: ${videoEntry.title}
 Channel: ${videoEntry.channelTitle}
-Description: ${videoEntry.description.substring(0, 500)}
 
 Please provide:
 1. A brief summary (2-3 sentences)
@@ -2400,7 +2398,7 @@ Format your response clearly.`;
       }
       return null;
     } catch (error) {
-      console.warn('Transcript fetch failed (falling back to description):', error.message);
+      console.warn('Transcript fetch failed (no fallback — summaries require a transcript):', error.message);
       return null;
     }
   }
