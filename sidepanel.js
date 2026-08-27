@@ -881,36 +881,14 @@ class SidePanelInterface {
           const channelElement = document.querySelector('#owner #channel-name a') || document.querySelector('ytd-channel-name a');
           const descElement = document.querySelector('#description-text') || document.querySelector('#description-inline-expander');
           
-          // F1: Prefer the in-page player response (ytInitialPlayerResponse), which
-          // always reflects the CURRENT video — unlike og:image / image_src / video.poster,
-          // which lag or keep the PREVIOUS video's values during YouTube SPA navigation.
-          // Poll briefly (YouTube swaps playerResponse shortly after navigation) and only
-          // accept a thumbnail whose videoId matches the current URL — never the stale one.
-          const getThumbnail = async () => {
+          // Thumbnail is a deterministic function of the video ID. Derive it
+          // directly from the URL (?v=) — no DOM scraping (og:image/video.poster
+          // lag on SPA nav) and no playerResponse (404s / stale on SPA).
+          // hqdefault exists for EVERY uploaded video, so it can't 404.
+          const getThumbnail = () => {
             const urlId = new URLSearchParams(window.location.search).get('v');
-            const pickFromPlayer = () => {
-              const pr = window.ytInitialPlayerResponse;
-              const vd = pr?.videoDetails;
-              if (!vd || !vd.thumbnail || !vd.thumbnail.thumbnails) return null;
-              if (urlId && vd.videoId && vd.videoId !== urlId) return null; // stale (previous video)
-              const thumbs = vd.thumbnail.thumbnails;
-              const last = thumbs[thumbs.length - 1];
-              const url = last?.url || '';
-              if (!/^https:\/\/(i\.ytimg\.com|.*\.ggpht\.com)\//.test(url)) return null;
-              return url;
-            };
-            // Non-blocking poll (YouTube swaps playerResponse shortly after SPA nav)
-            for (let i = 0; i < 6; i++) {
-              const url = pickFromPlayer();
-              if (url) return url;
-              await new Promise(r => setTimeout(r, 200));
-            }
-            // Last-resort DOM fallbacks (may lag on SPA; better than nothing)
-            const link = document.querySelector('link[rel="image_src"]');
-            if (link) return link.href;
-            const meta = document.querySelector('meta[property="og:image"]');
-            if (meta) return meta.content;
-            return document.querySelector('video')?.poster || '';
+            if (!urlId) return '';
+            return `https://i.ytimg.com/vi/${urlId}/hqdefault.jpg`;
           };
 
           const getDuration = () => {

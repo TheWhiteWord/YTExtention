@@ -36,10 +36,10 @@ class ExtractionHelpersTestSuite {
   // --- buildThumbnailUrl ---
   async testBuildThumbnailUrl() {
     const url = buildThumbnailUrl('abc123XYZ_9');
-    if (url !== 'https://i.ytimg.com/vi/abc123XYZ_9/maxresdefault.jpg') {
-      throw new Error(`expected canonical maxres URL, got ${url}`);
+    if (url !== 'https://i.ytimg.com/vi/abc123XYZ_9/hqdefault.jpg') {
+      throw new Error(`expected canonical hqdefault URL, got ${url}`);
     }
-    if (!/^https:\/\/i\.ytimg\.com\/vi\/[A-Za-z0-9_-]{11}\/maxresdefault\.jpg$/.test(url)) {
+    if (!/^https:\/\/i\.ytimg\.com\/vi\/[A-Za-z0-9_-]{11}\/hqdefault\.jpg$/.test(url)) {
       throw new Error('canonical URL shape invalid');
     }
   }

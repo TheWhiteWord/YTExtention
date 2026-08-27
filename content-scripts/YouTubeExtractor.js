@@ -340,9 +340,10 @@ class YouTubeExtractor {
                         metaData?.durationSeconds || 
                         0,
         
-        // Thumbnail: trust known YouTube still-CDN hosts; otherwise build the
-        // canonical URL. Replaces the brittle includes(videoId) gate that rejected
-        // valid CDN URLs (yt3.ggpht.com, vi.webp) not containing the raw id.
+        // Thumbnail: derive directly from the video ID (deterministic, always
+        // present as hqdefault). No scraping of og:image/poster/playerResponse —
+        // those lag on SPA nav and 404 as maxresdefault. normalizeThumbnailUrl
+        // only vets a genuinely-present URL; buildThumbnailUrl is the default.
         thumbnailUrl: ExtractionHelpers.normalizeThumbnailUrl(initialData?.thumbnailUrl) ||
                      ExtractionHelpers.normalizeThumbnailUrl(metaData?.thumbnailUrl) ||
                      ExtractionHelpers.buildThumbnailUrl(videoId),

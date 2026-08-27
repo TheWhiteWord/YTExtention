@@ -142,12 +142,18 @@ export function logPriorityExtraction(priority, success = true, message = '') {
 
 /**
  * Canonical, always-valid YouTube still URL for a video id.
- * Uses maxresdefault; callers may fall back to hqdefault if maxres is unproven.
+ * Uses hqdefault, which exists for EVERY uploaded video (maxresdefault 404s on
+ * non-HD uploads and renders as YouTube's gray placeholder). The thumbnail is a
+ * deterministic function of the video ID — derive it rather than scrape it.
  * @param {string} videoId - 11-char YouTube video id
- * @returns {string} `https://i.ytimg.com/vi/<id>/maxresdefault.jpg`
+ * @returns {string} `https://i.ytimg.com/vi/<id>/hqdefault.jpg`
  */
 export function buildThumbnailUrl(videoId) {
-  return `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
+  // hqdefault exists for EVERY uploaded video — unlike maxresdefault, which 404s
+  // for non-HD uploads and renders as YouTube's gray placeholder. The thumbnail
+  // is a deterministic function of the video ID, so we derive it rather than
+  // scrape it (og:image/video.poster lag on SPA nav; playerResponse thumbs 404).
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 }
 
 /**

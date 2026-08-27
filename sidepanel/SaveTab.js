@@ -168,6 +168,12 @@ export class SaveTab {
     if (this.elements.saveVideoThumbnail) {
       const thumbnailUrl = videoData.thumbnailUrl || `https://img.youtube.com/vi/${videoData.youtubeId}/mqdefault.jpg`;
       this.elements.saveVideoThumbnail.src = thumbnailUrl;
+      // Belt-and-suspenders: if the derived/upstream URL ever fails to load,
+      // fall back to the always-present hqdefault rather than a broken icon.
+      this.elements.saveVideoThumbnail.onerror = () => {
+        const id = videoData.youtubeId;
+        if (id) this.elements.saveVideoThumbnail.src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+      };
       this.elements.saveVideoThumbnail.style.display = 'block';
     }
 
