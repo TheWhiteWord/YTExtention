@@ -240,7 +240,9 @@ export class SaveTab {
         publishedAt: this.videoData.publishedAt,
         durationSeconds: this.videoData.durationSeconds,
         thumbnailUrl: this.videoData.thumbnailUrl,
-        canonicalUrl: this.videoData.canonicalUrl
+        canonicalUrl: this.videoData.canonicalUrl,
+        transcript: this.videoData.transcript || null,
+        chapters: this.videoData.chapters || null
       },
       userInputs: {
         collections: [this.elements.saveCollection.value],
@@ -308,6 +310,13 @@ export class SaveTab {
           console.log(`📝 Updating local video data with fetched transcript (${response.transcript.length} segments)`);
           this.videoData.transcript = response.transcript;
         }
+
+        // Persist the completed preview insights (summary + processingStatus) on videoData so the
+        // save path carries them through. Previously only the modal display was updated, which left
+        // processingStatus as the hardcoded 'pending' and let the post-save auto-call re-run.
+        if (response.insights && this.videoData) {
+          this.videoData.aiInsights = response.insights;
+        }
         
         if (response.insights.summary) {
           this.previewModal.setSummary(response.insights.summary);
@@ -341,16 +350,17 @@ export class SaveTab {
       
       const sourceData = data.metadata || this.videoData;
       
-      // Construct aiInsights from flat data
+      // Construct aiInsights from flat data (fall back to videoData.aiInsights set by preview)
+      const previewInsights = this.videoData?.aiInsights || {};
       const aiInsights = {
-        summary: data.summary,
-        suggestedCategory: data.suggestedCategory,
-        generatedTags: data.generatedTags,
-        confidence: data.confidence,
-        ollamaModel: data.ollamaModel,
-        processingStatus: data.processingStatus,
-        lastProcessed: data.lastProcessed,
-        promptVersion: data.promptVersion
+        summary: data.summary || previewInsights.summary || '',
+        suggestedCategory: data.suggestedCategory || previewInsights.suggestedCategory || null,
+        generatedTags: data.generatedTags || previewInsights.generatedTags || [],
+        confidence: data.confidence || previewInsights.confidence || 0,
+        ollamaModel: data.ollamaModel || previewInsights.ollamaModel || null,
+        processingStatus: data.processingStatus || previewInsights.processingStatus || 'pending',
+        lastProcessed: data.lastProcessed || previewInsights.lastProcessed || null,
+        promptVersion: data.promptVersion || previewInsights.promptVersion || null
       };
 
       // Construct userInputs from flat data
