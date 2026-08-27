@@ -72,9 +72,17 @@ class Summarizer {
         // Spec 012: no transcript ⇒ no summary. Descriptions are promo/SEO
         // noise and are not extracted; title-only summarization is rejected.
         throw new Error('No transcript available — summary requires a transcript. Video not summarized.');
+      } // end strategy
+
+      // Apply user feedback as a final-level refinement (aggregation stage only).
+      // Design note (nuance deferred to spec 015): feedback is injected at the FINAL
+      // summary level, not per chunk/chapter — directives like "make it shorter" or
+      // "focus on X" are aggregation instructions. When feedback is absent this is a
+      // no-op, so normal (no-feedback) generation is unchanged.
+      if (options.feedback) {
+        summary = await this._refineSummaryWithFeedback(summary, options.feedback);
       }
-      
-      
+
       return {
         summary,
         summaryConfidence,
@@ -85,14 +93,34 @@ class Summarizer {
           strategy,
           processingTimeMs: performance.now() - startTime,
           model: this.model,
-          sourceQuality: source
+          sourceQuality: source,
+          refinedWithFeedback: !!options.feedback
         }
       };
-      
+
     } catch (error) {
       console.error('Error generating summary:', error);
       throw new Error(`Summary generation failed: ${error.message}`);
     }
+  }
+
+  /**
+   * Refine an already-generated summary against the user's regeneration feedback.
+   * Single final-level call (reuses _callOllama) — kept separate from chunk/chapter
+   * summarization so feedback is an aggregation-stage instruction, not a per-segment one.
+   * @private
+   */
+  async _refineSummaryWithFeedback(draftSummary, feedback) {
+    const prompt = `You are refining an existing video summary based on the user's feedback.
+
+EXISTING SUMMARY:
+${draftSummary}
+
+USER FEEDBACK:
+${feedback}
+
+Revise the summary so it fully satisfies the user's feedback while staying accurate to the source content. Do not invent facts not present in the existing summary. Output ONLY the revised summary.`;
+    return this._extractSummaryText(await this._callOllama(prompt));
   }
 
   /**

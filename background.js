@@ -233,22 +233,32 @@ export class YouTubeCollectionsBackground {
       };
     } else if (field === 'category') {
       const existingCategories = (await this.categoryRepo.getAll()).map(c => c.name);
-      const categoryPrompt = this.promptTemplates.generateCategoryPrompt(source, {
-        summary: source.aiInsights?.summary || '',
-        existingCategories
-      });
+      // Reuse the existing feedback-aware prompt when the user gave regeneration instructions;
+      // otherwise fall back to the standard category prompt (no-feedback path unchanged).
+      const categoryPrompt = feedback
+        ? this.promptTemplates.generateRegenerationPrompt('category', source,
+            source.aiInsights?.suggestedCategory || source.aiInsights?.suggestedCategoryId || '', feedback,
+            { summary: source.aiInsights?.summary || '', existingCategories })
+        : this.promptTemplates.generateCategoryPrompt(source, {
+            summary: source.aiInsights?.summary || '',
+            existingCategories
+          });
       const categoryResponse = await this.aiClient.generate(model, categoryPrompt, { temperature: 0.3 });
       const suggestedCategory = this.promptTemplates.parseCategoryResponse(categoryResponse.content);
       return { partial: { suggestedCategory, processingStatus: 'complete' }, value: suggestedCategory };
     } else if (field === 'tags') {
       const existingTags = (await this.tagRepo.getAll()).map(t => t.name);
-      const tagsPrompt = this.promptTemplates.generateTagsPrompt(source, {
-        summary: source.aiInsights?.summary || '',
-        category: source.aiInsights?.suggestedCategoryId || source.aiInsights?.suggestedCategory || '',
-        existingTags,
-        userTags: [],
-        maxTags: 8
-      });
+      const tagsPrompt = feedback
+        ? this.promptTemplates.generateRegenerationPrompt('tags', source,
+            source.aiInsights?.generatedTags || [], feedback,
+            { summary: source.aiInsights?.summary || '', existingTags, maxTags: 8 })
+        : this.promptTemplates.generateTagsPrompt(source, {
+            summary: source.aiInsights?.summary || '',
+            category: source.aiInsights?.suggestedCategoryId || source.aiInsights?.suggestedCategory || '',
+            existingTags,
+            userTags: [],
+            maxTags: 8
+          });
       const tagsResponse = await this.aiClient.generate(model, tagsPrompt, { temperature: 0.5 });
       const generatedTags = this.promptTemplates.parseTagsResponse(tagsResponse.content);
       return { partial: { generatedTags, processingStatus: 'complete' }, value: generatedTags };

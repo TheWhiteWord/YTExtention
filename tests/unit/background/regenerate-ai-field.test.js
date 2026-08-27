@@ -168,6 +168,60 @@ class RegenerateAIFieldTestSuite {
     assert.deepStrictEqual(partial.generatedTags, ['js', 'web']);
   }
 
+  async testFeedbackReachesCategoryPrompt() {
+    const bg = this.makeInstance();
+    let captured = null;
+    bg.promptTemplates.generateRegenerationPrompt = (field, vd, cur, fb) => { captured = { field, fb }; return 'cat-regen-prompt'; };
+    await bg._generateSingleField(
+      { transcript: [], chapters: [], aiInsights: { summary: 'old', suggestedCategory: 'Programming' } },
+      { field: 'category', feedback: 'make it about history', model: 'test-model' }
+    );
+    assert.ok(captured, 'generateRegenerationPrompt should be used when feedback present');
+    assert.strictEqual(captured.field, 'category');
+    assert.strictEqual(captured.fb, 'make it about history');
+  }
+
+  async testFeedbackReachesTagsPrompt() {
+    const bg = this.makeInstance();
+    let captured = null;
+    bg.promptTemplates.generateRegenerationPrompt = (field, vd, cur, fb) => { captured = { field, fb }; return 'tag-regen-prompt'; };
+    await bg._generateSingleField(
+      { transcript: [], chapters: [], aiInsights: { summary: 'old', generatedTags: ['a'] } },
+      { field: 'tags', feedback: 'fewer, broader tags', model: 'test-model' }
+    );
+    assert.ok(captured, 'generateRegenerationPrompt should be used when feedback present');
+    assert.strictEqual(captured.field, 'tags');
+    assert.strictEqual(captured.fb, 'fewer, broader tags');
+  }
+
+  async testFeedbackReachesSummaryRefinement() {
+    const bg = this.makeInstance({
+      summarizer: {
+        model: null,
+        generateSummary: async (vd, opts) => {
+          // capture whether feedback was forwarded into the summary pipeline
+          return { summary: opts.feedback ? `REFINED:${opts.feedback}` : 'S', summaryConfidence: 0.9 };
+        }
+      }
+    });
+    const { value } = await bg._generateSingleField(
+      { transcript: [{ text: 'a' }], chapters: [], aiInsights: {} },
+      { field: 'summary', feedback: 'make it shorter', model: 'test-model' }
+    );
+    assert.strictEqual(value, 'REFINED:make it shorter');
+  }
+
+  async testNoFeedbackUsesStandardPrompts() {
+    const bg = this.makeInstance();
+    let regenUsed = false;
+    bg.promptTemplates.generateRegenerationPrompt = () => { regenUsed = true; return 'x'; };
+    await bg._generateSingleField(
+      { transcript: [], chapters: [], aiInsights: { summary: 'old' } },
+      { field: 'category', feedback: null, model: 'test-model' }
+    );
+    assert.strictEqual(regenUsed, false, 'feedback-aware prompt must NOT be used when no feedback');
+  }
+
   async runAllTests() {
     console.log('🔬 Testing: regenerateAIField handler (background.js)');
     await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () => this.testSummaryRegenCallsUpdate());
@@ -181,6 +235,10 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('shared core: summary generation', () => this.testSharedCoreSummary());
     await this.runTest('shared core: category generation', () => this.testSharedCoreCategory());
     await this.runTest('shared core: tags generation', () => this.testSharedCoreTags());
+    await this.runTest('feedback reaches category regeneration prompt', () => this.testFeedbackReachesCategoryPrompt());
+    await this.runTest('feedback reaches tags regeneration prompt', () => this.testFeedbackReachesTagsPrompt());
+    await this.runTest('feedback reaches summary refinement', () => this.testFeedbackReachesSummaryRefinement());
+    await this.runTest('no feedback uses standard prompts (no regen path)', () => this.testNoFeedbackUsesStandardPrompts());
     return this.getSummary();
   }
 
