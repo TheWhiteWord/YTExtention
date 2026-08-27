@@ -22,7 +22,7 @@ import { PromptTemplates } from './services/PromptTemplates.js';
 import { AIClient } from './services/AIClient.js';
 import { EndpointHealthMonitor } from './services/EndpointHealthMonitor.js';
 import { getActiveProfile, saveActiveProfile, deleteCustomEndpoint, validateEndpointSecurity } from './services/ProviderProfile.js';
-import { resolveTaskModel } from './services/AIConfiguration.js';
+import { resolveTaskModel, getTimeout } from './services/AIConfiguration.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
 
@@ -847,16 +847,19 @@ export class YouTubeCollectionsBackground {
             console.log(`🔍 generate-ai-field: transcript present=${!!source.transcript}, segments=${source.transcript?.length}, model=${selectedModel}`);
 
             // Guard against a hung generation (e.g. endpoint stall) so the preview wheel can
-            // never spin forever — race the generation against a timeout and surface the error.
+            // never spin forever — race the generation against the profile's configured generate
+            // timeout. This uses the app's own timeout policy (long for local single-GPU stacks,
+            // short for cloud), so a legitimately slow LOCAL summary is NOT false-failed.
+            const genTimeoutMs = getTimeout('generate');
             const withTimeout = (promise, ms, label) =>
               Promise.race([
                 promise,
-                new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${ms/1000}s`)), ms))
+                new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms/1000)}s`)), ms))
               ]);
 
             const { value } = await withTimeout(
               this._generateSingleField(source, { field, feedback, model: selectedModel }),
-              90000,
+              genTimeoutMs,
               `${field} generation`
             );
             console.log(`✅ ${field} generated for preview:`, value);
