@@ -317,6 +317,32 @@
   font-size: var(--yt-shelf-font-size-lg);
 }
 
+/* Notice banner (e.g. "already in your library" on the save form) */
+.yt-shelf-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--yt-shelf-space-3);
+  padding: var(--yt-shelf-space-3) var(--yt-shelf-space-4);
+  background: color-mix(in srgb, var(--yt-shelf-success, #2e7d32) 14%, var(--yt-shelf-surface, #1f1f1f));
+  border: 1px solid color-mix(in srgb, var(--yt-shelf-success, #2e7d32) 40%, transparent);
+  border-radius: var(--yt-shelf-radius, 8px);
+}
+.yt-shelf-notice__body {
+  display: flex;
+  align-items: center;
+  gap: var(--yt-shelf-space-2);
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+.yt-shelf-notice__icon {
+  color: var(--yt-shelf-success, #4caf50);
+  font-weight: 700;
+}
+.yt-shelf-notice__text {
+  color: var(--yt-shelf-gray-100, #ececec);
+  font-size: var(--yt-shelf-font-size-sm);
+}
+
 /* =======================================================================
    6. Form Components
    ======================================================================= */

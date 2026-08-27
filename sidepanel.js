@@ -106,6 +106,8 @@ class SidePanelInterface {
       saveCancelBtn: document.getElementById('save-cancel-btn'),
       saveSubmitBtn: document.getElementById('save-submit-btn'),
       saveStatus: document.getElementById('save-status'),
+      saveAlreadySavedBanner: document.getElementById('save-already-saved-banner'),
+      saveOpenExistingBtn: document.getElementById('save-open-existing-btn'),
       saveAiStatusNotice: document.getElementById('save-ai-status-notice'),
       saveAiStatusText: document.getElementById('save-ai-status-text'),
       saveAiStatusDetails: document.getElementById('save-ai-status-details'),

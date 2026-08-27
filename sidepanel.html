@@ -78,6 +78,14 @@
         </div>
 
         <div id="save-video-form" style="display: none;">
+          <!-- Already-in-library banner (shown when landing on a URL of an existing entry) -->
+          <div id="save-already-saved-banner" style="display: none;" class="yt-shelf-card yt-shelf-mb-4 yt-shelf-notice">
+            <div class="yt-shelf-notice__body">
+              <span class="yt-shelf-notice__icon">✓</span>
+              <span class="yt-shelf-notice__text">This video is already in your library.</span>
+              <button type="button" id="save-open-existing-btn" class="yt-shelf-btn yt-shelf-btn--secondary yt-shelf-btn--sm">Open saved entry</button>
+            </div>
+          </div>
           <!-- Video Info Card -->
           <div class="yt-shelf-card yt-shelf-mb-4">
             <img id="save-video-thumbnail" class="detail-thumbnail" style="margin-bottom: var(--yt-shelf-space-3); display: none;" alt="Video thumbnail">

@@ -87,6 +87,15 @@ export class SaveTab {
     if (this.elements.saveApplyNaturalLanguage) {
       this.elements.saveApplyNaturalLanguage.addEventListener('click', () => this.applyPromptSuggestions());
     }
+    if (this.elements.saveOpenExistingBtn) {
+      this.elements.saveOpenExistingBtn.addEventListener('click', () => {
+        const entryId = this.videoData?.savedEntryId || this.currentVideoEntryId;
+        if (entryId) {
+          console.log('📂 Opening existing library entry from save form:', entryId);
+          this.sidePanel.openVideoDetailView(entryId);
+        }
+      });
+    }
   }
 
   async initPreviewModal() {
@@ -183,11 +192,20 @@ export class SaveTab {
         this.elements.saveSubmitBtn.textContent = 'Update Video';
         this.elements.saveSubmitBtn.classList.add('yt-shelf-btn--secondary');
       }
+      // Show the "already in library" banner with a direct link to the existing entry.
+      // The existing entry (DetailView) carries all regenerate controls; we surface it instead of
+      // routing the user into a fresh re-save that would silently overwrite their saved data.
+      if (this.elements.saveAlreadySavedBanner) {
+        this.elements.saveAlreadySavedBanner.style.display = 'block';
+      }
       this.currentVideoEntryId = videoData.savedEntryId;
     } else {
       if (this.elements.saveSubmitBtn) {
         this.elements.saveSubmitBtn.textContent = 'Save Video';
         this.elements.saveSubmitBtn.classList.remove('yt-shelf-btn--secondary');
+      }
+      if (this.elements.saveAlreadySavedBanner) {
+        this.elements.saveAlreadySavedBanner.style.display = 'none';
       }
       this.currentVideoEntryId = null;
     }
