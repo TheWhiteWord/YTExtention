@@ -137,6 +137,37 @@ class RegenerateAIFieldTestSuite {
     assert.strictEqual(bg.summarizer.model, 'test-model');
   }
 
+  async testSharedCoreSummary() {
+    const bg = this.makeInstance();
+    const { partial, value } = await bg._generateSingleField(
+      { transcript: [{ text: 'a' }], chapters: [], aiInsights: {} },
+      { field: 'summary', feedback: null, model: 'test-model' }
+    );
+    assert.strictEqual(value, 'S');
+    assert.strictEqual(partial.summary, 'S');
+    assert.strictEqual(partial.processingStatus, 'complete');
+  }
+
+  async testSharedCoreCategory() {
+    const bg = this.makeInstance();
+    const { partial, value } = await bg._generateSingleField(
+      { transcript: [], chapters: [], aiInsights: { summary: 'old' } },
+      { field: 'category', feedback: null, model: 'test-model' }
+    );
+    assert.strictEqual(value, 'Programming');
+    assert.strictEqual(partial.suggestedCategory, 'Programming');
+  }
+
+  async testSharedCoreTags() {
+    const bg = this.makeInstance();
+    const { partial, value } = await bg._generateSingleField(
+      { transcript: [], chapters: [], aiInsights: { summary: 'old' } },
+      { field: 'tags', feedback: null, model: 'test-model' }
+    );
+    assert.deepStrictEqual(value, ['js', 'web']);
+    assert.deepStrictEqual(partial.generatedTags, ['js', 'web']);
+  }
+
   async runAllTests() {
     console.log('🔬 Testing: regenerateAIField handler (background.js)');
     await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () => this.testSummaryRegenCallsUpdate());
@@ -147,6 +178,9 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('missing entry: throws not-found', () => this.testMissingEntry());
     await this.runTest('invalid field: throws', () => this.testInvalidField());
     await this.runTest('sets this.summarizer.model from resolved model', () => this.testSetsModel());
+    await this.runTest('shared core: summary generation', () => this.testSharedCoreSummary());
+    await this.runTest('shared core: category generation', () => this.testSharedCoreCategory());
+    await this.runTest('shared core: tags generation', () => this.testSharedCoreTags());
     return this.getSummary();
   }
 
@@ -162,6 +196,18 @@ class RegenerateAIFieldTestSuite {
       results: this.results
     };
   }
+}
+
+// Self-executing runner: importing background.js alone does not call process.exit, so a bare
+// `node <file>` run would hang with the event loop alive. This makes the test bounded.
+if (import.meta.url === `file://${process.argv[1]}`) {
+  new RegenerateAIFieldTestSuite().runAllTests().then((summary) => {
+    console.log(`\n📊 ${summary.passed}/${summary.total} passed (${Math.round(summary.successRate * 100)}%)`);
+    process.exit(summary.failed > 0 ? 1 : 0);
+  }).catch((e) => {
+    console.error('Test runner crashed:', e);
+    process.exit(1);
+  });
 }
 
 export { RegenerateAIFieldTestSuite };

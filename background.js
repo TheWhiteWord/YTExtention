@@ -205,7 +205,59 @@ export class YouTubeCollectionsBackground {
   }
 
   /**
-   * Regenerate a single AI field (summary | category | tags) for a saved video.
+   * Generate ONE AI field (summary | category | tags) from a source object. Shared core used by
+   * both regenerateAIField (saved entry) and the unsaved-preview generate-ai-field path, so the
+   * field-generation logic lives in exactly one place.
+   * @param {Object} source - has transcript/chapters (summary) and aiInsights.summary (category/tags context)
+   * @param {{field:string, feedback?:string, model:string}} opts
+   * @returns {Promise<{partial:Object, value:any}>} partial = insight fields to persist; value = display value
+   */
+  async _generateSingleField(source, { field, feedback, model }) {
+    if (field === 'summary') {
+      // Transcript-only summary (never title-only). Throws on no transcript.
+      const summaryResult = await this.summarizer.generateSummary(
+        {
+          ...source,
+          transcript: source.transcript,
+          chapters: source.chapters
+        },
+        { feedback: feedback || null }
+      );
+      return {
+        partial: {
+          summary: summaryResult.summary,
+          summaryConfidence: summaryResult.summaryConfidence,
+          processingStatus: 'complete'
+        },
+        value: summaryResult.summary
+      };
+    } else if (field === 'category') {
+      const existingCategories = (await this.categoryRepo.getAll()).map(c => c.name);
+      const categoryPrompt = this.promptTemplates.generateCategoryPrompt(source, {
+        summary: source.aiInsights?.summary || '',
+        existingCategories
+      });
+      const categoryResponse = await this.aiClient.generate(model, categoryPrompt, { temperature: 0.3 });
+      const suggestedCategory = this.promptTemplates.parseCategoryResponse(categoryResponse.content);
+      return { partial: { suggestedCategory, processingStatus: 'complete' }, value: suggestedCategory };
+    } else if (field === 'tags') {
+      const existingTags = (await this.tagRepo.getAll()).map(t => t.name);
+      const tagsPrompt = this.promptTemplates.generateTagsPrompt(source, {
+        summary: source.aiInsights?.summary || '',
+        category: source.aiInsights?.suggestedCategoryId || source.aiInsights?.suggestedCategory || '',
+        existingTags,
+        userTags: [],
+        maxTags: 8
+      });
+      const tagsResponse = await this.aiClient.generate(model, tagsPrompt, { temperature: 0.5 });
+      const generatedTags = this.promptTemplates.parseTagsResponse(tagsResponse.content);
+      return { partial: { generatedTags, processingStatus: 'complete' }, value: generatedTags };
+    }
+    return { partial: {}, value: null };
+  }
+
+  /**
+   * Regenerate a single AI field (summary | category | tags) for a SAVED video.
    * Transcript-only for summary (never title-only; throws on no transcript). Persists the
    * result via VideoEntryRepository.updateAIInsights. Returns a response-shaped object
    * ({ success, data } or { success:false, error }) so the message handler can forward it.
@@ -235,70 +287,18 @@ export class YouTubeCollectionsBackground {
     }
     this.summarizer.model = selectedModel;
 
-    let partialInsights = {};
+    const { partial, value } = await this._generateSingleField(entry, { field, feedback, model: selectedModel });
 
-    if (field === 'summary') {
-      // Transcript-only summary (never title-only). Throws on no transcript.
-      const summaryResult = await this.summarizer.generateSummary(
-        {
-          ...entry,
-          transcript: entry.transcript,
-          chapters: entry.chapters
-        },
-        { feedback: feedback || null }
-      );
-      partialInsights = {
-        summary: summaryResult.summary,
-        summaryConfidence: summaryResult.summaryConfidence,
-        processingStatus: 'complete'
-      };
-    } else if (field === 'category') {
-      const existingCategories = (await this.categoryRepo.getAll()).map(c => c.name);
-      const categoryPrompt = this.promptTemplates.generateCategoryPrompt(entry, {
-        summary: entry.aiInsights?.summary || '',
-        existingCategories
-      });
-      const categoryResponse = await this.aiClient.generate(selectedModel, categoryPrompt, { temperature: 0.3 });
-      partialInsights = {
-        suggestedCategory: this.promptTemplates.parseCategoryResponse(categoryResponse.content),
-        processingStatus: 'complete'
-      };
-    } else if (field === 'tags') {
-      const existingTags = (await this.tagRepo.getAll()).map(t => t.name);
-      const tagsPrompt = this.promptTemplates.generateTagsPrompt(entry, {
-        summary: entry.aiInsights?.summary || '',
-        category: entry.aiInsights?.suggestedCategoryId || entry.aiInsights?.suggestedCategory || '',
-        existingTags,
-        userTags: [],
-        maxTags: 8
-      });
-      const tagsResponse = await this.aiClient.generate(selectedModel, tagsPrompt, { temperature: 0.5 });
-      partialInsights = {
-        generatedTags: this.promptTemplates.parseTagsResponse(tagsResponse.content),
-        processingStatus: 'complete'
-      };
-    }
+    const updatedEntry = await this.videoRepo.updateAIInsights(videoEntryId, partial);
 
-    const updatedEntry = await this.videoRepo.updateAIInsights(videoEntryId, partialInsights);
-
-    // Extract the regenerated value
-    let newValue;
-    if (field === 'summary') {
-      newValue = updatedEntry.aiInsights.summary;
-    } else if (field === 'category') {
-      newValue = updatedEntry.aiInsights.suggestedCategoryId;
-    } else if (field === 'tags') {
-      newValue = updatedEntry.aiInsights.generatedTags;
-    }
-
-    console.log(`✅ ${field} regenerated successfully:`, newValue);
+    console.log(`✅ ${field} regenerated successfully:`, value);
 
     return {
       success: true,
       data: {
         videoEntryId,
         field,
-        newValue,
+        newValue: value,
         updatedEntry: {
           aiInsights: updatedEntry.aiInsights,
           uiMetadata: updatedEntry.uiMetadata
@@ -806,51 +806,48 @@ export class YouTubeCollectionsBackground {
         }
 
         case 'generate-ai-field': {
-          // Generate AI field for UNSAVED video (preview before save)
-          const { field, feedback, videoMetadata, currentValue } = message.payload;
-          
+          // Generate a single AI field for an UNSAVED video (preview before save). Reuses the
+          // same shared core as regenerateAIField — no separate generation logic. Does NOT persist;
+          // the preview displays the result and the later Save persists it.
+          const { field, feedback, videoMetadata } = message.payload;
+
           if (!field || !['summary', 'category', 'tags'].includes(field)) {
             throw new Error('Invalid field for generation. Must be summary, category, or tags');
           }
-
           if (!videoMetadata) {
             throw new Error('Missing videoMetadata for generate-ai-field');
           }
 
-          console.log(`🎨 Generating ${field} for unsaved video`);
+          console.log(`🎨 Generating ${field} for unsaved video (preview regenerate)`);
           console.log(`💬 User feedback: ${feedback || '(none)'}`);
 
           try {
-            // Ensure AICoordinator is initialized
-            /*
-            if (!this.aiCoordinator) {
-              this.aiCoordinator = new AICoordinator();
+            const selectedModel = await this.resolveModel();
+            if (!selectedModel) {
+              sendResponse({ success: false, error: 'Generation failed: no AI model configured. Set a provider profile / endpoint first.' });
+              break;
             }
-            */
+            this.summarizer.model = selectedModel;
 
-            // Prepare video data
-            const videoData = {
-              youtubeId: videoMetadata.youtubeId,
-              title: videoMetadata.title,
-              channelTitle: videoMetadata.channelTitle,
-              duration: videoMetadata.duration,
-              publishedAt: videoMetadata.publishedAt
+            // Build a source object the shared core understands: transcript/chapters for summary,
+            // and the current preview summary as context for category/tags.
+            const source = {
+              ...videoMetadata,
+              transcript: videoMetadata.transcript,
+              chapters: videoMetadata.chapters,
+              aiInsights: {
+                summary: videoMetadata.aiInsights?.summary || '',
+                suggestedCategoryId: videoMetadata.aiInsights?.suggestedCategoryId || null,
+                suggestedCategory: videoMetadata.aiInsights?.suggestedCategory || null
+              }
             };
 
-            // Build refinement prompt with feedback
-            const refinementContext = {
-              videoData,
-              currentValue,
-              feedback
-            };
-
-            
+            const { value } = await this._generateSingleField(source, { field, feedback, model: selectedModel });
+            console.log(`✅ ${field} generated for preview:`, value);
+            sendResponse({ success: true, newValue: value });
           } catch (error) {
             console.error(`❌ Failed to generate ${field}:`, error);
-            sendResponse({
-              success: false,
-              error: error.message
-            });
+            sendResponse({ success: false, error: error.message });
           }
           break;
         }

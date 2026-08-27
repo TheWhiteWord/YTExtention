@@ -500,6 +500,7 @@ export class DetailView {
       // Prepare video data in the structure expected by PreviewModal.populate()
       // Structure must match: { metadata: {}, aiInsights: {}, userInputs: {}, validation: {} }
       const videoData = {
+        videoEntryId: video.videoEntryId || video.id,
         metadata: {
           youtubeId: video.youtubeId,
           title: video.title,

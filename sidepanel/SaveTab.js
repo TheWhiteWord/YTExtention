@@ -469,20 +469,23 @@ export class SaveTab {
 
   async handlePreviewRegenerate(field, feedback) {
     console.log(`🔄 Regenerating ${field} with feedback:`, feedback);
-    // Implement regeneration logic via background script
+    // Route to the correct backend handler:
+    //  - saved entry  -> regenerate-ai-field (persists via repo)
+    //  - unsaved preview -> generate-ai-field (preview only; the later Save persists it)
+    // Both share the same single-field generation core, so behavior is identical.
     try {
+      const videoEntryId = this.currentVideoEntryId || this.videoData?.videoEntryId || null;
+      const isSaved = !!videoEntryId;
       const response = await this.sidePanel.sendMessage({
-        kind: 'regenerate-ai-field',
-        payload: {
-          field,
-          feedback,
-          videoMetadata: this.videoData,
-          currentValue: this.previewModal.getData()[field]
-        }
+        kind: isSaved ? 'regenerate-ai-field' : 'generate-ai-field',
+        payload: isSaved
+          ? { videoEntryId, field, feedback }
+          : { field, feedback, videoMetadata: this.videoData, currentValue: this.previewModal?.getData?.()[field] }
       });
-      
-      if (response && response.success) {
-        return response.newValue;
+
+      const newValue = response?.data?.newValue ?? response?.newValue;
+      if (response && response.success && newValue != null) {
+        return newValue;
       } else {
         throw new Error(response?.error || 'Regeneration failed');
       }
