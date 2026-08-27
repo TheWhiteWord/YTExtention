@@ -46,10 +46,18 @@ runs in a strict `await` sequence after `videoRepo.create` (`1194`). Structural 
    `processingStatus`. Defense even if status plumbing lags.
 3. **Kill title-only prompt in `processVideoWithAI`** → delegate to `Summarizer.generateSummary(videoEntry +
    transcript + chapters, {feedback})`. No transcript ⇒ throws (no summary), never title-only. Covers `1787`.
-4. **Regenerate button:** rewire `regenerate-ai-field` handler (`background.js:661-715`) to call
-   `Summarizer.generateSummary(entryWithTranscript, {feedback})` → `repo.update`. Do **not** implement the
-   undefined `regenerateAIInsights` on the repo (repo is plain-instantiated; background owns AI). Update
-   `tests/unit/models/data-models.test.js` which references the missing method.
+4. **Regenerate button + missing repo method.** The suite already defines the data-layer contract as
+   `VideoEntryRepository.updateAIInsights(videoEntryId, partial)` (heavily tested in
+   `tests/unit/models/data-models.test.js` Task 031, ~10 call sites) — but it is **undefined in source**.
+   The handler at `background.js:678` instead calls the *also-undefined* `regenerateAIInsights`. Fix:
+   - **Implement `updateAIInsights(videoEntryId, partial)`** on `VideoEntryRepository`: load entry, merge
+     `partial` into stored `aiInsights` (summary, suggestedCategoryName, suggestedTagNames, confidence,
+     processingStatus, directionalSummaries, errorMessage, lastProcessed), persist via `repo.update`.
+   - Rewire `regenerate-ai-field` handler (`background.js:661-715`): for `field==='summary'`, call
+     `Summarizer.generateSummary(entryWithTranscript, {feedback})` then `repo.updateAIInsights(videoEntryId,
+     {summary, processingStatus:'complete', ...})`. For category/tags keep existing flow, also via
+     `updateAIInsights`. Remove the dependency on the undefined `regenerateAIInsights` (either delete that
+     call or alias it to `updateAIInsights`). This turns the red Task-031 suite green.
 5. **`ConversationManager._generateConversationSummary` (`lib/ConversationManager.js:349`):** repoint dead
    `_summarizeSimple` to `this.summarizer.summarizeByChunks([{text: transcript}])`.
 6. **Strip residual `description` computation** in `YouTubeExtractor` (1338,1351,1438,1499),
@@ -80,11 +88,15 @@ runs in a strict `await` sequence after `videoRepo.create` (`1194`). Structural 
 - Covers `1787` (refresh) too: it passes `videoEntry` from the store; ensure the stored entry has `transcript`.
 - **Verify:** `node --check background.js`; grep no `Analyze this YouTube video`; `npm run test` green.
 
-### P4 — Regenerate button (`background.js:661-715`)
-- For `field==='summary'`: load entry (with transcript), call `Summarizer.generateSummary(entryWithTranscript,
-  {feedback})`, persist via `repo.update(videoId, {aiInsights:{...}})`. category/tags keep existing flow.
-- Drop `repo.regenerateAIInsights` dependency; update `tests/unit/models/data-models.test.js`.
-- **Verify:** `npm run test` green; no `regenerateAIInsights` in source.
+### P4 — Implement `updateAIInsights` + rewire regenerate (`background.js:661-715`, `models/VideoEntryRepository.js`)
+- Implement `VideoEntryRepository.updateAIInsights(videoEntryId, partial)`: load entry, merge `partial` into
+  stored `aiInsights` (summary, suggestedCategoryName, suggestedTagNames, confidence, processingStatus,
+  directionalSummaries, errorMessage, lastProcessed), persist. Satisfies the existing Task-031 suite.
+- Rewire `regenerate-ai-field` handler: for `field==='summary'`, load entry (with transcript), call
+  `Summarizer.generateSummary(entryWithTranscript, {feedback})`, then `repo.updateAIInsights(videoEntryId,
+  {summary, processingStatus:'complete', ...})`. category/tags keep existing flow, also via `updateAIInsights`.
+- Remove the undefined `regenerateAIInsights` call at `background.js:678` (alias to `updateAIInsights` or delete).
+- **Verify:** `npm run test` green; Task-031 `updateAIInsights` suite passes; no `regenerateAIInsights` in source.
 
 ### P5 — `ConversationManager` dead call (`lib/ConversationManager.js:349`)
 - Replace `this.summarizer._summarizeSimple(transcript, {...})` with
