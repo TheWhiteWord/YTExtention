@@ -246,42 +246,6 @@ class MetaTagsExtractionContractTest {
   }
 
   // Test 6: Validate description can be empty string
-  async testEmptyDescription() {
-    await this.runTest('Empty description allowed (not all videos have description in meta tags)', async () => {
-      const videoId = 'dQw4w9WgXcQ';
-      
-      const mockDOM = {
-        querySelector: (selector) => {
-          // No description meta tags
-          if (selector.includes('description')) {
-            return null;
-          }
-          // Provide other required tags
-          if (selector === 'meta[property="og:title"]') {
-            return { getAttribute: () => 'Test Video' };
-          }
-          return null;
-        }
-      };
-      
-      const extractor = new YouTubeExtractor();
-      
-      const originalDocument = global.document;
-      global.document = mockDOM;
-      
-      try {
-        const metadata = await extractor.extractFromMetaTags(videoId);
-        
-        // Empty description should be "", not null
-        this.assert(
-          metadata.description === '',
-          `Empty description should be "", got: ${metadata.description}`
-        );
-      } finally {
-        global.document = originalDocument;
-      }
-    });
-  }
 
   async runAllTests() {
     console.log('\n🧪 Meta Tags Fallback Extraction Contract Tests (T009)');
@@ -294,7 +258,6 @@ class MetaTagsExtractionContractTest {
     await this.testUnavailableFieldsNull();
     await this.testMissingMetaTags();
     await this.testMetaTagPriority();
-    await this.testEmptyDescription();
 
     this.printSummary();
   }

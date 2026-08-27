@@ -194,8 +194,7 @@ class WarmStartIntegrationTest {
       this.assert(cached.metadata, 'Cache should have metadata object');
       this.assert(cached.metadata.youtubeId === 'dQw4w9WgXcQ', 'Cache should have video ID');
       this.assert(cached.metadata.title, 'Cache should have title');
-      this.assert(cached.metadata.channelTitle, 'Cache should have channel');
-      this.assert(cached.metadata.description !== undefined, 'Cache should have description');
+      this.assert(cached.metadata.channelTitle, 'Should have channel');
     });
   }
 

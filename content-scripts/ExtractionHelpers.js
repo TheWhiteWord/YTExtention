@@ -110,7 +110,6 @@ export function extractPriority2Fields(metadata) {
     title: metadata.title,
     channelTitle: metadata.channelTitle,
     thumbnailUrl: metadata.thumbnailUrl,
-    description: metadata.description,
     durationSeconds: metadata.durationSeconds,
     publishedAt: metadata.publishedAt,
     channelId: metadata.channelId,

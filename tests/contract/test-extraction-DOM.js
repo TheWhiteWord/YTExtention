@@ -95,25 +95,6 @@ class DOMExtractionContractTest {
     });
   }
 
-  async testDescriptionNotExtracted() {
-    await this.runTest('Description NOT extracted from DOM (FR-013)', async () => {
-      const videoId = 'dQw4w9WgXcQ';
-      const mockDOM = this.createMockDOM(videoId);
-      
-      const extractor = new YouTubeExtractor();
-      
-      const originalDocument = global.document;
-      global.document = mockDOM;
-      
-      try {
-        const metadata = await extractor.extractFromDOM(videoId);
-        this.assert(
-          metadata.description === '',
-          'Description should be empty string (not extracted from DOM per FR-013)'
-        );
-      } finally {
-        global.document = originalDocument;
-      }
     });
   }
 
@@ -168,7 +149,6 @@ class DOMExtractionContractTest {
     console.log('    (DOM fallback not yet implemented)\n');
 
     await this.testDOMExtraction();
-    await this.testDescriptionNotExtracted();
     await this.testExtractionMethodField();
     await this.testChannelTitleTrimmed();
 

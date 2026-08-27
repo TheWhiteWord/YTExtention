@@ -261,7 +261,6 @@ class ColdStartIntegrationTest {
       });
 
       this.assert(priority2Fields !== null, 'Priority 2 fields should be extracted');
-      this.assert(priority2Fields.description !== undefined, 'Should have description');
       this.assert(priority2Fields.durationSeconds !== undefined, 'Should have duration');
       this.assert(priority2Fields.publishedAt, 'Should have published date');
       this.assert(priority2Fields.channelId, 'Should have channel ID');
@@ -337,7 +336,6 @@ class ColdStartIntegrationTest {
       this.assert(metadata.title, 'Should have title');
       this.assert(metadata.channelTitle, 'Should have channelTitle');
       this.assert(metadata.thumbnailUrl, 'Should have thumbnailUrl');
-      this.assert(metadata.description !== undefined, 'Should have description');
       this.assert(metadata.durationSeconds !== undefined, 'Should have durationSeconds');
       this.assert(metadata.publishedAt, 'Should have publishedAt');
       this.assert(metadata.channelId, 'Should have channelId');

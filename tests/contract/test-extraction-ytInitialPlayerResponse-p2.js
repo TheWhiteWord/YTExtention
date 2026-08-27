@@ -99,7 +99,6 @@ class Priority2ExtractionContractTest {
       );
       
       // Validate Priority 2 fields exist
-      this.assertFieldValid(metadata, 'description');
       this.assertFieldValid(metadata, 'durationSeconds');
       this.assertFieldValid(metadata, 'publishedAt');
       this.assertFieldValid(metadata, 'channelId');
@@ -107,54 +106,6 @@ class Priority2ExtractionContractTest {
   }
 
   // Test 2: Validate description source (MUST be from JSON, not DOM)
-  async testDescriptionFromJSON() {
-    await this.runTest('Description from microformat.playerMicroformatRenderer.description.simpleText', async () => {
-      const videoId = standardVideoFixture.videoDetails.videoId;
-      
-      const extractor = new YouTubeExtractor();
-      
-      const metadata = await extractor.extractPriority2FromPlayerResponse(
-        standardVideoFixture,
-        videoId
-      );
-      
-      const expectedDescription = standardVideoFixture.microformat?.playerMicroformatRenderer?.description?.simpleText || '';
-      
-      // Description MUST match microformat (full text, not truncated DOM version)
-      this.assert(
-        metadata.description === expectedDescription,
-        `Description does not match microformat source. Got length: ${metadata.description.length}, expected: ${expectedDescription.length}`
-      );
-      
-      // Verify it's NOT using videoDetails.shortDescription (truncated)
-      const shortDescription = standardVideoFixture.videoDetails?.shortDescription || '';
-      if (shortDescription && metadata.description === shortDescription) {
-        throw new Error('Description incorrectly using shortDescription instead of microformat');
-      }
-    });
-  }
-
-  // Test 3: Handle empty description gracefully
-  async testEmptyDescription() {
-    await this.runTest('Handle empty description (should be empty string, not null)', async () => {
-      const fixtureNoDescription = { ...standardVideoFixture };
-      delete fixtureNoDescription.microformat.playerMicroformatRenderer.description;
-      
-      const videoId = fixtureNoDescription.videoDetails.videoId;
-      
-      const extractor = new YouTubeExtractor();
-      
-      const metadata = await extractor.extractPriority2FromPlayerResponse(
-        fixtureNoDescription,
-        videoId
-      );
-      
-      // Empty description should be "" not null
-      this.assert(
-        metadata.description === '',
-        `Empty description should be "", got: ${metadata.description}`
-      );
-    });
   }
 
   // Test 4: Duration validation (live streams = 0)
@@ -249,8 +200,6 @@ class Priority2ExtractionContractTest {
     console.log('    (extraction method not yet implemented)\n');
 
     await this.testPriority2Extraction();
-    await this.testDescriptionFromJSON();
-    await this.testEmptyDescription();
     await this.testLiveStreamDuration();
     await this.testPublishedAtFormat();
     await this.testCumulativePerformance();

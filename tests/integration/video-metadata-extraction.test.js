@@ -60,7 +60,6 @@ class MockYouTubeExtractor {
       title: 'Test Video Title',
       channelTitle: 'Test Channel',
       channelId: 'UC123456',
-      description: 'Test video description',
       publishedAt: '2025-01-01T00:00:00Z',
       durationSeconds: 600,
       thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
@@ -96,7 +95,6 @@ class MockPopupMessaging {
         title: 'Test Video from Extractor',
         channelTitle: 'Test Channel',
         channelId: 'UC123456',
-        description: 'Description from extractor',
         publishedAt: '2025-01-01T00:00:00Z',
         durationSeconds: 212,
         thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
@@ -289,7 +287,6 @@ class VideoMetadataExtractionTestSuite {
         id: 'dQw4w9WgXcQ',
         title: 'Test Video',
         channelTitle: 'Test Channel',
-        description: 'Test description',
         thumbnailUrl: 'https://example.com/thumb.jpg',
         youtubeId: 'dQw4w9WgXcQ',
         channelTitle: 'Test Channel',
@@ -359,7 +356,6 @@ class VideoMetadataExtractionTestSuite {
       const fallbackData = {
         title: 'Document Title',
         channelTitle: 'Unknown Channel',
-        description: '',
         thumbnailUrl: ''
       };
 
@@ -376,7 +372,7 @@ class VideoMetadataExtractionTestSuite {
         youtubeId: 'dQw4w9WgXcQ',
         title: 'Test Video',
         channelTitle: 'Test Channel'
-        // Missing: description, tags, category, etc.
+        // Missing: tags, category, etc.
       };
 
       const videoData = {

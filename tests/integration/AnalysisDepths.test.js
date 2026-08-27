@@ -12,8 +12,7 @@ const mockEmbeddingService = {
 const mockVideoEntryRepo = {
   findById: async (id) => ({
     id,
-    title: `Video ${id}`,
-    description: `Description for video ${id}`
+    title: `Video ${id}`
   })
 };
 

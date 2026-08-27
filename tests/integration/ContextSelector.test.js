@@ -66,8 +66,8 @@ class MockEmbeddingStore {
   async search(query, topK, type) {
     if (query === 'fail') throw new Error('Search failed');
     return [
-      { videoId: 'v1', videoTitle: 'Video 1', score: 0.9, description: 'Desc 1' },
-      { videoId: 'v2', videoTitle: 'Video 2', score: 0.8, description: 'Desc 2' }
+      { videoId: 'v1', videoTitle: 'Video 1', score: 0.9 },
+      { videoId: 'v2', videoTitle: 'Video 2', score: 0.8 }
     ];
   }
 }
