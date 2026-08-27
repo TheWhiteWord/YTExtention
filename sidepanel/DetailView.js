@@ -183,8 +183,9 @@ export class DetailView {
           if (category) {
             html += `
               <div class="detail-section">
-                <div class="detail-section-title">📂 Category</div>
-                <div class="detail-tags"><span class="detail-tag">${escapeHtml(category.name)}</span></div>
+                <div class="detail-section-title">📂 Category ${this.renderRegenerateControl('category', video.videoEntryId || video.id)}</div>
+                <div class="detail-tags" data-detail-value="category"><span class="detail-tag">${escapeHtml(category.name)}</span></div>
+                ${this.renderRegenerateFeedbackRow('category', video.videoEntryId || video.id)}
               </div>
             `;
           }
@@ -226,8 +227,9 @@ export class DetailView {
               .join('');
             html += `
               <div class="detail-section">
-                <div class="detail-section-title">🏷️ Tags</div>
-                <div class="detail-tags">${tagBadges}</div>
+                <div class="detail-section-title">🏷️ Tags ${this.renderRegenerateControl('tags', video.videoEntryId || video.id)}</div>
+                <div class="detail-tags" data-detail-value="tags">${tagBadges}</div>
+                ${this.renderRegenerateFeedbackRow('tags', video.videoEntryId || video.id)}
               </div>
             `;
           }
@@ -252,8 +254,9 @@ export class DetailView {
     if (video.aiInsights?.summary) {
       html += `
         <div class="detail-section">
-          <div class="detail-section-title">🤖 AI Summary</div>
-          <div class="detail-description">${escapeHtml(video.aiInsights.summary)}</div>
+          <div class="detail-section-title">🤖 AI Summary ${this.renderRegenerateControl('summary', video.videoEntryId || video.id)}</div>
+          <div class="detail-description" data-detail-value="summary">${escapeHtml(video.aiInsights.summary)}</div>
+          ${this.renderRegenerateFeedbackRow('summary', video.videoEntryId || video.id)}
         </div>
       `;
     }
@@ -274,6 +277,93 @@ export class DetailView {
     }
 
     return html;
+  }
+
+  // Lightweight post-save regenerate trigger (reuses the background 'regenerate-ai-field' handler).
+  // A small 🔄 icon shown next to each saved AI field's title.
+  renderRegenerateControl(field, videoEntryId) {
+    if (!videoEntryId) return '';
+    return `<button class="detail-regen-icon" data-regen-field="${field}" data-regen-entry="${escapeHtml(videoEntryId)}" title="Regenerate ${field}" type="button">🔄</button>`;
+  }
+
+  // Collapsible one-line feedback row revealed by the icon; hidden until clicked.
+  renderRegenerateFeedbackRow(field, videoEntryId) {
+    if (!videoEntryId) return '';
+    return `
+      <div class="detail-regen-row" data-regen-row="${field}" hidden>
+        <input class="detail-regen-input" data-regen-input="${field}" type="text" placeholder="Optional feedback (e.g. 'shorter', 'focus on X')" />
+        <button class="detail-regen-go" data-regen-go="${field}" type="button">↻ Regenerate</button>
+        <button class="detail-regen-cancel" data-regen-cancel="${field}" type="button">✕</button>
+        <span class="detail-regen-status" data-regen-status="${field}"></span>
+      </div>
+    `;
+  }
+
+  // Wire the post-save regenerate icons/feedback rows in the detail view. Calls the existing
+  // 'regenerate-ai-field' background handler and updates the displayed value in place.
+  _bindDetailRegenerate(video) {
+    const root = this.element;
+    if (!root) return;
+
+    root.querySelectorAll('.detail-regen-icon').forEach(icon => {
+      icon.addEventListener('click', () => {
+        const field = icon.dataset.regenField;
+        const row = root.querySelector(`[data-regen-row="${field}"]`);
+        if (row) row.hidden = !row.hidden;
+      });
+    });
+
+    root.querySelectorAll('.detail-regen-cancel').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const field = btn.dataset.regenCancel;
+        const row = root.querySelector(`[data-regen-row="${field}"]`);
+        if (row) row.hidden = true;
+      });
+    });
+
+    root.querySelectorAll('.detail-regen-go').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const field = btn.dataset.regenGo;
+        const entryId = video.videoEntryId || video.id;
+        const input = root.querySelector(`[data-regen-input="${field}"]`);
+        const status = root.querySelector(`[data-regen-status="${field}"]`);
+        const feedback = input ? input.value.trim() : '';
+        if (status) status.textContent = '⏳ regenerating…';
+
+        try {
+          const response = await this.sidePanel.sendMessage({
+            kind: 'regenerate-ai-field',
+            payload: { videoEntryId: entryId, field, feedback }
+          });
+          if (response && response.success) {
+            this._updateDetailValue(field, response.data.newValue);
+            if (status) status.textContent = '✅ done';
+          } else {
+            if (status) status.textContent = `❌ ${response?.error || 'failed'}`;
+          }
+        } catch (err) {
+          console.error(`Detail regenerate failed (${field}):`, err);
+          if (status) status.textContent = `❌ ${err.message || 'error'}`;
+        } finally {
+          setTimeout(() => { if (status) status.textContent = ''; }, 3000);
+        }
+      });
+    });
+  }
+
+  _updateDetailValue(field, newValue) {
+    const root = this.element;
+    const container = root.querySelector(`[data-detail-value="${field}"]`);
+    if (!container) return;
+    if (field === 'tags' && Array.isArray(newValue)) {
+      container.innerHTML = newValue
+        .map(t => `<span class="detail-tag">${escapeHtml(typeof t === 'string' ? t : (t.name || ''))}</span>`)
+        .join('');
+    } else if (field === 'category') {
+      container.innerHTML = `<span class="detail-tag">${escapeHtml(String(newValue))}</span>`;
+    } else {
+      container.textContent = String(newValue);
+    }
   }
 
   renderAIInsightsSection(aiInsights) {
@@ -467,6 +557,9 @@ export class DetailView {
         await this.openEditModalFromDetailView(video);
       });
     }
+
+    // Lightweight post-save regenerate (icon + collapsible feedback). Reuses 'regenerate-ai-field'.
+    this._bindDetailRegenerate(video);
 
     // Connection item clicks
     document.querySelectorAll('.detail-connection-item').forEach(item => {

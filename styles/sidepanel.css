@@ -838,4 +838,49 @@ body {
 
 /* Context Selector Modal Styles */
 
+/* Lightweight post-save regenerate controls (DetailView) */
+.detail-regen-icon {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  margin-left: 6px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+.detail-regen-icon:hover { opacity: 1; background: var(--yt-shelf-surface-secondary); }
+
+.detail-regen-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.detail-regen-input {
+  flex: 1 1 200px;
+  min-width: 160px;
+  padding: 4px 8px;
+  border: 1px solid var(--yt-shelf-border, #3a3a3a);
+  border-radius: 4px;
+  background: var(--yt-shelf-surface, #1f1f1f);
+  color: inherit;
+  font-size: 12px;
+}
+.detail-regen-go,
+.detail-regen-cancel {
+  background: var(--yt-shelf-surface-secondary, #2a2a2a);
+  border: 1px solid var(--yt-shelf-border, #3a3a3a);
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.detail-regen-go:hover,
+.detail-regen-cancel:hover { background: var(--yt-shelf-surface, #333); }
+.detail-regen-status { font-size: 12px; color: var(--yt-shelf-gray-500, #aaa); }
 
