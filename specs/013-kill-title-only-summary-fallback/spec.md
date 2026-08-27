@@ -29,12 +29,17 @@ model answering a **title-only** prompt. Log confirms it: `background.js:1583 Pr
   saved (log `1222 No transcript data available`). And `transformed.aiInsights.processingStatus` is
   `'pending'` (hardcoded at `SaveTab.js:258`).
 
-**Defect 2 — the guard misfires and the legacy title-only path fires.**
-- `background.js:1293`: `if (transformed.aiInsights?.processingStatus !== 'complete')` → because status is
-  `'pending'`, this is **true** → `processVideoWithAI(entry)` runs at `1294`.
+**Defect 2 — a silent post-save auto-run of the legacy title-only path clobbers the summary.**
+- `background.js:1293`: `if (transformed.aiInsights?.processingStatus !== 'complete')` → true →
+  `processVideoWithAI(entry)` runs at `1294`, **after** the DB write, with no UI and no message.
 - `processVideoWithAI` (`background.js:1510`) builds a **title-only** prompt (`1570`, no transcript) and
   at `1634`/`1709` calls `_saveInsightsToVideo`, which **unconditionally overwrites `aiInsights.summary`**
   (`background.js:1495-1503`). The good transcript summary is clobbered by title-only garbage.
+- **The guard is not needed.** Its only effect is a silent overwrite of a good summary with a hallucination.
+  The user already saw the summary (or its absence) in the preview modal before saving; if summarization
+  failed there, they saved knowingly and can use the **regenerate** button. So the `1293` auto-call is
+  **removed**, not hardened. The only AI re-triggers become the explicit regenerate / library analyze
+  actions, which are user-visible and must surface failures.
 
 ### Was it a race / timing issue? (investigated, ruled out)
 The hypothesis that batched chapter/chunk summary calls arrived "late" because the model was busy was
@@ -72,28 +77,29 @@ summary — and certainly never a summary synthesized from title/channel alone.*
 intentional overwrite, and it re-runs the transcript-only engine (with feedback).
 
 ## Sequencing decision (what to do first)
-**Fix the plumbing (Defect 1) BEFORE killing the redundant path (Defect 2).** Rationale from the code:
-- The kill-title-only fix (routing `processVideoWithAI` through `Summarizer`) is **meaningless until the
-  transcript is in the save payload** — without it, the routed `Summarizer` would just throw "no transcript"
-  and still yield no summary.
+**Fix the plumbing (Defect 1) BEFORE removing the auto-call / killing the title-only path (Defect 2).** Rationale from the code:
+- Routing `processVideoWithAI` through `Summarizer` is **meaningless until the transcript is in the save
+  payload** — without it, the routed `Summarizer` would just throw "no transcript" and still yield no summary.
 - Fixing plumbing makes `transformed.transcript` populated AND `transformed.aiInsights.summary` present, so
-  the `1293` guard naturally becomes false and `processVideoWithAI` **self-disables at save** — the clobber
-  stops with a ~3-line change and is browser-verifiable before any legacy code is touched.
-- Only then is removing `processVideoWithAI`'s title-only path safe, defense-in-depth cleanup.
+  removing the `1293` auto-call is safe: the saved entry already carries the real transcript summary; nothing
+  needs to re-run. Browser-verifiable with ~3 lines before any legacy code is touched.
+- Only then remove the `1293` auto-call and kill the title-only prompt. The remaining AI entry points
+  (regenerate / library analyze) are user-visible and error-reporting — no silent clobber possible.
 
 ## Scope (approved by user)
 1. **Plumb transcript + completed preview insights into the save payload** (`SaveTab.js` + confirm
    `PreviewDataTransformer`). After this, `transformed.transcript` is populated and `transformed.aiInsights`
    carries the real summary + `processingStatus: 'complete'`.
-2. **Harden the save guard** (`background.js:1293`): skip `processVideoWithAI` when
-   `transformed.aiInsights?.summary` exists (not just `processingStatus`). Stops the redundant run at save.
+2. **Remove the silent post-save auto-call** at `background.js:1293-1294` (the `processVideoWithAI` call after
+   save). No invisible re-run; save persists whatever the preview produced.
 3. **Kill the title-only prompt in `processVideoWithAI`** (`background.js:1510`): route through
-   `Summarizer.generateSummary(videoEntry + transcript + chapters)`. No transcript ⇒ throws (no summary),
-   never title-only. Covers the `1787` refresh path too.
-4. **Regenerate button** (`background.js:661-715`): rewire `regenerate-ai-field` to call
-   `Summarizer.generateSummary(entryWithTranscript, {feedback})` and persist via `repo.update`. Do **not**
-   implement the undefined `regenerateAIInsights` on the repo (repo is plain-instantiated; background owns
-   AI). Update `tests/unit/models/data-models.test.js` which references the missing method.
+   `Summarizer.generateSummary(videoEntry + transcript + chapters, {feedback})`. No transcript ⇒ throws;
+   **catch and emit a visible "summarization failed: <reason>" status** (via `aiStatusManager`) so the user
+   can regenerate. Never title-only. Covers the `1787` library-analyze path too.
+4. **Regenerate button** (`background.js:661-715`): implement the missing `VideoEntryRepository.updateAIInsights`
+   (the tested Task-031 contract) and rewire `regenerate-ai-field` to call `Summarizer.generateSummary` then
+   `updateAIInsights`. On failure, surface the reason to the user (status/message), not a title fallback.
+   Remove the undefined `regenerateAIInsights` call.
 5. **`ConversationManager._generateConversationSummary`** (`lib/ConversationManager.js:349`): repoint dead
    `_summarizeSimple` to `this.summarizer.summarizeByChunks([{text: transcript}])`.
 6. **Strip residual `description` computation** in `YouTubeExtractor` + `ExtractionHelpers.extractPriority2Fields`
@@ -101,15 +107,16 @@ intentional overwrite, and it re-runs the transcript-only engine (with feedback)
 
 ## Acceptance
 - [ ] `transformed.transcript` is populated on save for transcript-bearing videos (no more `transformed.transcript: false`).
+- [ ] No silent AI re-run after save (the `1293` auto-call is gone).
 - [ ] `processVideoWithAI` contains no title-only prompt; it calls `Summarizer.generateSummary`.
 - [ ] Saving a video with a transcript → summary stays the transcript summary; library refresh does NOT downgrade it.
-- [ ] Saving / refreshing a video with **no** transcript → no summary written (or existing summary preserved); never a title hallucination.
-- [ ] Regenerate button → re-runs `Summarizer` with transcript (+ feedback); no transcript ⇒ graceful "no summary," not a crash.
+- [ ] Saving / refreshing a video with **no** transcript → no summary written (or existing preserved); failure surfaces to the user (no silent title hallucination).
+- [ ] Regenerate button → re-runs `Summarizer` with transcript (+ feedback); failure reason shown to the user, not a crash.
 - [ ] `ConversationManager` chat auto-summary works (no `_summarizeSimple` reference remains).
 - [ ] `grep -rn "_summarizeSimple" . --exclude-dir=node_modules` → NONE.
 - [ ] `grep -rn "description" content-scripts/YouTubeExtractor.js ExtractionHelpers.js lib/PreviewDataTransformer.js` → NONE.
 - [ ] `npm run test` → 12 suites green; no regression in changed files.
-- [ ] Browser confirm: save w/ transcript → summary present & stable across refresh; save w/o transcript → no summary; regenerate → new transcript summary.
+- [ ] Browser confirm: save w/ transcript → summary present & stable across refresh; save w/o transcript → no summary + visible failure; regenerate → new transcript summary or visible failure reason.
 
 ## Verification gate
 Each phase committed locally; full `npm run test` green before browser handover. Push to `main` only after
