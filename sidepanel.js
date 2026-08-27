@@ -264,20 +264,24 @@ class SidePanelInterface {
 
         // Trigger on URL change OR status complete (page loaded)
         if (changeInfo.url || changeInfo.status === 'complete') {
-          // Only proceed if this is the active tab and it's YouTube
+          // Only proceed if this is the active tab
           if (!tab.active) return;
-          if (!tab.url || (!tab.url.includes('youtube.com/watch') && !tab.url.includes('youtu.be/'))) return;
+          // NOTE: do NOT guard on youtube.com/watch here — checkYouTubeContext()
+          // decides YouTube-vs-not internally. Guarding on YouTube URLs would
+          // swallow same-tab navigation AWAY from YouTube (e.g. YT -> a non-YT
+          // page), leaving the previous video's form stuck instead of showing
+          // the "No YouTube Video Detected" page.
 
           const now = Date.now();
           if (now - lastUrlChangeTime < URL_CHANGE_THROTTLE) {
             return; // Throttled
           }
           lastUrlChangeTime = now;
-          
-          console.log('🔄 YouTube navigation detected, reloading video data...');
+
+          console.log('🔄 Tab navigation detected, re-checking YouTube context...');
           this.saveTab.videoDataLoaded = false;
           this.saveTab.videoData = null;
-          
+
           // Wait for DOM to settle (longer delay for reliability)
           setTimeout(() => {
             this.saveTab.checkYouTubeContext();
