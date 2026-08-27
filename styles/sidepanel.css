@@ -839,20 +839,6 @@ body {
 /* Context Selector Modal Styles */
 
 /* Lightweight post-save regenerate controls (DetailView) */
-.detail-regen-icon {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
-  margin-left: 6px;
-  padding: 2px 4px;
-  border-radius: 4px;
-  opacity: 0.6;
-  transition: opacity 0.15s ease;
-}
-.detail-regen-icon:hover { opacity: 1; background: var(--yt-shelf-surface-secondary); }
-
 .detail-regen-row {
   display: flex;
   align-items: center;
