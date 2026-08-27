@@ -679,6 +679,19 @@ class YouTubeCollectionsBackground {
               throw new Error(`Video entry ${videoEntryId} not found`);
             }
 
+            // Resolve the workhorse model from the active provider profile (spec 010),
+            // exactly like processVideoWithAI — never rely on this.summarizer.model being
+            // pre-set (it defaults to null). Guard: no endpoint ⇒ surface a clear failure.
+            let selectedModel = null;
+            try {
+              selectedModel = await resolveTaskModel();
+            } catch (_) { /* handled below */ }
+            if (!selectedModel) {
+              sendResponse({ success: false, error: 'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.' });
+              break;
+            }
+            this.summarizer.model = selectedModel;
+
             let partialInsights = {};
 
             if (field === 'summary') {
@@ -702,7 +715,7 @@ class YouTubeCollectionsBackground {
                 summary: entry.aiInsights?.summary || '',
                 existingCategories
               });
-              const categoryResponse = await this.aiClient.generate(this.summarizer.model, categoryPrompt, { temperature: 0.3 });
+              const categoryResponse = await this.aiClient.generate(selectedModel, categoryPrompt, { temperature: 0.3 });
               partialInsights = {
                 suggestedCategory: this.promptTemplates.parseCategoryResponse(categoryResponse.content),
                 processingStatus: 'complete'
@@ -716,7 +729,7 @@ class YouTubeCollectionsBackground {
                 userTags: [],
                 maxTags: 8
               });
-              const tagsResponse = await this.aiClient.generate(this.summarizer.model, tagsPrompt, { temperature: 0.5 });
+              const tagsResponse = await this.aiClient.generate(selectedModel, tagsPrompt, { temperature: 0.5 });
               partialInsights = {
                 generatedTags: this.promptTemplates.parseTagsResponse(tagsResponse.content),
                 processingStatus: 'complete'
