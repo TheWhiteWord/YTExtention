@@ -296,7 +296,7 @@ export class DetailView {
   // Wire the post-save regenerate feedback rows in the detail view. Calls the existing
   // 'regenerate-ai-field' background handler and updates the displayed value in place.
   _bindDetailRegenerate(video) {
-    const root = this.element;
+    const root = this.elements?.detailViewContent;
     if (!root) return;
 
     root.querySelectorAll('.detail-regen-cancel').forEach(btn => {
@@ -338,7 +338,8 @@ export class DetailView {
   }
 
   _updateDetailValue(field, newValue) {
-    const root = this.element;
+    const root = this.elements?.detailViewContent;
+    if (!root) return;
     const container = root.querySelector(`[data-detail-value="${field}"]`);
     if (!container) return;
     if (field === 'tags' && Array.isArray(newValue)) {
