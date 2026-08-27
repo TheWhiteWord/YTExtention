@@ -40,6 +40,17 @@ Re-running the suite reproduces the same set; do not re-triage unless a NEW fail
   the `regenerate-ai-field` handler + `updateAIInsights`). Test removed, so this red is gone.
 - `regenerate-ai-field` handler logic — now covered by a real unit test
   (`tests/unit/background/regenerate-ai-field.test.js`, 8/8 passing, run via the runner).
+- **Video `description` fully removed (Spec 012 + P6).** The YT-metadata `description` field is
+  gone from extraction (`YouTubeExtractor` assignments, `ExtractionHelpers.extractPriority2Fields`),
+  transform (`PreviewDataTransformer` mapping + requiredFields), and validation
+  (`SaveDataValidator` requiredFields + type-guard). Obsolete assertions/fixtures that assumed
+  `metadata.description` were deleted from integration + contract tests (test-scenario-1/2,
+  e2e-save-validation, video-metadata-extraction, AnalysisPipeline/GapAnalysis/AnalysisDepths/
+  ComparisonPipeline, ContextSelector, library-view, preview-edit, and the
+  testDescriptionFromJSON/testEmptyDescription/testDescriptionNotExtracted contract methods).
+  KEEP: collection/study/category/tool `description` (NOT video metadata) and the description-DOM
+  reads used to extract CHAPTER timestamps (those find chapters, they don't store video description).
+  Do NOT re-add `description` to video save/extraction — it is intentional noise removed.
 
 ## Still-red, out of 013 scope (own fix needed)
 - `VideoEntryRepository CRUD: Failed to update video entry` — root cause: the CRUD test calls
