@@ -5,7 +5,8 @@
  * Summarizer - T053 Unified Summarization System
  * 
  * Generates content-focused summaries using best available source:
- * Priority: transcript > filteredDescription > description > title
+ * Transcript only (Spec 012). No transcript ⇒ no summary; descriptions are
+ * promo/SEO noise and are not extracted, stored, or used as a fallback.
  * 
  * Features:
  * - Chapter-aware summarization (validates quality, chunks long chapters)
@@ -68,10 +69,9 @@ class Summarizer {
         summary = result.summary;
         summaryConfidence = result.confidence;
       } else {
-        const content = videoData.filteredDescription || videoData.description || videoData.title;
-        const result = await this._summarizeSimple(content, videoData);
-        summary = result.summary;
-        summaryConfidence = result.confidence;
+        // Spec 012: no transcript ⇒ no summary. Descriptions are promo/SEO
+        // noise and are not extracted; title-only summarization is rejected.
+        throw new Error('No transcript available — summary requires a transcript. Video not summarized.');
       }
       
       
@@ -180,6 +180,8 @@ class Summarizer {
    * @private
    */
   _selectSourceAndStrategy(videoData) {
+    // Spec 012: summary requires a transcript. No transcript ⇒ the caller's
+    // else-branch throws. Only transcript-backed strategies are valid.
     if (videoData.transcript && videoData.chapters) {
       const avgChapterLength = this._calculateAvgChapterLength(videoData.chapters);
       if (avgChapterLength <= this.maxChapterAvgMinutes) {
@@ -191,15 +193,8 @@ class Summarizer {
       return { source: 'transcript', strategy: 'chunk-based' };
     }
     
-    if (videoData.filteredDescription) {
-      return { source: 'filteredDescription', strategy: 'simple' };
-    }
-    
-    if (videoData.description) {
-      return { source: 'description', strategy: 'simple' };
-    }
-    
-    return { source: 'title', strategy: 'simple' };
+    // No transcript: signal the caller to abort (no fallback to description/title).
+    return { source: 'none', strategy: 'none' };
   }
 
   /**
@@ -483,25 +478,7 @@ Begin your response with the summary now:`;
   }
 
   /**
-   * Generate simple summary from description/title
-   * @private
-   */
-  async _summarizeSimple(content, videoData) {
-    const prompt = this._buildPrompt('simple', {
-      title: videoData.title,
-      content: content
-    });
-    
-    const response = await this._callOllama(prompt);
-    
-    return {
-      summary: this._extractSummaryText(response),
-      confidence: 0.6 // Lower confidence for non-transcript sources
-    };
-  }
-
-  /**
-   * Build unified summary prompt with adaptive length guidance
+   * Build the final synthesis prompt
    * @private
    */
   _buildPrompt(type, data) {
@@ -516,10 +493,9 @@ Begin your response with the summary now:`;
     } else if (type === 'chunk') {
       prompt += `**Context**: ${data.context}\n`;
       prompt += `**Content**: ${data.content}...\n\n`;
-    } else if (type === 'simple') {
-      prompt += `**Title**: ${data.title}\n`;
-      prompt += `**Content**: ${data.content}\n\n`;
     }
+    // NOTE: 'simple' type (description/title summary) removed in Spec 012 —
+    // summaries are transcript-only now.
     
     prompt += `## Task: Create a Detailed Summary
 
