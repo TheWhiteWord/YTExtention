@@ -103,24 +103,22 @@ describe('T053 Unified Summarization System', () => {
       console.log(`   ✅ Short video: ${duration.toFixed(1)}s, confidence ${(result.summaryConfidence * 100).toFixed(0)}%`);
     });
 
-    it('should fallback gracefully if no transcript', async () => {
+    it('should NOT summarize when no transcript (Spec 012: transcript-only)', async () => {
       const videoData = {
         videoEntryId: 'test_short_002',
         youtubeId: 'SHORT002',
         title: 'Python Basics',
-        description: 'Introduction to Python programming fundamentals',
         duration: 300,
         transcript: null,
-        chapters: null,
-        filteredDescription: 'Introduction to Python programming fundamentals'
+        chapters: null
       };
 
-      const result = await summarizer.generateSummary(videoData);
-
-      assert.ok(result.summary, 'Should generate summary from description');
-      assert.ok(result.summarySources.includes('filteredDescription') || 
-                result.summarySources.includes('description'), 
-                'Should use description as source');
+      // No transcript and no description fallback: summary requires a transcript.
+      await assert.rejects(
+        () => summarizer.generateSummary(videoData),
+        /transcript/i,
+        'Should reject without a transcript'
+      );
     });
   });
 
@@ -222,28 +220,24 @@ describe('T053 Unified Summarization System', () => {
   // Scenario 4: Video without transcript
   // ============================================================
   describe('Scenario 4: Video without transcript', () => {
-    it('should fallback to description-only summary', async () => {
+    it('should NOT summarize when no transcript (Spec 012: transcript-only)', async () => {
       const videoData = {
         videoEntryId: 'test_no_transcript_001',
         youtubeId: 'NOTRANS001',
         title: 'Advanced React Patterns',
-        description: 'Deep dive into advanced React design patterns including render props, compound components, and custom hooks.',
         duration: 1200,
         transcript: null,
-        chapters: null,
-        filteredDescription: 'Deep dive into advanced React design patterns including render props, compound components, and custom hooks.'
+        chapters: null
       };
 
-      const result = await summarizer.generateSummary(videoData);
+      // Descriptions no longer exist; summary requires a transcript, so this rejects.
+      await assert.rejects(
+        () => summarizer.generateSummary(videoData),
+        /transcript/i,
+        'Should reject without a transcript'
+      );
 
-      // Assertions
-      assert.ok(result.summary, 'Should generate summary from description');
-      assert.ok(result.summarySources.includes('filteredDescription') || 
-                result.summarySources.includes('description'), 
-                'Should use description as source');
-      assert.ok(result.summaryConfidence >= 0, 'Should have confidence score (possibly lower)');
-
-      console.log(`   ✅ No transcript: fallback working, confidence ${(result.summaryConfidence * 100).toFixed(0)}%`);
+      console.log(`   ✅ No transcript: correctly rejected (no description fallback)`);
     });
   });
 

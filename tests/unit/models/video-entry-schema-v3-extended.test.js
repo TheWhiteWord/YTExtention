@@ -22,7 +22,6 @@ describe('VideoEntry Schema v3 Extended (T053)', () => {
       youtubeId: `test_t053_${Date.now()}`,
       url: 'https://www.youtube.com/watch?v=test123',
       title: 'Test Video with Transcript',
-      description: 'Original video description with promotions and links',
       channelTitle: 'Test Channel',
       durationSeconds: 600,
       thumbnailUrl: 'https://img.youtube.com/vi/test123/maxresdefault.jpg',
@@ -45,7 +44,7 @@ describe('VideoEntry Schema v3 Extended (T053)', () => {
       aiInsights: {
         summary: 'This tutorial covers JavaScript basics',
         summaryConfidence: 0.9,
-        summarySources: ['transcript', 'description'],
+        summarySources: ['transcript'],
         summaryGeneratedAt: Date.now(),
         chapterSummaries: [
           {
@@ -121,7 +120,6 @@ describe('VideoEntry Schema v3 Extended (T053)', () => {
 
     // Validate all T053 fields are retrieved
     assert.ok(retrieved, 'Video entry should be retrieved');
-    assert.strictEqual(retrieved.filteredDescription, testEntry.filteredDescription, 'filteredDescription should persist');
     assert.ok(retrieved.transcript, 'transcript should exist');
     assert.strictEqual(retrieved.transcript[0].text, 'Test transcript', 'transcript text should match');
     assert.strictEqual(retrieved.transcriptLanguage, 'en', 'transcriptLanguage should persist');
@@ -179,7 +177,6 @@ describe('VideoEntry Schema v3 Extended (T053)', () => {
     });
 
     // Validate updates
-    assert.strictEqual(updated.filteredDescription, 'Updated filtered description', 'filteredDescription should update');
     assert.strictEqual(updated.transcript[0].text, 'Updated transcript', 'transcript should update');
     assert.strictEqual(updated.transcriptLanguage, 'es', 'transcriptLanguage should update');
     assert.strictEqual(updated.chapters.length, 2, 'chapters should update');

@@ -300,13 +300,11 @@ class VideoMetadataExtractionTestSuite {
       const formData = {
         title: videoData.title,
         channelTitle: videoData.channelTitle,
-        description: videoData.description,
         thumbnailUrl: videoData.thumbnailUrl
       };
 
       this.assert(formData.title === 'Test Video', 'Form should have title');
       this.assert(formData.channelTitle === 'Test Channel', 'Form should have channelTitle');
-      this.assert(formData.description, 'Form should have description');
       this.assert(formData.thumbnailUrl, 'Form should have thumbnailUrl');
     });
 
@@ -384,13 +382,11 @@ class VideoMetadataExtractionTestSuite {
       const videoData = {
         youtubeId: incompleteData.youtubeId,
         title: incompleteData.title,
-        channelTitle: incompleteData.channelTitle,
-        description: incompleteData.description || '',
+        channelTitle: incompleteData.channelTitle || '',
         tags: incompleteData.tags || [],
         category: incompleteData.category
       };
 
-      this.assert(videoData.description === '', 'Should handle missing description');
       this.assert(Array.isArray(videoData.tags), 'Should have empty tags array');
       this.assert(videoData.tags.length === 0, 'Tags array should be empty');
       this.assert(videoData.category === undefined, 'Category should be undefined');
