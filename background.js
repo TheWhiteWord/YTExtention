@@ -827,6 +827,9 @@ export class YouTubeCollectionsBackground {
               sendResponse({ success: false, error: 'Generation failed: no AI model configured. Set a provider profile / endpoint first.' });
               break;
             }
+            // For summary, let Summarizer._callOllama resolve the model itself (matches the
+            // proven generate-preview-insights path). For category/tags we pass selectedModel
+            // to aiClient.generate, identical to the working preview path.
             this.summarizer.model = selectedModel;
 
             // Build a source object the shared core understands: transcript/chapters for summary,
@@ -841,8 +844,21 @@ export class YouTubeCollectionsBackground {
                 suggestedCategory: videoMetadata.aiInsights?.suggestedCategory || null
               }
             };
+            console.log(`🔍 generate-ai-field: transcript present=${!!source.transcript}, segments=${source.transcript?.length}, model=${selectedModel}`);
 
-            const { value } = await this._generateSingleField(source, { field, feedback, model: selectedModel });
+            // Guard against a hung generation (e.g. endpoint stall) so the preview wheel can
+            // never spin forever — race the generation against a timeout and surface the error.
+            const withTimeout = (promise, ms, label) =>
+              Promise.race([
+                promise,
+                new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${ms/1000}s`)), ms))
+              ]);
+
+            const { value } = await withTimeout(
+              this._generateSingleField(source, { field, feedback, model: selectedModel }),
+              90000,
+              `${field} generation`
+            );
             console.log(`✅ ${field} generated for preview:`, value);
             sendResponse({ success: true, newValue: value });
           } catch (error) {
