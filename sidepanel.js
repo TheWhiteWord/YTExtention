@@ -881,52 +881,79 @@ class SidePanelInterface {
       const results = await chrome.scripting.executeScript({
         target: { tabId },
         function: async () => {
-          const titleElement = document.querySelector('h1.ytd-watch-metadata yt-formatted-string') || document.querySelector('h1.title yt-formatted-string');
-          const channelElement = document.querySelector('#owner #channel-name a') || document.querySelector('ytd-channel-name a');
-          const descElement = document.querySelector('#description-text') || document.querySelector('#description-inline-expander');
-          
-          // Thumbnail is a deterministic function of the video ID. Derive it
-          // directly from the URL (?v=) — no DOM scraping (og:image/video.poster
-          // lag on SPA nav) and no playerResponse (404s / stale on SPA).
-          // hqdefault exists for EVERY uploaded video, so it can't 404.
+          // All metadata is derived from the CURRENT video's player response
+          // (ytInitialPlayerResponse) — NOT the DOM. The DOM (h1, #channel-name,
+          // #description-text) lags on YouTube SPA navigation, so reading it
+          // returned the PREVIOUS video's title/channel after an in-page switch.
+          // The player response swaps in lockstep with the URL, so it's always
+          // the current video. DOM/meta are last-resort fallbacks only.
+          const urlId = new URLSearchParams(window.location.search).get('v');
+          // On SPA navigation the player response may not have repainted yet at
+          // call time — poll briefly for the response matching the URL's videoId.
+          const waitForPlayer = async () => {
+            for (let i = 0; i < 5; i++) {
+              const pr = window.ytInitialPlayerResponse;
+              const vd = pr?.videoDetails;
+              if (vd && vd.videoId && (!urlId || vd.videoId === urlId)) return vd;
+              if (i < 4) await new Promise(r => setTimeout(r, 200));
+            }
+            return window.ytInitialPlayerResponse?.videoDetails || null;
+          };
+          const vd = await waitForPlayer();
+
+          const getTitle = () => {
+            if (vd?.title) return vd.title;
+            const t = document.querySelector('h1.ytd-watch-metadata yt-formatted-string') ||
+                      document.querySelector('h1.title yt-formatted-string');
+            return t?.textContent?.trim() || document.title.replace(' - YouTube', '') || '';
+          };
+          const getChannel = () => {
+            if (vd?.author) return vd.author;
+            const c = document.querySelector('#owner #channel-name a') ||
+                      document.querySelector('ytd-channel-name a');
+            return c?.textContent?.trim() || 'Unknown Channel';
+          };
+          const getDescription = () => {
+            if (vd?.shortDescription != null) return vd.shortDescription;
+            const d = document.querySelector('#description-text') ||
+                      document.querySelector('#description-inline-expander');
+            return d?.textContent?.trim() || '';
+          };
           const getThumbnail = () => {
-            const urlId = new URLSearchParams(window.location.search).get('v');
             if (!urlId) return '';
             return `https://i.ytimg.com/vi/${urlId}/hqdefault.jpg`;
           };
-
           const getDuration = () => {
-             const meta = document.querySelector('meta[itemprop="duration"]');
-             if (!meta) return 0;
-             const duration = meta.content; // PT1H2M3S
-             const match = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
-             if (!match) return 0;
-             
-             const hours = (parseInt(match[1]) || 0);
-             const minutes = (parseInt(match[2]) || 0);
-             const seconds = (parseInt(match[3]) || 0);
-             
-             return (hours * 3600) + (minutes * 60) + seconds;
+            if (vd?.lengthSeconds) return parseInt(vd.lengthSeconds, 10) || 0;
+            const meta = document.querySelector('meta[itemprop="duration"]');
+            if (!meta) return 0;
+            const m = meta.content.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+            if (!m) return 0;
+            return (parseInt(m[1]) || 0) * 3600 + (parseInt(m[2]) || 0) * 60 + (parseInt(m[3]) || 0);
           };
-
           const getPublishedAt = () => {
+            if (vd?.publishDate) return vd.publishDate;
             const meta = document.querySelector('meta[itemprop="datePublished"]');
             return meta ? meta.content : new Date().toISOString();
           };
-
           const getCanonicalUrl = () => {
             const link = document.querySelector('link[rel="canonical"]');
             return link ? link.href : window.location.href;
           };
 
+          // Guard: if a player response exists but belongs to a different video
+          // than the URL (shouldn't happen, but be safe), fall back to URL id.
+          const videoId = (vd?.videoId && vd.videoId === urlId) ? vd.videoId : (urlId || vd?.videoId || '');
+
           return {
-            title: titleElement?.textContent?.trim() || document.title,
-            channelTitle: channelElement?.textContent?.trim() || 'Unknown Channel',
-            description: descElement?.textContent?.trim() || '',
-            thumbnailUrl: await getThumbnail(),
+            title: getTitle(),
+            channelTitle: getChannel(),
+            description: getDescription(),
+            thumbnailUrl: getThumbnail(),
             durationSeconds: getDuration(),
             publishedAt: getPublishedAt(),
-            canonicalUrl: getCanonicalUrl()
+            canonicalUrl: getCanonicalUrl(),
+            youtubeId: videoId
           };
         }
       });
