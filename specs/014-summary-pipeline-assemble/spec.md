@@ -145,8 +145,17 @@ The embedding work the user previously scoped is rolled into the next branch. Pr
   `background.js:1304`) + `processVideoWithAI` (1700); transcript-chunk embedding at save-transcript
   time (1460). Three levels: summary / sections / chunks via `EmbeddingService.generateMultiLevelEmbeddings`.
 - **Preview never persists embeddings (correct, preserve):** preview generate/regenerate updates
-  display only; `PreviewModal._handleRegenerate` blocks pre-save (`'video entry not saved yet'`).
+  display only; pre-save regenerate is now ALLOWED (013 P4 unblocked it) and routes via `generate-ai-field`
+  (no persist). Post-save regenerate persists via `regenerateAIField`.
 - **regenerateAIField (013 P4) does NOT re-embed** → summary-regenerate leaves `sections[].embedding` stale.
+- **CLARIFICATION (user confusion 2026-08-27):** a successful summary *regeneration* does NOT prove embeddings
+  work. `generateSummary` / `_generateSingleField` consume the RAW transcript text (`entry.transcript`,
+  persisted at save — confirmed live: hasTranscript:true, 4 chunks) — NOT vector embeddings. The embedding
+  failure (015; `EmbeddingService.js:123` "No embeddings model configured") only blocks
+  `sections[].embedding` / `transcriptChunk.embedding` and downstream semantic/vector search. So "summary
+  regenerated fine" and "embeddings broken" are INDEPENDENT facts. Transcript availability ≠ embedding
+  availability. The sequence-consistency defect below is about STALE EMBEDDING FLAGS on the entry, not about
+  whether the transcript exists.
 - **OPEN bug:** embeddings "not working" end-to-end. Investigate at 015 start: (a) embedding endpoint/
   model resolution under 010 single-endpoint model — `generateMultiLevelEmbeddings` may need its own
   model separate from `resolveTaskModel`; (b) `EmbeddingStore` / `transcriptChunkRepo.updateEmbedding`
