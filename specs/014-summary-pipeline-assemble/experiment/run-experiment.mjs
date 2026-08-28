@@ -195,23 +195,27 @@ function assemblePrompt(sectionsText, chapters) {
       return `[${ch}]\n${s.text}`;
     })
     .join('\n\n');
-  return `You are assembling a coherent video summary from per-section summaries, IN ORDER.
-INTEGRATE them: preserve every fact, example, entity, and the original section/chapter order.
-Do NOT re-condense or drop content. Produce ONE coherent summary: an intro sentence, then
-cover the material section-by-section following the chapter order above.
-Use only the information in the sections. No preamble.
+  return `You are assembling the FINAL user-facing summary of a video from per-section notes, IN ORDER.
+Write ONE fluid prose block (article style) — do NOT use chapter headers or bullet lists as a
+backend structure; you may mention a chapter/topic in passing where natural.
+INTEGRATE the notes: preserve every distinct fact, example, and entity; combine redundant points;
+flow naturally from one idea to the next; keep the original section/chapter order as a narrative spine.
+Aim for readability — scannable, not padded. Use ONLY the information in the notes. No preamble.
 
-PER-SECTION SUMMARIES:
+PER-SECTION NOTES:
 ${withOrder}`;
 }
 
 async function assemble(sections, chapters, dir) {
   // sections: [{chapterTitle, chapterIndex, text}]
+  // Returns { text, ms, promptTokens, completionTokens } — this IS the final user-facing summary.
+  let totMs = 0, totPt = 0, totCt = 0;
   const runMerge = async (parts, depth) => {
     const combined = parts.map((p) => p.text).join('\n\n');
     if (combined.length <= ASSEMBLE_BUDGET || parts.length === 1) {
       const r = await chat(assemblePrompt(parts, chapters), { maxTokens: 3000, temperature: 0.3, label: `assemble-d${depth}` });
       writeFileSync(join(dir, `raw/assemble-d${depth}.txt`), r.content);
+      totMs += r.ms; totPt += r.promptTokens; totCt += r.completionTokens;
       return r.content;
     }
     // recursive map-reduce: split into groups
@@ -228,11 +232,13 @@ async function assemble(sections, chapters, dir) {
       const g = groups[i];
       const r = await chat(assemblePrompt(g, chapters), { maxTokens: 3000, temperature: 0.3, label: `assemble-d${depth}-g${i}` });
       writeFileSync(join(dir, `raw/assemble-d${depth}-g${i}.txt`), r.content);
+      totMs += r.ms; totPt += r.promptTokens; totCt += r.completionTokens;
       merged.push({ chapterTitle: g[0].chapterTitle, chapterIndex: g[0].chapterIndex, text: r.content });
     }
     return runMerge(merged, depth + 1);
   };
-  return runMerge(sections, 0);
+  const text = await runMerge(sections, 0);
+  return { text, ms: totMs, promptTokens: totPt, completionTokens: totCt };
 }
 
 // ---------- driver ----------
@@ -277,9 +283,10 @@ async function runVariant(sampleName, variant, sampleFile) {
     });
   }
 
-  const finalText = await assemble(sections, sample.chapters, dir);
-  const fin = await chat(`Write the final cohesive video summary from these integrated section notes. Keep all facts and order. Output ONLY the summary prose.\n\n${finalText}`, { maxTokens: 3000, label: 'final' });
-  writeFileSync(join(dir, 'final.txt'), fin.content);
+  // Final-string contract: the assemble output IS the user-facing summary (one call, no
+  // trailing re-stuff). See spec.md §Final-string contract.
+  const assembled = await assemble(sections, sample.chapters, dir);
+  writeFileSync(join(dir, 'final.txt'), assembled.text);
   writeFileSync(join(dir, 'sections.json'), JSON.stringify(sections.map((s) => ({ chapterTitle: s.chapterTitle, chapterIndex: s.chapterIndex, repStart: s.repStart, prose: s.prose, parsed: s.parsed })), null, 2));
 
   const metrics = {
@@ -287,7 +294,7 @@ async function runVariant(sampleName, variant, sampleFile) {
     chunkCount: chunks.length, segmentCount: sample.segments.length, chapterCount: sample.chapters.length,
     stage1Calls, stage1Ms, stage1PromptTok, stage1CompTok,
     parseFails, parseSuccess: stage1Calls - parseFails, salvaged,
-    finalChars: fin.content.length, finalMs: fin.ms, finalPromptTok: fin.promptTokens, finalCompTok: fin.completionTokens,
+    finalChars: assembled.text.length, finalMs: assembled.ms, finalPromptTok: assembled.promptTokens, finalCompTok: assembled.completionTokens,
   };
   writeFileSync(join(dir, 'metrics.json'), JSON.stringify(metrics, null, 2));
   console.log(`  ${variant} done → ${dir}`);

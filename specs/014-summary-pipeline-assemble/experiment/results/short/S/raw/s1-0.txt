@@ -1,8 +1,6 @@
-- TOPIC: Technical review and performance comparison of the new open-weight Qwen 3.8 Flash Next AI model.
-- KEY POINTS:
-    - The speaker compares three versions of Qwen 3.8, noting that the 27 billion parameter dense model runs on beefy laptops while the 3.8 Flash Next utilizes a mixture of experts architecture for efficiency.
-    - Experiments running the 3.8 Flash Next on two Nvidia DGX Spark hardware units achieved approximately 38 tokens per second on day one, supported by Jensen, Brad, and Mark from Nvidia.
-    - The model introduces Qwen Sparse Attention (QSA) which bundles tokens into tiny blocks to reduce context processing costs compared to the quadratic complexity of full attention.
-    - It employs a gated residual mechanism with four branches instead of one to prevent layers from overwriting each other's information during inference.
-    - Qwen utilizes an ngram embedding technique that consolidates short token combinations into a single huge lookup layer near the start, differing from DeepSeek's distributed approach.
-    - These innovations allow the relatively small 3.8 Flash Next to outperform larger open-weight systems like DeepSeek 4 Pro shortly after its release.
+- The excerpt introduces Qwen 3.8 Flash Next, a new open-weight AI model released by Alibaba that runs on modest hardware like Nvidia DGX Spark units without subscriptions.
+- Unlike the dense 27 billion parameter version, this model utilizes a mixture of experts architecture where only specific parts are activated per token to optimize memory usage and bandwidth.
+- Three key technical innovations are highlighted: Qwen Sparse Attention (QSA) which bundles tokens into blocks for cheaper growing context, gated residual layers using four parallel branches to prevent information interference, and ngram embedding that stores short token combinations in a single lookup layer.
+- These improvements allow the system to achieve 38 tokens per second on Nvidia hardware and outperform larger closed models like DeepSeek 4 Pro despite having fewer parameters.
+- The presentation credits Jensen, Brad, and Mark from Nvidia for providing the test equipment while noting that researchers have already found ways to run it on even more limited devices.
+- The segment concludes by promoting Weights & Biases as a toolkit for developers to debug data flows and evaluate LLM applications using traces and evaluation metrics.

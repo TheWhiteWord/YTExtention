@@ -6,14 +6,14 @@
   "segmentCount": 1235,
   "chapterCount": 16,
   "stage1Calls": 18,
-  "stage1Ms": 29638,
+  "stage1Ms": 28060,
   "stage1PromptTok": 12439,
-  "stage1CompTok": 2674,
-  "parseFails": 1,
-  "parseSuccess": 17,
+  "stage1CompTok": 2635,
+  "parseFails": 3,
+  "parseSuccess": 15,
   "salvaged": 0,
-  "finalChars": 7050,
-  "finalMs": 12055,
-  "finalPromptTok": 1249,
-  "finalCompTok": 1213
+  "finalChars": 6464,
+  "finalMs": 22750,
+  "finalPromptTok": 4420,
+  "finalCompTok": 2276
 }

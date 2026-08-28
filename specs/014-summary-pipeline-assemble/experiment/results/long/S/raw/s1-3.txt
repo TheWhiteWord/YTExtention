@@ -1,6 +1,8 @@
-- **Topic**: The evolution of AI coding agents from local laptop constraints to cloud-based, multi-agent systems with enhanced speed and autonomy.
-- **Current limitations**: Existing tools like CodeX suffer from clunky maintenance, fragile sub-agent networks that break user immersion, and rigid memory structures that fail to track daily goals or team context.
-- **Hardware shift**: Future models will require access beyond the laptop because current devices are constrained by human typing speeds and application limits, whereas models can theoretically handle 100 concurrent applications.
-- **Speed revolution**: New hardware like Ultrafast promises token speeds up to 14 times faster than Fast, shifting bottlenecks from CPU/network overhead to tool call latency and enabling highly efficient parallel processing.
-- **Workflow optimization**: High-speed capabilities allow agents to simultaneously explore hypotheses, write tests, and compile code without the current cognitive overhead of managing 10–15 parallel agents that cause long context-switching delays.
-- **Future interaction**: The ideal agent will be proactive rather than reactive, deeply understanding user goals and team dynamics while maintaining a seamless "perfect partner" illusion without breaking immersion.
+- **Topic**: Evolution of AI coding agents from local laptop constraints to cloud-based, high-throughput systems.
+- **Key Points**:
+    - Current coding agents like CodeX suffer from clunky maintenance issues with skill files and sub-agents that break the user illusion of a perfect partner.
+    - Future models require deeper understanding of user goals, daily routines, and team context to operate proactively without disrupting workflow.
+    - The laptop is becoming a bottleneck because it was designed for human cognitive limits rather than the model's ability to handle 100 concurrent applications.
+    - Next-generation agents will rely on cloud resources with token speeds up to 14 times faster than current standards, shifting CPU and network overhead into new limiting factors.
+    - Faster speeds allow models to execute multiple tasks like compiling tests and exploring hypotheses concurrently without the heavy cognitive overhead of managing 10-15 parallel agents.
+    - Users may reduce their parallel agent count from 10-15 to just 3-4 as ultra-fast processing eliminates the need for prolonged context switching.

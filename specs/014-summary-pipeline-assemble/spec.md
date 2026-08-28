@@ -11,8 +11,9 @@ logic itself is sound before patching symptoms.
 
 ## Decision record — why redesign, not patch
 
-External research (consolidated in `DESK/research/summarization-research.md`, project application in
-`DESK/research/ytextension-summarization-case-study.md`) converges on:
+External research (consolidated in `/media/theww/AI/TWW/DESK/research/summarization-research.md`,
+project application in `/media/theww/AI/TWW/DESK/research/ytextension-summarization-case-study.md`)
+converges on:
 
 - Map-reduce is a legitimate baseline. The **reduce is the documented weak link** (lossy,
   hallucination-amplifying). Fix = *context-augmented hierarchical merge* (enrich each merge with
@@ -120,6 +121,33 @@ the token budget and `content` returns empty). It also honors `response_format` 
 `json_schema`+`strict:true` for grammar-forced JSON. **These knobs are endpoint-specific** — the
 production LLM (spec 010 provider) may not support them identically. See §End-of-spec next-steps.
 
+## Final-string contract (user-facing `summary` — defined 2026-08-28)
+
+**Open gap closed:** the leaf schema (RS) and the merge *mechanism* (assemble) were locked, but the
+**presentation of the final user-facing string** was not. This section defines it.
+
+- **Source = the assemble output, NOT a second call.** The final `summary` prose is emitted by the
+  context-augmented hierarchical `assemble` (Stage 2) directly. A *separate* trailing call that
+  re-stuffs all leaves into one prompt and asks for prose is **forbidden** — it reintroduces both
+  D1 (summary-of-summaries re-condense) and lost-in-the-middle on long inputs
+  (research §1: 200K+ windows still lose middle content; structured combine wins). The experiment's
+  harness 2nd "polish" call is a probe artifact and must not port to prod.
+- **Shape = ONE fluid prose block.** Chapters may be *mentioned in passing*; there is **no backend
+  chapter-header structure** in the user string (the chapter spine lives in `sections[]` for
+  retrieval/rendering, not in the prose). Single-speaker videos → no speaker labels.
+- **Faithfulness guard retained:** integrate *only* section content; preserve every distinct fact and
+  entity; do not invent. (Full NLI gate = deferred spec, see §Deferred.)
+- **Length = empirical target, not a hard formula.** Research §1 explicitly flags a *compression-ratio
+  gap* ("no canonical target benchmark found… define our own ratio empirically, e.g. per-chapter
+  target length"). So: the assemble prompt instructs **"integrate into one fluid, readable summary —
+  combine redundant points, keep every distinct fact/entity, flow naturally"** (compress *toward
+  readability*, distinct from the lossy re-condense we killed), bounded by `maxTokens`. **Never
+  hard-truncate** (that is D3). The concrete per-video length target is set empirically in a short
+  follow-up (measure final length vs duration; aim for scannable, not a 9K dump like the verbose RS
+  leaves produced).
+- **Why fluid (not labeled):** user consumption in DetailView reads better as an article; the
+  chapter structure is already navigable via `sections[]` + the video's own chapter UI.
+
 ## End-of-spec next-steps (explicit, before port to prod)
 
 1. **Production-port verification of endpoint knobs:** confirm the target provider (spec 010) honors
@@ -148,9 +176,20 @@ interim (consistent with 013).
 2. Stage-1 covers the **full chunk** (no 2000-char silent truncation; sentence-boundary split).
 3. Chapter titles/order survive into the final assembly (narrative spine preserved).
 4. Final input is **capped**; long videos map-reduce instead of one monolithic call (VRAM/context guard).
-5. **Schema decision recorded** from the spike (S or R adopted with measured rationale).
+5. **Schema + final-string decision recorded** from the spike (RS adopted + two-artifact assemble;
+   final = fluid prose from one assemble call; measured rationale in §Schema spike + §Final-string contract).
 6. No regression to 013 (transcript-only; no title/description fallback).
 7. Feedback refinement works under assemble semantics (re-expressed prompt, not re-summarize).
+
+## Verification (contained, self-exits)
+
+`npm run test` **hangs** in this project (AIStatusManager keep-alive timers never exit the process,
+exit 124 — no pass/fail verdict), so 014 verification lives in `experiment/run-test.mjs`: one command
+that fetches the samples if missing, runs S/R/RS + the retrieval probe + analysis against the **live**
+endpoint, and asserts the locked invariants (RS `parseFails === 0`; every final non-empty; probe wrote).
+Exits 0 on PASS, 1 on FAIL; never hangs. `run-experiment.mjs` / `probe-retrieval.mjs` / `analyze.mjs`
+are the reusable pieces it orchestrates. All under `specs/014.../experiment/` — no chrome.*, no app
+import, no test-suite coupling.
 
 ## Deferred (explicitly out of 014 — separate specs)
 

@@ -1,5 +1,5 @@
-- **TOPIC**: Evolution of the solo developer's workflow in the age of AI agents.
-- **KEY POINTS**:
-  - The speaker identifies managing attention as a critical component of the future solo developer workflow.
-  - This shift represents a change in how individual developers organize their tasks and focus over time.
-  - The discussion highlights the transition from traditional coding practices to new methods enabled by AI agents.
+- **Topic**: Evolution of solo developer workflows
+- **Key Points**:
+  - The speaker believes that managing attention is the primary factor in how solo developer workflows will change over time.
+  - This shift represents a fundamental evolution in how individual creators approach their work processes.
+  - The discussion focuses specifically on the future trajectory of independent development practices.

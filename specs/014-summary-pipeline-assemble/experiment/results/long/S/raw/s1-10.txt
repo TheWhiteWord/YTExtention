@@ -1,8 +1,8 @@
-- Topic: AI Efficiency, Compute Strategy, and Model Optimization at Soul
-- Key Points:
-    - Soul optimized Luna efficiency by dropping its price by 80% through a combination of algorithmic gains and strategic compute capacity planning.
-    - The company planned significant compute investments two years in advance to support future model development and research, similar to OpenAI's approach.
-    - Advancing the frontier of capability allows Soul to rapidly re-engineer its stack for significant speed and performance improvements.
-    - Recent infrastructure updates have made operations roughly 60% faster than they were three months ago.
-    - Internal resource allocation balances research, product development, and trade-offs to maintain performance at the cost frontier.
-    - Efficiency gains achieved through compute optimization are shared with customers rather than retained solely as internal profit margins.
+- **TOPIC**: Anthropic's strategy for balancing compute capacity planning, algorithmic self-improvement, and efficiency gains across their AI infrastructure.
+- **KEY POINTS**
+  - Soul optimized Luna efficiency by dropping its price by 80% through a combination of strategic compute capacity planning and algorithmic improvements.
+  - Similar efficiency optimizations were achieved for Terra, allowing Anthropic to maintain high margins while offering lower costs to users.
+  - OpenAI previously faced scrutiny regarding excessive investment in compute, whereas Anthropic views their large-scale compute investments as essential for future model development.
+  - Advancing the frontier of capability allows Anthropic to rapidly re-engineer their stack, resulting in roughly 60% faster performance compared to three months ago.
+  - Internal resource allocation is divided between research and product teams, with efficiency gains often eliminating trade-offs by increasing throughput without expanding the compute envelope.
+  - All significant cost and speed efficiencies are shared with customers rather than retained internally as profit margins.

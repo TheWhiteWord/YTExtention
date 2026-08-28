@@ -1,6 +1,6 @@
-- **TOPIC:** Reassuring broader audiences about AI through efficiency and accessibility.
-- The company Chhatri is building for global reach while investing heavily in efficiency to ensure broad access and utility.
-- The smaller Luna model demonstrates incredible efficiency, having dropped from the frontier six months ago to become incredibly cheap.
-- Similar to Reply's free mode, Luna operates on a cost structure that makes it phenomenal and accessible to everyone.
-- Pushing technological efficiency month after month ensures that current frontier capabilities will become ubiquitous and significantly cheaper within six months.
-- The core message is that technology naturally becomes more efficient over time, directly increasing the utility users receive in their daily lives.
+- **Topic**: Reassuring the broader audience about AI's future efficiency and accessibility.
+- The speaker emphasizes that Chhatri is building for global reach by prioritizing cost-efficiency and broad utility.
+- Luna serves as a specific example of a model that was once at the frontier but has become incredibly efficient and cheap to run.
+- Current free access modes, such as those used with Reply, demonstrate how incredible intelligence is becoming ubiquitous.
+- Continuous optimization over months and years ensures that frontier technology will become significantly cheaper in six months.
+- The core message is that technology naturally evolves toward higher efficiency, making AI more accessible for daily life.

@@ -1,7 +1,6 @@
-- **TOPIC:** The origins, purpose, and mechanics of OpenAI's usage limit reset program.
-- **KEY POINTS:**
-    - OpenAI initially implemented resets as a goodwill gesture to compensate users for bugs, misconfigurations, or suboptimal experiences during early product iteration.
-    - Unlike marketing-driven campaigns, these resets are executed autonomously by the team whenever they feel it is appropriate to make up for service failures.
-    - The program has evolved from temporary compensation into a permanent feature that includes both reactive fixes and proactive rewards for new features like "Ultra."
-    - This consistent user care strategy has generated significant community goodwill, mirroring Amazon's return policy by allowing users to regain tokens after mistakes or to explore new tools.
-    - A physical reset button has been introduced to make the process more tangible and accessible for developers.
+- **Topic**: OpenAI's strategy for resetting usage limits to compensate for bugs, build community goodwill, and celebrate new features.
+- OpenAI initially implemented resets as a manual gesture to compensate users when the product broke or performed suboptimally due to misconfiguration.
+- The practice evolved from an internal principle of making up for mistakes into a formal feature where developers can press a physical button to reset limits whenever it feels right.
+- Unlike marketing-driven campaigns, these resets are executed independently without partnership from finance or marketing teams, relying solely on the team's judgment.
+- Specific examples include resetting usage after breaking CodeX for 30 minutes and providing extra tokens to celebrate the launch of new features like Ultra.
+- The strategy mirrors Amazon's return policy by fostering a culture where users feel valued and rewarded when they encounter issues or try new capabilities.
