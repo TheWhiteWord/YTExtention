@@ -207,26 +207,25 @@ import, no test-suite coupling.
    chapter-distinct facts than S (S blends chapters into one flow).
 5. Endpoint caveats (MUST verify at prod-port, spec 010 provider): thinking disabled via
    `chat_template_kwargs:{enable_thinking:false}`; JSON forced via `response_format` json_schema+strict.
-   `npm run test` hangs (exit 124) → verification = `experiment/run-test.mjs` (PASS on short+long).
+   `npm run test` hangs (exit 124) → verification = `experiment/probe-assembly.mjs` (drives the REAL
+   pipeline; see OPEN below).
 
-**OPEN — thinking on the final assemble step (test in progress, conclusion NOT yet locked):**
+**OPEN — thinking on the final assemble step (test rebuilt to run the REAL pipeline; conclusion NOT locked):**
 - Question: does `enable_thinking:true` on the final `assemble()` call improve summary quality, and can
   the answer be truncated by the token budget?
-- Constraint discovered while building the test: this endpoint counts `reasoning_content` INSIDE the
-  same `max_tokens` budget as the answer; reasoning can run ~17k tokens, so a small budget starves the
-  answer. `reasoning_budget` / `reasoning_effort` / `reasoning_max_tokens` were NOT honored by the
-  endpoint (reasoning ignored the cap). `max_tokens` is capped at 16384.
-- The test MUST run on the REAL `assemble()` path (recursive map-reduce; final call ingests merged
-  halves, not all leaves at once) — a flattened single-prompt probe does NOT replicate production and
-  gave misleading numbers. `probe-thinking.mjs` was rewritten to import `assemble()` from
-  `run-experiment.mjs` and drive it with thinking on (t0.3 / t0.6), with a `finish=length` truncation
-  guard in `chat()`.
-- **Status:** real-path runs produced short/thinking-on finals (long t0.3 ≈ 844 chars vs OFF 7082;
-  short ≈ 196 vs 1078) with `finish=stop` — i.e. answer starved, not mid-sentence cut. t0.6 on long
-  also emitted a hallucinated "notes undefined" claim. These suggest thinking-ON is harmful here, BUT
-  the probe had several bugs fixed late (model:null via 8080 proxy, missing raw/ dir, max_tokens 400);
-  the clean runs are recent. **Decision pending a final read of the real-path finals vs the OFF
-  baseline by the user before locking thinking OFF.** Do not adopt thinking-on until that read lands.
+- Constraint discovered: this endpoint counts `reasoning_content` INSIDE the same `max_tokens` budget as
+  the answer; reasoning can run ~17k tokens, so a small budget starves the answer. `reasoning_budget` /
+  `reasoning_effort` / `reasoning_max_tokens` were NOT honored by the endpoint (reasoning ignored the
+  cap). `max_tokens` is capped at 16384.
+- **The earlier probes (probe-thinking / probe-retrieval / analyze / run-test) were INVALIDATED** — they
+  tested AROUND the pipeline (pre-made sections, flattened prompts, a parallel re-implementation), not
+  the actual designed implementation. They were DELETED. The constraint above about real-path numbers
+  from those probes is therefore NOT trustworthy.
+- **New probe (`probe-assembly.mjs`) runs the REAL designed pipeline**: it imports `runVariant` from
+  `run-experiment.mjs` (real `buildChunks` → real RS leaves → real `assemble`) and surfaces the final
+  assembly output for thinking OFF vs ON (temperature NOT passed — pipeline default; reasoning only on
+  the final assemble call). This is the candidate replacement code, so its output IS representative.
+  Results land in `results/probe-assembly/<sample>/<off|on>/final.txt`.
 
 ## Deferred (explicitly out of 014 — separate specs)
 

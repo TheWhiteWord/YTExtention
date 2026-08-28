@@ -3,17 +3,16 @@
     "chapterTitle": null,
     "chapterIndex": null,
     "repStart": 0,
-    "prose": "{\"topic\": \"Review of Qwen 3.8 Flash Next AI model and its technical innovations\", \"key_points\": [\"The speaker introduces Qwen 3.8 Flash Next as a new open-weight AI model that runs without subscriptions on modest hardware.\", \"Unlike the dense 27 billion parameter version, this model uses a mixture of experts architecture to reduce memory usage and improve efficiency.\", \"Three key innovations are highlighted: QSA sparse attention for cheaper long-context processing, gated residual layers to prevent information redundancy, and ngram embedding for quick retrieval of token combinations.\", \"The system achieves approximately 38 tokens per second on Nvidia DGX Spark hardware and reportedly outperforms larger closed models like DeepSeek 4 Pro.\", \"Weights and Biases is promoted as a toolkit for debugging LLM applications and measuring progress using traces and evaluations.\"], \"entities\": [\"Qwen 3.8 Flash Next\", \"Qwen 3.8 Max\", \"27 billion\", \"DGX Spark\", \"Jensen\", \"Brad\", \"Mark\", \"Nvidia\", \"DeepSeek\", \"Dr. Carola Zsolnai Feher\", \"Two Minute Papers\", \"DeepSeek 4 Pro\", \"Weights and Biases\", \"wnb.me/papers\"]}",
+    "prose": "{\"topic\": \"Review of Qwen 3.8 Flash Next AI model architecture and performance\", \"key_points\": [\"Qwen 3.8 Flash Next is a mixture of experts model that uses only a small part of the model for each token, making it efficient for systems with limited memory bandwidth like the DGX Spark.\", \"The model implements Qwen sparse attention (QSA) to bundle tokens into blocks, reducing context processing costs compared to full attention which has quadratic complexity.\", \"It utilizes gated residual connections with four branches to prevent layer interference and ngram embedding to store short token combinations in a single lookup layer for faster retrieval.\", \"Despite being smaller than DeepSeek 4 Pro, Qwen 3.8 Flash Next outperforms some larger open-weight AI systems while running on modest hardware like two NVIDIA DGX Sparks.\"], \"entities\": [\"Qwen 3.8 Flash Next\", \"Qwen 3.8 Max\", \"27 billion\", \"DGX Spark\", \"Jensen\", \"Brad\", \"Mark\", \"Nvidia\", \"Carola Zsolnai Feher\", \"Two Minute Papers\", \"DeepSeek\", \"DSA\", \"QSA\", \"gated residual\", \"ngram embedding\", \"weights and biases\", \"wnb.me/papers\"]}",
     "parsed": {
       "ok": true,
       "value": {
-        "topic": "Review of Qwen 3.8 Flash Next AI model and its technical innovations",
+        "topic": "Review of Qwen 3.8 Flash Next AI model architecture and performance",
         "key_points": [
-          "The speaker introduces Qwen 3.8 Flash Next as a new open-weight AI model that runs without subscriptions on modest hardware.",
-          "Unlike the dense 27 billion parameter version, this model uses a mixture of experts architecture to reduce memory usage and improve efficiency.",
-          "Three key innovations are highlighted: QSA sparse attention for cheaper long-context processing, gated residual layers to prevent information redundancy, and ngram embedding for quick retrieval of token combinations.",
-          "The system achieves approximately 38 tokens per second on Nvidia DGX Spark hardware and reportedly outperforms larger closed models like DeepSeek 4 Pro.",
-          "Weights and Biases is promoted as a toolkit for debugging LLM applications and measuring progress using traces and evaluations."
+          "Qwen 3.8 Flash Next is a mixture of experts model that uses only a small part of the model for each token, making it efficient for systems with limited memory bandwidth like the DGX Spark.",
+          "The model implements Qwen sparse attention (QSA) to bundle tokens into blocks, reducing context processing costs compared to full attention which has quadratic complexity.",
+          "It utilizes gated residual connections with four branches to prevent layer interference and ngram embedding to store short token combinations in a single lookup layer for faster retrieval.",
+          "Despite being smaller than DeepSeek 4 Pro, Qwen 3.8 Flash Next outperforms some larger open-weight AI systems while running on modest hardware like two NVIDIA DGX Sparks."
         ],
         "entities": [
           "Qwen 3.8 Flash Next",
@@ -24,11 +23,14 @@
           "Brad",
           "Mark",
           "Nvidia",
-          "DeepSeek",
-          "Dr. Carola Zsolnai Feher",
+          "Carola Zsolnai Feher",
           "Two Minute Papers",
-          "DeepSeek 4 Pro",
-          "Weights and Biases",
+          "DeepSeek",
+          "DSA",
+          "QSA",
+          "gated residual",
+          "ngram embedding",
+          "weights and biases",
           "wnb.me/papers"
         ]
       }

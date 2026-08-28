@@ -253,8 +253,11 @@ async function assemble(sections, chapters, dir, opts = {}) {
 }
 
 // ---------- driver ----------
-async function runVariant(sampleName, variant, sampleFile) {
+async function runVariant(sampleName, variant, sampleFile, opts = {}) {
   // variant: S = soft prose, R = rigid JSON (prompt only), RS = rigid JSON (schema-forced)
+  // opts: { thinking (bool, default false) } — toggles reasoning ONLY on the final assemble call.
+  //       Stage-1 leaves stay thinking-off (no reasoning needed for structured extraction).
+  const { thinking = false } = opts;
   const forceJson = variant === 'R' || variant === 'RS';
   const useSchema = variant === 'RS';
   const samplePath = join(SAMPLES_DIR, `${sampleFile}.json`);
@@ -295,8 +298,8 @@ async function runVariant(sampleName, variant, sampleFile) {
   }
 
   // Final-string contract: the assemble output IS the user-facing summary (one call, no
-  // trailing re-stuff). See spec.md §Final-string contract.
-  const assembled = await assemble(sections, sample.chapters, dir);
+  // trailing re-stuff). See spec.md §Final-string contract. `thinking` toggles reasoning here only.
+  const assembled = await assemble(sections, sample.chapters, dir, { thinking, maxTokens: thinking ? 16000 : 3000 });
   writeFileSync(join(dir, 'final.txt'), assembled.text);
   writeFileSync(join(dir, 'sections.json'), JSON.stringify(sections.map((s) => ({ chapterTitle: s.chapterTitle, chapterIndex: s.chapterIndex, repStart: s.repStart, prose: s.prose, parsed: s.parsed })), null, 2));
 
@@ -337,6 +340,6 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   main().catch((e) => { console.error('✗ experiment failed:', e.message); process.exit(1); });
 }
 
-export { assemble, assemblePrompt, chat, resolveModel, buildChunks, ASSEMBLE_BUDGET, BASE_URL, RESULTS_DIR, SAMPLES_DIR };
+export { assemble, assemblePrompt, chat, resolveModel, buildChunks, runVariant, ASSEMBLE_BUDGET, BASE_URL, RESULTS_DIR, SAMPLES_DIR };
 
 
