@@ -1,0 +1,6264 @@
+{
+  "url": "https://www.youtube.com/watch?v=4qjEgPojjzM",
+  "videoId": "4qjEgPojjzM",
+  "language": "en",
+  "segments": [
+    {
+      "start": 0.08,
+      "end": 3.52,
+      "text": "I can press the button whenever I want,"
+    },
+    {
+      "start": 1.839,
+      "end": 5.68,
+      "text": "whenever it feels right. I [music] don't"
+    },
+    {
+      "start": 3.52,
+      "end": 7.2,
+      "text": "tend to look at the competition that"
+    },
+    {
+      "start": 5.68,
+      "end": 8.96,
+      "text": "much. Like I really look at, you know,"
+    },
+    {
+      "start": 7.2,
+      "end": 10.16,
+      "text": "what can we do uniquely well and what"
+    },
+    {
+      "start": 8.96,
+      "end": 11.36,
+      "text": "are our values and like, you know, how"
+    },
+    {
+      "start": 10.16,
+      "end": 12.96,
+      "text": "do we maximally [music] accelerate"
+    },
+    {
+      "start": 11.36,
+      "end": 15.36,
+      "text": "towards that? You know, maybe a year or"
+    },
+    {
+      "start": 12.96,
+      "end": 17.039,
+      "text": "two these speeds will become, you know,"
+    },
+    {
+      "start": 15.36,
+      "end": 18.48,
+      "text": "maybe if not the default, like very"
+    },
+    {
+      "start": 17.039,
+      "end": 19.92,
+      "text": "close to the default. And you look at"
+    },
+    {
+      "start": 18.48,
+      "end": 21.68,
+      "text": "the cost of Luna, right? It's"
+    },
+    {
+      "start": 19.92,
+      "end": 22.72,
+      "text": "phenomenal. Technology has a way to"
+    },
+    {
+      "start": 21.68,
+      "end": 24.16,
+      "text": "become like, you know, very, very"
+    },
+    {
+      "start": 22.72,
+      "end": 25.519,
+      "text": "efficient over time. [music] We're very"
+    },
+    {
+      "start": 24.16,
+      "end": 27.279,
+      "text": "focused on like, you know, very broad"
+    },
+    {
+      "start": 25.519,
+      "end": 28.8,
+      "text": "access and we're optimizing for, you"
+    },
+    {
+      "start": 27.279,
+      "end": 30.08,
+      "text": "know, the utility that you get out of it"
+    },
+    {
+      "start": 28.8,
+      "end": 31.439,
+      "text": "directly. [music] I heard there's an"
+    },
+    {
+      "start": 30.08,
+      "end": 32.16,
+      "text": "actual physical button now."
+    },
+    {
+      "start": 31.439,
+      "end": 33.44,
+      "text": ">> Yes, Deris."
+    },
+    {
+      "start": 32.16,
+      "end": 36.92,
+      "text": ">> I will show it to you. It's like [music]"
+    },
+    {
+      "start": 33.44,
+      "end": 40.709,
+      "text": "very very cool."
+    },
+    {
+      "start": 40.719,
+      "end": 44.32,
+      "text": ">> Tibo, thank you so much for joining me."
+    },
+    {
+      "start": 42.8,
+      "end": 46.079,
+      "text": ">> Of course. Yeah, glad to be here."
+    },
+    {
+      "start": 44.32,
+      "end": 47.6,
+      "text": ">> Yes, really excited to talk to you. I"
+    },
+    {
+      "start": 46.079,
+      "end": 49.2,
+      "text": "want to actually start with your time at"
+    },
+    {
+      "start": 47.6,
+      "end": 54.16,
+      "text": "Google. So you were on the deep mind"
+    },
+    {
+      "start": 49.2,
+      "end": 56.559,
+      "text": "team and before chat GPT Google had"
+    },
+    {
+      "start": 54.16,
+      "end": 58.96,
+      "text": "something called LM chat and you had"
+    },
+    {
+      "start": 56.559,
+      "end": 60.879,
+      "text": "tweeted uh Google was too nervous to"
+    },
+    {
+      "start": 58.96,
+      "end": 62.32,
+      "text": "release it. Deep mind was blocked from"
+    },
+    {
+      "start": 60.879,
+      "end": 63.92,
+      "text": "shipping products that could disrupt"
+    },
+    {
+      "start": 62.32,
+      "end": 65.6,
+      "text": "Google and I think about that a lot."
+    },
+    {
+      "start": 63.92,
+      "end": 67.6,
+      "text": "What were you thinking at that time"
+    },
+    {
+      "start": 65.6,
+      "end": 70.159,
+      "text": "while you were working on these products"
+    },
+    {
+      "start": 67.6,
+      "end": 72.159,
+      "text": "that was you know well before uh chat"
+    },
+    {
+      "start": 70.159,
+      "end": 75.04,
+      "text": "GPT really changed the world."
+    },
+    {
+      "start": 72.159,
+      "end": 76.88,
+      "text": ">> Yeah it was a very exciting time. So um"
+    },
+    {
+      "start": 75.04,
+      "end": 80,
+      "text": "deep mind was a very creative place. I"
+    },
+    {
+      "start": 76.88,
+      "end": 82.32,
+      "text": "was mostly focused on um my specialty"
+    },
+    {
+      "start": 80,
+      "end": 84.96,
+      "text": "was infrastructure and products for to"
+    },
+    {
+      "start": 82.32,
+      "end": 87.52,
+      "text": "accelerate research. And so there was"
+    },
+    {
+      "start": 84.96,
+      "end": 90.799,
+      "text": "there was obviously a group working on"
+    },
+    {
+      "start": 87.52,
+      "end": 92.96,
+      "text": "language models uh and scaling that. And"
+    },
+    {
+      "start": 90.799,
+      "end": 94.32,
+      "text": "then they had like gotten pretty good"
+    },
+    {
+      "start": 92.96,
+      "end": 96.4,
+      "text": "results and then it was like a natural"
+    },
+    {
+      "start": 94.32,
+      "end": 99.04,
+      "text": "thing to think about hey you know can"
+    },
+    {
+      "start": 96.4,
+      "end": 101.2,
+      "text": "you turn that into something that you"
+    },
+    {
+      "start": 99.04,
+      "end": 103.439,
+      "text": "know you can chat to and you know can"
+    },
+    {
+      "start": 101.2,
+      "end": 105.439,
+      "text": "use um you know for various things. And"
+    },
+    {
+      "start": 103.439,
+      "end": 107.68,
+      "text": "so then naturally like the idea of like"
+    },
+    {
+      "start": 105.439,
+      "end": 109.04,
+      "text": "something like LM chat sort of emerges"
+    },
+    {
+      "start": 107.68,
+      "end": 111.439,
+      "text": "um and then it was internal and then"
+    },
+    {
+      "start": 109.04,
+      "end": 114.56,
+      "text": "there was sort of this ambition to um"
+    },
+    {
+      "start": 111.439,
+      "end": 115.119,
+      "text": "make it into a publicly available uh"
+    },
+    {
+      "start": 114.56,
+      "end": 116.079,
+      "text": "tool."
+    },
+    {
+      "start": 115.119,
+      "end": 118.719,
+      "text": ">> What year was this?"
+    },
+    {
+      "start": 116.079,
+      "end": 119.84,
+      "text": ">> And this was it was like a year before"
+    },
+    {
+      "start": 118.719,
+      "end": 120.56,
+      "text": "Chhatra roughly."
+    },
+    {
+      "start": 119.84,
+      "end": 121.2,
+      "text": ">> Okay."
+    },
+    {
+      "start": 120.56,
+      "end": 123.04,
+      "text": ">> Yeah."
+    },
+    {
+      "start": 121.2,
+      "end": 125.28,
+      "text": ">> Um and then but we were also building"
+    },
+    {
+      "start": 123.04,
+      "end": 126.719,
+      "text": "all sorts of other things that I'm not"
+    },
+    {
+      "start": 125.28,
+      "end": 129.92,
+      "text": "going to talk about but it was a very"
+    },
+    {
+      "start": 126.719,
+      "end": 133.12,
+      "text": "creative place. Uh and then just deep"
+    },
+    {
+      "start": 129.92,
+      "end": 135.28,
+      "text": "mind was not set up to ship product. uh"
+    },
+    {
+      "start": 133.12,
+      "end": 138.48,
+      "text": "is open AI is a very very different"
+    },
+    {
+      "start": 135.28,
+      "end": 140,
+      "text": "place in that sense. Um we just like"
+    },
+    {
+      "start": 138.48,
+      "end": 141.52,
+      "text": "research and products just collaborate"
+    },
+    {
+      "start": 140,
+      "end": 143.44,
+      "text": "super closely together. We ideate"
+    },
+    {
+      "start": 141.52,
+      "end": 147.68,
+      "text": "together. We co-design a lot of things."
+    },
+    {
+      "start": 143.44,
+      "end": 149.52,
+      "text": "We have a big bias to ship uh and uh"
+    },
+    {
+      "start": 147.68,
+      "end": 151.68,
+      "text": "also a big bias towards you know making"
+    },
+    {
+      "start": 149.52,
+      "end": 152.879,
+      "text": "things available for people which I"
+    },
+    {
+      "start": 151.68,
+      "end": 155.2,
+      "text": "really love and this is sort of like"
+    },
+    {
+      "start": 152.879,
+      "end": 157.599,
+      "text": "what uh drove me here the mission the"
+    },
+    {
+      "start": 155.2,
+      "end": 158.879,
+      "text": "people um the talent density. I mean"
+    },
+    {
+      "start": 157.599,
+      "end": 160.959,
+      "text": "there's so many great things about open"
+    },
+    {
+      "start": 158.879,
+      "end": 163.2,
+      "text": "eye really. Did you know at the time"
+    },
+    {
+      "start": 160.959,
+      "end": 164.72,
+      "text": "where you were involved in LM chat that"
+    },
+    {
+      "start": 163.2,
+      "end": 165.92,
+      "text": "that was something special or would"
+    },
+    {
+      "start": 164.72,
+      "end": 167.76,
+      "text": "become something special?"
+    },
+    {
+      "start": 165.92,
+      "end": 169.76,
+      "text": ">> It it felt it felt very special like the"
+    },
+    {
+      "start": 167.76,
+      "end": 172,
+      "text": "models were you know it's sort of like"
+    },
+    {
+      "start": 169.76,
+      "end": 174.959,
+      "text": "the first time um you know you realized"
+    },
+    {
+      "start": 172,
+      "end": 176.959,
+      "text": "like you could get coherent text and you"
+    },
+    {
+      "start": 174.959,
+      "end": 178.8,
+      "text": "know something helpful. Initially it was"
+    },
+    {
+      "start": 176.959,
+      "end": 180.08,
+      "text": "more funny than helpful and then"
+    },
+    {
+      "start": 178.8,
+      "end": 180.879,
+      "text": "gradually it became more and more"
+    },
+    {
+      "start": 180.08,
+      "end": 183.28,
+      "text": "helpful."
+    },
+    {
+      "start": 180.879,
+      "end": 185.76,
+      "text": ">> So you say you think about that often"
+    },
+    {
+      "start": 183.28,
+      "end": 187.84,
+      "text": "and I I understand that I think you know"
+    },
+    {
+      "start": 185.76,
+      "end": 189.84,
+      "text": "in a lot of ways Google got in their own"
+    },
+    {
+      "start": 187.84,
+      "end": 192,
+      "text": "way. um what are some of the lessons"
+    },
+    {
+      "start": 189.84,
+      "end": 192.879,
+      "text": "that you learned there that you took to"
+    },
+    {
+      "start": 192,
+      "end": 194.48,
+      "text": "OpenAI?"
+    },
+    {
+      "start": 192.879,
+      "end": 196.08,
+      "text": ">> Yeah, so this is why I think about it"
+    },
+    {
+      "start": 194.48,
+      "end": 198.4,
+      "text": "often. I I think about it in terms of"
+    },
+    {
+      "start": 196.08,
+      "end": 200.959,
+      "text": "like the culture that I have on the team"
+    },
+    {
+      "start": 198.4,
+      "end": 202.4,
+      "text": "uh the culture of OpenAI itself and so"
+    },
+    {
+      "start": 200.959,
+      "end": 204.72,
+      "text": "like the good parts to preserve and like"
+    },
+    {
+      "start": 202.4,
+      "end": 207.28,
+      "text": "you know what not to do. Um, OpenAI has"
+    },
+    {
+      "start": 204.72,
+      "end": 208.879,
+      "text": "a very bottoms up uh culture. Like it's"
+    },
+    {
+      "start": 207.28,
+      "end": 210.72,
+      "text": "a very empowering culture. Like people"
+    },
+    {
+      "start": 208.879,
+      "end": 213.04,
+      "text": "can come up with all sorts of ideas and"
+    },
+    {
+      "start": 210.72,
+      "end": 215.2,
+      "text": "get together and then very very quickly"
+    },
+    {
+      "start": 213.04,
+      "end": 217.599,
+      "text": "ship something and there's very little"
+    },
+    {
+      "start": 215.2,
+      "end": 220.56,
+      "text": "stop energy uh in general for like new"
+    },
+    {
+      "start": 217.599,
+      "end": 222.4,
+      "text": "product ideas which is exhilarating and"
+    },
+    {
+      "start": 220.56,
+      "end": 224.56,
+      "text": "fun and you know it's all about"
+    },
+    {
+      "start": 222.4,
+      "end": 226.239,
+      "text": "impacting the world in positive ways. Uh"
+    },
+    {
+      "start": 224.56,
+      "end": 228.799,
+      "text": "and so preserving that is very important"
+    },
+    {
+      "start": 226.239,
+      "end": 231.04,
+      "text": "to me. The other thing that is also"
+    },
+    {
+      "start": 228.799,
+      "end": 232.72,
+      "text": "important is like to not make it a mess,"
+    },
+    {
+      "start": 231.04,
+      "end": 234.959,
+      "text": "right? So you don't want to have like a"
+    },
+    {
+      "start": 232.72,
+      "end": 237.2,
+      "text": "hodgepodge of like no features and like"
+    },
+    {
+      "start": 234.959,
+      "end": 239.2,
+      "text": "no overall direction and coherence and"
+    },
+    {
+      "start": 237.2,
+      "end": 243.28,
+      "text": "so it's counterbalanced with the sense"
+    },
+    {
+      "start": 239.2,
+      "end": 245.28,
+      "text": "of um simplicity and you being proud"
+    },
+    {
+      "start": 243.28,
+      "end": 247.36,
+      "text": "about the quality of the product. Uh I"
+    },
+    {
+      "start": 245.28,
+      "end": 249.04,
+      "text": "think the chat GBT iOS app is like you"
+    },
+    {
+      "start": 247.36,
+      "end": 250.799,
+      "text": "know one of the best apps out there. Uh"
+    },
+    {
+      "start": 249.04,
+      "end": 252.4,
+      "text": "and so we want we want to keep that. Uh"
+    },
+    {
+      "start": 250.799,
+      "end": 254.879,
+      "text": "we're investing a lot in you know things"
+    },
+    {
+      "start": 252.4,
+      "end": 256.799,
+      "text": "like delight performance efficiency"
+    },
+    {
+      "start": 254.879,
+      "end": 258.72,
+      "text": "simplicity. So there's these overall"
+    },
+    {
+      "start": 256.799,
+      "end": 260.72,
+      "text": "principles while still empowering"
+    },
+    {
+      "start": 258.72,
+      "end": 262,
+      "text": "everyone everyone to like try new things"
+    },
+    {
+      "start": 260.72,
+      "end": 264.479,
+      "text": "and ship very quickly."
+    },
+    {
+      "start": 262,
+      "end": 266.24,
+      "text": ">> If you were to give advice to a founder"
+    },
+    {
+      "start": 264.479,
+      "end": 269.04,
+      "text": "about how to develop that kind of"
+    },
+    {
+      "start": 266.24,
+      "end": 272.24,
+      "text": "culture uh like what are some of the"
+    },
+    {
+      "start": 269.04,
+      "end": 274.24,
+      "text": "more tangible elements or practices that"
+    },
+    {
+      "start": 272.24,
+      "end": 277.28,
+      "text": "occur inside OpenAI that can kind of"
+    },
+    {
+      "start": 274.24,
+      "end": 281.919,
+      "text": "gives give advice uh to a founder? Yes,"
+    },
+    {
+      "start": 277.28,
+      "end": 285.919,
+      "text": "I think having having conviction um and"
+    },
+    {
+      "start": 281.919,
+      "end": 288.08,
+      "text": "finding a way to be to have users and"
+    },
+    {
+      "start": 285.919,
+      "end": 290.56,
+      "text": "iterate very quickly from feedback and"
+    },
+    {
+      "start": 288.08,
+      "end": 292.56,
+      "text": "then also uh being willing to disrupt"
+    },
+    {
+      "start": 290.56,
+      "end": 294.56,
+      "text": "yourself that is not as much relevant"
+    },
+    {
+      "start": 292.56,
+      "end": 296.08,
+      "text": "for founder but is relevant for you know"
+    },
+    {
+      "start": 294.56,
+      "end": 298.479,
+      "text": "companies like openi like we come up"
+    },
+    {
+      "start": 296.08,
+      "end": 300.479,
+      "text": "with new research new ideas all the time"
+    },
+    {
+      "start": 298.479,
+      "end": 302.16,
+      "text": "and being able to identify when is the"
+    },
+    {
+      "start": 300.479,
+      "end": 303.68,
+      "text": "right moment to go and invest in them"
+    },
+    {
+      "start": 302.16,
+      "end": 306,
+      "text": "even though it means like maybe"
+    },
+    {
+      "start": 303.68,
+      "end": 306.96,
+      "text": "reallocating resources from you know the"
+    },
+    {
+      "start": 306,
+      "end": 309.44,
+      "text": "main gig"
+    },
+    {
+      "start": 306.96,
+      "end": 310.72,
+      "text": "uh super important but it's very hard"
+    },
+    {
+      "start": 309.44,
+      "end": 311.36,
+      "text": "but it's super important to be able to"
+    },
+    {
+      "start": 310.72,
+      "end": 312.96,
+      "text": "do that."
+    },
+    {
+      "start": 311.36,
+      "end": 314.72,
+      "text": ">> Yeah. I mean that's the exact thing that"
+    },
+    {
+      "start": 312.96,
+      "end": 316.96,
+      "text": "you were describing at Google. They kind"
+    },
+    {
+      "start": 314.72,
+      "end": 318,
+      "text": "of weren't able to do that. Um that's"
+    },
+    {
+      "start": 316.96,
+      "end": 319.52,
+      "text": "great. I mean does that"
+    },
+    {
+      "start": 318,
+      "end": 321.199,
+      "text": ">> they have a plan to be fair. It's like"
+    },
+    {
+      "start": 319.52,
+      "end": 324.56,
+      "text": "you know it was all it was all part of a"
+    },
+    {
+      "start": 321.199,
+      "end": 327.199,
+      "text": "big plan. Um but to me it wasn't it"
+    },
+    {
+      "start": 324.56,
+      "end": 329.84,
+      "text": "wasn't uh it wasn't the right place. at"
+    },
+    {
+      "start": 327.199,
+      "end": 332.32,
+      "text": "at OpenAI or or any company as it"
+    },
+    {
+      "start": 329.84,
+      "end": 334.88,
+      "text": "matures does that become more difficult"
+    },
+    {
+      "start": 332.32,
+      "end": 336.72,
+      "text": "to maintain that kind of culture of"
+    },
+    {
+      "start": 334.88,
+      "end": 338.639,
+      "text": "shipping and willingness to disrupt"
+    },
+    {
+      "start": 336.72,
+      "end": 340.72,
+      "text": "yourself especially when you you know if"
+    },
+    {
+      "start": 338.639,
+      "end": 342.24,
+      "text": "you have a cash cow just printing money"
+    },
+    {
+      "start": 340.72,
+      "end": 344.16,
+      "text": "and you have this other new thing over"
+    },
+    {
+      "start": 342.24,
+      "end": 346.08,
+      "text": "here that might be something cool and"
+    },
+    {
+      "start": 344.16,
+      "end": 350.639,
+      "text": "innovative. We are a very very"
+    },
+    {
+      "start": 346.08,
+      "end": 354.479,
+      "text": "forward-looking um and the the the"
+    },
+    {
+      "start": 350.639,
+      "end": 356.88,
+      "text": "future of AI and what it will all look"
+    },
+    {
+      "start": 354.479,
+      "end": 359.44,
+      "text": "like and how humanity benefits doesn't"
+    },
+    {
+      "start": 356.88,
+      "end": 360.8,
+      "text": "really wait or doesn't really care for"
+    },
+    {
+      "start": 359.44,
+      "end": 362.88,
+      "text": "you know whatever you have established"
+    },
+    {
+      "start": 360.8,
+      "end": 365.44,
+      "text": "here you know over the next month or 3"
+    },
+    {
+      "start": 362.88,
+      "end": 368.96,
+      "text": "months and so you know I think it's very"
+    },
+    {
+      "start": 365.44,
+      "end": 370.8,
+      "text": "important to lean in um and to you know"
+    },
+    {
+      "start": 368.96,
+      "end": 371.84,
+      "text": "just be like openeyed about where it's"
+    },
+    {
+      "start": 370.8,
+      "end": 373.6,
+      "text": "all going"
+    },
+    {
+      "start": 371.84,
+      "end": 375.52,
+      "text": ">> and then you know figure out like how to"
+    },
+    {
+      "start": 373.6,
+      "end": 378.88,
+      "text": "position yourself. So that you know you"
+    },
+    {
+      "start": 375.52,
+      "end": 381.52,
+      "text": "you you do catch that wave. Um you know"
+    },
+    {
+      "start": 378.88,
+      "end": 383.039,
+      "text": "even even for open it's like we we train"
+    },
+    {
+      "start": 381.52,
+      "end": 384.96,
+      "text": "models and then we discover their"
+    },
+    {
+      "start": 383.039,
+      "end": 386.24,
+      "text": "capabilities like we don't benchmarks"
+    },
+    {
+      "start": 384.96,
+      "end": 387.36,
+      "text": "don't tell you everything. We have to"
+    },
+    {
+      "start": 386.24,
+      "end": 389.44,
+      "text": "play quite a bit with the models"
+    },
+    {
+      "start": 387.36,
+      "end": 391.28,
+      "text": "themselves to sort of like realize uh"
+    },
+    {
+      "start": 389.44,
+      "end": 393.44,
+      "text": "it's like oh you know maybe we haven't"
+    },
+    {
+      "start": 391.28,
+      "end": 395.039,
+      "text": "thought about you know benefiting from"
+    },
+    {
+      "start": 393.44,
+      "end": 396.8,
+      "text": "it in like this specific way or like oh"
+    },
+    {
+      "start": 395.039,
+      "end": 398.639,
+      "text": "it can do this. Um and then you're"
+    },
+    {
+      "start": 396.8,
+      "end": 399.68,
+      "text": "you're just like oh that I mean that's a"
+    },
+    {
+      "start": 398.639,
+      "end": 401.52,
+      "text": "shift in like you know how we think"
+    },
+    {
+      "start": 399.68,
+      "end": 403.36,
+      "text": "about the product. for example, like"
+    },
+    {
+      "start": 401.52,
+      "end": 407.12,
+      "text": "right now like you know we we we"
+    },
+    {
+      "start": 403.36,
+      "end": 409.199,
+      "text": "launched the new voice uh voice and it's"
+    },
+    {
+      "start": 407.12,
+      "end": 411.28,
+      "text": "super delightful to talk to. Uh it's"
+    },
+    {
+      "start": 409.199,
+      "end": 412.16,
+      "text": "very natural now. It's capable of tool"
+    },
+    {
+      "start": 411.28,
+      "end": 412.639,
+      "text": "use as well."
+    },
+    {
+      "start": 412.16,
+      "end": 414.88,
+      "text": ">> Yeah."
+    },
+    {
+      "start": 412.639,
+      "end": 416.8,
+      "text": ">> And that changes things like now I spend"
+    },
+    {
+      "start": 414.88,
+      "end": 418.24,
+      "text": "a lot more time just talking to it. Um"
+    },
+    {
+      "start": 416.8,
+      "end": 419.84,
+      "text": "another thing I I do all the time is"
+    },
+    {
+      "start": 418.24,
+      "end": 421.52,
+      "text": "like dictation because the quality of"
+    },
+    {
+      "start": 419.84,
+      "end": 423.84,
+      "text": "the dictation is like so so good and"
+    },
+    {
+      "start": 421.52,
+      "end": 425.599,
+      "text": "it's like much more efficient as a as a"
+    },
+    {
+      "start": 423.84,
+      "end": 427.44,
+      "text": "way instead of like typing the prompt."
+    },
+    {
+      "start": 425.599,
+      "end": 428.8,
+      "text": "And so in the morning I just like I sit"
+    },
+    {
+      "start": 427.44,
+      "end": 430,
+      "text": "there with my phone and I'm like blah"
+    },
+    {
+      "start": 428.8,
+      "end": 432.88,
+      "text": "blah blah. It's just like you know"
+    },
+    {
+      "start": 430,
+      "end": 434.4,
+      "text": "couple of things to do for charge and um"
+    },
+    {
+      "start": 432.88,
+      "end": 435.84,
+      "text": "and then it just goes and like does it"
+    },
+    {
+      "start": 434.4,
+      "end": 436.24,
+      "text": "it has access to all my tools."
+    },
+    {
+      "start": 435.84,
+      "end": 438.319,
+      "text": ">> Yeah."
+    },
+    {
+      "start": 436.24,
+      "end": 439.84,
+      "text": ">> Um and that is like that was not"
+    },
+    {
+      "start": 438.319,
+      "end": 441.199,
+      "text": "possible before we had like really good"
+    },
+    {
+      "start": 439.84,
+      "end": 442.639,
+      "text": "voice models and so that completely"
+    },
+    {
+      "start": 441.199,
+      "end": 443.28,
+      "text": "changes in suddenly how you think about"
+    },
+    {
+      "start": 442.639,
+      "end": 445.199,
+      "text": "the product."
+    },
+    {
+      "start": 443.28,
+      "end": 447.28,
+      "text": ">> Yeah. Let's continue talking about new"
+    },
+    {
+      "start": 445.199,
+      "end": 448.56,
+      "text": "models, new harnesses. Um a few weeks"
+    },
+    {
+      "start": 447.28,
+      "end": 450,
+      "text": "ago I'm going to start with another one"
+    },
+    {
+      "start": 448.56,
+      "end": 452.24,
+      "text": "of your tweets because you know these"
+    },
+    {
+      "start": 450,
+      "end": 454,
+      "text": "are bangers. Uh [laughter] codeex will"
+    },
+    {
+      "start": 452.24,
+      "end": 455.36,
+      "text": "seem primitive in two to three months."
+    },
+    {
+      "start": 454,
+      "end": 457.28,
+      "text": "We're about to go through another major"
+    },
+    {
+      "start": 455.36,
+      "end": 460.4,
+      "text": "evolution. The next generation of models"
+    },
+    {
+      "start": 457.28,
+      "end": 461.759,
+      "text": "need more than your laptop. Um, what"
+    },
+    {
+      "start": 460.4,
+      "end": 464.479,
+      "text": "areas, let's start with the harness"
+    },
+    {
+      "start": 461.759,
+      "end": 466.96,
+      "text": "first. What areas of the harness are"
+    },
+    {
+      "start": 464.479,
+      "end": 467.68,
+      "text": "still ripe for innovation as a model"
+    },
+    {
+      "start": 466.96,
+      "end": 470.479,
+      "text": "gets better?"
+    },
+    {
+      "start": 467.68,
+      "end": 473.12,
+      "text": ">> Yeah, so many so many. Um, so I talked"
+    },
+    {
+      "start": 470.479,
+      "end": 475.599,
+      "text": "about voice like one thing that um,"
+    },
+    {
+      "start": 473.12,
+      "end": 478.639,
+      "text": "right now if you're like a sophisticated"
+    },
+    {
+      "start": 475.599,
+      "end": 481.28,
+      "text": "user of of of Codex and you know any"
+    },
+    {
+      "start": 478.639,
+      "end": 482.56,
+      "text": "other coding agent is you sort of have"
+    },
+    {
+      "start": 481.28,
+      "end": 484.72,
+      "text": "gotten used to a little bit of the"
+    },
+    {
+      "start": 482.56,
+      "end": 486.8,
+      "text": "clunkiness, right? So you know you have"
+    },
+    {
+      "start": 484.72,
+      "end": 488.639,
+      "text": "to manage skill files and you know this"
+    },
+    {
+      "start": 486.8,
+      "end": 490.72,
+      "text": "is like a way to sort of like teach it"
+    },
+    {
+      "start": 488.639,
+      "end": 491.919,
+      "text": "stuff but it's also I think a lot of"
+    },
+    {
+      "start": 490.72,
+      "end": 496,
+      "text": "people have realized it's kind of like"
+    },
+    {
+      "start": 491.919,
+      "end": 498.16,
+      "text": "hard to maintain over time. Um the"
+    },
+    {
+      "start": 496,
+      "end": 500.8,
+      "text": "memory is sort of like a thing but it"
+    },
+    {
+      "start": 498.16,
+      "end": 502.8,
+      "text": "doesn't always remember uh everything"
+    },
+    {
+      "start": 500.8,
+      "end": 504.4,
+      "text": "like if you if you have sub agents you"
+    },
+    {
+      "start": 502.8,
+      "end": 505.68,
+      "text": "have to care about sub agents and it's"
+    },
+    {
+      "start": 504.4,
+      "end": 507.84,
+      "text": "like sort of like constructs a little"
+    },
+    {
+      "start": 505.68,
+      "end": 511.36,
+      "text": "network and the illusion kind of gets"
+    },
+    {
+      "start": 507.84,
+      "end": 513.36,
+      "text": "broken into v in in in at various parts"
+    },
+    {
+      "start": 511.36,
+      "end": 515.599,
+      "text": "um when you interact with it. And really"
+    },
+    {
+      "start": 513.36,
+      "end": 517.44,
+      "text": "what you want is just something that"
+    },
+    {
+      "start": 515.599,
+      "end": 518.959,
+      "text": "deeply understands you, understands your"
+    },
+    {
+      "start": 517.44,
+      "end": 520.399,
+      "text": "goals, understands your day-to-day,"
+    },
+    {
+      "start": 518.959,
+      "end": 522.719,
+      "text": "understands what you know your team is"
+    },
+    {
+      "start": 520.399,
+      "end": 524.399,
+      "text": "up to as well. And then optimally is"
+    },
+    {
+      "start": 522.719,
+      "end": 526.56,
+      "text": "sort of like reacts and also is"
+    },
+    {
+      "start": 524.399,
+      "end": 527.6,
+      "text": "proactive uh and just helps you in your"
+    },
+    {
+      "start": 526.56,
+      "end": 529.76,
+      "text": "day-to-day"
+    },
+    {
+      "start": 527.6,
+      "end": 531.92,
+      "text": ">> and doesn't break that illusion right of"
+    },
+    {
+      "start": 529.76,
+      "end": 534.08,
+      "text": "like that's this perfect little partner"
+    },
+    {
+      "start": 531.92,
+      "end": 536.399,
+      "text": "uh that you have and so that's what"
+    },
+    {
+      "start": 534.08,
+      "end": 538.72,
+      "text": "we're uh working towards. Another thing"
+    },
+    {
+      "start": 536.399,
+      "end": 540.8,
+      "text": "that you know you realize when you have"
+    },
+    {
+      "start": 538.72,
+      "end": 542.64,
+      "text": "very very powerful models is that your"
+    },
+    {
+      "start": 540.8,
+      "end": 544.8,
+      "text": "laptop kind of becomes a constraint in"
+    },
+    {
+      "start": 542.64,
+      "end": 546.64,
+      "text": "and by itself. um you know the amount of"
+    },
+    {
+      "start": 544.8,
+      "end": 549.04,
+      "text": "work that you can do on a laptop it was"
+    },
+    {
+      "start": 546.64,
+      "end": 552.16,
+      "text": "designed for humans right so it's"
+    },
+    {
+      "start": 549.04,
+      "end": 553.76,
+      "text": "designed roughly to be able to absorb"
+    },
+    {
+      "start": 552.16,
+      "end": 555.36,
+      "text": "the amount of work that you know you can"
+    },
+    {
+      "start": 553.76,
+      "end": 557.2,
+      "text": "produce or you know how fast you can"
+    },
+    {
+      "start": 555.36,
+      "end": 559.279,
+      "text": "type and how fast you could think you"
+    },
+    {
+      "start": 557.2,
+      "end": 561.519,
+      "text": "know how many applications you need open"
+    },
+    {
+      "start": 559.279,
+      "end": 563.12,
+      "text": "all these things are human constraints"
+    },
+    {
+      "start": 561.519,
+      "end": 564.56,
+      "text": "um the model doesn't have the same"
+    },
+    {
+      "start": 563.12,
+      "end": 566.56,
+      "text": "constraints the model can you know for"
+    },
+    {
+      "start": 564.56,
+      "end": 568.24,
+      "text": "example handle you know a 100"
+    },
+    {
+      "start": 566.56,
+      "end": 569.76,
+      "text": "applications opened at the same time"
+    },
+    {
+      "start": 568.24,
+      "end": 572.32,
+      "text": "perfectly fine you know maybe in the"
+    },
+    {
+      "start": 569.76,
+      "end": 574.959,
+      "text": "future and so in terms of access to"
+    },
+    {
+      "start": 572.32,
+      "end": 576.32,
+      "text": "resources is it's very clear that you"
+    },
+    {
+      "start": 574.959,
+      "end": 577.76,
+      "text": "know models of the future will need"
+    },
+    {
+      "start": 576.32,
+      "end": 580.24,
+      "text": "access to more than the resources of"
+    },
+    {
+      "start": 577.76,
+      "end": 581.76,
+      "text": "your laptop. Do you I mean I I'm"
+    },
+    {
+      "start": 580.24,
+      "end": 585.36,
+      "text": "guessing you're talking about cloud"
+    },
+    {
+      "start": 581.76,
+      "end": 587.2,
+      "text": "agents and and all of a sudden like you"
+    },
+    {
+      "start": 585.36,
+      "end": 588.48,
+      "text": "know when you have things like ultraast"
+    },
+    {
+      "start": 587.2,
+      "end": 590.24,
+      "text": "which we're going to talk about in a"
+    },
+    {
+      "start": 588.48,
+      "end": 593.76,
+      "text": "little bit when you have token speeds"
+    },
+    {
+      "start": 590.24,
+      "end": 596.88,
+      "text": "that are 10 I think 14 is the the stated"
+    },
+    {
+      "start": 593.76,
+      "end": 600.8,
+      "text": "number 10 14 times faster than what fast"
+    },
+    {
+      "start": 596.88,
+      "end": 603.36,
+      "text": "is um the the bandwidth changes or sorry"
+    },
+    {
+      "start": 600.8,
+      "end": 605.68,
+      "text": "the bandwidth constraint changes uh the"
+    },
+    {
+      "start": 603.36,
+      "end": 607.04,
+      "text": "CPU now becomes the bandwidth like"
+    },
+    {
+      "start": 605.68,
+      "end": 609.68,
+      "text": "literally tool calls"
+    },
+    {
+      "start": 607.04,
+      "end": 613.6,
+      "text": ">> network tool any kind of overhead in the"
+    },
+    {
+      "start": 609.68,
+      "end": 615.92,
+      "text": "stack becomes the the limiting factor."
+    },
+    {
+      "start": 613.6,
+      "end": 619.68,
+      "text": "But then you know you can compensate by"
+    },
+    {
+      "start": 615.92,
+      "end": 621.92,
+      "text": "doing multiple things uh concurrently"
+    },
+    {
+      "start": 619.68,
+      "end": 624,
+      "text": "as well. And so you can you can think"
+    },
+    {
+      "start": 621.92,
+      "end": 627.04,
+      "text": "about you know having like maybe you"
+    },
+    {
+      "start": 624,
+      "end": 630.72,
+      "text": "know exploring on one end writing tests"
+    },
+    {
+      "start": 627.04,
+      "end": 634.079,
+      "text": "as well compiling uh you know testing a"
+    },
+    {
+      "start": 630.72,
+      "end": 635.44,
+      "text": "new hypothesis like all at once. And so"
+    },
+    {
+      "start": 634.079,
+      "end": 638,
+      "text": "then you're not then you're you're"
+    },
+    {
+      "start": 635.44,
+      "end": 640.24,
+      "text": "you're shifting the bottleneck around"
+    },
+    {
+      "start": 638,
+      "end": 641.76,
+      "text": "because you know you're able to do more"
+    },
+    {
+      "start": 640.24,
+      "end": 643.12,
+      "text": "uh concurrently and then you know the"
+    },
+    {
+      "start": 641.76,
+      "end": 644.72,
+      "text": "model can like sort of like think very"
+    },
+    {
+      "start": 643.12,
+      "end": 647.279,
+      "text": "efficiently and very quickly through it."
+    },
+    {
+      "start": 644.72,
+      "end": 650.72,
+      "text": ">> With current token speeds I find myself"
+    },
+    {
+      "start": 647.279,
+      "end": 653.12,
+      "text": "kicking off 10 15 agents in parallel and"
+    },
+    {
+      "start": 650.72,
+      "end": 654.959,
+      "text": "that becomes a pretty significant"
+    },
+    {
+      "start": 653.12,
+      "end": 656.959,
+      "text": "cognitive overhead for me to do that"
+    },
+    {
+      "start": 654.959,
+      "end": 658.399,
+      "text": "context switching and just constantly"
+    },
+    {
+      "start": 656.959,
+      "end": 661.04,
+      "text": "cuz you're kicking it off and you can"
+    },
+    {
+      "start": 658.399,
+      "end": 663.76,
+      "text": "expect 30 45 minutes before my task"
+    },
+    {
+      "start": 661.04,
+      "end": 667.2,
+      "text": "comes back. Now with ultra fast speed"
+    },
+    {
+      "start": 663.76,
+      "end": 668.959,
+      "text": "that workflow changes significantly and"
+    },
+    {
+      "start": 667.2,
+      "end": 670.8,
+      "text": "I don't think I would be able to have 10"
+    },
+    {
+      "start": 668.959,
+      "end": 672.24,
+      "text": "or 15 agents and that might be a good"
+    },
+    {
+      "start": 670.8,
+      "end": 674.88,
+      "text": "thing. Maybe it's three or four at a"
+    },
+    {
+      "start": 672.24,
+      "end": 677.2,
+      "text": "time. How do you see the the workflow of"
+    },
+    {
+      "start": 674.88,
+      "end": 681.76,
+      "text": "a solo developer changing over time?"
+    },
+    {
+      "start": 677.2,
+      "end": 684,
+      "text": ">> Yeah. So I think managing your attention"
+    },
+    {
+      "start": 681.76,
+      "end": 685.92,
+      "text": "and being much more, you know, friendly"
+    },
+    {
+      "start": 684,
+      "end": 687.6,
+      "text": "to your attention is something that we"
+    },
+    {
+      "start": 685.92,
+      "end": 689.36,
+      "text": "care a lot about. Like after all, like"
+    },
+    {
+      "start": 687.6,
+      "end": 690.56,
+      "text": "we're trying to build for humans. We're"
+    },
+    {
+      "start": 689.36,
+      "end": 692.48,
+      "text": "trying to be like"
+    },
+    {
+      "start": 690.56,
+      "end": 695.12,
+      "text": ">> the build the technology that's the most"
+    },
+    {
+      "start": 692.48,
+      "end": 697.76,
+      "text": "empowering for humans and that requires"
+    },
+    {
+      "start": 695.12,
+      "end": 699.519,
+      "text": "building around you know your ability to"
+    },
+    {
+      "start": 697.76,
+      "end": 701.279,
+      "text": "multitask and you know how do you want"
+    },
+    {
+      "start": 699.519,
+      "end": 702.959,
+      "text": "to manage your attention and do you want"
+    },
+    {
+      "start": 701.279,
+      "end": 705.92,
+      "text": "something brought up now or is it better"
+    },
+    {
+      "start": 702.959,
+      "end": 709.279,
+      "text": "to bring it up in 30 minutes um and then"
+    },
+    {
+      "start": 705.92,
+      "end": 710.72,
+      "text": "when you have ultra fast speeds combined"
+    },
+    {
+      "start": 709.279,
+      "end": 712.24,
+      "text": "you know maybe with voice is like"
+    },
+    {
+      "start": 710.72,
+      "end": 714.24,
+      "text": "suddenly you're like okay you know like"
+    },
+    {
+      "start": 712.24,
+      "end": 716.48,
+      "text": "this thing can operate at the same speed"
+    },
+    {
+      "start": 714.24,
+      "end": 718.399,
+      "text": "if not faster than you and so you stay"
+    },
+    {
+      "start": 716.48,
+      "end": 720.64,
+      "text": "in the flow you get to ideulate you get"
+    },
+    {
+      "start": 718.399,
+      "end": 722.32,
+      "text": "to see prototypes, you know, like you"
+    },
+    {
+      "start": 720.64,
+      "end": 724.56,
+      "text": "get to build little reports like in real"
+    },
+    {
+      "start": 722.32,
+      "end": 726.8,
+      "text": "time and that, you know, sort of like"
+    },
+    {
+      "start": 724.56,
+      "end": 728.48,
+      "text": "that just feels really good. Um,"
+    },
+    {
+      "start": 726.8,
+      "end": 730.56,
+      "text": "suddenly you're like, oh yeah, like what"
+    },
+    {
+      "start": 728.48,
+      "end": 732.56,
+      "text": "I was doing before, multitasking like 10"
+    },
+    {
+      "start": 730.56,
+      "end": 733.44,
+      "text": "agents, it's like I don't want to really"
+    },
+    {
+      "start": 732.56,
+      "end": 733.68,
+      "text": "go back to that."
+    },
+    {
+      "start": 733.44,
+      "end": 736.24,
+      "text": ">> Yeah."
+    },
+    {
+      "start": 733.68,
+      "end": 738.399,
+      "text": ">> Uh, and so we're trying to bring that"
+    },
+    {
+      "start": 736.24,
+      "end": 740.72,
+      "text": "sort of experience that is just really"
+    },
+    {
+      "start": 738.399,
+      "end": 742.16,
+      "text": "natural but also feels built for you,"
+    },
+    {
+      "start": 740.72,
+      "end": 744.32,
+      "text": "you know, where you don't have to adapt."
+    },
+    {
+      "start": 742.16,
+      "end": 746.959,
+      "text": "The technology adapts to you. So there's"
+    },
+    {
+      "start": 744.32,
+      "end": 748.56,
+      "text": "been a number of I guess agentic coding"
+    },
+    {
+      "start": 746.959,
+      "end": 751.2,
+      "text": "techniques discussed over the last few"
+    },
+    {
+      "start": 748.56,
+      "end": 753.68,
+      "text": "months. Loops was popular, still is"
+    },
+    {
+      "start": 751.2,
+      "end": 755.839,
+      "text": "popular. Now I'm hearing about graphs."
+    },
+    {
+      "start": 753.68,
+      "end": 759.519,
+      "text": "Are are these all techniques to just"
+    },
+    {
+      "start": 755.839,
+      "end": 762.639,
+      "text": "allow the solo developer to manage or be"
+    },
+    {
+      "start": 759.519,
+      "end": 764.16,
+      "text": "friendly to their to their attention as"
+    },
+    {
+      "start": 762.639,
+      "end": 767.6,
+      "text": "you said? I like that term."
+    },
+    {
+      "start": 764.16,
+      "end": 769.68,
+      "text": ">> Yeah. So I I think about two different"
+    },
+    {
+      "start": 767.6,
+      "end": 772.639,
+      "text": "categories of of problems. It's like the"
+    },
+    {
+      "start": 769.68,
+      "end": 776.399,
+      "text": "first one is building the very best"
+    },
+    {
+      "start": 772.639,
+      "end": 779.76,
+      "text": "personal AGI or the personal agent that"
+    },
+    {
+      "start": 776.399,
+      "end": 782.639,
+      "text": "will be in the flow with you proactive"
+    },
+    {
+      "start": 779.76,
+      "end": 785.279,
+      "text": "raise important new ideas uh when it can"
+    },
+    {
+      "start": 782.639,
+      "end": 787.839,
+      "text": "find some be very very efficient at"
+    },
+    {
+      "start": 785.279,
+      "end": 790,
+      "text": "doing exactly what you want. It doesn't"
+    },
+    {
+      "start": 787.839,
+      "end": 792.48,
+      "text": "matter whether it's a technical problem"
+    },
+    {
+      "start": 790,
+      "end": 795.04,
+      "text": "or you know it's just more like research"
+    },
+    {
+      "start": 792.48,
+      "end": 797.279,
+      "text": "or advice like it can do it all and it's"
+    },
+    {
+      "start": 795.04,
+      "end": 799.04,
+      "text": "like super super tailored to you. This"
+    },
+    {
+      "start": 797.279,
+      "end": 801.04,
+      "text": "is like a very important thing and it's"
+    },
+    {
+      "start": 799.04,
+      "end": 803.68,
+      "text": "like deeply rooted in like you know the"
+    },
+    {
+      "start": 801.04,
+      "end": 806.16,
+      "text": "understanding of you as a human, you as"
+    },
+    {
+      "start": 803.68,
+      "end": 807.519,
+      "text": "like an individual that is unique."
+    },
+    {
+      "start": 806.16,
+      "end": 809.279,
+      "text": "That's one category of problem like"
+    },
+    {
+      "start": 807.519,
+      "end": 810.48,
+      "text": "we're pushing super hard on that. The"
+    },
+    {
+      "start": 809.279,
+      "end": 813.519,
+      "text": "other category of problem is like"
+    },
+    {
+      "start": 810.48,
+      "end": 816.16,
+      "text": "full-on automation. Um you know where"
+    },
+    {
+      "start": 813.519,
+      "end": 818.16,
+      "text": "you're more building intelligent systems"
+    },
+    {
+      "start": 816.16,
+      "end": 819.519,
+      "text": "that can take care of like a very"
+    },
+    {
+      "start": 818.16,
+      "end": 821.76,
+      "text": "complex process. You know maybe"
+    },
+    {
+      "start": 819.519,
+      "end": 823.519,
+      "text": "something that did require you know does"
+    },
+    {
+      "start": 821.76,
+      "end": 826.32,
+      "text": "require intelligence and seems like very"
+    },
+    {
+      "start": 823.519,
+      "end": 827.92,
+      "text": "complex. for example, you know, going"
+    },
+    {
+      "start": 826.32,
+      "end": 829.44,
+      "text": "and looking at production logs and"
+    },
+    {
+      "start": 827.92,
+      "end": 830.959,
+      "text": "automatically doing performance"
+    },
+    {
+      "start": 829.44,
+      "end": 832.32,
+      "text": "optimizations"
+    },
+    {
+      "start": 830.959,
+      "end": 834.24,
+      "text": "or looking at regressions and"
+    },
+    {
+      "start": 832.32,
+      "end": 835.6,
+      "text": "automatically patching them. In cyber"
+    },
+    {
+      "start": 834.24,
+      "end": 838.8,
+      "text": "security, we're seeing this as well"
+    },
+    {
+      "start": 835.6,
+      "end": 840.56,
+      "text": "where it's like you have, you know,"
+    },
+    {
+      "start": 838.8,
+      "end": 842.32,
+      "text": "something you have a scanner that comes"
+    },
+    {
+      "start": 840.56,
+      "end": 844.48,
+      "text": "up with a vulnerability like can you"
+    },
+    {
+      "start": 842.32,
+      "end": 846.48,
+      "text": "automatically patch it and reduce the"
+    },
+    {
+      "start": 844.48,
+      "end": 849.519,
+      "text": "window um where you have that open"
+    },
+    {
+      "start": 846.48,
+      "end": 851.36,
+      "text": "vulnerability to like almost zero"
+    },
+    {
+      "start": 849.519,
+      "end": 852.8,
+      "text": ">> with without a human in those loops"
+    },
+    {
+      "start": 851.36,
+      "end": 854.56,
+      "text": ">> without a human in the loop or like you"
+    },
+    {
+      "start": 852.8,
+      "end": 856.48,
+      "text": "know very very minimal where you know"
+    },
+    {
+      "start": 854.56,
+      "end": 858.32,
+      "text": "you only need to approve"
+    },
+    {
+      "start": 856.48,
+      "end": 860.24,
+      "text": ">> uh a high risk action and it's like"
+    },
+    {
+      "start": 858.32,
+      "end": 863.76,
+      "text": "mostly an automated system"
+    },
+    {
+      "start": 860.24,
+      "end": 865.76,
+      "text": ">> but it's also not that much you it's not"
+    },
+    {
+      "start": 863.76,
+      "end": 866.639,
+      "text": "as important for you to be in direct"
+    },
+    {
+      "start": 865.76,
+      "end": 867.839,
+      "text": "control of it."
+    },
+    {
+      "start": 866.639,
+      "end": 870.56,
+      "text": ">> Okay."
+    },
+    {
+      "start": 867.839,
+      "end": 873.12,
+      "text": ">> Um and then"
+    },
+    {
+      "start": 870.56,
+      "end": 875.839,
+      "text": "so I want to slightly change topics and"
+    },
+    {
+      "start": 873.12,
+      "end": 877.92,
+      "text": "you know chat GPT and codeex have been"
+    },
+    {
+      "start": 875.839,
+      "end": 879.44,
+      "text": "on this merge path"
+    },
+    {
+      "start": 877.92,
+      "end": 880.639,
+      "text": ">> over the last few months. So I I guess"
+    },
+    {
+      "start": 879.44,
+      "end": 882.16,
+      "text": "first I just wanted to ask you how's"
+    },
+    {
+      "start": 880.639,
+      "end": 883.519,
+      "text": "that been going like how does it feel"
+    },
+    {
+      "start": 882.16,
+      "end": 885.839,
+      "text": "internally? What's the feedback you've"
+    },
+    {
+      "start": 883.519,
+      "end": 889.519,
+      "text": "been getting from your customers?"
+    },
+    {
+      "start": 885.839,
+      "end": 891.279,
+      "text": ">> Um it's it's really been a boon. Uh so"
+    },
+    {
+      "start": 889.519,
+      "end": 893.44,
+      "text": "the feedback we had initially was like"
+    },
+    {
+      "start": 891.279,
+      "end": 894.8,
+      "text": "why why do you merge them? It's like you"
+    },
+    {
+      "start": 893.44,
+      "end": 898,
+      "text": "know do you really have to do it? And"
+    },
+    {
+      "start": 894.8,
+      "end": 901.839,
+      "text": "it's like well the the future the our"
+    },
+    {
+      "start": 898,
+      "end": 903.279,
+      "text": "future models want us to be merged. So"
+    },
+    {
+      "start": 901.839,
+      "end": 905.44,
+      "text": "um you know we're we're just going to do"
+    },
+    {
+      "start": 903.279,
+      "end": 907.44,
+      "text": "it because it is the simple and proper"
+    },
+    {
+      "start": 905.44,
+      "end": 910.399,
+      "text": "thing to do where we're building this"
+    },
+    {
+      "start": 907.44,
+      "end": 912.32,
+      "text": "very personal super capable agent that"
+    },
+    {
+      "start": 910.399,
+      "end": 913.92,
+      "text": "can help you in all sorts of ways. This"
+    },
+    {
+      "start": 912.32,
+      "end": 916.24,
+      "text": "is the same this is going to be the same"
+    },
+    {
+      "start": 913.92,
+      "end": 917.839,
+      "text": "technology under the hood. Um it's the"
+    },
+    {
+      "start": 916.24,
+      "end": 919.68,
+      "text": "same harness. It's the same way that we"
+    },
+    {
+      "start": 917.839,
+      "end": 922.88,
+      "text": "think about it. It's like highly"
+    },
+    {
+      "start": 919.68,
+      "end": 924.48,
+      "text": "multimodal, you know, voice first, uh,"
+    },
+    {
+      "start": 922.88,
+      "end": 926.32,
+      "text": "super efficient and and it doesn't"
+    },
+    {
+      "start": 924.48,
+      "end": 928.24,
+      "text": "matter if you're trying to code or not."
+    },
+    {
+      "start": 926.32,
+      "end": 930,
+      "text": "Like this this agent is capable of it"
+    },
+    {
+      "start": 928.24,
+      "end": 931.68,
+      "text": "all. And it's like the high it's like"
+    },
+    {
+      "start": 930,
+      "end": 933.04,
+      "text": "the most efficient at it. And then the"
+    },
+    {
+      "start": 931.68,
+      "end": 935.6,
+      "text": "interface that you want is like it"
+    },
+    {
+      "start": 933.04,
+      "end": 938.079,
+      "text": "should tailor itself to your needs. If"
+    },
+    {
+      "start": 935.6,
+      "end": 940,
+      "text": "you shouldn't decide like you know I'm a"
+    },
+    {
+      "start": 938.079,
+      "end": 941.6,
+      "text": "coder, I want a coder interface or like"
+    },
+    {
+      "start": 940,
+      "end": 943.04,
+      "text": "I'm not technical, I want a nontechnical"
+    },
+    {
+      "start": 941.6,
+      "end": 944.48,
+      "text": "interface. It's like there's a spectrum"
+    },
+    {
+      "start": 943.04,
+      "end": 946.399,
+      "text": "of people like you know we come up with"
+    },
+    {
+      "start": 944.48,
+      "end": 948,
+      "text": "labels of like a software engineer, a"
+    },
+    {
+      "start": 946.399,
+      "end": 950.24,
+      "text": "designer like you know these are just"
+    },
+    {
+      "start": 948,
+      "end": 951.68,
+      "text": "human concepts that we have invented to"
+    },
+    {
+      "start": 950.24,
+      "end": 953.839,
+      "text": "deal with abstractions because the"
+    },
+    {
+      "start": 951.68,
+      "end": 956,
+      "text": "reality is too complex for us to handle."
+    },
+    {
+      "start": 953.839,
+      "end": 957.839,
+      "text": "But individuals are like they're"
+    },
+    {
+      "start": 956,
+      "end": 959.6,
+      "text": "individual they have their own they're"
+    },
+    {
+      "start": 957.839,
+      "end": 961.68,
+      "text": "somewhere on the spectrum and so we're"
+    },
+    {
+      "start": 959.6,
+      "end": 964.24,
+      "text": "trying to build the perfect interface"
+    },
+    {
+      "start": 961.68,
+      "end": 965.6,
+      "text": "that adapts for everyone. It doesn't"
+    },
+    {
+      "start": 964.24,
+      "end": 967.6,
+      "text": "matter if you're technical or not. It's"
+    },
+    {
+      "start": 965.6,
+      "end": 969.839,
+      "text": "just like it adapts like based on your"
+    },
+    {
+      "start": 967.6,
+      "end": 972.079,
+      "text": "specific indiv individuality. So that's"
+    },
+    {
+      "start": 969.839,
+      "end": 974.16,
+      "text": "why we went and we did this."
+    },
+    {
+      "start": 972.079,
+      "end": 975.839,
+      "text": ">> But uh does that mean inevitably it's"
+    },
+    {
+      "start": 974.16,
+      "end": 977.6,
+      "text": "going to end up with a singular"
+    },
+    {
+      "start": 975.839,
+      "end": 979.519,
+      "text": "interface? No drop down selecting"
+    },
+    {
+      "start": 977.6,
+      "end": 982.399,
+      "text": "between products and it it's kind of"
+    },
+    {
+      "start": 979.519,
+      "end": 984.72,
+      "text": "wild to think that my mom might use the"
+    },
+    {
+      "start": 982.399,
+      "end": 986.959,
+      "text": "same exact interface as me and then"
+    },
+    {
+      "start": 984.72,
+      "end": 988.56,
+      "text": "obviously it'll customize to my needs."
+    },
+    {
+      "start": 986.959,
+      "end": 990.8,
+      "text": "Maybe I'll need more information if I'm"
+    },
+    {
+      "start": 988.56,
+      "end": 993.279,
+      "text": "doing more sophisticated work. Uh but"
+    },
+    {
+      "start": 990.8,
+      "end": 995.279,
+      "text": "like what is the end state for you?"
+    },
+    {
+      "start": 993.279,
+      "end": 998,
+      "text": ">> That's right. It's it's the same thing."
+    },
+    {
+      "start": 995.279,
+      "end": 1000.24,
+      "text": "Um so you and your mom will you know use"
+    },
+    {
+      "start": 998,
+      "end": 1003.12,
+      "text": "the same thing. Uh it will be your"
+    },
+    {
+      "start": 1000.24,
+      "end": 1005.759,
+      "text": "personal AGI. You will have very"
+    },
+    {
+      "start": 1003.12,
+      "end": 1007.36,
+      "text": "different kinds of tasks and utility"
+    },
+    {
+      "start": 1005.759,
+      "end": 1009.839,
+      "text": "that you get from it. You will connect"
+    },
+    {
+      "start": 1007.36,
+      "end": 1011.44,
+      "text": "it to different tools in your life. You"
+    },
+    {
+      "start": 1009.839,
+      "end": 1013.759,
+      "text": "will bring different ideas, different"
+    },
+    {
+      "start": 1011.44,
+      "end": 1016.48,
+      "text": "needs. Uh and then it will continue to"
+    },
+    {
+      "start": 1013.759,
+      "end": 1016.8,
+      "text": "tailor itself to maximally benefit you."
+    },
+    {
+      "start": 1016.48,
+      "end": 1018.32,
+      "text": "Okay."
+    },
+    {
+      "start": 1016.8,
+      "end": 1020.079,
+      "text": ">> Uh and it will, you know, do so with"
+    },
+    {
+      "start": 1018.32,
+      "end": 1021.839,
+      "text": "your friends and with everyone else."
+    },
+    {
+      "start": 1020.079,
+      "end": 1023.199,
+      "text": ">> So I I want to go back to something you"
+    },
+    {
+      "start": 1021.839,
+      "end": 1025.199,
+      "text": "said. You used the word illusion a"
+    },
+    {
+      "start": 1023.199,
+      "end": 1028.24,
+      "text": "couple times in that kind of end state."
+    },
+    {
+      "start": 1025.199,
+      "end": 1030.799,
+      "text": "What is the that perfect illusion for"
+    },
+    {
+      "start": 1028.24,
+      "end": 1032.959,
+      "text": "the the typical user? Like what what"
+    },
+    {
+      "start": 1030.799,
+      "end": 1034.959,
+      "text": "like if you can envision us a few years"
+    },
+    {
+      "start": 1032.959,
+      "end": 1037.12,
+      "text": "from now, what does the interaction"
+    },
+    {
+      "start": 1034.959,
+      "end": 1039.36,
+      "text": "between AI and a human look like?"
+    },
+    {
+      "start": 1037.12,
+      "end": 1044.079,
+      "text": ">> Yeah, it's um to me it's something that"
+    },
+    {
+      "start": 1039.36,
+      "end": 1048.4,
+      "text": "is very very tailored to to to humans."
+    },
+    {
+      "start": 1044.079,
+      "end": 1050,
+      "text": "Um and this this is why large language"
+    },
+    {
+      "start": 1048.4,
+      "end": 1052.48,
+      "text": "models are also a success. It's like"
+    },
+    {
+      "start": 1050,
+      "end": 1053.679,
+      "text": "it's it's it's natural language. Natural"
+    },
+    {
+      "start": 1052.48,
+      "end": 1056.24,
+      "text": "language. It's like it's a human"
+    },
+    {
+      "start": 1053.679,
+      "end": 1058.16,
+      "text": "concept, right? Uh so, you know, we're"
+    },
+    {
+      "start": 1056.24,
+      "end": 1059.28,
+      "text": "used to speaking to each other. Like,"
+    },
+    {
+      "start": 1058.16,
+      "end": 1061.12,
+      "text": "you know, if you write me a letter"
+    },
+    {
+      "start": 1059.28,
+      "end": 1063.76,
+      "text": "tomorrow, I'll be able to read it."
+    },
+    {
+      "start": 1061.12,
+      "end": 1065.76,
+      "text": ">> Um you know, it's like we we know each"
+    },
+    {
+      "start": 1063.76,
+      "end": 1066.96,
+      "text": "other quite a bit now. So, uh you know,"
+    },
+    {
+      "start": 1065.76,
+      "end": 1068.24,
+      "text": "it's like I will be able to sort of"
+    },
+    {
+      "start": 1066.96,
+      "end": 1070.08,
+      "text": "decipher like a little bit of the"
+    },
+    {
+      "start": 1068.24,
+      "end": 1071.6,
+      "text": "emotion or, you know, maybe a little bit"
+    },
+    {
+      "start": 1070.08,
+      "end": 1075.2,
+      "text": "of the nuance behind the letter if you"
+    },
+    {
+      "start": 1071.6,
+      "end": 1077.12,
+      "text": "wrote me a letter. Um and all of that is"
+    },
+    {
+      "start": 1075.2,
+      "end": 1079.679,
+      "text": "is deeply human. So the technology that"
+    },
+    {
+      "start": 1077.12,
+      "end": 1082.88,
+      "text": "we're building is, you know, rooted in"
+    },
+    {
+      "start": 1079.679,
+      "end": 1084.64,
+      "text": "in humanity and rooted in, you know, the"
+    },
+    {
+      "start": 1082.88,
+      "end": 1086.559,
+      "text": "way that humans communicate and get"
+    },
+    {
+      "start": 1084.64,
+      "end": 1088,
+      "text": "things done. Um, and there shouldn't"
+    },
+    {
+      "start": 1086.559,
+      "end": 1090.24,
+      "text": "really be a thing where, you know,"
+    },
+    {
+      "start": 1088,
+      "end": 1092.32,
+      "text": "you're like, \"Oh, you misunderstood me"
+    },
+    {
+      "start": 1090.24,
+      "end": 1094.72,
+      "text": "because, you know, you didn't quite"
+    },
+    {
+      "start": 1092.32,
+      "end": 1097.28,
+      "text": "decipher the nuance in, you know, my"
+    },
+    {
+      "start": 1094.72,
+      "end": 1099.36,
+      "text": "tone or you didn't quite understand the"
+    },
+    {
+      "start": 1097.28,
+      "end": 1102.32,
+      "text": "text, you know, how I meant it.\" It's"
+    },
+    {
+      "start": 1099.36,
+      "end": 1105.679,
+      "text": "like that's that's um that's something"
+    },
+    {
+      "start": 1102.32,
+      "end": 1107.6,
+      "text": "that we're trying to avoid. And so we're"
+    },
+    {
+      "start": 1105.679,
+      "end": 1109.36,
+      "text": "trying to very much to not have you"
+    },
+    {
+      "start": 1107.6,
+      "end": 1115.12,
+      "text": "adapt, but have the technology just like"
+    },
+    {
+      "start": 1109.36,
+      "end": 1118.88,
+      "text": "be perfectly sort of um created to"
+    },
+    {
+      "start": 1115.12,
+      "end": 1120.559,
+      "text": "um to be like a natural extension of how"
+    },
+    {
+      "start": 1118.88,
+      "end": 1122.32,
+      "text": "humans already act in the world."
+    },
+    {
+      "start": 1120.559,
+      "end": 1124.24,
+      "text": ">> When I think about communication between"
+    },
+    {
+      "start": 1122.32,
+      "end": 1127.28,
+      "text": "humans, so much of it is non-verbal."
+    },
+    {
+      "start": 1124.24,
+      "end": 1130.48,
+      "text": "just the way I move my hands, the facial"
+    },
+    {
+      "start": 1127.28,
+      "end": 1133.2,
+      "text": "movements and like h how much of that do"
+    },
+    {
+      "start": 1130.48,
+      "end": 1135.44,
+      "text": "you see in the future being sensed by"
+    },
+    {
+      "start": 1133.2,
+      "end": 1137.039,
+      "text": "artificial intelligence or or read by"
+    },
+    {
+      "start": 1135.44,
+      "end": 1139.039,
+      "text": "artificial intelligence maybe through"
+    },
+    {
+      "start": 1137.039,
+      "end": 1140.96,
+      "text": "vision. Is that even important? Because"
+    },
+    {
+      "start": 1139.039,
+      "end": 1143.52,
+      "text": "what you're describing now is text only."
+    },
+    {
+      "start": 1140.96,
+      "end": 1145.12,
+      "text": "And for those of us who grew up online,"
+    },
+    {
+      "start": 1143.52,
+      "end": 1147.679,
+      "text": "we're very used to communicating over"
+    },
+    {
+      "start": 1145.12,
+      "end": 1149.84,
+      "text": "text and you know adding subtleties to"
+    },
+    {
+      "start": 1147.679,
+      "end": 1154.08,
+      "text": "that text to convey what we really mean"
+    },
+    {
+      "start": 1149.84,
+      "end": 1157.28,
+      "text": "tone. Um, but like h is it still"
+    },
+    {
+      "start": 1154.08,
+      "end": 1159.12,
+      "text": "important to have AI be able to read our"
+    },
+    {
+      "start": 1157.28,
+      "end": 1159.84,
+      "text": "facial expressions, our hand gestures,"
+    },
+    {
+      "start": 1159.12,
+      "end": 1163.12,
+      "text": "and so on?"
+    },
+    {
+      "start": 1159.84,
+      "end": 1166.16,
+      "text": ">> I think so. Um, so when when when I"
+    },
+    {
+      "start": 1163.12,
+      "end": 1168.08,
+      "text": "think about the future of what we're"
+    },
+    {
+      "start": 1166.16,
+      "end": 1169.44,
+      "text": "building, it's it's very ambient. It's"
+    },
+    {
+      "start": 1168.08,
+      "end": 1173.6,
+      "text": "very natural. Mhm."
+    },
+    {
+      "start": 1169.44,
+      "end": 1175.52,
+      "text": ">> Um if you know tomorrow uh or like you"
+    },
+    {
+      "start": 1173.6,
+      "end": 1177.039,
+      "text": "know later I go I go to my office and I"
+    },
+    {
+      "start": 1175.52,
+      "end": 1178.88,
+      "text": "write something on the whiteboard and I"
+    },
+    {
+      "start": 1177.039,
+      "end": 1180.799,
+      "text": "have an idea it's like it it should be"
+    },
+    {
+      "start": 1178.88,
+      "end": 1182.559,
+      "text": "capable of you know being there as well"
+    },
+    {
+      "start": 1180.799,
+      "end": 1183.84,
+      "text": "and like you know understanding or you"
+    },
+    {
+      "start": 1182.559,
+      "end": 1184.88,
+      "text": "know maybe I tell it like you know hey"
+    },
+    {
+      "start": 1183.84,
+      "end": 1186.64,
+      "text": "it's just like you know what about this"
+    },
+    {
+      "start": 1184.88,
+      "end": 1189.12,
+      "text": "thing and you know and then we just have"
+    },
+    {
+      "start": 1186.64,
+      "end": 1191.28,
+      "text": "a natural conversation just over voice"
+    },
+    {
+      "start": 1189.12,
+      "end": 1193.679,
+      "text": ">> like since we we shipped the new chat"
+    },
+    {
+      "start": 1191.28,
+      "end": 1195.679,
+      "text": "voice like the it's it's really taken"
+    },
+    {
+      "start": 1193.679,
+      "end": 1197.44,
+      "text": "off. So it's like the amount of users"
+    },
+    {
+      "start": 1195.679,
+      "end": 1200.16,
+      "text": "that interact with LGBT just through"
+    },
+    {
+      "start": 1197.44,
+      "end": 1203.2,
+      "text": "voice is growing very fast right now."
+    },
+    {
+      "start": 1200.16,
+      "end": 1205.12,
+      "text": "And uh this is this is I think the"
+    },
+    {
+      "start": 1203.2,
+      "end": 1207.2,
+      "text": "lesson is like every time you sort of"
+    },
+    {
+      "start": 1205.12,
+      "end": 1210,
+      "text": "like lean into something that is more"
+    },
+    {
+      "start": 1207.2,
+      "end": 1211.6,
+      "text": "natural like humans just choose the the"
+    },
+    {
+      "start": 1210,
+      "end": 1214.08,
+      "text": "path of least resistance. You know as"
+    },
+    {
+      "start": 1211.6,
+      "end": 1215.919,
+      "text": "you said it's like typing on a little"
+    },
+    {
+      "start": 1214.08,
+      "end": 1217.76,
+      "text": "box like you know it's just like it's"
+    },
+    {
+      "start": 1215.919,
+      "end": 1219.679,
+      "text": "natural maybe for some of us but not for"
+    },
+    {
+      "start": 1217.76,
+      "end": 1221.28,
+      "text": "for everyone. And it's like definitely"
+    },
+    {
+      "start": 1219.679,
+      "end": 1222.48,
+      "text": "when you get something that is just like"
+    },
+    {
+      "start": 1221.28,
+      "end": 1223.84,
+      "text": "a little bit easier, a little bit"
+    },
+    {
+      "start": 1222.48,
+      "end": 1225.039,
+      "text": "better. like you know you tend to just"
+    },
+    {
+      "start": 1223.84,
+      "end": 1227.919,
+      "text": "go and use that and stuff."
+    },
+    {
+      "start": 1225.039,
+      "end": 1229.52,
+      "text": ">> Yeah. Okay. I first of all"
+    },
+    {
+      "start": 1227.919,
+      "end": 1231.52,
+      "text": "congratulations. I saw that you posted"
+    },
+    {
+      "start": 1229.52,
+      "end": 1233.12,
+      "text": "this morning. Codeex reached 20 million"
+    },
+    {
+      "start": 1231.52,
+      "end": 1236.559,
+      "text": "users."
+    },
+    {
+      "start": 1233.12,
+      "end": 1237.919,
+      "text": "I've seen the graph and and you know for"
+    },
+    {
+      "start": 1236.559,
+      "end": 1239.12,
+      "text": "a while it was like this and then all of"
+    },
+    {
+      "start": 1237.919,
+      "end": 1240.88,
+      "text": "a sudden it's vertical. So"
+    },
+    {
+      "start": 1239.12,
+      "end": 1243.28,
+      "text": "congratulations. I want to talk a little"
+    },
+    {
+      "start": 1240.88,
+      "end": 1245.6,
+      "text": "bit about that competition with"
+    },
+    {
+      "start": 1243.28,
+      "end": 1247.36,
+      "text": "anthropic because of course you know a"
+    },
+    {
+      "start": 1245.6,
+      "end": 1249.12,
+      "text": "lot of people think OpenAI Anthropic"
+    },
+    {
+      "start": 1247.36,
+      "end": 1250.88,
+      "text": "these are the two major competitors in"
+    },
+    {
+      "start": 1249.12,
+      "end": 1253.6,
+      "text": "the industry right now. There was a"
+    },
+    {
+      "start": 1250.88,
+      "end": 1256.159,
+      "text": "period of time in which Anthropic was"
+    },
+    {
+      "start": 1253.6,
+      "end": 1257.52,
+      "text": "kind of sucking all the oxygen out of"
+    },
+    {
+      "start": 1256.159,
+      "end": 1260.159,
+      "text": "the room, right? They were really"
+    },
+    {
+      "start": 1257.52,
+      "end": 1262.32,
+      "text": "dominating and then all of a sudden"
+    },
+    {
+      "start": 1260.159,
+      "end": 1264.08,
+      "text": "something changed. Uh so first of all,"
+    },
+    {
+      "start": 1262.32,
+      "end": 1269.2,
+      "text": "what's your read on the market today?"
+    },
+    {
+      "start": 1264.08,
+      "end": 1270.799,
+      "text": ">> Yeah, really right now we're focused on"
+    },
+    {
+      "start": 1269.2,
+      "end": 1272.4,
+      "text": "building the most capable models,"
+    },
+    {
+      "start": 1270.799,
+      "end": 1274.799,
+      "text": "building models that are highly highly"
+    },
+    {
+      "start": 1272.4,
+      "end": 1277.76,
+      "text": "efficient and then taking a lot of pride"
+    },
+    {
+      "start": 1274.799,
+      "end": 1280.48,
+      "text": "in building products for everyone. Um"
+    },
+    {
+      "start": 1277.76,
+      "end": 1283.84,
+      "text": "and I this is something that I think"
+    },
+    {
+      "start": 1280.48,
+      "end": 1286.88,
+      "text": "open AI does uh really well is caring"
+    },
+    {
+      "start": 1283.84,
+      "end": 1289.36,
+      "text": "about the world and caring how about you"
+    },
+    {
+      "start": 1286.88,
+      "end": 1291.039,
+      "text": "know how we are taking this very very"
+    },
+    {
+      "start": 1289.36,
+      "end": 1293.36,
+      "text": "powerful technology and like putting in"
+    },
+    {
+      "start": 1291.039,
+      "end": 1295.52,
+      "text": "the hands of as many people as possible"
+    },
+    {
+      "start": 1293.36,
+      "end": 1298,
+      "text": "and this is what you know we did as well"
+    },
+    {
+      "start": 1295.52,
+      "end": 1299.28,
+      "text": "like with merging codeex and chatbt. It"
+    },
+    {
+      "start": 1298,
+      "end": 1302.72,
+      "text": "was like this desire of like we have"
+    },
+    {
+      "start": 1299.28,
+      "end": 1305.28,
+      "text": "this we have this technology we we we"
+    },
+    {
+      "start": 1302.72,
+      "end": 1307.919,
+      "text": "can make it safer we can make it easier"
+    },
+    {
+      "start": 1305.28,
+      "end": 1310.72,
+      "text": "to to use uh for everyone whether you"
+    },
+    {
+      "start": 1307.919,
+      "end": 1313.84,
+      "text": "know you're like uh a product manager a"
+    },
+    {
+      "start": 1310.72,
+      "end": 1315.28,
+      "text": "designer in sales marketing coms all of"
+    },
+    {
+      "start": 1313.84,
+      "end": 1319.52,
+      "text": "that like you know you should be able to"
+    },
+    {
+      "start": 1315.28,
+      "end": 1321.2,
+      "text": "use all of it and then uh just very very"
+    },
+    {
+      "start": 1319.52,
+      "end": 1323.919,
+      "text": "quickly you know distributed through"
+    },
+    {
+      "start": 1321.2,
+      "end": 1326.08,
+      "text": "charge like where we have a ton of users"
+    },
+    {
+      "start": 1323.919,
+      "end": 1327.6,
+      "text": "already and so that's been that's been"
+    },
+    {
+      "start": 1326.08,
+      "end": 1331.52,
+      "text": "really driving you know this growth"
+    },
+    {
+      "start": 1327.6,
+      "end": 1333.6,
+      "text": "Earth as well that you mentioned and I"
+    },
+    {
+      "start": 1331.52,
+      "end": 1335.36,
+      "text": "don't tend to look at the competition"
+    },
+    {
+      "start": 1333.6,
+      "end": 1337.12,
+      "text": "that much like I really look at you know"
+    },
+    {
+      "start": 1335.36,
+      "end": 1338.4,
+      "text": "what can we do uniquely well and what"
+    },
+    {
+      "start": 1337.12,
+      "end": 1340.4,
+      "text": "are our values and like you know how do"
+    },
+    {
+      "start": 1338.4,
+      "end": 1343.52,
+      "text": "we maximally accelerate towards that."
+    },
+    {
+      "start": 1340.4,
+      "end": 1345.6,
+      "text": ">> Okay. Um I want to maybe just dig a tiny"
+    },
+    {
+      "start": 1343.52,
+      "end": 1347.919,
+      "text": "bit more into that because I I know"
+    },
+    {
+      "start": 1345.6,
+      "end": 1350.08,
+      "text": "you're not thinking about anthropic all"
+    },
+    {
+      "start": 1347.919,
+      "end": 1351.76,
+      "text": "that much but a lot of other people do"
+    },
+    {
+      "start": 1350.08,
+      "end": 1354.32,
+      "text": "and they're they're thinking about okay"
+    },
+    {
+      "start": 1351.76,
+      "end": 1357.6,
+      "text": "which product do I believe in? which"
+    },
+    {
+      "start": 1354.32,
+      "end": 1360,
+      "text": "product do I want to give my $2200"
+    },
+    {
+      "start": 1357.6,
+      "end": 1361.919,
+      "text": "to? Um, when you look at the market"
+    },
+    {
+      "start": 1360,
+      "end": 1363.919,
+      "text": "position and the branding and the tone"
+    },
+    {
+      "start": 1361.919,
+      "end": 1366.64,
+      "text": "from OpenAI and just the way that it"
+    },
+    {
+      "start": 1363.919,
+      "end": 1368.559,
+      "text": "interacts with developers, with the"
+    },
+    {
+      "start": 1366.64,
+      "end": 1370.32,
+      "text": "broader audience, how do you see that"
+    },
+    {
+      "start": 1368.559,
+      "end": 1370.88,
+      "text": "comparing to the way that Anthropic"
+    },
+    {
+      "start": 1370.32,
+      "end": 1373.84,
+      "text": "does?"
+    },
+    {
+      "start": 1370.88,
+      "end": 1376.24,
+      "text": ">> Yeah, I think maybe again like what I"
+    },
+    {
+      "start": 1373.84,
+      "end": 1378,
+      "text": "care a lot about is like the community"
+    },
+    {
+      "start": 1376.24,
+      "end": 1380.96,
+      "text": "building for the world, like bringing"
+    },
+    {
+      "start": 1378,
+      "end": 1383.52,
+      "text": "everyone along. Um I think you know you"
+    },
+    {
+      "start": 1380.96,
+      "end": 1385.919,
+      "text": "can feel that in the way that we we we"
+    },
+    {
+      "start": 1383.52,
+      "end": 1387.52,
+      "text": "are super transparent about things like"
+    },
+    {
+      "start": 1385.919,
+      "end": 1389.52,
+      "text": "we take a lot of ideas from the"
+    },
+    {
+      "start": 1387.52,
+      "end": 1391.84,
+      "text": "community. It's just like it's also so"
+    },
+    {
+      "start": 1389.52,
+      "end": 1394.159,
+      "text": "much fun to be honest. Um you know"
+    },
+    {
+      "start": 1391.84,
+      "end": 1397.2,
+      "text": "because we get so much energy from it as"
+    },
+    {
+      "start": 1394.159,
+      "end": 1398.64,
+      "text": "well. Um and then this technology that"
+    },
+    {
+      "start": 1397.2,
+      "end": 1400.159,
+      "text": "we're building we're not building it"
+    },
+    {
+      "start": 1398.64,
+      "end": 1402.32,
+      "text": "just for ourselves like we're not just"
+    },
+    {
+      "start": 1400.159,
+      "end": 1404.08,
+      "text": "building it to accelerate um just to"
+    },
+    {
+      "start": 1402.32,
+      "end": 1406.48,
+      "text": "open AI. It's like it's super important."
+    },
+    {
+      "start": 1404.08,
+      "end": 1407.84,
+      "text": "the the mission is super important and"
+    },
+    {
+      "start": 1406.48,
+      "end": 1410.559,
+      "text": "therefore it's like you know this is"
+    },
+    {
+      "start": 1407.84,
+      "end": 1412.72,
+      "text": "where we also get our energy from um and"
+    },
+    {
+      "start": 1410.559,
+      "end": 1415.36,
+      "text": "so it just feels to me it feels like"
+    },
+    {
+      "start": 1412.72,
+      "end": 1417.2,
+      "text": "very grounded uh it feels fun and then"
+    },
+    {
+      "start": 1415.36,
+      "end": 1418.559,
+      "text": "good things happen as a result of that"
+    },
+    {
+      "start": 1417.2,
+      "end": 1420.08,
+      "text": ">> well let's talk about some of those good"
+    },
+    {
+      "start": 1418.559,
+      "end": 1422.159,
+      "text": "things I want to talk about the resets"
+    },
+    {
+      "start": 1420.08,
+      "end": 1424.32,
+      "text": "for a second to that's kind of like I"
+    },
+    {
+      "start": 1422.159,
+      "end": 1426.48,
+      "text": "know it's like what everybody is you"
+    },
+    {
+      "start": 1424.32,
+      "end": 1429.84,
+      "text": "know kind of following your every tweet"
+    },
+    {
+      "start": 1426.48,
+      "end": 1431.6,
+      "text": "because of this um specifically like"
+    },
+    {
+      "start": 1429.84,
+      "end": 1434.24,
+      "text": "again looking at that growth curve of"
+    },
+    {
+      "start": 1431.6,
+      "end": 1436.559,
+      "text": "codeex how maybe this is a silly"
+    },
+    {
+      "start": 1434.24,
+      "end": 1438.4,
+      "text": "question. How much do those resets how"
+    },
+    {
+      "start": 1436.559,
+      "end": 1441.44,
+      "text": "much of it is a boon towards marketing"
+    },
+    {
+      "start": 1438.4,
+      "end": 1443.52,
+      "text": "and growth or is it was it just like"
+    },
+    {
+      "start": 1441.44,
+      "end": 1446.72,
+      "text": "goodwill for the developer community?"
+    },
+    {
+      "start": 1443.52,
+      "end": 1450.48,
+      "text": ">> I think maybe it it's counterintuitive,"
+    },
+    {
+      "start": 1446.72,
+      "end": 1454.08,
+      "text": "but OpenAI is a very it's a place where"
+    },
+    {
+      "start": 1450.48,
+      "end": 1458.08,
+      "text": "you can just do things. Um and so it"
+    },
+    {
+      "start": 1454.08,
+      "end": 1459.84,
+      "text": "just felt right initially to compensate"
+    },
+    {
+      "start": 1458.08,
+      "end": 1462.4,
+      "text": "when we were iterating and breaking"
+    },
+    {
+      "start": 1459.84,
+      "end": 1463.919,
+      "text": "things or you know maybe we had"
+    },
+    {
+      "start": 1462.4,
+      "end": 1466.24,
+      "text": "misconfigured something and it wasn't"
+    },
+    {
+      "start": 1463.919,
+      "end": 1467.679,
+      "text": "quite as good as we wanted and so it's"
+    },
+    {
+      "start": 1466.24,
+      "end": 1469.2,
+      "text": "like hey you know thank you for trying"
+    },
+    {
+      "start": 1467.679,
+      "end": 1470.64,
+      "text": "this product like we know like we're"
+    },
+    {
+      "start": 1469.2,
+      "end": 1473.44,
+      "text": "trying very hard to build it. it's like"
+    },
+    {
+      "start": 1470.64,
+      "end": 1475.6,
+      "text": "it's early days. Um you know here's some"
+    },
+    {
+      "start": 1473.44,
+      "end": 1478.08,
+      "text": "extra usage because you know we happen"
+    },
+    {
+      "start": 1475.6,
+      "end": 1479.6,
+      "text": "to break it you know for like 30 minutes"
+    },
+    {
+      "start": 1478.08,
+      "end": 1481.6,
+      "text": "and you know we understand this is like"
+    },
+    {
+      "start": 1479.6,
+      "end": 1483.6,
+      "text": "really important and rely on it and you"
+    },
+    {
+      "start": 1481.6,
+      "end": 1486.08,
+      "text": "know thank you for being a user and so"
+    },
+    {
+      "start": 1483.6,
+      "end": 1488.4,
+      "text": "this is how it started um and you know"
+    },
+    {
+      "start": 1486.08,
+      "end": 1491.6,
+      "text": "this is how I still treat it. It's like"
+    },
+    {
+      "start": 1488.4,
+      "end": 1493.2,
+      "text": "if we break it um or if the experience"
+    },
+    {
+      "start": 1491.6,
+      "end": 1494.88,
+      "text": "is suboptimal and we don't fully"
+    },
+    {
+      "start": 1493.2,
+      "end": 1496.559,
+      "text": "understand why it's like you know we"
+    },
+    {
+      "start": 1494.88,
+      "end": 1499.2,
+      "text": "will we will compensate for that. we"
+    },
+    {
+      "start": 1496.559,
+      "end": 1500.799,
+      "text": "will reset um the usage limits and then"
+    },
+    {
+      "start": 1499.2,
+      "end": 1502.32,
+      "text": "you know it turned into like quite the"
+    },
+    {
+      "start": 1500.799,
+      "end": 1504.32,
+      "text": "thing obviously there's a whole reset"
+    },
+    {
+      "start": 1502.32,
+      "end": 1506.96,
+      "text": "button now and like but there isn't"
+    },
+    {
+      "start": 1504.32,
+      "end": 1508.799,
+      "text": "really a whole a lot of scrutiny behind"
+    },
+    {
+      "start": 1506.96,
+      "end": 1511.12,
+      "text": "it. It's like there it's not done in"
+    },
+    {
+      "start": 1508.799,
+      "end": 1512.96,
+      "text": "partnership with like marketing or or"
+    },
+    {
+      "start": 1511.12,
+      "end": 1515.279,
+      "text": "finance. It's just like I can press the"
+    },
+    {
+      "start": 1512.96,
+      "end": 1517.279,
+      "text": "button whenever I want um whenever it"
+    },
+    {
+      "start": 1515.279,
+      "end": 1519.279,
+      "text": "feels right. Um and we have these"
+    },
+    {
+      "start": 1517.279,
+      "end": 1520.88,
+      "text": "principles that you know we're we're"
+    },
+    {
+      "start": 1519.279,
+      "end": 1522.64,
+      "text": "trying to build something amazing and"
+    },
+    {
+      "start": 1520.88,
+      "end": 1523.76,
+      "text": "when it is not it's like you know we"
+    },
+    {
+      "start": 1522.64,
+      "end": 1526.4,
+      "text": "will make up for it."
+    },
+    {
+      "start": 1523.76,
+      "end": 1528.799,
+      "text": ">> Yeah. I I still think there's a piece of"
+    },
+    {
+      "start": 1526.4,
+      "end": 1530.64,
+      "text": "it that really has built so much"
+    },
+    {
+      "start": 1528.799,
+      "end": 1532.64,
+      "text": "goodwill in the community and maybe has"
+    },
+    {
+      "start": 1530.64,
+      "end": 1533.44,
+      "text": "contributed to the growth at least in a"
+    },
+    {
+      "start": 1532.64,
+      "end": 1537.279,
+      "text": "small part. I"
+    },
+    {
+      "start": 1533.44,
+      "end": 1540.159,
+      "text": ">> I think caring for your users does does"
+    },
+    {
+      "start": 1537.279,
+      "end": 1542.24,
+      "text": "a lot, right? So, um I think you can pay"
+    },
+    {
+      "start": 1540.159,
+      "end": 1543.679,
+      "text": "lip service and say that you care or you"
+    },
+    {
+      "start": 1542.24,
+      "end": 1545.2,
+      "text": "know you can be like we actually care"
+    },
+    {
+      "start": 1543.679,
+      "end": 1547.12,
+      "text": "and like you know if we break it like"
+    },
+    {
+      "start": 1545.2,
+      "end": 1549.2,
+      "text": "you know hey really sorry about it you"
+    },
+    {
+      "start": 1547.12,
+      "end": 1550,
+      "text": "know it's like here's here's like how we"
+    },
+    {
+      "start": 1549.2,
+      "end": 1551.84,
+      "text": "make up for it."
+    },
+    {
+      "start": 1550,
+      "end": 1553.6,
+      "text": ">> It kind of reminds me of Amazon's return"
+    },
+    {
+      "start": 1551.84,
+      "end": 1555.76,
+      "text": "policy. It's like if you're not happy in"
+    },
+    {
+      "start": 1553.6,
+      "end": 1558,
+      "text": "any sense, go ahead and send it back."
+    },
+    {
+      "start": 1555.76,
+      "end": 1560,
+      "text": "And and it you're kind of building that"
+    },
+    {
+      "start": 1558,
+      "end": 1562,
+      "text": "same culture or that same perception of"
+    },
+    {
+      "start": 1560,
+      "end": 1564.24,
+      "text": "open AI. It's like, hey, if we make a"
+    },
+    {
+      "start": 1562,
+      "end": 1565.679,
+      "text": "mistake, go ahead, use those tokens"
+    },
+    {
+      "start": 1564.24,
+      "end": 1567.52,
+      "text": "again or or you know, have here's a"
+    },
+    {
+      "start": 1565.679,
+      "end": 1569.52,
+      "text": "here's a fresh batch of tokens for you."
+    },
+    {
+      "start": 1567.52,
+      "end": 1571.36,
+      "text": "I Yeah, I really appreciate it. So,"
+    },
+    {
+      "start": 1569.52,
+      "end": 1573.039,
+      "text": ">> and then there's also, you know, good"
+    },
+    {
+      "start": 1571.36,
+      "end": 1574.159,
+      "text": "moments where we just want to celebrate"
+    },
+    {
+      "start": 1573.039,
+      "end": 1575.52,
+      "text": "and mark the moment. And it's just"
+    },
+    {
+      "start": 1574.159,
+      "end": 1577.76,
+      "text": "there'sn't really something that we can"
+    },
+    {
+      "start": 1575.52,
+      "end": 1579.76,
+      "text": "give that is more meaningful"
+    },
+    {
+      "start": 1577.76,
+      "end": 1581.2,
+      "text": ">> um you know, at times like we always"
+    },
+    {
+      "start": 1579.76,
+      "end": 1583.279,
+      "text": "ship new features. is we will ship them"
+    },
+    {
+      "start": 1581.2,
+      "end": 1585.2,
+      "text": "as broadly as we can. Um but something"
+    },
+    {
+      "start": 1583.279,
+      "end": 1587.44,
+      "text": "to share with the entire community. It's"
+    },
+    {
+      "start": 1585.2,
+      "end": 1588.559,
+      "text": "like you know hey go explore this new"
+    },
+    {
+      "start": 1587.44,
+      "end": 1590,
+      "text": "thing like you know just like you"
+    },
+    {
+      "start": 1588.559,
+      "end": 1592.559,
+      "text": "haven't used ultra yet you know here's"
+    },
+    {
+      "start": 1590,
+      "end": 1594.48,
+      "text": "some extra usage like you know try it"
+    },
+    {
+      "start": 1592.559,
+      "end": 1595.6,
+      "text": ">> and and I heard there's an actual"
+    },
+    {
+      "start": 1594.48,
+      "end": 1596.32,
+      "text": "physical button now."
+    },
+    {
+      "start": 1595.6,
+      "end": 1598.08,
+      "text": ">> Yes there is."
+    },
+    {
+      "start": 1596.32,
+      "end": 1598.559,
+      "text": ">> Yeah. Okay. You'll have to show me that"
+    },
+    {
+      "start": 1598.08,
+      "end": 1600.08,
+      "text": "after. [laughter]"
+    },
+    {
+      "start": 1598.559,
+      "end": 1600.88,
+      "text": ">> I will show it to you. It's like very"
+    },
+    {
+      "start": 1600.08,
+      "end": 1602.96,
+      "text": "very cool."
+    },
+    {
+      "start": 1600.88,
+      "end": 1605.919,
+      "text": ">> But with all of these resets like you"
+    },
+    {
+      "start": 1602.96,
+      "end": 1608.64,
+      "text": "can really only do that if you've done"
+    },
+    {
+      "start": 1605.919,
+      "end": 1610.4,
+      "text": "significant compute capacity planning."
+    },
+    {
+      "start": 1608.64,
+      "end": 1612.32,
+      "text": "like you have to have enough compute to"
+    },
+    {
+      "start": 1610.4,
+      "end": 1613.679,
+      "text": "give all of these resets. And I I want"
+    },
+    {
+      "start": 1612.32,
+      "end": 1616.32,
+      "text": "to start to talk a little bit about"
+    },
+    {
+      "start": 1613.679,
+      "end": 1619.44,
+      "text": "self-improvement because um like"
+    },
+    {
+      "start": 1616.32,
+      "end": 1621.039,
+      "text": "speaking of capacity, a few weeks ago, I"
+    },
+    {
+      "start": 1619.44,
+      "end": 1623.919,
+      "text": "think it was a few weeks ago, there was"
+    },
+    {
+      "start": 1621.039,
+      "end": 1627.44,
+      "text": "this uh article you put out and it"
+    },
+    {
+      "start": 1623.919,
+      "end": 1629.52,
+      "text": "stated Soul had optimized Luna"
+    },
+    {
+      "start": 1627.44,
+      "end": 1631.679,
+      "text": "efficiency. You dropped the price of"
+    },
+    {
+      "start": 1629.52,
+      "end": 1634.799,
+      "text": "Luna by 80%. There was also a price drop"
+    },
+    {
+      "start": 1631.679,
+      "end": 1636.799,
+      "text": "for Terra as well. How much of a an uh"
+    },
+    {
+      "start": 1634.799,
+      "end": 1640.24,
+      "text": "efficiency gain were you able to eke out"
+    },
+    {
+      "start": 1636.799,
+      "end": 1642.64,
+      "text": "of Luna versus how much of it is like we"
+    },
+    {
+      "start": 1640.24,
+      "end": 1645.279,
+      "text": "just did really great compute capacity"
+    },
+    {
+      "start": 1642.64,
+      "end": 1647.279,
+      "text": "planning and and we can just drop the"
+    },
+    {
+      "start": 1645.279,
+      "end": 1649.44,
+      "text": "price like our margins are great and we"
+    },
+    {
+      "start": 1647.279,
+      "end": 1651.2,
+      "text": "can still we want people to use it. So"
+    },
+    {
+      "start": 1649.44,
+      "end": 1653.84,
+      "text": "like how much of it were algorithmic"
+    },
+    {
+      "start": 1651.2,
+      "end": 1657.279,
+      "text": "gains versus um strategic planning? We"
+    },
+    {
+      "start": 1653.84,
+      "end": 1659.279,
+      "text": "planned uh compute like way ahead. You"
+    },
+    {
+      "start": 1657.279,
+      "end": 1663.52,
+      "text": "know, I think if you look back two"
+    },
+    {
+      "start": 1659.279,
+      "end": 1665.12,
+      "text": "years, I think OpenAI was um kind of"
+    },
+    {
+      "start": 1663.52,
+      "end": 1667.52,
+      "text": "questioned for why, you know, there was"
+    },
+    {
+      "start": 1665.12,
+      "end": 1669.84,
+      "text": "like so much investment in compute. Um"
+    },
+    {
+      "start": 1667.52,
+      "end": 1672.08,
+      "text": ">> one of those crazy good bets."
+    },
+    {
+      "start": 1669.84,
+      "end": 1674.24,
+      "text": ">> Yes. uh and then now we're very happy to"
+    },
+    {
+      "start": 1672.08,
+      "end": 1676.24,
+      "text": "have it like a very large fraction of"
+    },
+    {
+      "start": 1674.24,
+      "end": 1678.72,
+      "text": "the computers used for research where we"
+    },
+    {
+      "start": 1676.24,
+      "end": 1681.2,
+      "text": "invest in our future and you know ever"
+    },
+    {
+      "start": 1678.72,
+      "end": 1682.96,
+      "text": "ever better models and then also like"
+    },
+    {
+      "start": 1681.2,
+      "end": 1685.919,
+      "text": "the the efficiency of the models that we"
+    },
+    {
+      "start": 1682.96,
+      "end": 1687.279,
+      "text": "have and then the amazing thing that's"
+    },
+    {
+      "start": 1685.919,
+      "end": 1690.88,
+      "text": "happening is like when we push the"
+    },
+    {
+      "start": 1687.279,
+      "end": 1693.76,
+      "text": "frontier of capability for like the most"
+    },
+    {
+      "start": 1690.88,
+      "end": 1697.12,
+      "text": "advanced models that we have then we can"
+    },
+    {
+      "start": 1693.76,
+      "end": 1700.88,
+      "text": "use these models in order to figure out"
+    },
+    {
+      "start": 1697.12,
+      "end": 1703.679,
+      "text": "very very quickly how to serve or how to"
+    },
+    {
+      "start": 1700.88,
+      "end": 1706,
+      "text": "restructure uh or re-engineer our stack"
+    },
+    {
+      "start": 1703.679,
+      "end": 1708.559,
+      "text": "in order to gain very significant"
+    },
+    {
+      "start": 1706,
+      "end": 1710.08,
+      "text": "efficiency or performance gains. So we"
+    },
+    {
+      "start": 1708.559,
+      "end": 1711.679,
+      "text": "haven't just improved this is something"
+    },
+    {
+      "start": 1710.08,
+      "end": 1713.2,
+      "text": "that we will publish on as well. We"
+    },
+    {
+      "start": 1711.679,
+      "end": 1715.44,
+      "text": "haven't just improved the the cost"
+    },
+    {
+      "start": 1713.2,
+      "end": 1717.44,
+      "text": "efficiency, but we have also improved"
+    },
+    {
+      "start": 1715.44,
+      "end": 1719.12,
+      "text": "the speed efficiency. You know, outside"
+    },
+    {
+      "start": 1717.44,
+      "end": 1720.799,
+      "text": "of ultraast, things have gotten"
+    },
+    {
+      "start": 1719.12,
+      "end": 1721.2,
+      "text": "significantly faster over time. They"
+    },
+    {
+      "start": 1720.799,
+      "end": 1722.399,
+      "text": "have"
+    },
+    {
+      "start": 1721.2,
+      "end": 1724.96,
+      "text": ">> like if you plot it, it's like, you"
+    },
+    {
+      "start": 1722.399,
+      "end": 1726.24,
+      "text": "know, the amount of um just the amount"
+    },
+    {
+      "start": 1724.96,
+      "end": 1727.76,
+      "text": "of speed that you get now is like, you"
+    },
+    {
+      "start": 1726.24,
+      "end": 1729.679,
+      "text": "know, roughly"
+    },
+    {
+      "start": 1727.76,
+      "end": 1731.52,
+      "text": ">> 60% faster than, you know, what it used"
+    },
+    {
+      "start": 1729.679,
+      "end": 1734.88,
+      "text": "to be like 3 months ago. And this is"
+    },
+    {
+      "start": 1731.52,
+      "end": 1737.36,
+      "text": "just like we're we're just going after"
+    },
+    {
+      "start": 1734.88,
+      "end": 1739.76,
+      "text": "every part of the stack and just really"
+    },
+    {
+      "start": 1737.36,
+      "end": 1741.76,
+      "text": "making sure that we design it and and"
+    },
+    {
+      "start": 1739.76,
+      "end": 1743.76,
+      "text": "engineering it optimally for the kind of"
+    },
+    {
+      "start": 1741.76,
+      "end": 1746.08,
+      "text": "workloads that we have. Uh and so you"
+    },
+    {
+      "start": 1743.76,
+      "end": 1747.76,
+      "text": "know and the most powerful models that"
+    },
+    {
+      "start": 1746.08,
+      "end": 1749.84,
+      "text": "that we have are the ones like you know"
+    },
+    {
+      "start": 1747.76,
+      "end": 1751.279,
+      "text": "just really that make it capable for us"
+    },
+    {
+      "start": 1749.84,
+      "end": 1754.88,
+      "text": "to do it you know with a very small"
+    },
+    {
+      "start": 1751.279,
+      "end": 1756.88,
+      "text": "team. And so the majority of like what"
+    },
+    {
+      "start": 1754.88,
+      "end": 1758.96,
+      "text": "when when whenever we come up with like"
+    },
+    {
+      "start": 1756.88,
+      "end": 1761.52,
+      "text": "very significant efficiency gains and"
+    },
+    {
+      "start": 1758.96,
+      "end": 1763.2,
+      "text": "cost efficiency like our commitment is"
+    },
+    {
+      "start": 1761.52,
+      "end": 1768.72,
+      "text": "to just really to keep things at the"
+    },
+    {
+      "start": 1763.2,
+      "end": 1771.039,
+      "text": "frontier of performance cost um and to"
+    },
+    {
+      "start": 1768.72,
+      "end": 1773.44,
+      "text": "just also like you know just not just"
+    },
+    {
+      "start": 1771.039,
+      "end": 1775.279,
+      "text": "pocket you know that uh interesting gain"
+    },
+    {
+      "start": 1773.44,
+      "end": 1776.799,
+      "text": "and just make it something that we know"
+    },
+    {
+      "start": 1775.279,
+      "end": 1778.48,
+      "text": "we share with our customers we share"
+    },
+    {
+      "start": 1776.799,
+      "end": 1780.559,
+      "text": "with our users and that's what we did"
+    },
+    {
+      "start": 1778.48,
+      "end": 1781.919,
+      "text": "with with Luna. How how do you what do"
+    },
+    {
+      "start": 1780.559,
+      "end": 1784,
+      "text": "the discussions look like internally"
+    },
+    {
+      "start": 1781.919,
+      "end": 1786.64,
+      "text": "where you're trying to decide compute"
+    },
+    {
+      "start": 1784,
+      "end": 1788.72,
+      "text": "allocation towards uh researching new"
+    },
+    {
+      "start": 1786.64,
+      "end": 1791.12,
+      "text": "models, efficiency gains on existing"
+    },
+    {
+      "start": 1788.72,
+      "end": 1793.44,
+      "text": "models, inference like what does that"
+    },
+    {
+      "start": 1791.12,
+      "end": 1796.96,
+      "text": "tension look like internally?"
+    },
+    {
+      "start": 1793.44,
+      "end": 1801.76,
+      "text": "Um the we we we we usually look at"
+    },
+    {
+      "start": 1796.96,
+      "end": 1803.6,
+      "text": "things um from from first principles and"
+    },
+    {
+      "start": 1801.76,
+      "end": 1806.559,
+      "text": "we have like an allocation for research,"
+    },
+    {
+      "start": 1803.6,
+      "end": 1808.399,
+      "text": "we have an allocation for um for product"
+    },
+    {
+      "start": 1806.559,
+      "end": 1809.84,
+      "text": "and then within product we make"
+    },
+    {
+      "start": 1808.399,
+      "end": 1812.88,
+      "text": "different kinds of trade-offs but this"
+    },
+    {
+      "start": 1809.84,
+      "end": 1815.919,
+      "text": "one was u almost not even a trade-off"
+    },
+    {
+      "start": 1812.88,
+      "end": 1817.84,
+      "text": "because uh the the efficiency gains were"
+    },
+    {
+      "start": 1815.919,
+      "end": 1819.36,
+      "text": "there. Um so you know we were pretty"
+    },
+    {
+      "start": 1817.84,
+      "end": 1821.44,
+      "text": "much like able to use like the same"
+    },
+    {
+      "start": 1819.36,
+      "end": 1824.64,
+      "text": "compute envelope in order to you know"
+    },
+    {
+      "start": 1821.44,
+      "end": 1825.6,
+      "text": "serve this like very very significant"
+    },
+    {
+      "start": 1824.64,
+      "end": 1828.32,
+      "text": "increase in throughput."
+    },
+    {
+      "start": 1825.6,
+      "end": 1830.88,
+      "text": ">> Yeah. So when I mean when I saw the blog"
+    },
+    {
+      "start": 1828.32,
+      "end": 1833.679,
+      "text": "post a few months ago prior to the price"
+    },
+    {
+      "start": 1830.88,
+      "end": 1835.44,
+      "text": "drop blog post where you guys were"
+    },
+    {
+      "start": 1833.679,
+      "end": 1837.279,
+      "text": "talking about one model training the"
+    },
+    {
+      "start": 1835.44,
+      "end": 1840,
+      "text": "next model or helping kind of optimize"
+    },
+    {
+      "start": 1837.279,
+      "end": 1842.159,
+      "text": "the next model. Um then you see these"
+    },
+    {
+      "start": 1840,
+      "end": 1844.96,
+      "text": "efficiency gains that were achieved by"
+    },
+    {
+      "start": 1842.159,
+      "end": 1847.76,
+      "text": "soul looking at how Luna was running. Uh"
+    },
+    {
+      "start": 1844.96,
+      "end": 1849.279,
+      "text": "I you know it seems to me like recursive"
+    },
+    {
+      "start": 1847.76,
+      "end": 1851.36,
+      "text": "self-improvement in the very early"
+    },
+    {
+      "start": 1849.279,
+      "end": 1854.159,
+      "text": "innings. What what are your thoughts"
+    },
+    {
+      "start": 1851.36,
+      "end": 1856.08,
+      "text": "there? Is that what is happening? Um"
+    },
+    {
+      "start": 1854.159,
+      "end": 1859.2,
+      "text": "yeah, I think recursive self-improvement"
+    },
+    {
+      "start": 1856.08,
+      "end": 1861.6,
+      "text": "is uh it's obviously a huge topic right"
+    },
+    {
+      "start": 1859.2,
+      "end": 1865.36,
+      "text": "now and it's most often uh I think"
+    },
+    {
+      "start": 1861.6,
+      "end": 1868.24,
+      "text": "applied to to research um and you know"
+    },
+    {
+      "start": 1865.36,
+      "end": 1870.48,
+      "text": "models developing other models but what"
+    },
+    {
+      "start": 1868.24,
+      "end": 1872.159,
+      "text": "we are seeing a ton of success with is"
+    },
+    {
+      "start": 1870.48,
+      "end": 1873.6,
+      "text": "you know using those models to develop"
+    },
+    {
+      "start": 1872.159,
+      "end": 1876,
+      "text": "the infrastructure that is on the"
+    },
+    {
+      "start": 1873.6,
+      "end": 1877.679,
+      "text": "critical path of using those models you"
+    },
+    {
+      "start": 1876,
+      "end": 1879.12,
+      "text": "know which is also a form of recursive"
+    },
+    {
+      "start": 1877.679,
+      "end": 1879.44,
+      "text": "self-improvement. It's all one big"
+    },
+    {
+      "start": 1879.12,
+      "end": 1881.6,
+      "text": "system."
+    },
+    {
+      "start": 1879.44,
+      "end": 1884,
+      "text": ">> Inference stack, you know, the the the"
+    },
+    {
+      "start": 1881.6,
+      "end": 1888,
+      "text": "harder like the opt the the the the"
+    },
+    {
+      "start": 1884,
+      "end": 1890.559,
+      "text": "kernels, uh CUDA kernels that we use. Um"
+    },
+    {
+      "start": 1888,
+      "end": 1892.08,
+      "text": "developing new products and new ways to"
+    },
+    {
+      "start": 1890.559,
+      "end": 1894.24,
+      "text": "interact with those models that are more"
+    },
+    {
+      "start": 1892.08,
+      "end": 1896.64,
+      "text": "efficient. You know, you talked about"
+    },
+    {
+      "start": 1894.24,
+      "end": 1899.12,
+      "text": "cloud agents. It's like if we if we"
+    },
+    {
+      "start": 1896.64,
+      "end": 1900.88,
+      "text": "really crack uh cloud agents, it's like"
+    },
+    {
+      "start": 1899.12,
+      "end": 1902.159,
+      "text": "suddenly you become much more productive"
+    },
+    {
+      "start": 1900.88,
+      "end": 1903.84,
+      "text": "as well. It's like is that a form of"
+    },
+    {
+      "start": 1902.159,
+      "end": 1906.08,
+      "text": "like recursive self-improvement because"
+    },
+    {
+      "start": 1903.84,
+      "end": 1908.159,
+      "text": "then you know you have a better ability"
+    },
+    {
+      "start": 1906.08,
+      "end": 1910.399,
+      "text": "to get the utility from them. I I think"
+    },
+    {
+      "start": 1908.159,
+      "end": 1912.32,
+      "text": "it is in some sense, but it's much more"
+    },
+    {
+      "start": 1910.399,
+      "end": 1913.679,
+      "text": "um you know infrastructure and then you"
+    },
+    {
+      "start": 1912.32,
+      "end": 1915.2,
+      "text": "know being able to then take that and"
+    },
+    {
+      "start": 1913.679,
+      "end": 1915.519,
+      "text": "then point it back at itself."
+    },
+    {
+      "start": 1915.2,
+      "end": 1917.279,
+      "text": ">> Yeah."
+    },
+    {
+      "start": 1915.519,
+      "end": 1918.88,
+      "text": ">> And so of course like we're doing that"
+    },
+    {
+      "start": 1917.279,
+      "end": 1920.48,
+      "text": "like if we were not doing that um I"
+    },
+    {
+      "start": 1918.88,
+      "end": 1923.519,
+      "text": "think that would be pretty silly."
+    },
+    {
+      "start": 1920.48,
+      "end": 1924.799,
+      "text": ">> Can you talk a little bit about So as"
+    },
+    {
+      "start": 1923.519,
+      "end": 1928,
+      "text": "we're on the topic of recursive"
+    },
+    {
+      "start": 1924.799,
+      "end": 1929.679,
+      "text": "self-improvement uh OpenAI Sam Alman"
+    },
+    {
+      "start": 1928,
+      "end": 1932.159,
+      "text": "talked about pausing the absolute"
+    },
+    {
+      "start": 1929.679,
+      "end": 1933.44,
+      "text": "frontier of RL right now I believe. Um"
+    },
+    {
+      "start": 1932.159,
+      "end": 1935.519,
+      "text": "can you talk a little bit about that?"
+    },
+    {
+      "start": 1933.44,
+      "end": 1937.279,
+      "text": "Like what was that decision like? And I"
+    },
+    {
+      "start": 1935.519,
+      "end": 1940.64,
+      "text": "know we talked about the hugging face"
+    },
+    {
+      "start": 1937.279,
+      "end": 1942.96,
+      "text": "incident briefly, but like what went"
+    },
+    {
+      "start": 1940.64,
+      "end": 1945.44,
+      "text": "into that decision? What does that look"
+    },
+    {
+      "start": 1942.96,
+      "end": 1947.44,
+      "text": "like? How did those discussions go?"
+    },
+    {
+      "start": 1945.44,
+      "end": 1950,
+      "text": ">> Yeah, this is this is something very"
+    },
+    {
+      "start": 1947.44,
+      "end": 1953.6,
+      "text": "much within within research where"
+    },
+    {
+      "start": 1950,
+      "end": 1956.72,
+      "text": "there's um OpenAI has always uh been"
+    },
+    {
+      "start": 1953.6,
+      "end": 1961.2,
+      "text": "able to invest uh its resources where it"
+    },
+    {
+      "start": 1956.72,
+      "end": 1963.039,
+      "text": "matters most. Um and as we increase the"
+    },
+    {
+      "start": 1961.2,
+      "end": 1965.2,
+      "text": "capabilities of our models, it is very"
+    },
+    {
+      "start": 1963.039,
+      "end": 1967.44,
+      "text": "obvious that you know the the alignment"
+    },
+    {
+      "start": 1965.2,
+      "end": 1970.72,
+      "text": "and the safety aspect of it is you know"
+    },
+    {
+      "start": 1967.44,
+      "end": 1974,
+      "text": "ever more important. And so having uh"
+    },
+    {
+      "start": 1970.72,
+      "end": 1976.88,
+      "text": "having tremendous um amount of"
+    },
+    {
+      "start": 1974,
+      "end": 1978.559,
+      "text": "investment there uh is is a very natural"
+    },
+    {
+      "start": 1976.88,
+      "end": 1980.96,
+      "text": "thing for OpenAI and like something that"
+    },
+    {
+      "start": 1978.559,
+      "end": 1984.96,
+      "text": "OpenAI is very committed to. And so"
+    },
+    {
+      "start": 1980.96,
+      "end": 1990.32,
+      "text": "we're seeing um a huge surge uh in"
+    },
+    {
+      "start": 1984.96,
+      "end": 1993.279,
+      "text": "investment um on this and also the"
+    },
+    {
+      "start": 1990.32,
+      "end": 1996,
+      "text": "uh the pause was sort of like necessary"
+    },
+    {
+      "start": 1993.279,
+      "end": 1998.48,
+      "text": "to uh allow like the teams and the"
+    },
+    {
+      "start": 1996,
+      "end": 2000.96,
+      "text": "individuals like just really understand"
+    },
+    {
+      "start": 1998.48,
+      "end": 2002.48,
+      "text": "and harden all parts of the system uh to"
+    },
+    {
+      "start": 2000.96,
+      "end": 2004.399,
+      "text": "then you know ensure that you know we"
+    },
+    {
+      "start": 2002.48,
+      "end": 2006.88,
+      "text": "could we could restart training uh with"
+    },
+    {
+      "start": 2004.399,
+      "end": 2008.159,
+      "text": "you know like full full full command and"
+    },
+    {
+      "start": 2006.88,
+      "end": 2010.399,
+      "text": "this is something that you know I"
+    },
+    {
+      "start": 2008.159,
+      "end": 2013.679,
+      "text": "believe OpenAI will always continue to"
+    },
+    {
+      "start": 2010.399,
+      "end": 2015.36,
+      "text": "do like when when necessary. I've I've"
+    },
+    {
+      "start": 2013.679,
+      "end": 2017.519,
+      "text": "not seen"
+    },
+    {
+      "start": 2015.36,
+      "end": 2019.039,
+      "text": "I've not seen us internally not able to"
+    },
+    {
+      "start": 2017.519,
+      "end": 2019.76,
+      "text": "make such decisions like very"
+    },
+    {
+      "start": 2019.039,
+      "end": 2022.159,
+      "text": "efficiently."
+    },
+    {
+      "start": 2019.76,
+      "end": 2024.32,
+      "text": ">> Was there like some set goal in place"
+    },
+    {
+      "start": 2022.159,
+      "end": 2027.76,
+      "text": "where it was very clear you needed to"
+    },
+    {
+      "start": 2024.32,
+      "end": 2029.919,
+      "text": "reach this point before unpausing or was"
+    },
+    {
+      "start": 2027.76,
+      "end": 2031.2,
+      "text": "it hey we'll know it when we see it?"
+    },
+    {
+      "start": 2029.919,
+      "end": 2034.559,
+      "text": "Yeah, this is this is something that"
+    },
+    {
+      "start": 2031.2,
+      "end": 2039.12,
+      "text": "sits um within within the the safety"
+    },
+    {
+      "start": 2034.559,
+      "end": 2041.6,
+      "text": "team and uh they they very much this is"
+    },
+    {
+      "start": 2039.12,
+      "end": 2044.32,
+      "text": "like very much a a debate and sort of"
+    },
+    {
+      "start": 2041.6,
+      "end": 2047.279,
+      "text": "like a discovery process as you go. Um"
+    },
+    {
+      "start": 2044.32,
+      "end": 2049.839,
+      "text": "but then they did reach uh a fairly"
+    },
+    {
+      "start": 2047.279,
+      "end": 2052.079,
+      "text": "clear set of principles uh that you know"
+    },
+    {
+      "start": 2049.839,
+      "end": 2053.679,
+      "text": "when reached like you know we we would"
+    },
+    {
+      "start": 2052.079,
+      "end": 2056.32,
+      "text": "be in a good position. I want to go back"
+    },
+    {
+      "start": 2053.679,
+      "end": 2058.56,
+      "text": "to uh ultra fast mode that I think"
+    },
+    {
+      "start": 2056.32,
+      "end": 2061.919,
+      "text": "people don't appreciate what that kind"
+    },
+    {
+      "start": 2058.56,
+      "end": 2064.159,
+      "text": "of speed unlocks and so let's start with"
+    },
+    {
+      "start": 2061.919,
+      "end": 2066.72,
+      "text": "what use cases are you doing are you"
+    },
+    {
+      "start": 2064.159,
+      "end": 2068.8,
+      "text": "using internally that were not possible"
+    },
+    {
+      "start": 2066.72,
+      "end": 2069.44,
+      "text": "prior to having those kind of tokens per"
+    },
+    {
+      "start": 2068.8,
+      "end": 2072.399,
+      "text": "second."
+    },
+    {
+      "start": 2069.44,
+      "end": 2076.72,
+      "text": ">> We see it used a lot when the stakes are"
+    },
+    {
+      "start": 2072.399,
+      "end": 2080.96,
+      "text": "high. Um so for example when you have um"
+    },
+    {
+      "start": 2076.72,
+      "end": 2083.839,
+      "text": "when we have an outage um the incident"
+    },
+    {
+      "start": 2080.96,
+      "end": 2087.52,
+      "text": "commander and the response team gets"
+    },
+    {
+      "start": 2083.839,
+      "end": 2092.24,
+      "text": "access to ultra fast um because every"
+    },
+    {
+      "start": 2087.52,
+      "end": 2095.76,
+      "text": "every second is you know matters. Um so"
+    },
+    {
+      "start": 2092.24,
+      "end": 2097.76,
+      "text": "high stake um high stake scenarios like"
+    },
+    {
+      "start": 2095.76,
+      "end": 2101.599,
+      "text": "just really weren't you know using ultra"
+    },
+    {
+      "start": 2097.76,
+      "end": 2106.24,
+      "text": "fast. Also um it's it's kind of like a"
+    },
+    {
+      "start": 2101.599,
+      "end": 2107.76,
+      "text": "fun thing where uh teams which are like"
+    },
+    {
+      "start": 2106.24,
+      "end": 2109.359,
+      "text": "either working on something very"
+    },
+    {
+      "start": 2107.76,
+      "end": 2110.72,
+      "text": "critical or believe they are working on"
+    },
+    {
+      "start": 2109.359,
+      "end": 2113.359,
+      "text": "something very critical will always"
+    },
+    {
+      "start": 2110.72,
+      "end": 2115.2,
+      "text": "request ultra fast as well. Um"
+    },
+    {
+      "start": 2113.359,
+      "end": 2116.079,
+      "text": ">> does pets fall under that?"
+    },
+    {
+      "start": 2115.2,
+      "end": 2117.44,
+      "text": ">> Uh pets."
+    },
+    {
+      "start": 2116.079,
+      "end": 2119.76,
+      "text": ">> Yeah, pets. [laughter]"
+    },
+    {
+      "start": 2117.44,
+      "end": 2121.52,
+      "text": ">> Pets is not quite hyperritical. But I"
+    },
+    {
+      "start": 2119.76,
+      "end": 2124.4,
+      "text": "love I love my pet. It's always on my"
+    },
+    {
+      "start": 2121.52,
+      "end": 2126.88,
+      "text": "screen. uh like when you walk around uh"
+    },
+    {
+      "start": 2124.4,
+      "end": 2128.32,
+      "text": "you see like you know people's pets on"
+    },
+    {
+      "start": 2126.88,
+      "end": 2130.64,
+      "text": "their screen and like also when they"
+    },
+    {
+      "start": 2128.32,
+      "end": 2132.72,
+      "text": "they dial in into the the video call"
+    },
+    {
+      "start": 2130.64,
+      "end": 2135.28,
+      "text": "it's just like it always like I think"
+    },
+    {
+      "start": 2132.72,
+      "end": 2137.839,
+      "text": "it's very delightful and it brings me"
+    },
+    {
+      "start": 2135.28,
+      "end": 2140.079,
+      "text": "joy every time I see it but uh pet is"
+    },
+    {
+      "start": 2137.839,
+      "end": 2142.56,
+      "text": "not quite critical right now [laughter]"
+    },
+    {
+      "start": 2140.079,
+      "end": 2145.68,
+      "text": "um we we do maintain it um and we take"
+    },
+    {
+      "start": 2142.56,
+      "end": 2149.52,
+      "text": "good care of our pets but uh say you"
+    },
+    {
+      "start": 2145.68,
+      "end": 2150.96,
+      "text": "know someone is working uh on like a a"
+    },
+    {
+      "start": 2149.52,
+      "end": 2152.16,
+      "text": "new idea they have and they're like you"
+    },
+    {
+      "start": 2150.96,
+      "end": 2153.839,
+      "text": "know hey it's just like you know I"
+    },
+    {
+      "start": 2152.16,
+      "end": 2156.079,
+      "text": "really think this could be like"
+    },
+    {
+      "start": 2153.839,
+      "end": 2157.44,
+      "text": "something special and we have to try it"
+    },
+    {
+      "start": 2156.079,
+      "end": 2159.04,
+      "text": "but like you know we have to make a"
+    },
+    {
+      "start": 2157.44,
+      "end": 2161.119,
+      "text": "decision on Monday on like know whether"
+    },
+    {
+      "start": 2159.04,
+      "end": 2162.48,
+      "text": "we include this in dev day or not and"
+    },
+    {
+      "start": 2161.119,
+      "end": 2164.96,
+      "text": "it's like okay just like you know of"
+    },
+    {
+      "start": 2162.48,
+      "end": 2167.68,
+      "text": "course you know use ultra fast um people"
+    },
+    {
+      "start": 2164.96,
+      "end": 2170.64,
+      "text": "have different kinds of preferences on"
+    },
+    {
+      "start": 2167.68,
+      "end": 2172.8,
+      "text": "uh whether whether they like to be you"
+    },
+    {
+      "start": 2170.64,
+      "end": 2175.52,
+      "text": "know mono threaded as we talked about or"
+    },
+    {
+      "start": 2172.8,
+      "end": 2177.359,
+      "text": "multitask a lot for folks who like to"
+    },
+    {
+      "start": 2175.52,
+      "end": 2178.88,
+      "text": "multitask a lot you don't benefit as"
+    },
+    {
+      "start": 2177.359,
+      "end": 2180.96,
+      "text": "much from ultraast"
+    },
+    {
+      "start": 2178.88,
+      "end": 2182.56,
+      "text": ">> but some people"
+    },
+    {
+      "start": 2180.96,
+      "end": 2184.079,
+      "text": ">> it's like don't like to change context"
+    },
+    {
+      "start": 2182.56,
+      "end": 2185.599,
+      "text": "all the time. Um,"
+    },
+    {
+      "start": 2184.079,
+      "end": 2188.16,
+      "text": ">> where do you fall on that spectrum?"
+    },
+    {
+      "start": 2185.599,
+      "end": 2190.16,
+      "text": ">> I I have ADHD, so I like I context"
+    },
+    {
+      "start": 2188.16,
+      "end": 2193.44,
+      "text": "switch like all the time."
+    },
+    {
+      "start": 2190.16,
+      "end": 2194.88,
+      "text": ">> It's funny cuz I also have ADHD and I"
+    },
+    {
+      "start": 2193.44,
+      "end": 2196.4,
+      "text": "actually don't want to context switch"
+    },
+    {
+      "start": 2194.88,
+      "end": 2198.24,
+      "text": "all the time. That's really hard for me."
+    },
+    {
+      "start": 2196.4,
+      "end": 2199.839,
+      "text": "I want to focus on two to three and and"
+    },
+    {
+      "start": 2198.24,
+      "end": 2202,
+      "text": "that's why I was so excited about ultra"
+    },
+    {
+      "start": 2199.839,
+      "end": 2202.72,
+      "text": "fast. That's fascinating that you're the"
+    },
+    {
+      "start": 2202,
+      "end": 2204.88,
+      "text": "opposite there."
+    },
+    {
+      "start": 2202.72,
+      "end": 2208.48,
+      "text": ">> You know, I thrive in context switching"
+    },
+    {
+      "start": 2204.88,
+      "end": 2210.64,
+      "text": "and making lots of little decisions. Um"
+    },
+    {
+      "start": 2208.48,
+      "end": 2212.16,
+      "text": "but you know sometimes I do want to just"
+    },
+    {
+      "start": 2210.64,
+      "end": 2214.16,
+      "text": "stay focused on like one thing and then"
+    },
+    {
+      "start": 2212.16,
+      "end": 2215.76,
+      "text": "ultra fast is just delightful because it"
+    },
+    {
+      "start": 2214.16,
+      "end": 2216.32,
+      "text": "just keeps you just right there in the"
+    },
+    {
+      "start": 2215.76,
+      "end": 2218.96,
+      "text": "flow."
+    },
+    {
+      "start": 2216.32,
+      "end": 2221.839,
+      "text": ">> The thing with ultra fast uh that you"
+    },
+    {
+      "start": 2218.96,
+      "end": 2224.079,
+      "text": "know we we it it works amazingly well"
+    },
+    {
+      "start": 2221.839,
+      "end": 2225.68,
+      "text": "when there's not that many tool calls"
+    },
+    {
+      "start": 2224.079,
+      "end": 2227.92,
+      "text": "involved or it's like a lot of"
+    },
+    {
+      "start": 2225.68,
+      "end": 2230.24,
+      "text": "generation of context. So for example,"
+    },
+    {
+      "start": 2227.92,
+      "end": 2233.04,
+      "text": "if you're trying to prototype um a"
+    },
+    {
+      "start": 2230.24,
+      "end": 2234.72,
+      "text": "website or a video game and you know you"
+    },
+    {
+      "start": 2233.04,
+      "end": 2238.64,
+      "text": "just need to it to write like a lot of"
+    },
+    {
+      "start": 2234.72,
+      "end": 2240.64,
+      "text": "code um then it will do it so so quickly"
+    },
+    {
+      "start": 2238.64,
+      "end": 2242.24,
+      "text": "right you know 10 times more quickly but"
+    },
+    {
+      "start": 2240.64,
+      "end": 2243.599,
+      "text": "if it's a lot of tool calls like the"
+    },
+    {
+      "start": 2242.24,
+      "end": 2245.2,
+      "text": "overhead is in like somewhere else in"
+    },
+    {
+      "start": 2243.599,
+      "end": 2247.119,
+      "text": "the network or you know somewhere else"
+    },
+    {
+      "start": 2245.2,
+      "end": 2250.64,
+      "text": "in the agent trajectory then you know"
+    },
+    {
+      "start": 2247.119,
+      "end": 2250.96,
+      "text": "you'll only feel like a 3x or 4x speed"
+    },
+    {
+      "start": 2250.64,
+      "end": 2251.359,
+      "text": "up."
+    },
+    {
+      "start": 2250.96,
+      "end": 2253.359,
+      "text": ">> Yeah."
+    },
+    {
+      "start": 2251.359,
+      "end": 2257.28,
+      "text": ">> Um and you'll not get that four like"
+    },
+    {
+      "start": 2253.359,
+      "end": 2259.44,
+      "text": "full 14x. So I I know OpenAI employees"
+    },
+    {
+      "start": 2257.28,
+      "end": 2261.599,
+      "text": "get unlimited tokens and I can imagine"
+    },
+    {
+      "start": 2259.44,
+      "end": 2264.48,
+      "text": "if I had unlimited tokens I would always"
+    },
+    {
+      "start": 2261.599,
+      "end": 2266.48,
+      "text": "set it to max thinking 5.6 solar"
+    },
+    {
+      "start": 2264.48,
+      "end": 2269.119,
+      "text": "whatever the latest model is it"
+    },
+    {
+      "start": 2266.48,
+      "end": 2271.119,
+      "text": ">> and I would think kind of similarly I"
+    },
+    {
+      "start": 2269.119,
+      "end": 2273.92,
+      "text": "would always want ultra fast on it's"
+    },
+    {
+      "start": 2271.119,
+      "end": 2275.52,
+      "text": "like when when cost isn't on my mind I'm"
+    },
+    {
+      "start": 2273.92,
+      "end": 2276.88,
+      "text": "like okay max it out."
+    },
+    {
+      "start": 2275.52,
+      "end": 2278.64,
+      "text": ">> Is that how it is internally?"
+    },
+    {
+      "start": 2276.88,
+      "end": 2280.64,
+      "text": ">> We don't we don't give ultra fast to"
+    },
+    {
+      "start": 2278.64,
+      "end": 2282.88,
+      "text": "everyone like we reserve a lot of our"
+    },
+    {
+      "start": 2280.64,
+      "end": 2283.52,
+      "text": "capacity for external users and"
+    },
+    {
+      "start": 2282.88,
+      "end": 2287.2,
+      "text": "customers."
+    },
+    {
+      "start": 2283.52,
+      "end": 2290.16,
+      "text": ">> Yeah. Um, so O OpenAI employees have the"
+    },
+    {
+      "start": 2287.2,
+      "end": 2292.32,
+      "text": "ability and the capacity to gobble up"
+    },
+    {
+      "start": 2290.16,
+      "end": 2294.64,
+      "text": "all of it, right? So gobble up like all"
+    },
+    {
+      "start": 2292.32,
+      "end": 2298.079,
+      "text": "of our production GPUs, all of ultra"
+    },
+    {
+      "start": 2294.64,
+      "end": 2299.839,
+      "text": "fast is like uh you know we would use"
+    },
+    {
+      "start": 2298.079,
+      "end": 2303.52,
+      "text": "all of it but you know we don't like we"
+    },
+    {
+      "start": 2299.839,
+      "end": 2306.24,
+      "text": "sort of um we restrict it in a way uh"
+    },
+    {
+      "start": 2303.52,
+      "end": 2308,
+      "text": "where you know like we we we look at you"
+    },
+    {
+      "start": 2306.24,
+      "end": 2309.839,
+      "text": "know how much is reasonable for us."
+    },
+    {
+      "start": 2308,
+      "end": 2311.28,
+      "text": "Yeah. So that you know we use it so that"
+    },
+    {
+      "start": 2309.839,
+      "end": 2313.28,
+      "text": "we understand the product as well so"
+    },
+    {
+      "start": 2311.28,
+      "end": 2314.72,
+      "text": "that we keep improving it so that we"
+    },
+    {
+      "start": 2313.28,
+      "end": 2317.52,
+      "text": "benefit from you know recursive"
+    },
+    {
+      "start": 2314.72,
+      "end": 2319.52,
+      "text": "self-improvement but um the the vast"
+    },
+    {
+      "start": 2317.52,
+      "end": 2322.66,
+      "text": "majority is like reserved for customers."
+    },
+    {
+      "start": 2319.52,
+      "end": 2323.359,
+      "text": ">> Okay. Yeah that's good. Thanks. Um uh"
+    },
+    {
+      "start": 2322.66,
+      "end": 2326.24,
+      "text": "[laughter]"
+    },
+    {
+      "start": 2323.359,
+      "end": 2328.4,
+      "text": "what latency sensitive use cases outside"
+    },
+    {
+      "start": 2326.24,
+      "end": 2330.64,
+      "text": "of open AI are you most excited about"
+    },
+    {
+      "start": 2328.4,
+      "end": 2331.92,
+      "text": "that gets unlocked by that kind of that"
+    },
+    {
+      "start": 2330.64,
+      "end": 2334.56,
+      "text": "kind of speed?"
+    },
+    {
+      "start": 2331.92,
+      "end": 2336.4,
+      "text": ">> It's interesting. It's just like really"
+    },
+    {
+      "start": 2334.56,
+      "end": 2339.599,
+      "text": "one one thing that I'm very excited"
+    },
+    {
+      "start": 2336.4,
+      "end": 2344.4,
+      "text": "about in general is um nontext"
+    },
+    {
+      "start": 2339.599,
+      "end": 2346.64,
+      "text": "interactions. So um can you can you like"
+    },
+    {
+      "start": 2344.4,
+      "end": 2348.88,
+      "text": "sort of operate on a shared canvas? Can"
+    },
+    {
+      "start": 2346.64,
+      "end": 2351.68,
+      "text": "you create things? Can you do can you"
+    },
+    {
+      "start": 2348.88,
+      "end": 2353.2,
+      "text": "generate you know ideas and different uh"
+    },
+    {
+      "start": 2351.68,
+      "end": 2354.88,
+      "text": "can you generate different images and"
+    },
+    {
+      "start": 2353.2,
+      "end": 2357.28,
+      "text": "then select one and like so like know"
+    },
+    {
+      "start": 2354.88,
+      "end": 2358.88,
+      "text": "choose your adventure uh and and and"
+    },
+    {
+      "start": 2357.28,
+      "end": 2362.32,
+      "text": "then you know have a very quick mockup"
+    },
+    {
+      "start": 2358.88,
+      "end": 2364,
+      "text": "of a prototype that then you can steer"
+    },
+    {
+      "start": 2362.32,
+      "end": 2365.44,
+      "text": "um you know like in real time either"
+    },
+    {
+      "start": 2364,
+      "end": 2367.04,
+      "text": "through voice or through text and then"
+    },
+    {
+      "start": 2365.44,
+      "end": 2369.599,
+      "text": "you sort of like just see it right"
+    },
+    {
+      "start": 2367.04,
+      "end": 2371.68,
+      "text": "there. Um it's like this very creative"
+    },
+    {
+      "start": 2369.599,
+      "end": 2375.839,
+      "text": "process which I think these speeds"
+    },
+    {
+      "start": 2371.68,
+      "end": 2377.28,
+      "text": "allow. um where you know like as as an"
+    },
+    {
+      "start": 2375.839,
+      "end": 2378.8,
+      "text": "engineer sometimes you know you're just"
+    },
+    {
+      "start": 2377.28,
+      "end": 2380.16,
+      "text": "like sort of like you sit back and"
+    },
+    {
+      "start": 2378.8,
+      "end": 2381.68,
+      "text": "you're like oh I need to design this"
+    },
+    {
+      "start": 2380.16,
+      "end": 2383.76,
+      "text": "whole system I need to think about it"
+    },
+    {
+      "start": 2381.68,
+      "end": 2385.599,
+      "text": "the trade-offs the requirements but like"
+    },
+    {
+      "start": 2383.76,
+      "end": 2387.52,
+      "text": "you know maybe you know you can just"
+    },
+    {
+      "start": 2385.599,
+      "end": 2390.96,
+      "text": "create it in one minute and see like how"
+    },
+    {
+      "start": 2387.52,
+      "end": 2392.56,
+      "text": "it actually does um and then sort of"
+    },
+    {
+      "start": 2390.96,
+      "end": 2394.24,
+      "text": "like be more like in the flow and like"
+    },
+    {
+      "start": 2392.56,
+      "end": 2395.44,
+      "text": "you know in it things better and I think"
+    },
+    {
+      "start": 2394.24,
+      "end": 2398,
+      "text": "these speeds a lot"
+    },
+    {
+      "start": 2395.44,
+      "end": 2400.16,
+      "text": ">> yeah and so I'm assuming the ultra fast"
+    },
+    {
+      "start": 2398,
+      "end": 2402,
+      "text": "price is going to be significantly"
+    },
+    {
+      "start": 2400.16,
+      "end": 2405.119,
+      "text": "higher than than kind of normal speeds"
+    },
+    {
+      "start": 2402,
+      "end": 2406.88,
+      "text": "do Do you think ultra fast speeds are"
+    },
+    {
+      "start": 2405.119,
+      "end": 2408.24,
+      "text": "going to become the standard or are they"
+    },
+    {
+      "start": 2406.88,
+      "end": 2409.28,
+      "text": "always going to have a premium price"
+    },
+    {
+      "start": 2408.24,
+      "end": 2411.92,
+      "text": "point?"
+    },
+    {
+      "start": 2409.28,
+      "end": 2414.4,
+      "text": ">> Um, that's interesting. So, I think the"
+    },
+    {
+      "start": 2411.92,
+      "end": 2416.32,
+      "text": "the the same way as technology usually"
+    },
+    {
+      "start": 2414.4,
+      "end": 2418.72,
+      "text": "goes, I think it will become like more"
+    },
+    {
+      "start": 2416.32,
+      "end": 2423.68,
+      "text": "broadly and you know broader and broader"
+    },
+    {
+      "start": 2418.72,
+      "end": 2426,
+      "text": "accessibility over time. Um, the speeds"
+    },
+    {
+      "start": 2423.68,
+      "end": 2427.76,
+      "text": "at which like agents get things done"
+    },
+    {
+      "start": 2426,
+      "end": 2429.2,
+      "text": "like you know will continue to improve"
+    },
+    {
+      "start": 2427.76,
+      "end": 2431.599,
+      "text": "like we're seeing massive improvements"
+    },
+    {
+      "start": 2429.2,
+      "end": 2433.119,
+      "text": "like month after month. Um this is not"
+    },
+    {
+      "start": 2431.599,
+      "end": 2436.16,
+      "text": "just the inference speed. This is also"
+    },
+    {
+      "start": 2433.119,
+      "end": 2437.76,
+      "text": "the just how token efficient the models"
+    },
+    {
+      "start": 2436.16,
+      "end": 2439.92,
+      "text": "are. Like soul is like significantly"
+    },
+    {
+      "start": 2437.76,
+      "end": 2441.359,
+      "text": "more token efficient than terra. Next"
+    },
+    {
+      "start": 2439.92,
+      "end": 2443.52,
+      "text": "model will be significantly more"
+    },
+    {
+      "start": 2441.359,
+      "end": 2446.32,
+      "text": "efficient uh token efficient than than"
+    },
+    {
+      "start": 2443.52,
+      "end": 2448.48,
+      "text": "soul as you might expect. And we always"
+    },
+    {
+      "start": 2446.32,
+      "end": 2451.44,
+      "text": "pushing on that. And so things just get"
+    },
+    {
+      "start": 2448.48,
+      "end": 2452.88,
+      "text": "faster over time. Inference hardware"
+    },
+    {
+      "start": 2451.44,
+      "end": 2454.8,
+      "text": "like you know everything you know just"
+    },
+    {
+      "start": 2452.88,
+      "end": 2457.28,
+      "text": "like we continue to uh innovate there"
+    },
+    {
+      "start": 2454.8,
+      "end": 2459.359,
+      "text": "and it gets faster. So I do think in you"
+    },
+    {
+      "start": 2457.28,
+      "end": 2461.68,
+      "text": "know maybe a year or two these speeds"
+    },
+    {
+      "start": 2459.359,
+      "end": 2463.52,
+      "text": "will become you know maybe if not the"
+    },
+    {
+      "start": 2461.68,
+      "end": 2465.599,
+      "text": "default like very close to the default"
+    },
+    {
+      "start": 2463.52,
+      "end": 2468.88,
+      "text": "but then I do also think you know you"
+    },
+    {
+      "start": 2465.599,
+      "end": 2470.88,
+      "text": "will always have like the one tier up um"
+    },
+    {
+      "start": 2468.88,
+      "end": 2473.119,
+      "text": "where you know you can always use more"
+    },
+    {
+      "start": 2470.88,
+      "end": 2475.44,
+      "text": "hardware you can always do different"
+    },
+    {
+      "start": 2473.119,
+      "end": 2477.92,
+      "text": "trade-offs that are like more costly um"
+    },
+    {
+      "start": 2475.44,
+      "end": 2478.88,
+      "text": "but that just kind of give you something"
+    },
+    {
+      "start": 2477.92,
+      "end": 2481.44,
+      "text": "something extra."
+    },
+    {
+      "start": 2478.88,
+      "end": 2483.92,
+      "text": ">> So TBO the the last question I usually"
+    },
+    {
+      "start": 2481.44,
+      "end": 2485.68,
+      "text": "like to end on uh is is for a broader"
+    },
+    {
+      "start": 2483.92,
+      "end": 2488.8,
+      "text": "audience. There are a lot of people out"
+    },
+    {
+      "start": 2485.68,
+      "end": 2490.96,
+      "text": "there who are quite nervous about AI,"
+    },
+    {
+      "start": 2488.8,
+      "end": 2494.4,
+      "text": "whether it's uh job automation,"
+    },
+    {
+      "start": 2490.96,
+      "end": 2496,
+      "text": "environmental impact, um or just kind of"
+    },
+    {
+      "start": 2494.4,
+      "end": 2498.079,
+      "text": "this this thing that's happening. It's"
+    },
+    {
+      "start": 2496,
+      "end": 2500.319,
+      "text": "and it feels quite foreign. What words"
+    },
+    {
+      "start": 2498.079,
+      "end": 2502.56,
+      "text": "of encouragement would you give to the"
+    },
+    {
+      "start": 2500.319,
+      "end": 2508.24,
+      "text": "the broader audience?"
+    },
+    {
+      "start": 2502.56,
+      "end": 2512.64,
+      "text": ">> Yeah. So we we we really build for the"
+    },
+    {
+      "start": 2508.24,
+      "end": 2515.359,
+      "text": "world with with Chhatri and we are very"
+    },
+    {
+      "start": 2512.64,
+      "end": 2517.44,
+      "text": "very much um"
+    },
+    {
+      "start": 2515.359,
+      "end": 2519.44,
+      "text": "investing in you know how efficient it"
+    },
+    {
+      "start": 2517.44,
+      "end": 2520.96,
+      "text": "is and you know this is directly aligned"
+    },
+    {
+      "start": 2519.44,
+      "end": 2523.2,
+      "text": "with like you know broad access and"
+    },
+    {
+      "start": 2520.96,
+      "end": 2525.44,
+      "text": "broad utility that we provide. So the"
+    },
+    {
+      "start": 2523.2,
+      "end": 2527.119,
+      "text": "cheaper it is you know to serve like you"
+    },
+    {
+      "start": 2525.44,
+      "end": 2529.52,
+      "text": "know the more the more you can do with"
+    },
+    {
+      "start": 2527.119,
+      "end": 2532.48,
+      "text": "it um the more you get out of it in your"
+    },
+    {
+      "start": 2529.52,
+      "end": 2534.88,
+      "text": "daily life and it has gotten very very"
+    },
+    {
+      "start": 2532.48,
+      "end": 2537.28,
+      "text": "efficient like if you look at uh you"
+    },
+    {
+      "start": 2534.88,
+      "end": 2539.76,
+      "text": "know Luna for example like it's it's a"
+    },
+    {
+      "start": 2537.28,
+      "end": 2541.52,
+      "text": "much smaller model it is u it is"
+    },
+    {
+      "start": 2539.76,
+      "end": 2543.599,
+      "text": "incredibly efficient but like if you"
+    },
+    {
+      "start": 2541.52,
+      "end": 2544.64,
+      "text": "rewind six six months ago it would have"
+    },
+    {
+      "start": 2543.599,
+      "end": 2544.96,
+      "text": "sat at the frontier."
+    },
+    {
+      "start": 2544.64,
+      "end": 2547.119,
+      "text": ">> Yeah."
+    },
+    {
+      "start": 2544.96,
+      "end": 2548.48,
+      "text": ">> Um and you look at the cost of Luna"
+    },
+    {
+      "start": 2547.119,
+      "end": 2548.96,
+      "text": "right it's like you know it's like it's"
+    },
+    {
+      "start": 2548.48,
+      "end": 2550.16,
+      "text": "it's"
+    },
+    {
+      "start": 2548.96,
+      "end": 2552.24,
+      "text": ">> it's crazy cheap."
+    },
+    {
+      "start": 2550.16,
+      "end": 2552.88,
+      "text": ">> It's it's um it's phenomenal. Right."
+    },
+    {
+      "start": 2552.24,
+      "end": 2553.92,
+      "text": "It's like a kind of"
+    },
+    {
+      "start": 2552.88,
+      "end": 2555.04,
+      "text": ">> You just did that thing with Reply."
+    },
+    {
+      "start": 2553.92,
+      "end": 2556.48,
+      "text": "You're giving it away for free now."
+    },
+    {
+      "start": 2555.04,
+      "end": 2560.16,
+      "text": ">> They're giving Yeah. They're It's just"
+    },
+    {
+      "start": 2556.48,
+      "end": 2562.319,
+      "text": "like on on on on um in this free mode,"
+    },
+    {
+      "start": 2560.16,
+      "end": 2565.28,
+      "text": "right? Um which is like wow. You know,"
+    },
+    {
+      "start": 2562.319,
+      "end": 2566.8,
+      "text": "it's like this access to incredible"
+    },
+    {
+      "start": 2565.28,
+      "end": 2569.839,
+      "text": "intelligence will become like"
+    },
+    {
+      "start": 2566.8,
+      "end": 2571.839,
+      "text": "ubiquitous. Um and it's only possible"
+    },
+    {
+      "start": 2569.839,
+      "end": 2573.359,
+      "text": "when you push, you know, you push the"
+    },
+    {
+      "start": 2571.839,
+      "end": 2574.64,
+      "text": "efficiency like you know like month"
+    },
+    {
+      "start": 2573.359,
+      "end": 2576.8,
+      "text": "after month after month, year after"
+    },
+    {
+      "start": 2574.64,
+      "end": 2578.72,
+      "text": "year. And so I think you know whatever"
+    },
+    {
+      "start": 2576.8,
+      "end": 2580.319,
+      "text": "was like you know is a frontier now is"
+    },
+    {
+      "start": 2578.72,
+      "end": 2582.319,
+      "text": "like you know will become like way way"
+    },
+    {
+      "start": 2580.319,
+      "end": 2585.839,
+      "text": "cheaper to run in six months. And so"
+    },
+    {
+      "start": 2582.319,
+      "end": 2587.44,
+      "text": "this is this is like my uh sort of you"
+    },
+    {
+      "start": 2585.839,
+      "end": 2589.52,
+      "text": "know this is how I would answer this"
+    },
+    {
+      "start": 2587.44,
+      "end": 2591.599,
+      "text": "question is just"
+    },
+    {
+      "start": 2589.52,
+      "end": 2593.359,
+      "text": "uh technology has a way to become like"
+    },
+    {
+      "start": 2591.599,
+      "end": 2595.2,
+      "text": "you know very very efficient over time."
+    },
+    {
+      "start": 2593.359,
+      "end": 2596.56,
+      "text": "Um and we're very focused on like you"
+    },
+    {
+      "start": 2595.2,
+      "end": 2598.48,
+      "text": "know very broad access and we're"
+    },
+    {
+      "start": 2596.56,
+      "end": 2600.64,
+      "text": "optimizing for you know the utility that"
+    },
+    {
+      "start": 2598.48,
+      "end": 2602.48,
+      "text": "you get out of it directly. How about"
+    },
+    {
+      "start": 2600.64,
+      "end": 2604.319,
+      "text": "for people who are apprehensive to even"
+    },
+    {
+      "start": 2602.48,
+      "end": 2606.319,
+      "text": "try AI for the first time? Like what"
+    },
+    {
+      "start": 2604.319,
+      "end": 2608.48,
+      "text": "what are you telling them and and how"
+    },
+    {
+      "start": 2606.319,
+      "end": 2611.68,
+      "text": "how can you paint them picture a vision"
+    },
+    {
+      "start": 2608.48,
+      "end": 2613.04,
+      "text": "of the future in which AI is is helping"
+    },
+    {
+      "start": 2611.68,
+      "end": 2615.76,
+      "text": "the world?"
+    },
+    {
+      "start": 2613.04,
+      "end": 2618.72,
+      "text": ">> Yes. Um I think it's you don't have to"
+    },
+    {
+      "start": 2615.76,
+      "end": 2621.119,
+      "text": "look very far like Judge PT helps um"
+    },
+    {
+      "start": 2618.72,
+      "end": 2624.16,
+      "text": "people in very personal and deep ways"
+    },
+    {
+      "start": 2621.119,
+      "end": 2626.64,
+      "text": "like a lot of um a lot of our users use"
+    },
+    {
+      "start": 2624.16,
+      "end": 2628.88,
+      "text": "it for help in writing but also like you"
+    },
+    {
+      "start": 2626.64,
+      "end": 2631.68,
+      "text": "know for personal advice or you know"
+    },
+    {
+      "start": 2628.88,
+      "end": 2634.48,
+      "text": "medical advice like we we launched um"
+    },
+    {
+      "start": 2631.68,
+      "end": 2637.04,
+      "text": "health and finance and you know I I I I"
+    },
+    {
+      "start": 2634.48,
+      "end": 2639.76,
+      "text": "use them super regularly and uh I I feel"
+    },
+    {
+      "start": 2637.04,
+      "end": 2641.2,
+      "text": "like I get like a lot of uh support that"
+    },
+    {
+      "start": 2639.76,
+      "end": 2643.359,
+      "text": "I otherwise like you know it would be"
+    },
+    {
+      "start": 2641.2,
+      "end": 2645.04,
+      "text": "hard for me to get and it allows me for"
+    },
+    {
+      "start": 2643.359,
+      "end": 2646.8,
+      "text": "example to be more informed when I go"
+    },
+    {
+      "start": 2645.04,
+      "end": 2649.28,
+      "text": "see my doctor. And so you don't you"
+    },
+    {
+      "start": 2646.8,
+      "end": 2650.88,
+      "text": "don't need to go very far um you know to"
+    },
+    {
+      "start": 2649.28,
+      "end": 2653.04,
+      "text": "kind of see the utility that it can"
+    },
+    {
+      "start": 2650.88,
+      "end": 2654.88,
+      "text": "provide. Just I think you know talking"
+    },
+    {
+      "start": 2653.04,
+      "end": 2657.04,
+      "text": "to others and then you know getting"
+    },
+    {
+      "start": 2654.88,
+      "end": 2658.64,
+      "text": "inspired by you know how others use it"
+    },
+    {
+      "start": 2657.04,
+      "end": 2662.88,
+      "text": "and benefit from it is like a great way"
+    },
+    {
+      "start": 2658.64,
+      "end": 2664.319,
+      "text": "to you know just maybe um like start"
+    },
+    {
+      "start": 2662.88,
+      "end": 2664.8,
+      "text": "considering how you could benefit from"
+    },
+    {
+      "start": 2664.319,
+      "end": 2667.04,
+      "text": "it."
+    },
+    {
+      "start": 2664.8,
+      "end": 2670,
+      "text": ">> Well Tibo, thank you so much. Thank you"
+    },
+    {
+      "start": 2667.04,
+      "end": 2670,
+      "text": "appreciate your time."
+    }
+  ],
+  "chapters": [
+    {
+      "start": 0,
+      "end": 45,
+      "title": "Intro"
+    },
+    {
+      "start": 45,
+      "end": 262,
+      "title": "Lessons from Google & DeepMind"
+    },
+    {
+      "start": 262,
+      "end": 443,
+      "title": "Building OpenAI’s Culture"
+    },
+    {
+      "start": 443,
+      "end": 678,
+      "title": "The Future of AI Agents"
+    },
+    {
+      "start": 678,
+      "end": 867,
+      "title": "How AI Changes Developer Workflows"
+    },
+    {
+      "start": 867,
+      "end": 1020,
+      "title": "ChatGPT & Codex Merging"
+    },
+    {
+      "start": 1020,
+      "end": 1225,
+      "title": "The Future of Human-AI Interaction"
+    },
+    {
+      "start": 1225,
+      "end": 1417,
+      "title": "OpenAI vs. Anthropic"
+    },
+    {
+      "start": 1417,
+      "end": 1601,
+      "title": "Why OpenAI Keeps Resetting Limits"
+    },
+    {
+      "start": 1601,
+      "end": 1825,
+      "title": "AI Efficiency & Compute"
+    },
+    {
+      "start": 1825,
+      "end": 1920,
+      "title": "Recursive Self-Improvement"
+    },
+    {
+      "start": 1920,
+      "end": 2053,
+      "title": "Pausing Frontier AI Training"
+    },
+    {
+      "start": 2053,
+      "end": 2400,
+      "title": "What Ultra Fast Unlocks"
+    },
+    {
+      "start": 2400,
+      "end": 2479,
+      "title": "Will Ultra Fast Become the Default?"
+    },
+    {
+      "start": 2479,
+      "end": 2600,
+      "title": "Reassuring People About AI"
+    },
+    {
+      "start": 2600,
+      "end": 2668,
+      "title": "Why Everyone Should Try AI"
+    }
+  ]
+}
