@@ -1,0 +1,451 @@
+[
+  {
+    "chapterTitle": "Intro",
+    "chapterIndex": 0,
+    "repStart": 0.08,
+    "prose": "{\"topic\": \"Discussion of Luna's physical button and strategic focus on unique capabilities and acceleration\",\"key_points\": [\"The speaker emphasizes the ability to press a button whenever it feels right without excessive comparison to competitors.\",\"Luna is highlighted as having phenomenal cost efficiency with technology becoming increasingly efficient over time.\",\"The company focuses on broad access while optimizing for direct utility, aiming to make high speeds close to default within a year or two.\",\"A physical button has been introduced and is described as very cool by the interviewer.\",\"Both speakers express excitement about the conversation and the new feature.\",\"\",\"entities\\\": [\"],\"entities\": [\"Luna\", \"Deris\", \"Tibo\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "Discussion of Luna's physical button and strategic focus on unique capabilities and acceleration",
+        "key_points": [
+          "The speaker emphasizes the ability to press a button whenever it feels right without excessive comparison to competitors.",
+          "Luna is highlighted as having phenomenal cost efficiency with technology becoming increasingly efficient over time.",
+          "The company focuses on broad access while optimizing for direct utility, aiming to make high speeds close to default within a year or two.",
+          "A physical button has been introduced and is described as very cool by the interviewer.",
+          "Both speakers express excitement about the conversation and the new feature.",
+          "",
+          "entities\": ["
+        ],
+        "entities": [
+          "Luna",
+          "Deris",
+          "Tibo"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "Lessons from Google & DeepMind",
+    "chapterIndex": 1,
+    "repStart": 46.079,
+    "prose": "{\"topic\": \"Lessons from Google DeepMind regarding LM Chat and organizational culture compared to OpenAI\", \"key_points\": [\"The speaker worked on infrastructure and products at DeepMind before ChatGPT, where they helped develop an internal language model chat tool called LM Chat.\", \"DeepMind was blocked from shipping disruptive products by Google, whereas OpenAI fosters a collaborative culture that empowers teams to ideate, co-design, and ship quickly with minimal friction.\", \"The speaker learned to balance the empowering \\\"bottoms up\\\" culture of OpenAI with a focus on product quality, simplicity, and overall coherence to avoid creating a disorganized mess.\", \"Key values carried over include delight, performance, efficiency, and simplicity, exemplified by the high quality of the ChatGPT iOS app.\"], \"entities\": [\"Google\", \"DeepMind\", \"LM Chat\", \"ChatGPT\", \"OpenAI\", \"iOS\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "Lessons from Google DeepMind regarding LM Chat and organizational culture compared to OpenAI",
+        "key_points": [
+          "The speaker worked on infrastructure and products at DeepMind before ChatGPT, where they helped develop an internal language model chat tool called LM Chat.",
+          "DeepMind was blocked from shipping disruptive products by Google, whereas OpenAI fosters a collaborative culture that empowers teams to ideate, co-design, and ship quickly with minimal friction.",
+          "The speaker learned to balance the empowering \"bottoms up\" culture of OpenAI with a focus on product quality, simplicity, and overall coherence to avoid creating a disorganized mess.",
+          "Key values carried over include delight, performance, efficiency, and simplicity, exemplified by the high quality of the ChatGPT iOS app."
+        ],
+        "entities": [
+          "Google",
+          "DeepMind",
+          "LM Chat",
+          "ChatGPT",
+          "OpenAI",
+          "iOS"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "Building OpenAI’s Culture",
+    "chapterIndex": 2,
+    "repStart": 262,
+    "prose": "{\"topic\": \"OpenAI's culture of rapid iteration, self-disruption, and forward-looking innovation\", \"key_points\": [\"Founders should cultivate conviction and iterate quickly based on user feedback while remaining willing to disrupt their own established products.\", \"Companies must identify the right moments to invest in new research ideas, even if it requires reallocating resources from main revenue streams.\", \"As companies mature with cash cows, maintaining a culture of shipping and self-disruption becomes more difficult but remains essential for long-term success.\", \"OpenAI does not rely solely on benchmarks to discover model capabilities, instead experimenting directly to uncover new benefits like advanced voice interaction and efficient dictation.\"], \"entities\": [\"OpenAI\", \"Google\", \"voice models\", \"dictation\", \"benchmarks\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "OpenAI's culture of rapid iteration, self-disruption, and forward-looking innovation",
+        "key_points": [
+          "Founders should cultivate conviction and iterate quickly based on user feedback while remaining willing to disrupt their own established products.",
+          "Companies must identify the right moments to invest in new research ideas, even if it requires reallocating resources from main revenue streams.",
+          "As companies mature with cash cows, maintaining a culture of shipping and self-disruption becomes more difficult but remains essential for long-term success.",
+          "OpenAI does not rely solely on benchmarks to discover model capabilities, instead experimenting directly to uncover new benefits like advanced voice interaction and efficient dictation."
+        ],
+        "entities": [
+          "OpenAI",
+          "Google",
+          "voice models",
+          "dictation",
+          "benchmarks"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "The Future of AI Agents",
+    "chapterIndex": 3,
+    "repStart": 443.28,
+    "prose": "{\"topic\": \"Evolution of AI coding agents beyond laptop constraints\", \"key_points\": [\"Current coding agents suffer from clunky interactions, unmanageable skill files, and broken memory when handling sub-agents.\", \"Future models require access to cloud resources rather than being limited by the hardware and human cognitive constraints of a single laptop.\", \"Advanced token speeds like Ultrafast (10-14x faster) will shift bottlenecks from CPU to network tool overhead, enabling more concurrent tasks.\", \"Workflow optimization may shift from managing 10-15 parallel agents due to context switching costs to running fewer agents simultaneously for better efficiency.\"], \"entities\": [\"Codeex\", \"Ultrafast\", \"CPU\", \"token speeds\", \"sub agents\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "Evolution of AI coding agents beyond laptop constraints",
+        "key_points": [
+          "Current coding agents suffer from clunky interactions, unmanageable skill files, and broken memory when handling sub-agents.",
+          "Future models require access to cloud resources rather than being limited by the hardware and human cognitive constraints of a single laptop.",
+          "Advanced token speeds like Ultrafast (10-14x faster) will shift bottlenecks from CPU to network tool overhead, enabling more concurrent tasks.",
+          "Workflow optimization may shift from managing 10-15 parallel agents due to context switching costs to running fewer agents simultaneously for better efficiency."
+        ],
+        "entities": [
+          "Codeex",
+          "Ultrafast",
+          "CPU",
+          "token speeds",
+          "sub agents"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "The Future of AI Agents",
+    "chapterIndex": 3,
+    "repStart": 443.28,
+    "prose": "{\"topic\": \"The evolving workflow of solo developers regarding attention management\",\"key_points\": [\"The transcript discusses how the workflow of a solo developer changes over time.\",\"Managing attention is identified as a key factor in this changing workflow.\",\"No specific tools, numbers, or additional names are mentioned in this excerpt.\",\"The excerpt focuses on the future outlook for AI agents and developer productivity.\",\"\"],\"entities\": []}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "The evolving workflow of solo developers regarding attention management",
+        "key_points": [
+          "The transcript discusses how the workflow of a solo developer changes over time.",
+          "Managing attention is identified as a key factor in this changing workflow.",
+          "No specific tools, numbers, or additional names are mentioned in this excerpt.",
+          "The excerpt focuses on the future outlook for AI agents and developer productivity.",
+          ""
+        ],
+        "entities": []
+      }
+    }
+  },
+  {
+    "chapterTitle": "How AI Changes Developer Workflows",
+    "chapterIndex": 4,
+    "repStart": 681.76,
+    "prose": "{\"topic\": \"AI's impact on developer workflows, attention management, and automation\", \"key_points\": [\"The goal is to build technology that adapts to human multitasking abilities and manages user attention effectively.\", \"Ultra-fast AI speeds combined with voice interfaces allow developers to stay in flow, ideate, and build prototypes in real-time.\", \"Agentic coding techniques like Loops and graphs help solo developers manage their workflow without needing to adapt to complex systems.\", \"Developers are pursuing two main categories: building personalized AGIs that proactively assist with research or technical problems, and creating fully automated intelligent systems for complex processes.\", \"Examples of full automation include automatically optimizing production logs, patching regressions, and reducing vulnerability windows in cybersecurity without human intervention.\"], \"entities\": [\"Loops\", \"graphs\", \"AGI\", \"production logs\", \"cyber security\", \"scanner\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "AI's impact on developer workflows, attention management, and automation",
+        "key_points": [
+          "The goal is to build technology that adapts to human multitasking abilities and manages user attention effectively.",
+          "Ultra-fast AI speeds combined with voice interfaces allow developers to stay in flow, ideate, and build prototypes in real-time.",
+          "Agentic coding techniques like Loops and graphs help solo developers manage their workflow without needing to adapt to complex systems.",
+          "Developers are pursuing two main categories: building personalized AGIs that proactively assist with research or technical problems, and creating fully automated intelligent systems for complex processes.",
+          "Examples of full automation include automatically optimizing production logs, patching regressions, and reducing vulnerability windows in cybersecurity without human intervention."
+        ],
+        "entities": [
+          "Loops",
+          "graphs",
+          "AGI",
+          "production logs",
+          "cyber security",
+          "scanner"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "ChatGPT & Codex Merging",
+    "chapterIndex": 5,
+    "repStart": 867.839,
+    "prose": "{\"topic\": \"The strategic merging of ChatGPT and Codex into a unified personal super capable agent\", \"key_points\": [\"The merger of ChatGPT and Codex is driven by the future need for a single, highly multimodal, voice-first, and efficient technology stack.\", \"This unified agent adapts its interface to individual user needs rather than forcing users to choose between technical or non-technical modes.\", \"The system will eventually evolve into a singular personal AGI that tailors itself uniquely to each person's specific tasks, tools, and ideas.\"], \"entities\": [\"ChatGPT\", \"Codex\", \"AGI\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "The strategic merging of ChatGPT and Codex into a unified personal super capable agent",
+        "key_points": [
+          "The merger of ChatGPT and Codex is driven by the future need for a single, highly multimodal, voice-first, and efficient technology stack.",
+          "This unified agent adapts its interface to individual user needs rather than forcing users to choose between technical or non-technical modes.",
+          "The system will eventually evolve into a singular personal AGI that tailors itself uniquely to each person's specific tasks, tools, and ideas."
+        ],
+        "entities": [
+          "ChatGPT",
+          "Codex",
+          "AGI"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "The Future of Human-AI Interaction",
+    "chapterIndex": 6,
+    "repStart": 1020.079,
+    "prose": "{\"topic\": \"The future of human-AI interaction focusing on natural language, emotional nuance, and non-verbal communication\", \"key_points\": [\"Large language models succeed because they utilize natural language, which is a deeply human concept similar to reading personal letters.\", \"Future AI technology aims to be a natural extension of human behavior by accurately deciphering emotion, nuance, and tone without misunderstanding.\", \"The future interaction will include non-verbal cues such as facial expressions and hand gestures sensed through vision in addition to text.\", \"Ambient and voice-based interfaces are becoming the preferred path because they offer a more natural experience than typing on small screens.\", \"Users consistently choose communication methods that feel easier and more aligned with their existing habits.\"], \"entities\": [\"large language models\", \"LGBT\", \"whiteboard\", \"chat voice\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "The future of human-AI interaction focusing on natural language, emotional nuance, and non-verbal communication",
+        "key_points": [
+          "Large language models succeed because they utilize natural language, which is a deeply human concept similar to reading personal letters.",
+          "Future AI technology aims to be a natural extension of human behavior by accurately deciphering emotion, nuance, and tone without misunderstanding.",
+          "The future interaction will include non-verbal cues such as facial expressions and hand gestures sensed through vision in addition to text.",
+          "Ambient and voice-based interfaces are becoming the preferred path because they offer a more natural experience than typing on small screens.",
+          "Users consistently choose communication methods that feel easier and more aligned with their existing habits."
+        ],
+        "entities": [
+          "large language models",
+          "LGBT",
+          "whiteboard",
+          "chat voice"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "OpenAI vs. Anthropic",
+    "chapterIndex": 7,
+    "repStart": 1225.039,
+    "prose": "{\"topic\": \"OpenAI CEO discussing Codeex growth, market competition with Anthropic, and company values\",\"key_points\": [\"OpenAI recently merged Codeex and ChatBt to distribute powerful AI technology to a wide range of users including product managers, designers, and marketers.\",\"The speaker emphasizes that OpenAI focuses on building highly efficient models while prioritizing community building and transparency over direct competition analysis.\",\"Unlike some competitors who prioritize internal acceleration, OpenAI derives energy from its mission to make AI safer and easier for everyone to use.\",\"The company actively incorporates community ideas into their development process, creating a grounded and fun environment that drives growth.\",\"Both companies aim to accelerate technology adoption globally, but OpenAI highlights its unique approach of caring about the world's impact.\",\"The transcript notes Anthropic previously dominated the market before recent shifts in industry dynamics occurred.\"],\"entities\": [\"Codeex\", \"Anthropic\", \"OpenAI\", \"ChatBt\", \"20 million\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "OpenAI CEO discussing Codeex growth, market competition with Anthropic, and company values",
+        "key_points": [
+          "OpenAI recently merged Codeex and ChatBt to distribute powerful AI technology to a wide range of users including product managers, designers, and marketers.",
+          "The speaker emphasizes that OpenAI focuses on building highly efficient models while prioritizing community building and transparency over direct competition analysis.",
+          "Unlike some competitors who prioritize internal acceleration, OpenAI derives energy from its mission to make AI safer and easier for everyone to use.",
+          "The company actively incorporates community ideas into their development process, creating a grounded and fun environment that drives growth.",
+          "Both companies aim to accelerate technology adoption globally, but OpenAI highlights its unique approach of caring about the world's impact.",
+          "The transcript notes Anthropic previously dominated the market before recent shifts in industry dynamics occurred."
+        ],
+        "entities": [
+          "Codeex",
+          "Anthropic",
+          "OpenAI",
+          "ChatBt",
+          "20 million"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "Why OpenAI Keeps Resetting Limits",
+    "chapterIndex": 8,
+    "repStart": 1417.2,
+    "prose": "{\"topic\": \"OpenAI's practice of resetting usage limits for users when the service encounters issues or during celebrations\",\"key_points\": [\"OpenAI initially implemented reset buttons as a goodwill gesture to compensate users when the product broke due to misconfiguration or iteration.\",\"The decision was made without formal partnership with marketing or finance, allowing engineers to press the button whenever it felt appropriate.\",\"This approach has built significant community goodwill and contributed to growth by treating user frustration seriously rather than just offering lip service.\",\"Beyond troubleshooting, resets are also used to celebrate new feature launches and encourage users to explore capabilities like Ultra.\",\"The physical reset button mentioned is described as a cool feature that can be demonstrated later in the conversation.\"],\"entities\": [\"OpenAI\", \"codeex\", \"Amazon\", \"Ultra\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "OpenAI's practice of resetting usage limits for users when the service encounters issues or during celebrations",
+        "key_points": [
+          "OpenAI initially implemented reset buttons as a goodwill gesture to compensate users when the product broke due to misconfiguration or iteration.",
+          "The decision was made without formal partnership with marketing or finance, allowing engineers to press the button whenever it felt appropriate.",
+          "This approach has built significant community goodwill and contributed to growth by treating user frustration seriously rather than just offering lip service.",
+          "Beyond troubleshooting, resets are also used to celebrate new feature launches and encourage users to explore capabilities like Ultra.",
+          "The physical reset button mentioned is described as a cool feature that can be demonstrated later in the conversation."
+        ],
+        "entities": [
+          "OpenAI",
+          "codeex",
+          "Amazon",
+          "Ultra"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "AI Efficiency & Compute",
+    "chapterIndex": 9,
+    "repStart": 1602.96,
+    "prose": "{\"topic\": \"AI efficiency strategies, compute capacity planning, and self-improvement at Soul/Luna\", \"key_points\": [\"Significant compute capacity planning is required to handle system resets and optimize efficiency.\", \"Soul recently optimized Luna efficiency by dropping its price by 80%, with a similar drop for Terra.\", \"Efficiency gains result from both algorithmic improvements and strategic compute planning done two years in advance.\", \"The company uses advanced frontier models to quickly re-engineer their stack for significant speed and performance gains.\", \"Inference speeds have increased by roughly 60% compared to three months ago through optimized engineering.\", \"All efficiency and cost gains are shared with customers rather than being retained as internal profit.\"], \"entities\": [\"Soul\", \"Luna\", \"Terra\", \"OpenAI\", \"ultraast\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "AI efficiency strategies, compute capacity planning, and self-improvement at Soul/Luna",
+        "key_points": [
+          "Significant compute capacity planning is required to handle system resets and optimize efficiency.",
+          "Soul recently optimized Luna efficiency by dropping its price by 80%, with a similar drop for Terra.",
+          "Efficiency gains result from both algorithmic improvements and strategic compute planning done two years in advance.",
+          "The company uses advanced frontier models to quickly re-engineer their stack for significant speed and performance gains.",
+          "Inference speeds have increased by roughly 60% compared to three months ago through optimized engineering.",
+          "All efficiency and cost gains are shared with customers rather than being retained as internal profit."
+        ],
+        "entities": [
+          "Soul",
+          "Luna",
+          "Terra",
+          "OpenAI",
+          "ultraast"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "Recursive Self-Improvement",
+    "chapterIndex": 10,
+    "repStart": 1825.6,
+    "prose": "{\"topic\": \"Discussion on recursive self-improvement in AI model development and infrastructure\", \"key_points\": [\"The speaker identifies early signs of recursive self-improvement where models optimize the training and running processes of subsequent models.\", \"Current success is observed in using models to develop critical infrastructure components like inference stacks, CUDA kernels, and product interactions rather than just building new models.\", \"Cloud agents represent a potential form of recursive self-improvement by increasing productivity and utility through better system integration.\", \"The team views the entire ecosystem as one big system where improvements in infrastructure are fed back into the model development cycle.\"], \"entities\": [\"recursive self-improvement\", \"Luna\", \"CUDA kernels\", \"inference stack\", \"cloud agents\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "Discussion on recursive self-improvement in AI model development and infrastructure",
+        "key_points": [
+          "The speaker identifies early signs of recursive self-improvement where models optimize the training and running processes of subsequent models.",
+          "Current success is observed in using models to develop critical infrastructure components like inference stacks, CUDA kernels, and product interactions rather than just building new models.",
+          "Cloud agents represent a potential form of recursive self-improvement by increasing productivity and utility through better system integration.",
+          "The team views the entire ecosystem as one big system where improvements in infrastructure are fed back into the model development cycle."
+        ],
+        "entities": [
+          "recursive self-improvement",
+          "Luna",
+          "CUDA kernels",
+          "inference stack",
+          "cloud agents"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "Pausing Frontier AI Training",
+    "chapterIndex": 11,
+    "repStart": 1920.48,
+    "prose": "{\"topic\": \"OpenAI's decision to pause frontier AI training for safety and alignment\", \"key_points\": [\"OpenAI paused its absolute frontier RL training to allow teams to understand and harden all parts of the system.\", \"The pause was a necessary step to ensure full command before restarting training, reflecting a commitment to alignment and safety.\", \"Decisions on unpausing are made by the safety team through an ongoing discovery process rather than a fixed set goal.\", \"OpenAI has not historically been able to make such critical decisions efficiently without this period of review.\"], \"entities\": [\"OpenAI\", \"Sam Alman\", \"RL\", \"Hugging Face\", \"safety team\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "OpenAI's decision to pause frontier AI training for safety and alignment",
+        "key_points": [
+          "OpenAI paused its absolute frontier RL training to allow teams to understand and harden all parts of the system.",
+          "The pause was a necessary step to ensure full command before restarting training, reflecting a commitment to alignment and safety.",
+          "Decisions on unpausing are made by the safety team through an ongoing discovery process rather than a fixed set goal.",
+          "OpenAI has not historically been able to make such critical decisions efficiently without this period of review."
+        ],
+        "entities": [
+          "OpenAI",
+          "Sam Alman",
+          "RL",
+          "Hugging Face",
+          "safety team"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "What Ultra Fast Unlocks",
+    "chapterIndex": 12,
+    "repStart": 2053.679,
+    "prose": "{\"topic\": \"Ultra Fast mode use cases and performance characteristics in high-stakes and creative scenarios\", \"key_points\": [\"Ultra Fast mode is primarily utilized during critical outages when incident commanders need immediate responses where every second counts.\", \"Teams working on potentially critical projects often request Ultra Fast to accelerate decision-making, such as determining if a new idea fits the dev day schedule.\", \"Users with ADHD who frequently context switch benefit from Ultra Fast by maintaining flow and reducing the cognitive load of switching tasks.\", \"Ultra Fast provides approximately 10x speedup for heavy code generation like prototyping websites or games but only yields 3-4x gains when many tool calls are involved due to network overhead.\", \"Internal OpenAI employees have unlimited tokens and can set models to max thinking, yet Ultra Fast is reserved for external customers rather than being available to all staff.\"], \"entities\": [\"Ultra Fast\", \"OpenAI\", \"ADHD\", \"dev day\", \"max thinking 5.6 solar\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "Ultra Fast mode use cases and performance characteristics in high-stakes and creative scenarios",
+        "key_points": [
+          "Ultra Fast mode is primarily utilized during critical outages when incident commanders need immediate responses where every second counts.",
+          "Teams working on potentially critical projects often request Ultra Fast to accelerate decision-making, such as determining if a new idea fits the dev day schedule.",
+          "Users with ADHD who frequently context switch benefit from Ultra Fast by maintaining flow and reducing the cognitive load of switching tasks.",
+          "Ultra Fast provides approximately 10x speedup for heavy code generation like prototyping websites or games but only yields 3-4x gains when many tool calls are involved due to network overhead.",
+          "Internal OpenAI employees have unlimited tokens and can set models to max thinking, yet Ultra Fast is reserved for external customers rather than being available to all staff."
+        ],
+        "entities": [
+          "Ultra Fast",
+          "OpenAI",
+          "ADHD",
+          "dev day",
+          "max thinking 5.6 solar"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "What Ultra Fast Unlocks",
+    "chapterIndex": 12,
+    "repStart": 2053.679,
+    "prose": "{\"topic\": \"OpenAI's Ultra Fast model capabilities and future use cases\", \"key_points\": [\"OpenAI restricts the majority of their production GPU resources for Ultra Fast to ensure reasonable usage while reserving most capacity for customers.\", \"The speaker expresses excitement about non-text interactions that allow users to create, generate ideas, and select images in a shared canvas environment.\", \"This speed enables real-time prototyping where engineers can see mockups instantly through voice or text commands to steer the creative process.\", \"The rapid generation capabilities allow users to test system designs and trade-offs within minutes rather than spending hours on theoretical planning.\"], \"entities\": [\"OpenAI\", \"Ultra Fast\", \"production GPUs\", \"non-text interactions\", \"shared canvas\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "OpenAI's Ultra Fast model capabilities and future use cases",
+        "key_points": [
+          "OpenAI restricts the majority of their production GPU resources for Ultra Fast to ensure reasonable usage while reserving most capacity for customers.",
+          "The speaker expresses excitement about non-text interactions that allow users to create, generate ideas, and select images in a shared canvas environment.",
+          "This speed enables real-time prototyping where engineers can see mockups instantly through voice or text commands to steer the creative process.",
+          "The rapid generation capabilities allow users to test system designs and trade-offs within minutes rather than spending hours on theoretical planning."
+        ],
+        "entities": [
+          "OpenAI",
+          "Ultra Fast",
+          "production GPUs",
+          "non-text interactions",
+          "shared canvas"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "Will Ultra Fast Become the Default?",
+    "chapterIndex": 13,
+    "repStart": 2400.16,
+    "prose": "{\"topic\": \"Future accessibility and performance trends of ultra-fast AI speeds\", \"key_points\": [\"Ultra-fast speeds are expected to become broadly accessible over time similar to historical technology adoption.\", \"Performance improvements continue monthly through better inference speed and increased token efficiency in models.\", \"Specific comparisons show Soul is significantly more token efficient than Terra, with future models expected to surpass it.\", \"While ultra-fast speeds may approach default status within a year or two, a premium tier will always exist for users requiring higher hardware resources.\", \"Inference hardware innovation continues to drive overall speed improvements across the industry.\"], \"entities\": [\"Soul\", \"Terra\", \"inference speed\", \"token efficient\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "Future accessibility and performance trends of ultra-fast AI speeds",
+        "key_points": [
+          "Ultra-fast speeds are expected to become broadly accessible over time similar to historical technology adoption.",
+          "Performance improvements continue monthly through better inference speed and increased token efficiency in models.",
+          "Specific comparisons show Soul is significantly more token efficient than Terra, with future models expected to surpass it.",
+          "While ultra-fast speeds may approach default status within a year or two, a premium tier will always exist for users requiring higher hardware resources.",
+          "Inference hardware innovation continues to drive overall speed improvements across the industry."
+        ],
+        "entities": [
+          "Soul",
+          "Terra",
+          "inference speed",
+          "token efficient"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "Reassuring People About AI",
+    "chapterIndex": 14,
+    "repStart": 2481.44,
+    "prose": "{\"topic\": \"Reassuring the broader audience about AI efficiency and accessibility through Chhatri's investments in models like Luna.\", \"key_points\": [\"The speaker emphasizes building with Chhatri to ensure broad access and utility by making technology cheaper and more efficient.\", \"Luna is cited as an example of a smaller, incredibly efficient model that was once at the frontier but has become significantly cheaper to run.\", \"The speaker notes that giving away models like Reply for free demonstrates how ubiquitous access to incredible intelligence will become over time.\", \"Continuous optimization month after month ensures that current frontier technologies will become much cheaper to operate in the near future.\", \"The core message is that technology naturally becomes more efficient over time, directly benefiting daily life through lower costs and higher utility.\"], \"entities\": [\"Chhatri\", \"Luna\", \"Reply\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "Reassuring the broader audience about AI efficiency and accessibility through Chhatri's investments in models like Luna.",
+        "key_points": [
+          "The speaker emphasizes building with Chhatri to ensure broad access and utility by making technology cheaper and more efficient.",
+          "Luna is cited as an example of a smaller, incredibly efficient model that was once at the frontier but has become significantly cheaper to run.",
+          "The speaker notes that giving away models like Reply for free demonstrates how ubiquitous access to incredible intelligence will become over time.",
+          "Continuous optimization month after month ensures that current frontier technologies will become much cheaper to operate in the near future.",
+          "The core message is that technology naturally becomes more efficient over time, directly benefiting daily life through lower costs and higher utility."
+        ],
+        "entities": [
+          "Chhatri",
+          "Luna",
+          "Reply"
+        ]
+      }
+    }
+  },
+  {
+    "chapterTitle": "Why Everyone Should Try AI",
+    "chapterIndex": 15,
+    "repStart": 2600.64,
+    "prose": "{\"topic\": \"Overcoming apprehension about AI through real-world utility examples\", \"key_points\": [\"The speaker suggests that people can see the practical benefits of AI by looking at existing tools like Judge.me.\", \"Users currently employ these AI assistants for personal advice, medical guidance, and writing assistance.\", \"The speaker personally uses health and finance features to gain information before visiting doctors.\", \"Observing how others benefit from AI is presented as an effective way to inspire individuals to try it themselves.\"], \"entities\": [\"Judge.me\", \"health\", \"finance\", \"Tibo\"]}",
+    "parsed": {
+      "ok": true,
+      "value": {
+        "topic": "Overcoming apprehension about AI through real-world utility examples",
+        "key_points": [
+          "The speaker suggests that people can see the practical benefits of AI by looking at existing tools like Judge.me.",
+          "Users currently employ these AI assistants for personal advice, medical guidance, and writing assistance.",
+          "The speaker personally uses health and finance features to gain information before visiting doctors.",
+          "Observing how others benefit from AI is presented as an effective way to inspire individuals to try it themselves."
+        ],
+        "entities": [
+          "Judge.me",
+          "health",
+          "finance",
+          "Tibo"
+        ]
+      }
+    }
+  }
+]

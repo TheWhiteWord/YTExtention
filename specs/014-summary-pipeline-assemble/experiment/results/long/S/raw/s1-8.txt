@@ -1,0 +1,8 @@
+- **TOPIC:** OpenAI CEO Sam Altman discusses Codeex's growth, the OpenAI vs. Anthropic market dynamic, and company values.
+- **KEY POINTS:**
+  - Codeex recently reached 20 million users following a vertical surge in adoption.
+  - OpenAI focuses on building highly efficient models while prioritizing accessibility for diverse roles like product managers and designers.
+  - The company merged Codeex with Chatbot UI to distribute powerful technology safely to a broader audience.
+  - Sam Altman emphasizes that OpenAI cares deeply about the world and accelerating AI adoption for everyone rather than focusing heavily on competitors.
+  - Anthropic was previously perceived as dominating the market before recent shifts in industry perception occurred.
+  - OpenAI differentiates itself through community transparency, high energy from user feedback, and a mission-driven approach to technology development.

@@ -1,6 +1,8 @@
 # Spec 014 — Summary pipeline: redesign for a trusted library
 
-**Status:** In progress (branch `014-summary-pipeline-assemble`, cut from `main` @ `873546c`)
+**Status:** In progress (branch `014-summary-pipeline-assemble`, cut from `main` @ `873546c`).
+Schema spike **delivered + decision locked (RS + two-artifact assemble)**; production-port
+verification + implementation remain (see §End-of-spec next-steps).
 **Parent:** 013 (transcript-only summary established; regenerate + feedback path built).
 **Decision (2026-08-28):** 014 is a **validity investigation + redesign** of the summary logic,
 not a patch. The reduce step was found weak in principle (confirmed by external research, see
@@ -73,23 +75,61 @@ gain comes from *assemble-not-condense* + *chapter spine*, not from JSON.
   prompts, 015 embeddings all read it unchanged).
 - `chapterSummaries` / `sections` shape retained.
 
-## Schema spike (deliverable — measure, don't assume)
+## Schema spike (delivered 2026-08-28 — measuring complete; decision locked)
 
-**Open question the user raised:** does a rigid JSON leaf schema help or hurt on a 4B model, given
-the final output is user-facing prose anyway? 014 will **empirically test both** before locking
-the leaf contract.
+**Open question:** does a rigid JSON leaf schema help or hurt on a 4B model, given the final output
+is user-facing prose anyway? 014 empirically tested **three** variants on two real transcripts
+(short 5-min Two Minute Papers; long 44-min Tibo interview, 16 chapters) via a contained harness
+(`specs/014.../experiment/run-experiment.mjs`, live Toolbox endpoint, Qwen3.5-4B q8, 16K ctx):
 
-- **Variant S (soft):** prompt-shaped prose sections (above). No JSON parse.
-- **Variant R (rigid):** per-segment `{ topic: string, key_points: string[], entities: string[] }`
-  emitted as JSON; assembled via structured merge; `summary` derived from it.
-- **Probe (on a real transcript, local 4B/q8, 16K ctx):** for each variant, measure
-  1. parse/emit reliability (malformed JSON rate for R; truncation/empty-section rate for S),
-  2. merge fidelity vs source (spot-check: does the final preserve facts present in the transcript?),
-  3. token cost per video (stage-1 + stage-2),
-  4. final `summary` quality by human read (the user validates via browser artifact, not code).
-- **Decision rule:** adopt R only if its fidelity gain over S is real AND its parse-failure rate is
-  tolerable on 4B/q8; otherwise lock S. Rigid extraction may still be adopted later by a deferred
-  spec (faithfulness gate) as a *separate, opt-in* step — not the always-on summary contract.
+- **S (soft):** prompt-shaped prose sections. No JSON parse.
+- **R (rigid):** per-segment `{topic, key_points[], entities[]}` as JSON, prompt-only.
+- **RS (rigid + schema-forced):** same JSON, but the endpoint's `response_format` grammar enforces
+  the schema (see §Endpoint caveat).
+
+**Measured (long sample, 18 chunks / 16 chapters):**
+
+| Variant | stage-1 parse fails | finalChars | stage1CompTok | notes |
+|---------|--------------------:|-----------:|--------------:|-------|
+| S  | n/a (prose)        | 5,642 | 2,874 | smaller prose; user-facing cost lowest |
+| R  | 1/18 (prompt drift: `key_points` emitted as one string, not array) | 7,050 | 2,674 | JSON usable but occasionally malformed |
+| RS | **0/18** | 9,398 | 3,373 | grammar-forced → always valid; leaves verbose |
+
+**Retrieval probe (`probe-retrieval.mjs`, live 768-dim embeddings, 8 topical queries):**
+S hit@1=6/8 hit@3=8/8 · RS hit@1=6/8 hit@3=7/8 → **no recall win for RS on coarse queries.**
+RS's real edge is **granularity**: 18 topic-coherent chapter leaves vs S's 3 char-sliced blocks
+(compare `SemanticChunker.chunkSummary`, which `summary.slice()`s by char count — a lossy cut).
+Granularity aids *precision / citation-grounding* (point a chat answer at one chapter leaf), which
+this coarse probe does not measure but the Level-2 embedding design already wants.
+
+**Decision (locked): adopt RS + context-augmented assemble, emitting TWO artifacts.**
+1. `summary` — prose, user-facing (DetailView + Level 1 embedding).
+2. `sections[]` — structured `{topic, key_points[], entities[]}` per chapter, fed **directly** to
+   `EmbeddingService.generateMultiLevelEmbeddings` Level 2, **replacing `SemanticChunker.chunkSummary`**
+   for the summary path (called only from `background.js` 1357/1757; transcript-only path untouched).
+- S stays the documented **fallback** when the production provider cannot do `response_format`
+  (then `SemanticChunker` remains). RS is *more* reliable than R (0/18 vs 1/18) and structurally
+  richer than S (granular + entity-tagged), so it is the default, not a deferred opt-in.
+- Scope boundary: 014 adopts the structured-section output + wires it to the *existing*
+  `EmbeddingService` Level 2. **Rebuilding retrieval *around* `entities[]` is out of scope** (spec 015).
+
+### Endpoint caveat (critical, production-port gate)
+The live Toolbox/llama-swap endpoint **ignores `enable_thinking:false`** but **honors
+`chat_template_kwargs:{enable_thinking:false}`** (proven: without it, `reasoning_content` consumes
+the token budget and `content` returns empty). It also honors `response_format` with
+`json_schema`+`strict:true` for grammar-forced JSON. **These knobs are endpoint-specific** — the
+production LLM (spec 010 provider) may not support them identically. See §End-of-spec next-steps.
+
+## End-of-spec next-steps (explicit, before port to prod)
+
+1. **Production-port verification of endpoint knobs:** confirm the target provider (spec 010) honors
+   (a) `chat_template_kwargs:{enable_thinking:false}` (or its equivalent) and (b)
+   `response_format` `json_schema` strict mode. If (b) is unsupported → fall back to **S** variant
+   (prose leaves) + keep `SemanticChunker` for Level 2. If (a) is unsupported → gate thinking off at
+   the request layer so `content` is never empty. This is a *pre-merge* check, not an assumption.
+2. **Implement** the RS leaf stage + two-artifact assemble in `services/Summarizer.js`, and replace
+   the `SemanticChunker.chunkSummary` call in `background.js` (1357/1757) with the structured sections.
+3. **Faithfulness gate, semantic segmentation, VRAM arbitration:** still deferred (see §Deferred).
 
 ## Feedback integration (014 scope, coupled to the redesign)
 

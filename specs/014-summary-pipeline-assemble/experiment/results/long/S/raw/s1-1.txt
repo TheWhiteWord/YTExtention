@@ -1,0 +1,6 @@
+- **Topic:** Lessons learned from DeepMind's internal development of LM Chat and the cultural contrasts between Google, OpenAI, and research-driven organizations.
+- **DeepMind was blocked from shipping disruptive products** while working on language models years before ChatGPT changed the world.
+- The speaker focused on infrastructure and product acceleration at DeepMind, where the idea for an internal chat tool (LM Chat) emerged naturally from scaling language models.
+- LM Chat evolved from generating funny text to becoming helpful, but the organization lacked a bias toward shipping products compared to OpenAI's collaborative approach.
+- OpenAI is described as having a "bottoms up" culture that empowers rapid ideation and ship without stopping energy for new ideas.
+- To balance this speed, the speaker advocates for maintaining product simplicity, quality, and efficiency (as seen in the ChatGPT iOS app) to avoid creating a disorganized mess.

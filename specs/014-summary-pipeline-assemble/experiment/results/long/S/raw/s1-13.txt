@@ -1,0 +1,6 @@
+- **Topic**: Practical use cases, user preferences, and technical limitations of Ultra Fast mode in OpenAI's deployment.
+- Teams utilize Ultra Fast during high-stakes incidents like outages where every second counts for response efficiency.
+- Internal teams often request Ultra Fast for critical projects or personal pets to maintain focus on specific ideas without context switching.
+- Users with ADHD have opposite preferences: some thrive on constant context switching while others prefer deep focus on two to three tasks.
+- Ultra Fast delivers approximately 10x speedup for heavy code generation but only 3x to 4x when network overhead or tool calls dominate the trajectory.
+- OpenAI reserves significant capacity for external customers, meaning employees cannot always set parameters to maximum thinking even with unlimited tokens.

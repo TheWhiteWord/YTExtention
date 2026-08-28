@@ -1,0 +1,6 @@
+- **Topic**: The evolution of AI coding agents from local laptop constraints to cloud-based, multi-agent systems with enhanced speed and autonomy.
+- **Current limitations**: Existing tools like CodeX suffer from clunky maintenance, fragile sub-agent networks that break user immersion, and rigid memory structures that fail to track daily goals or team context.
+- **Hardware shift**: Future models will require access beyond the laptop because current devices are constrained by human typing speeds and application limits, whereas models can theoretically handle 100 concurrent applications.
+- **Speed revolution**: New hardware like Ultrafast promises token speeds up to 14 times faster than Fast, shifting bottlenecks from CPU/network overhead to tool call latency and enabling highly efficient parallel processing.
+- **Workflow optimization**: High-speed capabilities allow agents to simultaneously explore hypotheses, write tests, and compile code without the current cognitive overhead of managing 10–15 parallel agents that cause long context-switching delays.
+- **Future interaction**: The ideal agent will be proactive rather than reactive, deeply understanding user goals and team dynamics while maintaining a seamless "perfect partner" illusion without breaking immersion.

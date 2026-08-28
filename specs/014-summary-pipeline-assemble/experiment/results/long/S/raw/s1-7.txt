@@ -1,0 +1,8 @@
+- TOPIC: The future of human-AI interaction focuses on creating a seamless, natural extension of human communication rather than forcing adaptation to technology.
+- Key Points:
+    - Large language models succeed because they utilize natural language, which is deeply rooted in how humans communicate and understand nuance.
+    - Future AI aims to eliminate misunderstandings caused by missing emotional context or tone, functioning as a perfect illusion that requires no user adjustment.
+    - Non-verbal cues like facial expressions and hand gestures will become important inputs for ambient AI systems that read the world through vision.
+    - Voice interaction is growing rapidly as users prefer the path of least resistance over typing on small screens.
+    - The technology is designed to be present in physical spaces, such as understanding ideas written on whiteboards or discussed verbally in offices.
+    - Users naturally gravitate toward interfaces that are easier and more intuitive, driving adoption of voice-first features like the new chat voice.

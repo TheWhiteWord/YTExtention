@@ -1,0 +1,9 @@
+[
+  {
+    "chapterTitle": null,
+    "chapterIndex": null,
+    "repStart": 0,
+    "prose": "- TOPIC: Technical review and performance comparison of the new open-weight Qwen 3.8 Flash Next AI model.\n- KEY POINTS:\n    - The speaker compares three versions of Qwen 3.8, noting that the 27 billion parameter dense model runs on beefy laptops while the 3.8 Flash Next utilizes a mixture of experts architecture for efficiency.\n    - Experiments running the 3.8 Flash Next on two Nvidia DGX Spark hardware units achieved approximately 38 tokens per second on day one, supported by Jensen, Brad, and Mark from Nvidia.\n    - The model introduces Qwen Sparse Attention (QSA) which bundles tokens into tiny blocks to reduce context processing costs compared to the quadratic complexity of full attention.\n    - It employs a gated residual mechanism with four branches instead of one to prevent layers from overwriting each other's information during inference.\n    - Qwen utilizes an ngram embedding technique that consolidates short token combinations into a single huge lookup layer near the start, differing from DeepSeek's distributed approach.\n    - These innovations allow the relatively small 3.8 Flash Next to outperform larger open-weight systems like DeepSeek 4 Pro shortly after its release.",
+    "parsed": null
+  }
+]

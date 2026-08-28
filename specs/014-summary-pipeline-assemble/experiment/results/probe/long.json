@@ -1,0 +1,15 @@
+{
+  "sample": "long",
+  "sSectionCount": 3,
+  "rsSectionCount": 18,
+  "S": {
+    "hit1": 6,
+    "hit3": 8,
+    "n": 8
+  },
+  "RS": {
+    "hit1": 6,
+    "hit3": 7,
+    "n": 8
+  }
+}

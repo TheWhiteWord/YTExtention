@@ -1,0 +1,7 @@
+- **TOPIC:** The strategic merger of ChatGPT and Codex into a unified personal super-capable agent.
+- **KEY POINTS:**
+    - Customer feedback initially questioned the necessity of merging the models, but the team views it as essential for building a future-proof architecture.
+    - The new unified technology utilizes the same highly multimodal harness to support both coding and non-technical tasks with equal efficiency.
+    - Instead of fixed interfaces for specific roles like software engineers or designers, the system adapts dynamically based on individual user needs.
+    - The end goal is a singular interface that tailors itself to each person's unique skills, tools, and ideas to maximize personal utility.
+    - This approach allows diverse users, such as a coder and their mother, to share the same underlying platform while receiving customized experiences.

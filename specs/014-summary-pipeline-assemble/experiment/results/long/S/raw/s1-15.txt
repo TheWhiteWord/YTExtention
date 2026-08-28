@@ -1,0 +1,6 @@
+- **Topic**: The future accessibility and pricing trajectory of ultra-fast AI speeds.
+- **Key Points**:
+  - Ultra-fast speeds are expected to become broadly accessible within one to two years, approaching default status as technology evolves.
+  - Performance improvements stem from both faster agent execution and increasing token efficiency in models like Soul compared to Terra.
+  - Inference hardware continues to innovate alongside software advancements, driving consistent speed increases over time.
+  - A premium tier will likely persist indefinitely, allowing users to access higher performance through additional hardware investments.

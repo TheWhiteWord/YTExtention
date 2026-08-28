@@ -1,0 +1,21 @@
+[
+  {
+    "sample": "long",
+    "variant": "RS",
+    "model": "qwen-4b",
+    "chunkCount": 18,
+    "segmentCount": 1235,
+    "chapterCount": 16,
+    "stage1Calls": 18,
+    "stage1Ms": 29969,
+    "stage1PromptTok": 12439,
+    "stage1CompTok": 2779,
+    "parseFails": 0,
+    "parseSuccess": 18,
+    "salvaged": 0,
+    "finalChars": 9398,
+    "finalMs": 15864,
+    "finalPromptTok": 1629,
+    "finalCompTok": 1593
+  }
+]

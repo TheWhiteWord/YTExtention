@@ -1,0 +1,8 @@
+- Topic: AI Efficiency, Compute Strategy, and Model Optimization at Soul
+- Key Points:
+    - Soul optimized Luna efficiency by dropping its price by 80% through a combination of algorithmic gains and strategic compute capacity planning.
+    - The company planned significant compute investments two years in advance to support future model development and research, similar to OpenAI's approach.
+    - Advancing the frontier of capability allows Soul to rapidly re-engineer its stack for significant speed and performance improvements.
+    - Recent infrastructure updates have made operations roughly 60% faster than they were three months ago.
+    - Internal resource allocation balances research, product development, and trade-offs to maintain performance at the cost frontier.
+    - Efficiency gains achieved through compute optimization are shared with customers rather than retained solely as internal profit margins.

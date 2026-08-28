@@ -1,0 +1,317 @@
+// run-experiment.mjs — contained 014 summarization experiment harness.
+//
+// NO chrome.*, NO app import, NO test-suite coupling. Hits the live OpenAI-compatible
+// endpoint directly (Toolbox/llama-swap) so we observe real 4B/q8 behavior.
+//
+// Answers two questions from spec 014:
+//   1. Rigid-JSON (R) vs soft-prose (S) leaf schema — does 4B/q8 emit reliable JSON?
+//   2. Context-augmented ASSEMBLE merge — does it preserve section facts vs re-condense?
+//
+// Usage:
+//   node run-experiment.mjs <sample> [variant]   sample = short | long   variant = S | R (default both)
+//
+// Output: results/<sample>/<variant>/  → sections.json, final.txt, metrics.json, raw/<call>.txt
+
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const SAMPLES_DIR = join(__dirname, 'samples');
+const RESULTS_DIR = join(__dirname, 'results');
+
+const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8000';
+const MODEL = process.env.MODEL || null; // null => auto-discover via /v1/models
+const MAX_CHUNK_CHARS = 4000; // no 2000-char truncation (D3 fix: full chunk to model)
+const ASSEMBLE_BUDGET = 8000; // if combined sections exceed this, recursive map-reduce
+
+// ---------- model endpoint ----------
+async function resolveModel() {
+  if (MODEL) return MODEL;
+  const res = await fetch(`${BASE_URL}/v1/models`);
+  if (!res.ok) throw new Error(`/v1/models failed ${res.status}`);
+  const j = await res.json();
+  const ids = (j.data || []).map((m) => m.id);
+  if (!ids.length) throw new Error('no models listed by endpoint');
+  console.log('  available models:', ids.join(', '));
+  // Target is the Qwen ~4B model on this endpoint (matches prod: Qwen3.5-4B class, q8).
+  const pick = ids.find((i) => /^qwen-4b$/i.test(i)) || ids.find((i) => /qwen.*4b/i.test(i)) || ids[0];
+  console.log('  using model:', pick);
+  return pick;
+}
+
+async function chat(prompt, { maxTokens, temperature = 0.3, label, forceJson = false }) {
+  const body = {
+    model: MODEL_RESOLVED,
+    messages: [{ role: 'user', content: prompt }],
+    max_tokens: maxTokens,
+    temperature,
+    // llama-swap/Qwen3.5-4B routes reasoning through `reasoning_content` and can
+    // return EMPTY `content` when thinking consumes the token budget. This endpoint
+    // ignores `enable_thinking:false` but honors chat_template_kwargs — proven probe.
+    chat_template_kwargs: { enable_thinking: false },
+  };
+  // Grammar-level JSON enforcement (your note: llama.cpp honors response_format schema).
+  // strict schema forces key_points to be a real array — closes the 4B drift gap.
+  if (forceJson) {
+    body.response_format = {
+      type: 'json_schema',
+      json_schema: {
+        name: 'summary_section',
+        strict: true,
+        schema: {
+          type: 'object',
+          properties: {
+            topic: { type: 'string' },
+            key_points: { type: 'array', items: { type: 'string' } },
+            entities: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['topic', 'key_points', 'entities'],
+          additionalProperties: false,
+        },
+      },
+    };
+  }
+  const t0 = Date.now();
+  const res = await fetch(`${BASE_URL}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`chat ${res.status}: ${txt.slice(0, 200)}`);
+  }
+  const j = await res.json();
+  const content = j.choices?.[0]?.message?.content ?? '';
+  const usage = j.usage || {};
+  return {
+    content,
+    ms: Date.now() - t0,
+    promptTokens: usage.prompt_tokens || 0,
+    completionTokens: usage.completion_tokens || 0,
+  };
+}
+
+let MODEL_RESOLVED = null;
+
+// ---------- chunking (sentence-boundary, chapter-aware, NO truncation) ----------
+function splitSentences(text) {
+  // keep it simple: split on sentence enders, keep the ender
+  return text.match(/[^.!?]+[.!?]+|\S[^.!?]*$/g) || [text];
+}
+
+function buildChunks(segments, chapters) {
+  // Group by chapter if chapters exist; else one group.
+  const groups = [];
+  if (chapters && chapters.length) {
+    for (let i = 0; i < chapters.length; i++) {
+      const ch = chapters[i];
+      const end = chapters[i + 1]?.start ?? Infinity;
+      const segs = segments.filter((s) => s.start >= ch.start && s.start < end);
+      groups.push({ chapter: ch, segs });
+    }
+  } else {
+    groups.push({ chapter: null, segs: segments });
+  }
+
+  const chunks = [];
+  for (const g of groups) {
+    const full = g.segs.map((s) => s.text).join(' ');
+    const sentences = splitSentences(full);
+    let cur = '';
+    let repStart = g.segs[0]?.start ?? 0;
+    for (const sent of sentences) {
+      if (cur && (cur.length + sent.length) > MAX_CHUNK_CHARS) {
+        chunks.push({ text: cur.trim(), chapterTitle: g.chapter?.title || null, chapterIndex: g.chapter ? chapters.indexOf(g.chapter) : null, repStart });
+        cur = '';
+      }
+      cur += sent + ' ';
+    }
+    if (cur.trim()) {
+      chunks.push({ text: cur.trim(), chapterTitle: g.chapter?.title || null, chapterIndex: g.chapter ? chapters.indexOf(g.chapter) : null, repStart });
+    }
+  }
+  return chunks;
+}
+
+// ---------- stage 1 prompts ----------
+function stage1PromptS(text, label) {
+  return `You are summarizing part of a YouTube video transcript.
+Write a tight section summary:
+- One-line TOPIC: <the subject of this excerpt>
+- 3-6 bullet KEY POINTS (each a complete, factual sentence)
+- Name specific entities (tools, people, numbers, techniques) inline.
+Use only information present in the excerpt. No preamble, no commentary.
+
+TRANSCRIPT EXCERPT [${label}]:
+${text}`;
+}
+
+function stage1PromptR(text, label) {
+  return `Summarize this part of a YouTube video transcript as strict JSON only.
+Schema: {"topic": string, "key_points": string[], "entities": string[]}
+- topic: one-line subject of this excerpt
+- key_points: 3-6 complete factual sentences
+- entities: specific names, tools, numbers mentioned
+Use only information present. Output ONLY valid JSON, no markdown, no commentary.
+
+TRANSCRIPT EXCERPT [${label}]:
+${text}`;
+}
+
+function parseRigid(content) {
+  let txt = content.trim();
+  // strip ```json fences if present
+  txt = txt.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+  try {
+    const obj = JSON.parse(txt);
+    if (typeof obj.topic === 'string' && Array.isArray(obj.key_points)) return { ok: true, value: obj };
+  } catch { /* fall through */ }
+  // salvage: try to find first {...}
+  const m = txt.match(/\{[\s\S]*\}/);
+  if (m) {
+    try {
+      const obj = JSON.parse(m[0]);
+      if (typeof obj.topic === 'string' && Array.isArray(obj.key_points)) return { ok: true, value: obj, salvaged: true };
+    } catch { /* ignore */ }
+  }
+  return { ok: false, value: null };
+}
+
+function sectionToTextS(section) {
+  return section.prose;
+}
+function sectionToTextR(section) {
+  const v = section.parsed.value;
+  return `TOPIC: ${v.topic}\nKEY POINTS:\n- ${v.key_points.join('\n- ')}\nENTITIES: ${v.entities?.join(', ') || ''}`;
+}
+
+// ---------- assemble (context-augmented, chapter order preserved) ----------
+function assemblePrompt(sectionsText, chapters) {
+  const withOrder = sectionsText
+    .map((s, i) => {
+      const ch = s.chapterTitle ? `Chapter ${s.chapterIndex + 1}: ${s.chapterTitle}` : `Section ${i + 1}`;
+      return `[${ch}]\n${s.text}`;
+    })
+    .join('\n\n');
+  return `You are assembling a coherent video summary from per-section summaries, IN ORDER.
+INTEGRATE them: preserve every fact, example, entity, and the original section/chapter order.
+Do NOT re-condense or drop content. Produce ONE coherent summary: an intro sentence, then
+cover the material section-by-section following the chapter order above.
+Use only the information in the sections. No preamble.
+
+PER-SECTION SUMMARIES:
+${withOrder}`;
+}
+
+async function assemble(sections, chapters, dir) {
+  // sections: [{chapterTitle, chapterIndex, text}]
+  const runMerge = async (parts, depth) => {
+    const combined = parts.map((p) => p.text).join('\n\n');
+    if (combined.length <= ASSEMBLE_BUDGET || parts.length === 1) {
+      const r = await chat(assemblePrompt(parts, chapters), { maxTokens: 3000, temperature: 0.3, label: `assemble-d${depth}` });
+      writeFileSync(join(dir, `raw/assemble-d${depth}.txt`), r.content);
+      return r.content;
+    }
+    // recursive map-reduce: split into groups
+    const groups = [];
+    let acc = 0;
+    let cur = [];
+    for (const p of parts) {
+      if (acc > ASSEMBLE_BUDGET && cur.length) { groups.push(cur); cur = []; acc = 0; }
+      cur.push(p); acc += p.text.length;
+    }
+    if (cur.length) groups.push(cur);
+    const merged = [];
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      const r = await chat(assemblePrompt(g, chapters), { maxTokens: 3000, temperature: 0.3, label: `assemble-d${depth}-g${i}` });
+      writeFileSync(join(dir, `raw/assemble-d${depth}-g${i}.txt`), r.content);
+      merged.push({ chapterTitle: g[0].chapterTitle, chapterIndex: g[0].chapterIndex, text: r.content });
+    }
+    return runMerge(merged, depth + 1);
+  };
+  return runMerge(sections, 0);
+}
+
+// ---------- driver ----------
+async function runVariant(sampleName, variant, sampleFile) {
+  // variant: S = soft prose, R = rigid JSON (prompt only), RS = rigid JSON (schema-forced)
+  const forceJson = variant === 'R' || variant === 'RS';
+  const useSchema = variant === 'RS';
+  const samplePath = join(SAMPLES_DIR, `${sampleFile}.json`);
+  const sample = JSON.parse(readFileSync(samplePath, 'utf8'));
+  const dir = join(RESULTS_DIR, sampleName, variant);
+  mkdirSync(join(dir, 'raw'), { recursive: true });
+
+  const chunks = buildChunks(sample.segments, sample.chapters);
+  console.log(`  ${variant}: ${chunks.length} chunks from ${sample.segments.length} segments, ${sample.chapters.length} chapters`);
+
+  const sections = [];
+  let stage1Calls = 0, stage1Ms = 0, stage1PromptTok = 0, stage1CompTok = 0;
+  let parseFails = 0, salvaged = 0;
+
+  for (let i = 0; i < chunks.length; i++) {
+    const c = chunks[i];
+    const label = c.chapterTitle ? `Chapter ${c.chapterIndex + 1}: ${c.chapterTitle}` : `Part ${i + 1}`;
+    const prompt = (variant === 'R' || variant === 'RS') ? stage1PromptR(c.text, label) : stage1PromptS(c.text, label);
+    const maxTok = (variant === 'R' || variant === 'RS') ? 800 : 1000;
+    const r = await chat(prompt, { maxTokens: maxTok, label: `s1-${i}`, forceJson: useSchema });
+    stage1Calls++; stage1Ms += r.ms; stage1PromptTok += r.promptTokens; stage1CompTok += r.completionTokens;
+    writeFileSync(join(dir, `raw/s1-${i}.txt`), r.content);
+
+    let parsed = null;
+    if (forceJson) {
+      const pr = parseRigid(r.content);
+      if (pr.ok) { parsed = pr; if (pr.salvaged) salvaged++; }
+      else parseFails++;
+    }
+    sections.push({
+      chapterTitle: c.chapterTitle,
+      chapterIndex: c.chapterIndex,
+      repStart: c.repStart,
+      prose: r.content,
+      parsed,
+      text: forceJson ? (parsed?.ok ? sectionToTextR({ parsed }) : r.content) : r.content,
+    });
+  }
+
+  const finalText = await assemble(sections, sample.chapters, dir);
+  const fin = await chat(`Write the final cohesive video summary from these integrated section notes. Keep all facts and order. Output ONLY the summary prose.\n\n${finalText}`, { maxTokens: 3000, label: 'final' });
+  writeFileSync(join(dir, 'final.txt'), fin.content);
+  writeFileSync(join(dir, 'sections.json'), JSON.stringify(sections.map((s) => ({ chapterTitle: s.chapterTitle, chapterIndex: s.chapterIndex, repStart: s.repStart, prose: s.prose, parsed: s.parsed })), null, 2));
+
+  const metrics = {
+    sample: sampleName, variant, model: MODEL_RESOLVED,
+    chunkCount: chunks.length, segmentCount: sample.segments.length, chapterCount: sample.chapters.length,
+    stage1Calls, stage1Ms, stage1PromptTok, stage1CompTok,
+    parseFails, parseSuccess: stage1Calls - parseFails, salvaged,
+    finalChars: fin.content.length, finalMs: fin.ms, finalPromptTok: fin.promptTokens, finalCompTok: fin.completionTokens,
+  };
+  writeFileSync(join(dir, 'metrics.json'), JSON.stringify(metrics, null, 2));
+  console.log(`  ${variant} done → ${dir}`);
+  console.log('  metrics:', JSON.stringify(metrics));
+  return metrics;
+}
+
+async function main() {
+  const sampleName = process.argv[2];
+  const onlyVariant = process.argv[3]; // S | R | RS | undefined(all three)
+  // Friendly name → actual sample file (kept descriptive on disk).
+  const SAMPLE_FILE = { short: 'short-5min', long: 'long-interview' };
+  if (!sampleName || !Object.keys(SAMPLE_FILE).includes(sampleName)) {
+    console.error('Usage: node run-experiment.mjs <short|long> [S|R|RS]');
+    process.exit(2);
+  }
+  const sampleFile = SAMPLE_FILE[sampleName];
+  MODEL_RESOLVED = await resolveModel();
+  const variants = onlyVariant ? [onlyVariant] : ['S', 'R', 'RS'];
+  const all = [];
+  for (const v of variants) all.push(await runVariant(sampleName, v, sampleFile));
+  writeFileSync(join(RESULTS_DIR, sampleName, 'summary.json'), JSON.stringify(all, null, 2));
+  console.log('\n✓ experiment complete:', sampleName, '→', join(RESULTS_DIR, sampleName));
+  process.exit(0);
+}
+
+main().catch((e) => { console.error('✗ experiment failed:', e.message); process.exit(1); });
