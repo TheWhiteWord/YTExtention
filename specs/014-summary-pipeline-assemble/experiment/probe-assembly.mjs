@@ -1,13 +1,16 @@
-// probe-assembly.mjs — runs the ACTUAL designed pipeline (run-experiment.mjs runVariant) end-to-end
-// and surfaces the FINAL assembly-call output. Default mode compares thinking OFF vs ON. Optional
-// --target flag injects a soft length target on the final assemble call (opt-in; does not affect any
-// run that omits it).
+// probe-assembly.mjs — STANDALONE experiment harness for spec 014. NOT part of `npm run test`.
 //
-// Why this file exists (and why the older probes were deleted): the previous probes (probe-thinking,
-// probe-retrieval, analyze) tested AROUND the pipeline — they fed pre-made sections or flattened
-// prompts, never driving the real implementation. This probe calls runVariant(), which IS the
-// candidate replacement pipeline (real buildChunks -> real RS leaves -> real assemble). So the
-// output reflects what the shipped feature would actually produce.
+// Boundary (do not violate): this file lives under specs/014.../experiment/ and is run ONLY via
+// `npm run experiment` (or `node probe-assembly.mjs`). It must NEVER be imported by tests/run-all.js
+// or any suite under tests/ — it drives the live model endpoint, regenerates result artifacts, and
+// self-exits; pulling it into the unit/integration suite would make `npm run test` non-hermetic,
+// hang (keep-alive timers), and regenerate experiment outputs on every test run. The candidate
+// pipeline it drives (run-experiment.mjs) is guarded so importing it does not auto-run main().
+//
+// It runs the ACTUAL designed pipeline (run-experiment.mjs runVariant) end-to-end and surfaces the
+// FINAL assembly-call output. Default mode compares thinking OFF vs ON. Optional --target flag
+// injects a soft length target on the final assemble call (opt-in; does not affect any run that
+// omits it).
 //
 // Scope: show the assembly FINAL stage. Temperature is NOT passed (pipeline default). Stage-1 leaves
 // stay thinking-off (reasoning only on final assemble, and we keep it OFF per the faithfulness finding).
@@ -64,10 +67,10 @@ async function runOne(sample, thinking, lengthTarget, tagSuffix, lengthTrigger) 
 }
 
 async function main() {
-  await resolveModel();
   const { sample, target, trigger } = parseArgs(process.argv.slice(2));
   const samples = sample === 'both' ? ['short', 'long'] : [sample];
   if (!SAMPLE_FILE[ samples[0] ]) { console.error('Usage: node probe-assembly.mjs [short|long|both] [--target auto|N|off] [--trigger N]'); process.exit(2); }
+  await resolveModel(); // sets module-level MODEL_RESOLVED used by chat() inside runVariant
 
   // Resolve the lengthTarget value for 'auto' up front so the tag dir is stable.
   let lengthTarget = undefined;
