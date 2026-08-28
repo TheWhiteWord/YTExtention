@@ -289,7 +289,7 @@ async function runVariant(sampleName, variant, sampleFile, opts = {}) {
   const useSchema = variant === 'RS';
   const samplePath = join(SAMPLES_DIR, `${sampleFile}.json`);
   const sample = JSON.parse(readFileSync(samplePath, 'utf8'));
-  const dir = join(RESULTS_DIR, sampleName, variant);
+  const dir = opts.outDir || join(RESULTS_DIR, sampleName, variant); // isolated per-invocation when outDir given
   mkdirSync(join(dir, 'raw'), { recursive: true });
 
   const chunks = buildChunks(sample.segments, sample.chapters);

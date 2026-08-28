@@ -42,8 +42,10 @@ function parseArgs(argv) {
 async function runOne(sample, thinking, lengthTarget, tagSuffix, lengthTrigger) {
   const tag = (thinking ? 'on' : 'off') + tagSuffix;
   console.log(`\n=== sample=${sample} thinking=${thinking ? 'on' : 'off'} target=${lengthTarget ?? 'none'} (RS, real pipeline) ===`);
-  const r = await runVariant(sample, 'RS', SAMPLE_FILE[sample], { thinking, lengthTarget, lengthTrigger });
-  const srcFinal = join(__dirname, 'results', sample, 'RS', 'final.txt');
+  // Isolated scratch dir per invocation so overlapping runs never clobber each other's raw digests.
+  const outDir = join(OUT, sample, tag, 'run');
+  const r = await runVariant(sample, 'RS', SAMPLE_FILE[sample], { thinking, lengthTarget, lengthTrigger, outDir });
+  const srcFinal = join(outDir, 'final.txt'); // the final THIS run produced (not a shared path)
   const fs = await import('node:fs');
   const finalText = fs.readFileSync(srcFinal, 'utf8');
   const dir = join(OUT, sample, tag);
