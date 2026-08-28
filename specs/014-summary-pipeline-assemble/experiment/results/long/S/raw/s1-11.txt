@@ -1,5 +1,5 @@
-- TOPIC: Recursive self-improvement in AI development and infrastructure optimization.
-- The speaker identifies recursive self-improvement as occurring when models optimize the specific infrastructure required to run them, citing examples like analyzing Luna's performance and developing new CUDA kernels for inference stacks.
-- While cloud agents represent a potential form of recursion by increasing productivity, the team currently focuses on using models to build better underlying systems rather than having those systems directly develop the models themselves.
-- This approach treats the entire ecosystem as one integrated system where improvements in infrastructure allow for greater utility and efficiency across all model operations.
-- The speaker notes that without this recursive loop of improving tools to serve models, the current development trajectory would be significantly less effective.
+- TOPIC: Recursive self-improvement in AI development and infrastructure optimization
+- The team identifies recursive self-improvement as occurring when models optimize the infrastructure, such as CUDA kernels and inference stacks, required to run other models.
+- This approach is described as a unified system where models develop both their own capabilities and the critical path tools necessary for their operation.
+- Cloud agents are considered a form of recursive self-improvement because improving them increases productivity, which in turn enhances the utility extracted from the underlying models.
+- The speaker emphasizes that this cycle of using models to build better infrastructure is essential and logically consistent within their development strategy.

@@ -1,6 +1,4 @@
-- Topic: The future adoption and pricing model of ultra-fast AI speeds.
-- Ultra-fast speeds will likely become broadly accessible within one to two years as technology evolves, though a premium tier for maximum performance will persist.
-- Improvements in speed are driven by both faster inference hardware and increasingly token-efficient models, with current benchmarks showing Soul is significantly more efficient than Terra.
-- Future models are expected to surpass current efficiency levels like Soul, continuing the trend of rapid innovation across both software algorithms and physical infrastructure.
-- While speeds may approach default status soon, users will always have access to a higher-cost tier utilizing additional hardware for specific trade-offs and extra capabilities.
-- The speaker notes that this trajectory mirrors historical technology adoption cycles where broader accessibility eventually follows initial premium pricing.
+- Topic: Will ultra-fast AI speeds become the industry standard or remain a premium offering?
+- Ultra-fast speeds will likely approach default status within one to two years due to rapid improvements in inference speed and token efficiency across models.
+- Current model Soul demonstrates significantly higher token efficiency compared to Terra, with each subsequent iteration expected to be even more efficient.
+- While broader accessibility is predicted through continuous innovation in both software algorithms and inference hardware, a premium tier will persist for users seeking maximum performance or specific trade-offs.

@@ -1,6 +1,5 @@
-- The excerpt introduces Qwen 3.8 Flash Next, a new open-weight AI model released by Alibaba that runs on modest hardware like Nvidia DGX Spark units without subscriptions.
-- Unlike the dense 27 billion parameter version, this model utilizes a mixture of experts architecture where only specific parts are activated per token to optimize memory usage and bandwidth.
-- Three key technical innovations are highlighted: Qwen Sparse Attention (QSA) which bundles tokens into blocks for cheaper growing context, gated residual layers using four parallel branches to prevent information interference, and ngram embedding that stores short token combinations in a single lookup layer.
-- These improvements allow the system to achieve 38 tokens per second on Nvidia hardware and outperform larger closed models like DeepSeek 4 Pro despite having fewer parameters.
-- The presentation credits Jensen, Brad, and Mark from Nvidia for providing the test equipment while noting that researchers have already found ways to run it on even more limited devices.
-- The segment concludes by promoting Weights & Biases as a toolkit for developers to debug data flows and evaluate LLM applications using traces and evaluation metrics.
+- The excerpt introduces Qwen 3.8 Flash Next, a new open-weight AI model that functions as a mixture of experts (MoE) rather than a dense model like the 27B variant.
+- Dr. Carola Zsolnai Feher from Two Minute Papers explains three specific innovations: Qwen Sparse Attention (QSA), gated residual connections, and ngram embedding for efficient context handling.
+- The speaker notes that while the original hardware was provided by Jensen, Brad, and Mark from Nvidia DGX Spark systems, community members have already optimized the model to run on modest devices.
+- These architectural improvements allow Qwen 3.8 Flash Next to outperform larger closed models like DeepSeek 4 Pro despite being released only a few days ago.
+- The video concludes by promoting Weights and Biases as a toolkit for developers to debug data flow using traces and measure progress with evaluations via wnb.me/papers.

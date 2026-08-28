@@ -1,8 +1,6 @@
-- **Topic**: Evolution of AI coding agents from local laptop constraints to cloud-based, high-throughput systems.
-- **Key Points**:
-    - Current coding agents like CodeX suffer from clunky maintenance issues with skill files and sub-agents that break the user illusion of a perfect partner.
-    - Future models require deeper understanding of user goals, daily routines, and team context to operate proactively without disrupting workflow.
-    - The laptop is becoming a bottleneck because it was designed for human cognitive limits rather than the model's ability to handle 100 concurrent applications.
-    - Next-generation agents will rely on cloud resources with token speeds up to 14 times faster than current standards, shifting CPU and network overhead into new limiting factors.
-    - Faster speeds allow models to execute multiple tasks like compiling tests and exploring hypotheses concurrently without the heavy cognitive overhead of managing 10-15 parallel agents.
-    - Users may reduce their parallel agent count from 10-15 to just 3-4 as ultra-fast processing eliminates the need for prolonged context switching.
+- **Topic**: Evolution of AI coding agents beyond laptop constraints toward proactive, cloud-based systems.
+- The speaker predicts current coding agents like CodeX will appear primitive within two to three months due to upcoming model evolution.
+- Future harnesses must overcome the clunkiness of manual skill file management and broken sub-agent networks by deeply understanding user goals and team context.
+- Advanced models require access to resources beyond a single laptop, as devices are constrained by human typing speeds and application limits while models can handle hundreds of concurrent applications.
+- Ultrafast token speeds (10x to 14x faster than Fast) will shift the bottleneck from CPU processing to network tool call overhead, enabling highly efficient parallel workflows.
+- Current high context switching with 10 to 15 parallel agents causes significant cognitive load and long wait times, suggesting future systems may operate more effectively with only three or four concurrent agents.

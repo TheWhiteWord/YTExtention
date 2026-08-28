@@ -1,6 +1,7 @@
-- **Topic**: Luna's strategic philosophy and product evolution
-  - The company prioritizes unique capabilities and core values over direct competition analysis.
-  - Speed is a key metric that aims to become industry default within one or two years.
-  - Luna offers phenomenal cost efficiency driven by long-term technological optimization.
-  - The organization focuses on broad access and maximizing direct user utility.
-  - A new physical button feature has been introduced to the product interface.
+- **TOPIC:** Luna's strategic philosophy and product features
+- **KEY POINTS:**
+    - The company prioritizes unique capabilities and core values over monitoring competitors.
+    - Speed is a key metric that may become the industry default within one or two years.
+    - Luna offers phenomenal cost efficiency driven by technological advancements.
+    - The product focuses on broad access and direct user utility rather than other metrics.
+    - A new physical button has been added to the interface as a notable feature.

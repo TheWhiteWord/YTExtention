@@ -1,6 +1,4 @@
-- **TOPIC:** Overcoming apprehension about AI by demonstrating its tangible utility in daily life.
-- The speaker cites Judge PT as a tool that assists users with personal writing, advice, and medical information.
-- Specific features like Health and Finance help users become better informed before visiting doctors or managing finances.
-- Personal anecdotes from the speaker illustrate how these tools provide support that would otherwise be difficult to obtain.
-- Observing how others benefit from AI is presented as an effective strategy for inspiring potential new users.
-- The conversation concludes with gratitude toward Tibo for sharing insights on AI adoption.
+- The speaker addresses apprehension toward AI by highlighting its tangible utility in real-world scenarios such as writing assistance and personal advice.
+- Specific tools like Judge PT are cited for helping users with health and finance matters to provide informed support during doctor visits.
+- Personal testimonials from the speaker demonstrate how these applications offer regular, previously difficult-to-obtain assistance in daily life.
+- The speaker suggests that observing others' benefits and discussing experiences with peers is an effective way to inspire initial interest in AI.

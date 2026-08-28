@@ -191,6 +191,43 @@ Exits 0 on PASS, 1 on FAIL; never hangs. `run-experiment.mjs` / `probe-retrieval
 are the reusable pieces it orchestrates. All under `specs/014.../experiment/` — no chrome.*, no app
 import, no test-suite coupling.
 
+## Session state & next-step (recorded 2026-08-28, pre-thinking-test resolution)
+
+**Locked decisions (stable, do not re-litigate):**
+1. Pipeline = chunk (sentence/chapter, no 2000-char truncation) → Stage-1 RS leaves
+   `{topic, key_points[], entities[]}` (schema-forced, `response_format` json_schema+strict) →
+   context-augmented recursive **assemble** → ONE fluid-prose `summary` + structured `sections[]`.
+2. Final `summary` = output of `assemble()` directly (one call; the old 2nd "polish" call is forbidden —
+   it reintroduced D1 + lost-in-the-middle). Fluid prose, chapters mentioned not labeled. Never
+   hard-truncate. Length = empirical target, not a hard formula (research §1 compression-ratio gap).
+3. `sections[]` replaces `SemanticChunker.chunkSummary` in `background.js` (1357/1757) for the summary
+   path — Level-2 embeddings get structured leaves, not char-sliced prose.
+4. RS chosen over S: schema-forcing makes leaves reliable (0/18 parse fails); retrieval probe showed
+   parity on coarse recall but RS wins on granularity/entities; on long videos RS final keeps more
+   chapter-distinct facts than S (S blends chapters into one flow).
+5. Endpoint caveats (MUST verify at prod-port, spec 010 provider): thinking disabled via
+   `chat_template_kwargs:{enable_thinking:false}`; JSON forced via `response_format` json_schema+strict.
+   `npm run test` hangs (exit 124) → verification = `experiment/run-test.mjs` (PASS on short+long).
+
+**OPEN — thinking on the final assemble step (test in progress, conclusion NOT yet locked):**
+- Question: does `enable_thinking:true` on the final `assemble()` call improve summary quality, and can
+  the answer be truncated by the token budget?
+- Constraint discovered while building the test: this endpoint counts `reasoning_content` INSIDE the
+  same `max_tokens` budget as the answer; reasoning can run ~17k tokens, so a small budget starves the
+  answer. `reasoning_budget` / `reasoning_effort` / `reasoning_max_tokens` were NOT honored by the
+  endpoint (reasoning ignored the cap). `max_tokens` is capped at 16384.
+- The test MUST run on the REAL `assemble()` path (recursive map-reduce; final call ingests merged
+  halves, not all leaves at once) — a flattened single-prompt probe does NOT replicate production and
+  gave misleading numbers. `probe-thinking.mjs` was rewritten to import `assemble()` from
+  `run-experiment.mjs` and drive it with thinking on (t0.3 / t0.6), with a `finish=length` truncation
+  guard in `chat()`.
+- **Status:** real-path runs produced short/thinking-on finals (long t0.3 ≈ 844 chars vs OFF 7082;
+  short ≈ 196 vs 1078) with `finish=stop` — i.e. answer starved, not mid-sentence cut. t0.6 on long
+  also emitted a hallucinated "notes undefined" claim. These suggest thinking-ON is harmful here, BUT
+  the probe had several bugs fixed late (model:null via 8080 proxy, missing raw/ dir, max_tokens 400);
+  the clean runs are recent. **Decision pending a final read of the real-path finals vs the OFF
+  baseline by the user before locking thinking OFF.** Do not adopt thinking-on until that read lands.
+
 ## Deferred (explicitly out of 014 — separate specs)
 
 - **Semantic "verse" segmentation** (Scribby pattern): needs embeddings + LLM-judge, blocked by 015.

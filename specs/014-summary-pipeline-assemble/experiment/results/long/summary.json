@@ -7,15 +7,15 @@
     "segmentCount": 1235,
     "chapterCount": 16,
     "stage1Calls": 18,
-    "stage1Ms": 29223,
+    "stage1Ms": 29302,
     "stage1PromptTok": 12439,
-    "stage1CompTok": 2735,
+    "stage1CompTok": 2700,
     "parseFails": 0,
     "parseSuccess": 18,
     "salvaged": 0,
-    "finalChars": 7082,
-    "finalMs": 24043,
-    "finalPromptTok": 4609,
-    "finalCompTok": 2402
+    "finalChars": 5859,
+    "finalMs": 21040,
+    "finalPromptTok": 4429,
+    "finalCompTok": 2092
   }
 ]

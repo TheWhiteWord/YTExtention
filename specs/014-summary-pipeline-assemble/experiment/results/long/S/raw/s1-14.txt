@@ -1,6 +1,5 @@
-- **Topic**: OpenAI's Ultra Fast model capabilities and future use cases.
-- OpenAI plans to utilize its full production GPU capacity for Ultra Fast, reserving only a reasonable portion for internal recursive self-improvement while allocating the vast majority for customers.
-- The speaker identifies non-text interactions, specifically operating on a shared canvas to create and select ideas, as a primary exciting application unlocked by this speed.
-- This technology enables real-time creative prototyping where users can generate images or prototypes in roughly one minute via voice or text commands to steer the process.
-- Engineers can leverage these speeds to bypass lengthy design trade-off analysis and instead iterate instantly to stay "in the flow" of creation.
-- The transcript concludes with an assumption that Ultra Fast will have a significantly different pricing model compared to current offerings.
+- **TOPIC:** OpenAI's strategy for utilizing Ultra Fast production GPUs and its impact on non-text creative workflows.
+- **KEY POINTS:**
+  - OpenAI restricts access to all available production GPUs for Ultra Fast, reserving the vast majority of capacity for customers while keeping a portion for internal recursive self-improvement.
+  - The speaker identifies non-text interactions as the most exciting use case unlocked by this speed, specifically highlighting shared canvas environments where users can generate and select images in real time.
+  - This rapid iteration allows engineers to create functional prototypes within minutes using voice or text commands, enabling immediate feedback on design trade-offs rather than lengthy planning phases.

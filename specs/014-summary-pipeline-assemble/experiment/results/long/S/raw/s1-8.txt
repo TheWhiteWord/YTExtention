@@ -1,3 +1,3 @@
-- OpenAI celebrates Codeex reaching 20 million users, driven by the merger of Codeex and ChatBt to democratize advanced AI for diverse roles.
-- CEO Sam Altman emphasizes OpenAI's focus on building highly efficient models while prioritizing global impact and accessibility over direct competition with Anthropic.
-- Unlike Anthropic's market dominance narrative, OpenAI distinguishes itself through community-driven transparency, energetic collaboration, and a mission to distribute powerful technology widely.
+- The speaker congratulates Codeex on reaching 20 million users, attributing the rapid growth to a mission of building highly efficient models accessible to everyone from product managers to sales teams.
+- Unlike competitors such as Anthropic, OpenAI focuses on community-driven transparency and distributing technology broadly rather than treating it solely as an internal accelerator.
+- The speaker emphasizes that OpenAI's approach is grounded in caring about the world and ensuring powerful AI tools are safe and easy for diverse audiences to use immediately.

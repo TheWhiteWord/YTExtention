@@ -20,7 +20,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SAMPLES_DIR = join(__dirname, 'samples');
 const RESULTS_DIR = join(__dirname, 'results');
 
-const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8000';
+// The experiment targets the OpenAI-compatible endpoint on 8000 (proven to serve qwen-4b chat).
+// Note: the agent environment injects BASE_URL=8080 (llama-swap admin port) which REJECTS the
+// OpenAI chat shape (400). So we do NOT read BASE_URL from env here — it would break the harness.
+const BASE_URL = 'http://127.0.0.1:8000';
 const MODEL = process.env.MODEL || null; // null => auto-discover via /v1/models
 const MAX_CHUNK_CHARS = 4000; // no 2000-char truncation (D3 fix: full chunk to model)
 const ASSEMBLE_BUDGET = 8000; // if combined sections exceed this, recursive map-reduce
@@ -37,22 +40,22 @@ async function resolveModel() {
   // Target is the Qwen ~4B model on this endpoint (matches prod: Qwen3.5-4B class, q8).
   const pick = ids.find((i) => /^qwen-4b$/i.test(i)) || ids.find((i) => /qwen.*4b/i.test(i)) || ids[0];
   console.log('  using model:', pick);
+  MODEL_RESOLVED = pick; // assign module-level so chat() (and importers) see it
   return pick;
 }
 
-async function chat(prompt, { maxTokens, temperature = 0.3, label, forceJson = false }) {
+// chat() — production path. `thinking` (default false) enables reasoning on this endpoint via
+// chat_template_kwargs. When thinking is on, the call needs HEADROOM: max_tokens is the TOTAL
+// (reasoning + answer) budget, and reasoning can consume ~18k tokens before the answer, so a small
+// budget truncates the answer (finish=length). Callers requesting thinking must pass a large maxTokens.
+async function chat(prompt, { maxTokens, temperature = 0.3, label, forceJson = false, thinking = false }) {
   const body = {
     model: MODEL_RESOLVED,
     messages: [{ role: 'user', content: prompt }],
     max_tokens: maxTokens,
     temperature,
-    // llama-swap/Qwen3.5-4B routes reasoning through `reasoning_content` and can
-    // return EMPTY `content` when thinking consumes the token budget. This endpoint
-    // ignores `enable_thinking:false` but honors chat_template_kwargs — proven probe.
-    chat_template_kwargs: { enable_thinking: false },
+    chat_template_kwargs: { enable_thinking: thinking },
   };
-  // Grammar-level JSON enforcement (your note: llama.cpp honors response_format schema).
-  // strict schema forces key_points to be a real array — closes the 4B drift gap.
   if (forceJson) {
     body.response_format = {
       type: 'json_schema',
@@ -87,6 +90,8 @@ async function chat(prompt, { maxTokens, temperature = 0.3, label, forceJson = f
   const usage = j.usage || {};
   return {
     content,
+    finish: j.choices?.[0]?.finish_reason ?? '?',
+    reasoning: j.choices?.[0]?.message?.reasoning_content ?? '',
     ms: Date.now() - t0,
     promptTokens: usage.prompt_tokens || 0,
     completionTokens: usage.completion_tokens || 0,
@@ -206,16 +211,21 @@ PER-SECTION NOTES:
 ${withOrder}`;
 }
 
-async function assemble(sections, chapters, dir) {
+async function assemble(sections, chapters, dir, opts = {}) {
   // sections: [{chapterTitle, chapterIndex, text}]
-  // Returns { text, ms, promptTokens, completionTokens } — this IS the final user-facing summary.
-  let totMs = 0, totPt = 0, totCt = 0;
+  // opts: { thinking (bool, default false), maxTokens (default 3000), temperature (default 0.3) }
+  // Returns { text, ms, promptTokens, completionTokens, finish, reasoning } — this IS the final.
+  // When thinking is on, maxTokens MUST be large (reasoning ~18k + answer) or the answer truncates.
+  const { thinking = false, maxTokens = 3000, temperature = 0.3 } = opts;
+  let totMs = 0, totPt = 0, totCt = 0, totReasoning = 0;
+  let truncated = false;
   const runMerge = async (parts, depth) => {
     const combined = parts.map((p) => p.text).join('\n\n');
     if (combined.length <= ASSEMBLE_BUDGET || parts.length === 1) {
-      const r = await chat(assemblePrompt(parts, chapters), { maxTokens: 3000, temperature: 0.3, label: `assemble-d${depth}` });
+      const r = await chat(assemblePrompt(parts, chapters), { maxTokens, temperature, label: `assemble-d${depth}`, thinking });
       writeFileSync(join(dir, `raw/assemble-d${depth}.txt`), r.content);
-      totMs += r.ms; totPt += r.promptTokens; totCt += r.completionTokens;
+      totMs += r.ms; totPt += r.promptTokens; totCt += r.completionTokens; totReasoning += r.reasoning?.length || 0;
+      if (r.finish === 'length') truncated = true;
       return r.content;
     }
     // recursive map-reduce: split into groups
@@ -230,15 +240,16 @@ async function assemble(sections, chapters, dir) {
     const merged = [];
     for (let i = 0; i < groups.length; i++) {
       const g = groups[i];
-      const r = await chat(assemblePrompt(g, chapters), { maxTokens: 3000, temperature: 0.3, label: `assemble-d${depth}-g${i}` });
+      const r = await chat(assemblePrompt(g, chapters), { maxTokens, temperature, label: `assemble-d${depth}-g${i}`, thinking });
       writeFileSync(join(dir, `raw/assemble-d${depth}-g${i}.txt`), r.content);
-      totMs += r.ms; totPt += r.promptTokens; totCt += r.completionTokens;
+      totMs += r.ms; totPt += r.promptTokens; totCt += r.completionTokens; totReasoning += r.reasoning?.length || 0;
+      if (r.finish === 'length') truncated = true;
       merged.push({ chapterTitle: g[0].chapterTitle, chapterIndex: g[0].chapterIndex, text: r.content });
     }
     return runMerge(merged, depth + 1);
   };
   const text = await runMerge(sections, 0);
-  return { text, ms: totMs, promptTokens: totPt, completionTokens: totCt };
+  return { text, ms: totMs, promptTokens: totPt, completionTokens: totCt, reasoningTokens: totReasoning, truncated };
 }
 
 // ---------- driver ----------
@@ -321,4 +332,11 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((e) => { console.error('✗ experiment failed:', e.message); process.exit(1); });
+// Guard: only auto-run when executed directly (not when imported by probe-thinking.mjs).
+if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((e) => { console.error('✗ experiment failed:', e.message); process.exit(1); });
+}
+
+export { assemble, assemblePrompt, chat, resolveModel, buildChunks, ASSEMBLE_BUDGET, BASE_URL, RESULTS_DIR, SAMPLES_DIR };
+
+

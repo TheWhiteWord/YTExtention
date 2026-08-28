@@ -1,8 +1,6 @@
-- **TOPIC:** The evolution of AI developer workflows from attention-friendly personal agents to fully autonomous systems.
-- **KEY POINTS:**
-    - Developers prioritize tools that respect human attention spans and multitasking capabilities rather than forcing constant engagement.
-    - Ultra-fast speeds combined with voice interfaces allow solo developers to maintain flow, ideate, and build real-time prototypes without switching contexts.
-    - Current agentic coding techniques like Loops and emerging Graph-based methods aim to manage these workflows while remaining friendly to the developer's attention.
-    - The first category of AI development focuses on building personalized AGIs that proactively raise ideas and adapt deeply to individual human needs.
-    - The second category involves full-on automation for complex processes such as production log optimization, regression patching, and automatic cyber security vulnerability remediation.
-    - Advanced systems are designed to operate with zero or minimal human intervention, requiring only approval for high-risk actions before execution.
+- TOPIC: AI's impact on developer workflows, attention management, and automation strategies.
+- The technology aims to build around human multitasking abilities and manage attention by offering ultra-fast speeds combined with voice capabilities to maintain flow state.
+- Developers prefer this natural, adaptive experience over previous methods involving the simultaneous management of multiple agents like Loops or complex graphs.
+- Personal AGI is defined as a proactive agent tailored to an individual's unique needs for research, advice, and technical problem-solving without requiring adaptation from the user.
+- Full-on automation involves intelligent systems handling complex processes such as production log optimization, regression patching, and cyber security vulnerability remediation with minimal human intervention.
+- High-risk automated actions require only a single human approval step to reduce vulnerability windows while maintaining system efficiency.

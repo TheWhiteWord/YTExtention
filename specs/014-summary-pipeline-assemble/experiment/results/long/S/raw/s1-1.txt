@@ -1,8 +1,6 @@
-- **TOPIC:** Lessons learned from DeepMind's internal development of LM Chat before its public release.
-- **KEY POINTS:**
-    - DeepMind was blocked from shipping disruptive products, creating a culture focused on research rather than product delivery.
-    - LM Chat emerged as an internal tool to accelerate language model scaling before becoming a public release roughly one year prior to ChatGPT.
-    - The speaker observed that early iterations of the model were humorous but gradually evolved into genuinely helpful coherent text.
-    - OpenAI adopted a "bottoms up" culture that empowers rapid idea generation and shipping with minimal friction.
-    - To counteract potential chaos, OpenAI balances speed with principles of simplicity, quality pride, and performance efficiency.
-    - The speaker aims to preserve the empowering culture of DeepMind while ensuring products remain coherent and polished.
+- **TOPIC:** Lessons learned from DeepMind's internal development of LM Chat prior to its public release, contrasting it with OpenAI's culture.
+- The speaker worked on infrastructure at DeepMind where language models were scaled internally before becoming the public tool "LM Chat."
+- DeepMind was blocked from shipping disruptive products and lacked a bias toward rapid product shipment compared to OpenAI's collaborative, bottoms-up approach.
+- LM Chat evolved from generating humorous text to providing coherent and increasingly helpful responses as the team refined the models.
+- The speaker emphasizes preserving OpenAI's empowering culture while avoiding a lack of direction or quality by focusing on simplicity and delight.
+- Specific priorities for future products include performance, efficiency, and maintaining high-quality standards like those seen in the ChatGPT iOS app.

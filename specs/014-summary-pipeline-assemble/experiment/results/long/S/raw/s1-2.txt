@@ -1,7 +1,8 @@
-- TOPIC: Building OpenAI's disruptive culture and adapting to new AI capabilities
-- KEY POINTS:
-  - Conviction, rapid iteration from user feedback, and the willingness to disrupt oneself are critical practices for maintaining a forward-looking culture at companies like OpenAI.
-  - Identifying new research ideas requires reallocating resources from established "cash cows" even when it means shifting focus away from the main product line.
-  - Unlike Google, which struggled with such disruption, OpenAI embraces uncertainty by playing with models to discover capabilities that benchmarks alone cannot reveal.
-  - The launch of advanced voice models has fundamentally changed user interaction, enabling natural conversations and efficient dictation for tasks like charging phones.
-  - These technological shifts force a continuous repositioning of the product strategy to leverage new features like tool use in voice interactions.
+- **Topic:** Building OpenAI's culture of rapid iteration, self-disruption, and user-centric innovation.
+- **Key Points:**
+    - Conviction to iterate quickly from user feedback and willingness to disrupt established products are critical practices for maintaining an innovative culture.
+    - The company prioritizes investing in new research ideas over reallocating resources from main revenue streams, even when it requires shifting focus away from the current "main gig."
+    - Unlike Google's planned approach, OpenAI relies on forward-looking experimentation rather than waiting for established plans to mature or for benchmarks to reveal capabilities.
+    - The launch of advanced voice models has fundamentally changed product usage by enabling natural conversations and highly efficient dictation with tool access.
+    - Founders must remain open-eyed about future trends to position their companies correctly, as the trajectory of AI does not wait for established quarterly goals.
+    - Continuous discovery through hands-on model interaction often reveals new capabilities that shift how teams think about and build their products.
