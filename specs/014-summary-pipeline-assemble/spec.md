@@ -252,9 +252,9 @@ import, no test-suite coupling.
 - **Quant / runtime VRAM arbitration** across LLM + TTS + (015) embeddings: a runtime concern. 014
   only *respects* a per-call context budget; the arbitration belongs to its own spec. Do NOT shrink
   the model in 014 to save VRAM.
-- **Embedding (→ Spec 015, not opened yet):** all findings from the prior 014 spec draft carry over
-  unchanged (save/regen/delete lifecycle sync, embeddings-model resolution, sequence-consistency
-  stale-flags defect). 015 cut from the 014-merged `main`.
+- **Embedding (→ Spec 015, not opened yet):** full findings preserved standalone in
+  `NOTE-015-embeddings.md` (deferred 015 work — do NOT act on during 014). 015 cut from the
+  014-merged `main`.
 
 ## Sequence
 
