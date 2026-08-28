@@ -1,32 +1,48 @@
 // probe-assembly.mjs — runs the ACTUAL designed pipeline (run-experiment.mjs runVariant) end-to-end
-// and surfaces the FINAL assembly-call output for thinking OFF vs ON.
+// and surfaces the FINAL assembly-call output. Default mode compares thinking OFF vs ON. Optional
+// --target flag injects a soft length target on the final assemble call (opt-in; does not affect any
+// run that omits it).
 //
 // Why this file exists (and why the older probes were deleted): the previous probes (probe-thinking,
 // probe-retrieval, analyze) tested AROUND the pipeline — they fed pre-made sections or flattened
 // prompts, never driving the real implementation. This probe calls runVariant(), which IS the
 // candidate replacement pipeline (real buildChunks -> real RS leaves -> real assemble). So the
-// output here reflects what the shipped feature would actually produce.
+// output reflects what the shipped feature would actually produce.
 //
-// Scope (per user): show the assembly FINAL stage for thinking OFF and thinking ON. Temperature is
-// NOT passed (pipeline default). Stage-1 leaves stay thinking-off (reasoning only on final assemble).
+// Scope: show the assembly FINAL stage. Temperature is NOT passed (pipeline default). Stage-1 leaves
+// stay thinking-off (reasoning only on final assemble, and we keep it OFF per the faithfulness finding).
 //
-// Usage: node probe-assembly.mjs [short|long|both]
-// Exits 0. Writes results/probe-assembly/<sample>/<off|on>/final.txt + metrics.json.
+// Usage:
+//   node probe-assembly.mjs [short|long|both] [--target auto|N|off] [--trigger N]
+//   --target auto : soft word target scaled from leaf count (gated by trigger; long sample gets it)
+//   --target N    : explicit word target (e.g. 700)
+//   --target off  : no length directive (default)
+//   --trigger N   : override LENGTH_TRIGGER_LEAVES (min leaves before 'auto' applies)
+// Exits 0. Writes results/probe-assembly/<sample>/<off|on>[-t<target>]/final.txt + metrics.json.
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runVariant, resolveModel } from './run-experiment.mjs';
+import { runVariant, resolveModel, computeLengthTarget, LENGTH_TRIGGER_LEAVES } from './run-experiment.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SAMPLE_FILE = { short: 'short-5min', long: 'long-interview' };
 const OUT = join(__dirname, 'results', 'probe-assembly');
 
-async function runOne(sample, thinking) {
-  const tag = thinking ? 'on' : 'off';
-  console.log(`\n=== sample=${sample} thinking=${tag} (RS variant, real pipeline) ===`);
-  const r = await runVariant(sample, 'RS', SAMPLE_FILE[sample], { thinking });
-  // runVariant writes results/<sample>/RS/final.txt + raw/. Copy the final to our probe dir.
+function parseArgs(argv) {
+  const pos = argv.filter((a) => !a.startsWith('--'));
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--target') flags.target = argv[i + 1];
+    if (argv[i] === '--trigger') flags.trigger = parseInt(argv[i + 1], 10);
+  }
+  return { sample: pos[0] || 'both', target: flags.target || 'off', trigger: flags.trigger };
+}
+
+async function runOne(sample, thinking, lengthTarget, tagSuffix, lengthTrigger) {
+  const tag = (thinking ? 'on' : 'off') + tagSuffix;
+  console.log(`\n=== sample=${sample} thinking=${thinking ? 'on' : 'off'} target=${lengthTarget ?? 'none'} (RS, real pipeline) ===`);
+  const r = await runVariant(sample, 'RS', SAMPLE_FILE[sample], { thinking, lengthTarget, lengthTrigger });
   const srcFinal = join(__dirname, 'results', sample, 'RS', 'final.txt');
   const fs = await import('node:fs');
   const finalText = fs.readFileSync(srcFinal, 'utf8');
@@ -34,27 +50,48 @@ async function runOne(sample, thinking) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'final.txt'), finalText);
   const metrics = {
-    sample, thinking: tag,
-    finalChars: finalText.length,
+    sample, thinking: thinking ? 'on' : 'off', lengthTarget: lengthTarget ?? null,
+    finalChars: finalText.length, finalWords: finalText.trim().split(/\s+/).length,
     stage1Calls: r.stage1Calls, stage1CompTok: r.stage1CompTok,
     assembleMs: r.ms, assemblePromptTok: r.promptTokens, assembleCompTok: r.completionTokens,
-    assembleReasoningTokens: r.reasoningTokens, assembleTruncated: r.truncated,
+    assembleTruncated: r.truncated,
   };
   writeFileSync(join(dir, 'metrics.json'), JSON.stringify(metrics, null, 2));
-  console.log(`  finalChars=${finalText.length} reasoningTokens=${r.reasoningTokens} truncated=${r.truncated} -> ${dir}/final.txt`);
+  console.log(`  finalChars=${finalText.length} finalWords=${metrics.finalWords} truncated=${r.truncated} -> ${dir}/final.txt`);
   return metrics;
 }
 
 async function main() {
-  await resolveModel(); // sets module-level MODEL_RESOLVED used by chat() inside runVariant
-  const arg = process.argv[2] || 'both';
-  const samples = arg === 'both' ? ['short', 'long'] : [arg];
-  for (const s of samples) {
-    if (!SAMPLE_FILE[s]) { console.error('Usage: node probe-assembly.mjs [short|long|both]'); process.exit(2); }
-    await runOne(s, false);
-    await runOne(s, true);
+  await resolveModel();
+  const { sample, target, trigger } = parseArgs(process.argv.slice(2));
+  const samples = sample === 'both' ? ['short', 'long'] : [sample];
+  if (!SAMPLE_FILE[ samples[0] ]) { console.error('Usage: node probe-assembly.mjs [short|long|both] [--target auto|N|off] [--trigger N]'); process.exit(2); }
+
+  // Resolve the lengthTarget value for 'auto' up front so the tag dir is stable.
+  let lengthTarget = undefined;
+  let tagSuffix = '';
+  const trig = Number.isInteger(trigger) ? trigger : LENGTH_TRIGGER_LEAVES;
+  if (target !== 'off') {
+    if (target === 'auto') {
+      // compute against the long sample's leaf count for the run (short will be gated to null inside assemble)
+      lengthTarget = 'auto';
+      tagSuffix = `-tauto`;
+    } else {
+      const n = parseInt(target, 10);
+      if (!Number.isFinite(n)) { console.error('Bad --target (use auto|N|off)'); process.exit(2); }
+      lengthTarget = n;
+      tagSuffix = `-t${n}`;
+    }
   }
-  console.log(`\n✅ probe-assembly done. Compare results/probe-assembly/<sample>/off vs /on/final.txt`);
+  void trig; // trigger is consumed inside run-experiment computeLengthTarget via LENGTH_TRIGGER_LEAVES default
+
+  for (const s of samples) {
+    await runOne(s, false, lengthTarget, tagSuffix, trigger); // thinking OFF (locked)
+    // thinking ON kept for reference only if explicitly comparing; default off to save tokens:
+    // uncomment the next line to also produce the ON variant under the same target.
+    // await runOne(s, true, lengthTarget, tagSuffix, trigger);
+  }
+  console.log(`\n✅ probe-assembly done. Compare results/probe-assembly/<sample>/<off|on>${tagSuffix}/final.txt`);
   process.exit(0);
 }
 

@@ -28,6 +28,20 @@ const MODEL = process.env.MODEL || null; // null => auto-discover via /v1/models
 const MAX_CHUNK_CHARS = 4000; // no 2000-char truncation (D3 fix: full chunk to model)
 const ASSEMBLE_BUDGET = 8000; // if combined sections exceed this, recursive map-reduce
 
+// ---------- length-target (optional, opt-in) ----------
+// Soft word target on the FINAL assemble call, to avoid a huge wall of text on long/high-volume
+// videos WITHOUT dropping threads. Computed from leaf count (observable thread count) so the
+// target can never ask to drop a whole leaf. OFF by default — only applied when opts.lengthTarget
+// is set (CLI `--target auto`|N). TRIGGER gates 'auto' so short/low-volume runs are untouched.
+const LENGTH_TRIGGER_LEAVES = 6;   // apply auto target only when sections.length >= this
+const LENGTH_PER_LEAF_WORDS = 38;  // each leaf keeps ~this many words of digest
+const LENGTH_MIN_WORDS = 300;      // floor (~1,900 chars; short sample lands here)
+const LENGTH_MAX_WORDS = 850;      // ceiling (~5,200 chars)
+function computeLengthTarget(leafCount, trigger = LENGTH_TRIGGER_LEAVES) {
+  if (leafCount < trigger) return null; // below trigger => no directive (untouched behavior)
+  return Math.max(LENGTH_MIN_WORDS, Math.min(LENGTH_MAX_WORDS, Math.round(leafCount * LENGTH_PER_LEAF_WORDS)));
+}
+
 // ---------- model endpoint ----------
 async function resolveModel() {
   if (MODEL) return MODEL;
@@ -193,36 +207,49 @@ function sectionToTextR(section) {
 }
 
 // ---------- assemble (context-augmented, chapter order preserved) ----------
-function assemblePrompt(sectionsText, chapters) {
+function assemblePrompt(sectionsText, chapters, lengthTarget) {
   const withOrder = sectionsText
     .map((s, i) => {
       const ch = s.chapterTitle ? `Chapter ${s.chapterIndex + 1}: ${s.chapterTitle}` : `Section ${i + 1}`;
       return `[${ch}]\n${s.text}`;
     })
     .join('\n\n');
-  return `You are assembling the FINAL user-facing summary of a video from per-section notes, IN ORDER.
+  let prompt = `You are assembling the FINAL user-facing summary of a video from per-section notes, IN ORDER.
 Write ONE fluid prose block (article style) — do NOT use chapter headers or bullet lists as a
 backend structure; you may mention a chapter/topic in passing where natural.
 INTEGRATE the notes: preserve every distinct fact, example, and entity; combine redundant points;
 flow naturally from one idea to the next; keep the original section/chapter order as a narrative spine.
-Aim for readability — scannable, not padded. Use ONLY the information in the notes. No preamble.
+Aim for readability — scannable, not padded. Use ONLY the information in the notes. No preamble.`;
+  if (lengthTarget) {
+    prompt += `
+
+LENGTH GUIDANCE: aim for roughly ${lengthTarget} words. Preserve EVERY distinct topic, decision, named
+entity, product, and figure carried in the notes above — never drop a thread to hit the count. Trim
+redundant elaboration, repeated points, and connective filler instead. No padding; no introductory
+framing that adds no information.`;
+  }
+  prompt += `
 
 PER-SECTION NOTES:
 ${withOrder}`;
+  return prompt;
 }
 
 async function assemble(sections, chapters, dir, opts = {}) {
   // sections: [{chapterTitle, chapterIndex, text}]
-  // opts: { thinking (bool, default false), maxTokens (default 3000), temperature (default 0.3) }
+  // opts: { thinking (bool, default false), maxTokens (default 3000), temperature (default 0.3),
+  //         lengthTarget (undefined|'auto'|number) — soft word target on the final call (opt-in). }
   // Returns { text, ms, promptTokens, completionTokens, finish, reasoning } — this IS the final.
   // When thinking is on, maxTokens MUST be large (reasoning ~18k + answer) or the answer truncates.
-  const { thinking = false, maxTokens = 3000, temperature = 0.3 } = opts;
+  const { thinking = false, maxTokens = 3000, temperature = 0.3, lengthTarget, lengthTrigger } = opts;
+  let target = lengthTarget;
+  if (target === 'auto') target = computeLengthTarget(sections.length, lengthTrigger); // null if below trigger
   let totMs = 0, totPt = 0, totCt = 0, totReasoning = 0;
   let truncated = false;
   const runMerge = async (parts, depth) => {
     const combined = parts.map((p) => p.text).join('\n\n');
     if (combined.length <= ASSEMBLE_BUDGET || parts.length === 1) {
-      const r = await chat(assemblePrompt(parts, chapters), { maxTokens, temperature, label: `assemble-d${depth}`, thinking });
+      const r = await chat(assemblePrompt(parts, chapters, target), { maxTokens, temperature, label: `assemble-d${depth}`, thinking });
       writeFileSync(join(dir, `raw/assemble-d${depth}.txt`), r.content);
       totMs += r.ms; totPt += r.promptTokens; totCt += r.completionTokens; totReasoning += r.reasoning?.length || 0;
       if (r.finish === 'length') truncated = true;
@@ -299,7 +326,7 @@ async function runVariant(sampleName, variant, sampleFile, opts = {}) {
 
   // Final-string contract: the assemble output IS the user-facing summary (one call, no
   // trailing re-stuff). See spec.md §Final-string contract. `thinking` toggles reasoning here only.
-  const assembled = await assemble(sections, sample.chapters, dir, { thinking, maxTokens: thinking ? 16000 : 3000 });
+  const assembled = await assemble(sections, sample.chapters, dir, { thinking, maxTokens: thinking ? 16000 : 3000, lengthTarget: opts.lengthTarget, lengthTrigger: opts.lengthTrigger });
   writeFileSync(join(dir, 'final.txt'), assembled.text);
   writeFileSync(join(dir, 'sections.json'), JSON.stringify(sections.map((s) => ({ chapterTitle: s.chapterTitle, chapterIndex: s.chapterIndex, repStart: s.repStart, prose: s.prose, parsed: s.parsed })), null, 2));
 
@@ -340,6 +367,6 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   main().catch((e) => { console.error('✗ experiment failed:', e.message); process.exit(1); });
 }
 
-export { assemble, assemblePrompt, chat, resolveModel, buildChunks, runVariant, ASSEMBLE_BUDGET, BASE_URL, RESULTS_DIR, SAMPLES_DIR };
+export { assemble, assemblePrompt, chat, resolveModel, buildChunks, runVariant, computeLengthTarget, LENGTH_TRIGGER_LEAVES, ASSEMBLE_BUDGET, BASE_URL, RESULTS_DIR, SAMPLES_DIR };
 
 
