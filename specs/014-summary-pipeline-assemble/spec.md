@@ -227,6 +227,23 @@ import, no test-suite coupling.
   the final assemble call). This is the candidate replacement code, so its output IS representative.
   Results land in `results/probe-assembly/<sample>/<off|on>/final.txt`.
 
+- **Length compression — SOLVED via structural cap (keep this).** The soft word-target (`lengthTarget`)
+  on the final call was rejected: qwen-4b overshoots ~50% (long ~1,100 words vs 684 target). Replacement:
+  STRUCTURAL compression at Stage-1 — cap `key_points` per RS leaf, distributed from a total budget
+  (`computeLeafKeyPointCap(leafCount)`, `KP_MAX_TOTAL=48`, `KP_MIN=2`, `KP_MAX=6`). Long (18 leaves) =>
+  ~3 pts/leaf (total 48), short (1) => 6 (full detail). Enforced by slicing parsed `key_points`, so the
+  final merges tight structured notes and shrinks WITHOUT a global word count the model ignores.
+  Volume-aware by construction: compression tracks thread count (the structure we impose), not a number
+  the model disregards. Result (real pipeline): long 6,380→5,657 chars (−11%), short unchanged (1,254).
+  `--cap auto|N|off` in `probe-assembly.mjs`. `lengthTarget` retained but unused; remove once cap proven
+  sufficient on a real video.
+  - **TUNING FLAGGED (aggressive):** `KP_MAX_TOTAL=48` (long => 3/leaf) dropped some MARGINAL threads
+    (Deris/Tibo physical-button anecdote, Amazon reset analogy, whiteboard) — real anecdotes, not filler.
+    Cap is structurally faithful (every leaf still represented) but trims the periphery. Likely needs
+    softening (e.g. 48→60 => ~3–4/leaf) to recover those. **Final tuning must be judged by the user on a
+    video whose content they know well** — only then can thread-drop vs length be traded off correctly.
+    Do NOT lock the constant from these two samples alone.
+
 ## Deferred (explicitly out of 014 — separate specs)
 
 - **Semantic "verse" segmentation** (Scribby pattern): needs embeddings + LLM-judge, blocked by 015.

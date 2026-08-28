@@ -37,9 +37,17 @@ const LENGTH_TRIGGER_LEAVES = 6;   // apply auto target only when sections.lengt
 const LENGTH_PER_LEAF_WORDS = 38;  // each leaf keeps ~this many words of digest
 const LENGTH_MIN_WORDS = 300;      // floor (~1,900 chars; short sample lands here)
 const LENGTH_MAX_WORDS = 850;      // ceiling (~5,200 chars)
-function computeLengthTarget(leafCount, trigger = LENGTH_TRIGGER_LEAVES) {
-  if (leafCount < trigger) return null; // below trigger => no directive (untouched behavior)
-  return Math.max(LENGTH_MIN_WORDS, Math.min(LENGTH_MAX_WORDS, Math.round(leafCount * LENGTH_PER_LEAF_WORDS)));
+// ---------- leaf key-point cap (structural compression, volume-aware) ----------
+// Compression decided at Stage-1 where structure lives: cap TOTAL digest points and distribute per
+// leaf, so final length scales with content volume (long => tighter per thread, short => full). This
+// makes compression topic/volume-aware WITHOUT a global word target the model ignores. Enforced by
+// slicing parsed key_points. OFF when leafCap is undefined.
+const KP_MAX_TOTAL = 48; // total digest points budget across all leaves
+const KP_MIN = 2;        // floor per leaf
+const KP_MAX = 6;        // ceiling per leaf (short / single-chunk keeps full detail)
+function computeLeafKeyPointCap(leafCount) {
+  if (leafCount <= 1) return KP_MAX;
+  return Math.max(KP_MIN, Math.min(KP_MAX, Math.round(KP_MAX_TOTAL / leafCount)));
 }
 
 // ---------- model endpoint ----------
@@ -167,11 +175,11 @@ TRANSCRIPT EXCERPT [${label}]:
 ${text}`;
 }
 
-function stage1PromptR(text, label) {
+function stage1PromptR(text, label, maxPoints = 6) {
   return `Summarize this part of a YouTube video transcript as strict JSON only.
 Schema: {"topic": string, "key_points": string[], "entities": string[]}
 - topic: one-line subject of this excerpt
-- key_points: 3-6 complete factual sentences
+- key_points: 2-6 complete factual sentences; output EXACTLY ${maxPoints} key_points (no more, no fewer) — pick the ${maxPoints} most important, drop the rest
 - entities: specific names, tools, numbers mentioned
 Use only information present. Output ONLY valid JSON, no markdown, no commentary.
 
@@ -295,6 +303,13 @@ async function runVariant(sampleName, variant, sampleFile, opts = {}) {
   const chunks = buildChunks(sample.segments, sample.chapters);
   console.log(`  ${variant}: ${chunks.length} chunks from ${sample.segments.length} segments, ${sample.chapters.length} chapters`);
 
+  // Structural compression: cap key_points per leaf, distributed from a total budget so final
+  // length scales with volume (long => tighter per thread). opts.leafCap: number = explicit cap,
+  // null = force off, undefined = auto (RS only).
+  const leafCap = opts.leafCap !== undefined ? opts.leafCap
+    : (variant === 'RS' ? computeLeafKeyPointCap(chunks.length) : undefined);
+  console.log(`  leafKeyPointCap = ${leafCap ?? 'off'} (${chunks.length} chunks)`);
+
   const sections = [];
   let stage1Calls = 0, stage1Ms = 0, stage1PromptTok = 0, stage1CompTok = 0;
   let parseFails = 0, salvaged = 0;
@@ -302,7 +317,7 @@ async function runVariant(sampleName, variant, sampleFile, opts = {}) {
   for (let i = 0; i < chunks.length; i++) {
     const c = chunks[i];
     const label = c.chapterTitle ? `Chapter ${c.chapterIndex + 1}: ${c.chapterTitle}` : `Part ${i + 1}`;
-    const prompt = (variant === 'R' || variant === 'RS') ? stage1PromptR(c.text, label) : stage1PromptS(c.text, label);
+    const prompt = (variant === 'R' || variant === 'RS') ? stage1PromptR(c.text, label, leafCap ?? 6) : stage1PromptS(c.text, label);
     const maxTok = (variant === 'R' || variant === 'RS') ? 800 : 1000;
     const r = await chat(prompt, { maxTokens: maxTok, label: `s1-${i}`, forceJson: useSchema });
     stage1Calls++; stage1Ms += r.ms; stage1PromptTok += r.promptTokens; stage1CompTok += r.completionTokens;
@@ -313,6 +328,11 @@ async function runVariant(sampleName, variant, sampleFile, opts = {}) {
       const pr = parseRigid(r.content);
       if (pr.ok) { parsed = pr; if (pr.salvaged) salvaged++; }
       else parseFails++;
+    }
+
+    // Enforce the cap structurally: slice key_points so the merge/final can't exceed it.
+    if (parsed?.ok && leafCap && Array.isArray(parsed.value.key_points)) {
+      parsed.value.key_points = parsed.value.key_points.slice(0, leafCap);
     }
     sections.push({
       chapterTitle: c.chapterTitle,
@@ -367,6 +387,6 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   main().catch((e) => { console.error('✗ experiment failed:', e.message); process.exit(1); });
 }
 
-export { assemble, assemblePrompt, chat, resolveModel, buildChunks, runVariant, computeLengthTarget, LENGTH_TRIGGER_LEAVES, ASSEMBLE_BUDGET, BASE_URL, RESULTS_DIR, SAMPLES_DIR };
+export { assemble, assemblePrompt, chat, resolveModel, buildChunks, runVariant, computeLeafKeyPointCap, LENGTH_TRIGGER_LEAVES, ASSEMBLE_BUDGET, BASE_URL, RESULTS_DIR, SAMPLES_DIR };
 
 

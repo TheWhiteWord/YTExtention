@@ -26,7 +26,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runVariant, resolveModel, computeLengthTarget, LENGTH_TRIGGER_LEAVES } from './run-experiment.mjs';
+import { runVariant, resolveModel, LENGTH_TRIGGER_LEAVES } from './run-experiment.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SAMPLE_FILE = { short: 'short-5min', long: 'long-interview' };
@@ -38,16 +38,17 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--target') flags.target = argv[i + 1];
     if (argv[i] === '--trigger') flags.trigger = parseInt(argv[i + 1], 10);
+    if (argv[i] === '--cap') flags.cap = argv[i + 1];
   }
-  return { sample: pos[0] || 'both', target: flags.target || 'off', trigger: flags.trigger };
+  return { sample: pos[0] || 'both', target: flags.target || 'off', trigger: flags.trigger, cap: flags.cap || 'auto' };
 }
 
-async function runOne(sample, thinking, lengthTarget, tagSuffix, lengthTrigger) {
+async function runOne(sample, thinking, lengthTarget, tagSuffix, lengthTrigger, leafCap) {
   const tag = (thinking ? 'on' : 'off') + tagSuffix;
-  console.log(`\n=== sample=${sample} thinking=${thinking ? 'on' : 'off'} target=${lengthTarget ?? 'none'} (RS, real pipeline) ===`);
+  console.log(`\n=== sample=${sample} thinking=${thinking ? 'on' : 'off'} target=${lengthTarget ?? 'none'} leafCap=${leafCap ?? 'auto'} (RS, real pipeline) ===`);
   // Isolated scratch dir per invocation so overlapping runs never clobber each other's raw digests.
   const outDir = join(OUT, sample, tag, 'run');
-  const r = await runVariant(sample, 'RS', SAMPLE_FILE[sample], { thinking, lengthTarget, lengthTrigger, outDir });
+  const r = await runVariant(sample, 'RS', SAMPLE_FILE[sample], { thinking, lengthTarget, lengthTrigger, outDir, leafCap });
   const srcFinal = join(outDir, 'final.txt'); // the final THIS run produced (not a shared path)
   const fs = await import('node:fs');
   const finalText = fs.readFileSync(srcFinal, 'utf8');
@@ -67,9 +68,9 @@ async function runOne(sample, thinking, lengthTarget, tagSuffix, lengthTrigger) 
 }
 
 async function main() {
-  const { sample, target, trigger } = parseArgs(process.argv.slice(2));
+  const { sample, target, trigger, cap } = parseArgs(process.argv.slice(2));
   const samples = sample === 'both' ? ['short', 'long'] : [sample];
-  if (!SAMPLE_FILE[ samples[0] ]) { console.error('Usage: node probe-assembly.mjs [short|long|both] [--target auto|N|off] [--trigger N]'); process.exit(2); }
+  if (!SAMPLE_FILE[ samples[0] ]) { console.error('Usage: node probe-assembly.mjs [short|long|both] [--target auto|N|off] [--trigger N] [--cap auto|N|off]'); process.exit(2); }
   await resolveModel(); // sets module-level MODEL_RESOLVED used by chat() inside runVariant
 
   // Resolve the lengthTarget value for 'auto' up front so the tag dir is stable.
@@ -78,7 +79,6 @@ async function main() {
   const trig = Number.isInteger(trigger) ? trigger : LENGTH_TRIGGER_LEAVES;
   if (target !== 'off') {
     if (target === 'auto') {
-      // compute against the long sample's leaf count for the run (short will be gated to null inside assemble)
       lengthTarget = 'auto';
       tagSuffix = `-tauto`;
     } else {
@@ -88,13 +88,23 @@ async function main() {
       tagSuffix = `-t${n}`;
     }
   }
+  // Resolve leafCap: auto => undefined (runVariant computes from leaf count); N => number; off => null (force off)
+  let leafCap = undefined;
+  let capSuffix = '';
+  if (cap === 'off') { leafCap = null; capSuffix = '-capoff'; }
+  else if (cap !== 'auto') {
+    const n = parseInt(cap, 10);
+    if (!Number.isFinite(n)) { console.error('Bad --cap (use auto|N|off)'); process.exit(2); }
+    leafCap = n; capSuffix = `-cap${n}`;
+  }
+  tagSuffix += capSuffix;
   void trig; // trigger is consumed inside run-experiment computeLengthTarget via LENGTH_TRIGGER_LEAVES default
 
   for (const s of samples) {
-    await runOne(s, false, lengthTarget, tagSuffix, trigger); // thinking OFF (locked)
+    await runOne(s, false, lengthTarget, tagSuffix, trigger, leafCap); // thinking OFF (locked)
     // thinking ON kept for reference only if explicitly comparing; default off to save tokens:
     // uncomment the next line to also produce the ON variant under the same target.
-    // await runOne(s, true, lengthTarget, tagSuffix, trigger);
+    // await runOne(s, true, lengthTarget, tagSuffix, trigger, leafCap);
   }
   console.log(`\n✅ probe-assembly done. Compare results/probe-assembly/<sample>/<off|on>${tagSuffix}/final.txt`);
   process.exit(0);
