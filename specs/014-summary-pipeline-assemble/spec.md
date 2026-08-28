@@ -218,3 +218,27 @@ The save-then-embed ordering leaves the stored video entry with **stale embeddin
 
 **Sequence:** finish 014 (summary quality) → then cut `015-embedding` from the 014-merged `main`,
 starting from the notes above. Do NOT open 015 yet.
+
+---
+
+> ## ⚠️ STANDALONE NOTE — Embedding work is SPEC 015, NOT 014
+>
+> The `## Embedding (DEFERRED → becomes Spec 015)` block above (lines 140-220) is **preserved here as a
+> working note only**. It is rolled into the next branch (015-embedding) and must **not** be acted on
+> during 014. 014's scope is summary quality (RS leaf + recursive assemble + structural `key_points` cap)
+> only — see Goal/Acceptance above.
+>
+> **Do not forget, for 015 start:**
+> - Embeddings fire only at save (`background.js:1304` gate + `processVideoWithAI` ~1700) and
+>   transcript-chunk embed at save-transcript (~1460); three levels via `generateMultiLevelEmbeddings`.
+> - `regenerateAIField` (013 P4) does NOT re-embed → summary-regenerate leaves `sections[].embedding` stale.
+> - Summary regen reads RAW transcript TEXT, not vectors — independent of embeddings entirely.
+> - OPEN bug: embeddings "not working" end-to-end — resolver/endpoint gap (embedding model is a separate
+>   setting, was unset); sequence-consistency defect (stale `chunkCount`/`hasChunkEmbeddings` flags after
+>   save); catalog lifecycle (update/regen/delete) embedding-sync contract undefined.
+> - **015 fix shape:** re-embed only summary/section levels on regenerate (non-blocking); refresh
+>   entry embedding flags post-save; cascade delete to `TranscriptChunkRepository`; resolve embeddings
+>   model independently of chat model.
+>
+> When 015 opens, lift this block verbatim into the new spec's working notes. Do NOT prune it from 014
+> until 015 has captured it (avoid single-source loss).
