@@ -148,6 +148,31 @@ class RegenerateAIFieldTestSuite {
     assert.strictEqual(bg.summarizer.model, 'test-model');
   }
 
+  // Regression: regen must read saved leaves from aiInsights.sections (or top-level sections) even
+  // when embeddings are absent/broken — leaves are persisted embedding-independently (spec 014 fix).
+  async testRegenReadsLeavesWithoutEmbedding() {
+    let capturedSections = null;
+    const leaves = [
+      { chapterTitle: 'A', chapterIndex: 0, text: 'leaf A', embedding: null },
+      { chapterTitle: 'B', chapterIndex: 1, text: 'leaf B', embedding: null }
+    ];
+    const bg = this.makeInstance({
+      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
+        transcript: [{ start: 0, text: 'x' }], chapters: [],
+        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'], sections: leaves } },
+      summarizer: {
+        model: null,
+        generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }),
+        regenerateFromLeaves: async (sections, feedback) => { capturedSections = sections; return `REGEN:${feedback || ''}`; }
+      }
+    });
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary', feedback: 'focus on A' });
+    assert.strictEqual(res.success, true, 'regen should succeed with raw leaves (no embedding)');
+    assert.ok(Array.isArray(capturedSections) && capturedSections.length === 2,
+      'regen must receive the saved leaves (embedding-independent)');
+    assert.strictEqual(capturedSections[0].text, 'leaf A', 'leaves must be the persisted RS leaves');
+  }
+
   async testSharedCoreSummary() {
     const bg = this.makeInstance();
     const { partial, value } = await bg._generateSingleField(
@@ -282,6 +307,7 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('missing entry: throws not-found', () => this.testMissingEntry());
     await this.runTest('invalid field: throws', () => this.testInvalidField());
     await this.runTest('sets this.summarizer.model from resolved model', () => this.testSetsModel());
+    await this.runTest('regen reads saved leaves even without embeddings (014 fix)', () => this.testRegenReadsLeavesWithoutEmbedding());
     await this.runTest('shared core: summary generation', () => this.testSharedCoreSummary());
     await this.runTest('shared core: category generation', () => this.testSharedCoreCategory());
     await this.runTest('shared core: tags generation', () => this.testSharedCoreTags());

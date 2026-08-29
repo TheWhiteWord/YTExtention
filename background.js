@@ -229,7 +229,7 @@ export class YouTubeCollectionsBackground {
         // truncation. The prior summary prose is intentionally NOT fed back in (leaves are the source
         // of truth). Leaves are not rewritten — they stay faithful to the video.
         const revised = await this.summarizer.regenerateFromLeaves(
-          source.aiInsights?.sections, feedback || '', source.chapters
+          source.aiInsights?.sections || source.sections || null, feedback || '', source.chapters
         );
         return {
           partial: {
@@ -1392,7 +1392,17 @@ export class YouTubeCollectionsBackground {
             ? transformed.aiInsights.sections
             : await SemanticChunker.chunkSummary(transformed.aiInsights.summary, entry.chapters || []);
           console.log(`✅ Generated ${sections.length} sections from summary`);
-          
+
+          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings). Regeneration
+          // replays Step 3 from these leaves; it needs them even when embeddings are broken. The
+          // embedding block below attaches vectors to a copy for retrieval, but the base leaves must
+          // survive an embedding failure — otherwise post-save regen loses its source.
+          await this.videoRepo.updateAIInsights(entry.videoEntryId, { sections: sections.map((s) => ({
+            ...s,
+            embedding: undefined // store the raw leaf; vectors are added by the embedding step
+          })) });
+          console.log('✅ Raw RS leaves saved (regen source, embedding-independent)');
+
           // Generate multi-level embeddings
           console.log('🧠 Generating embeddings for all levels...');
           const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
@@ -1791,7 +1801,14 @@ export class YouTubeCollectionsBackground {
           const sections = (insights.sections && insights.sections.length)
             ? insights.sections
             : await SemanticChunker.chunkSummary(insights.summary, videoEntry.chapters || []);
-          
+
+          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings) — same rationale
+          // as the save path: regen needs these leaves even if the embedding call below fails.
+          await this.videoRepo.updateAIInsights(videoEntry.videoEntryId, { sections: sections.map((s) => ({
+            ...s,
+            embedding: undefined
+          })) });
+
           // Generate multi-level embeddings
           const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
             summary: insights.summary,
