@@ -43,7 +43,11 @@ class EndpointHealthMonitor {
       timeout: options.timeout || AIConfig.ollama.healthCheckTimeout,
       
       // Feature flags
-      autoStart: options.autoStart !== false,
+      // autoStart defaults to FALSE: a monitor must never poll the network as a side effect of
+      // being imported (that makes unit tests hit a live endpoint and leaves a dangling setInterval
+      // that keeps Node alive). The real boot path (background.js) calls .start() explicitly.
+      // Opt in only with autoStart: true where an auto-running monitor is actually wanted.
+      autoStart: options.autoStart === true,
       emitEvents: options.emitEvents !== false,
       syncCache: options.syncCache !== false
     };
