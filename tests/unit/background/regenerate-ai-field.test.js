@@ -34,13 +34,20 @@ class RegenerateAIFieldTestSuite {
   makeInstance(overrides = {}) {
     const bg = Object.create(YouTubeCollectionsBackground.prototype);
     bg.resolveModel = async () => 'test-model'; // injectable model resolution
-    bg.summarizer = { model: null, generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }) };
+    bg.summarizer = overrides.summarizer || {
+      model: null,
+      generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }),
+      // Regen (Step-3 replay from saved leaves) — mirrors the new Summarizer.regenerateFromLeaves
+      // contract: (sections, feedback, chapters) => revised string.
+      regenerateFromLeaves: async (sections, feedback) => `REGEN:${feedback || ''}`
+    };
+    const defaultEntry = {
+      videoEntryId: 'v1', title: 'T', channelTitle: 'C',
+      transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
+      aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'], sections: [{ chapterTitle: 'S', chapterIndex: 0, text: 'leaf' }] }
+    };
     bg.videoRepo = {
-      findById: async (id) => (id === 'missing' ? null : {
-        videoEntryId: id, title: 'T', channelTitle: 'C',
-        transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
-        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] }
-      }),
+      findById: async (id) => (id === 'missing' ? null : (overrides.entry || defaultEntry)),
       updateAIInsights: async (id, partial) => ({
         videoEntryId: id,
         aiInsights: {
@@ -84,6 +91,10 @@ class RegenerateAIFieldTestSuite {
   async testSummaryPassesTranscriptNotDescription() {
     let seen = null;
     const bg = this.makeInstance({
+      // First generation: no prior summary → full pipeline via generateSummary (transcript path).
+      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
+        transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
+        aiInsights: { suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
       summarizer: { model: null, generateSummary: async (vd) => { seen = vd; return { summary: 'S', summaryConfidence: 1 }; } }
     });
     await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });

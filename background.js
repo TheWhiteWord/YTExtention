@@ -739,10 +739,11 @@ export class YouTubeCollectionsBackground {
              }
 
              // 2. Generate Summary using Summarizer (Extensive Implementation)
-             // The initial "AI guidance (optional)" field (userContext.naturalInput) is threaded
-             // into the summary ONLY, via the same final-level refinement path used for regenerate
-             // feedback (Summarizer._refineSummaryWithFeedback). Category/tags below receive the
-             // (guidance-shaped) summary as context but NEVER the raw guidance string, per design.
+             // The initial "AI guidance (optional)" field (userContext.naturalInput) is threaded into
+             // the summary ONLY, via the SAME mechanism as regenerate feedback: generateSummary passes
+             // it as `feedback` into assemble(), which applies it exactly once at the final merge
+             // (Step 3 replay from the RS leaves). Category/tags below receive the (guidance-shaped)
+             // summary as context but NEVER the raw guidance string, per design.
              console.log('🧠 Generating extensive summary...');
              sendProgress('Generating smart summary...');
              const summaryResult = await this.summarizer.generateSummary(videoMetadata, {
