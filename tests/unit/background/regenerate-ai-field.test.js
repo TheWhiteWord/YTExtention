@@ -174,6 +174,30 @@ class RegenerateAIFieldTestSuite {
     assert.strictEqual(capturedSections[0].text, 'leaf A', 'leaves must be the persisted RS leaves');
   }
 
+  // Regression: when an existing summary is present BUT no RS leaves were persisted (e.g. entry saved
+  // before sections became embedding-independent, or embeddings were down at save), regen must fall
+  // back to the full transcript pipeline — NOT throw "requires saved sections". Restores pre-014
+  // robustness (regen worked as long as the transcript existed in the DB).
+  async testRegenFallsBackToTranscriptWhenNoLeaves() {
+    let usedRegen = false, usedFullPipeline = false, seenTranscript = null;
+    const bg = this.makeInstance({
+      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
+        transcript: [{ start: 0, text: 'x' }], chapters: [],
+        // summary present, but NO top-level sections (leaves never persisted)
+        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
+      summarizer: {
+        model: null,
+        generateSummary: async (vd) => { usedFullPipeline = true; seenTranscript = vd.transcript; return { summary: 'S', summaryConfidence: 0.9 }; },
+        regenerateFromLeaves: async () => { usedRegen = true; return 'REGEN'; }
+      }
+    });
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary', feedback: 'focus' });
+    assert.strictEqual(res.success, true, 'regen must succeed via transcript fallback');
+    assert.strictEqual(usedRegen, false, 'must NOT call regenerateFromLeaves when leaves absent');
+    assert.strictEqual(usedFullPipeline, true, 'must fall back to full pipeline from transcript');
+    assert.ok(seenTranscript && seenTranscript.length > 0, 'transcript must reach the fallback pipeline');
+  }
+
   async testSharedCoreSummary() {
     const bg = this.makeInstance();
     const { partial, value } = await bg._generateSingleField(
@@ -309,6 +333,7 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('invalid field: throws', () => this.testInvalidField());
     await this.runTest('sets this.summarizer.model from resolved model', () => this.testSetsModel());
     await this.runTest('regen reads saved leaves even without embeddings (014 fix)', () => this.testRegenReadsLeavesWithoutEmbedding());
+    await this.runTest('regen falls back to transcript when leaves absent (014 fix)', () => this.testRegenFallsBackToTranscriptWhenNoLeaves());
     await this.runTest('shared core: summary generation', () => this.testSharedCoreSummary());
     await this.runTest('shared core: category generation', () => this.testSharedCoreCategory());
     await this.runTest('shared core: tags generation', () => this.testSharedCoreTags());

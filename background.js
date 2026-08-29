@@ -224,21 +224,26 @@ export class YouTubeCollectionsBackground {
       //    contaminate Level-2 embeddings and the faithful extraction RS bought us).
       const existingSummary = source.aiInsights?.summary;
       if (existingSummary && existingSummary.trim()) {
-        // Regenerate from the SAVED RS leaves (aiInsights.sections) — replay Step 3 (group → per-block
-        // merge → final merge with feedback) WITHOUT re-running extraction. Full leaf coverage, no
-        // truncation. The prior summary prose is intentionally NOT fed back in (leaves are the source
-        // of truth). Leaves are not rewritten — they stay faithful to the video.
-        const revised = await this.summarizer.regenerateFromLeaves(
-          source.sections || null, feedback || '', source.chapters
-        );
-        return {
-          partial: {
-            summary: revised,
-            summaryConfidence: source.aiInsights?.summaryConfidence ?? 0.8,
-            processingStatus: 'complete'
-          },
-          value: revised
-        };
+        const savedSections = source.sections || null;
+        if (savedSections && savedSections.length) {
+          // Regenerate from the SAVED RS leaves — replay Step 3 (group → per-block merge → final
+          // merge with feedback) WITHOUT re-running extraction. Full leaf coverage, no truncation.
+          // The prior summary prose is intentionally NOT fed back in (leaves are the source of
+          // truth). Leaves are not rewritten — they stay faithful to the video.
+          const revised = await this.summarizer.regenerateFromLeaves(
+            savedSections, feedback || '', source.chapters
+          );
+          return {
+            partial: { summary: revised, summaryConfidence: source.aiInsights?.summaryConfidence ?? 0.8, processingStatus: 'complete' },
+            value: revised
+          };
+        }
+        // Fallback: leaves were never persisted (e.g. entry saved before sections became
+        // embedding-independent, or embeddings were down at save time). Re-run the full RS pipeline
+        // from the transcript, which is always stored in the DB — this preserves the pre-014
+        // behaviour (regen worked as long as the transcript existed) and keeps regen robust even
+        // when no leaves are available. Feedback threads through generateSummary → assemble final merge.
+        console.log('⚠️ No saved RS leaves for regen — falling back to full pipeline from transcript');
       }
       // Transcript-only summary (never title-only). Throws on no transcript.
       const summaryResult = await this.summarizer.generateSummary(

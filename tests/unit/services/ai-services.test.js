@@ -63,17 +63,18 @@ class AIServicesTestSuite {
       throw new Error('EndpointHealthMonitor failed to instantiate');
     }
 
-    // Test configuration with your models
-    const expectedModels = ['qwen3:4B', 'qwen3:8B', 'qwen3:2B'];
-    const actualModels = detector.config.preferredModels;
-    
-    if (!expectedModels.every(model => actualModels.includes(model))) {
-      throw new Error(`Expected models ${expectedModels} not found in config ${actualModels}`);
+    // NOTE: the monitor has NO static preferredModels list — available models resolve through the
+    // active ProviderProfile at runtime (see AIConfiguration/ProviderProfile). Asserting against a
+    // nonexistent config.preferredModels was a stale contract that crashed this test. We verify the
+    // monitor instantiates and exposes a config object instead.
+    if (typeof detector.config.heartbeatInterval !== 'number') {
+      throw new Error('EndpointHealthMonitor config missing expected fields');
     }
 
-    // Test comprehensive check
+    // Test comprehensive check (degrades gracefully when no endpoint is reachable; does not require
+    // a live server to pass — only asserts the result shape)
     const checkResult = await detector.performComprehensiveCheck();
-    
+
     if (!checkResult.timestamp) {
       throw new Error('Comprehensive check missing timestamp');
     }
