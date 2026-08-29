@@ -156,10 +156,11 @@ class Summarizer {
 
   /**
    * Refine an already-generated summary against the user's regeneration feedback.
-   * Single final-level call (reuses _callOllama) — kept separate from chunk/chapter
-   * summarization so feedback is an aggregation-stage instruction, not a per-segment one.
-   * Operates on the ASSEMBLED final string (the new pipeline's output). No word-target prompt,
-   * no 2nd assemble — the old "polish" 2nd call is forbidden (spec 014: reintroduces D1).
+   * Single final-level call (reuses _callLLM, same endpoint/thinking policy as the RS pipeline)
+   * — kept separate from chunk/chapter summarization so feedback is an aggregation-stage
+   * instruction, not a per-segment one. Operates on the ASSEMBLED final string (the new
+   * pipeline's output). No word-target prompt, no 2nd assemble — the old "polish" 2nd call is
+   * forbidden (spec 014: reintroduces D1 + lost-in-the-middle).
    * @private
    */
   async _refineSummaryWithFeedback(draftSummary, feedback) {
@@ -172,7 +173,8 @@ USER FEEDBACK:
 ${feedback}
 
 Revise the summary so it fully satisfies the user's feedback while staying accurate to the source content. Integrate the feedback; do not drop distinct facts or entities that the feedback does not address. Output ONLY the revised summary.`;
-    return this._extractSummaryText(await this._callOllama(prompt));
+    const r = await this._callLLM(prompt, { maxTokens: 12000, thinking: false });
+    return this._extractSummaryText(r.content);
   }
 
   // ==================== PRIVATE HELPERS ====================
@@ -208,18 +210,6 @@ Revise the summary so it fully satisfies the user's feedback while staying accur
   async summarizeByChunks(transcript) {
     const result = await this._generateRSSummary(transcript, null);
     return { summary: result.summary, confidence: result.confidence };
-  }
-
-  /**
-   * Call the active AI provider (OpenAI-compatible chat endpoint)
-   * @private
-   */
-  async _callOllama(prompt, thinkingMode = 'off') {
-    if (!this.model) {
-      this.model = await resolveTaskModel('summary');
-    }
-    const result = await aiClient.generate(this.model, prompt, { maxTokens: 12000, thinkingMode });
-    return result.content;
   }
 
   _extractSummaryText(text) {

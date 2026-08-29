@@ -846,9 +846,10 @@ export class YouTubeCollectionsBackground {
               sendResponse({ success: false, error: 'Generation failed: no AI model configured. Set a provider profile / endpoint first.' });
               break;
             }
-            // For summary, let Summarizer._callOllama resolve the model itself (matches the
-            // proven generate-preview-insights path). For category/tags we pass selectedModel
-            // to aiClient.generate, identical to the working preview path.
+            // For summary, set the resolved model on the Summarizer (matches the proven
+            // generate-preview-insights path) so the shared RS pipeline resolves it once.
+            // For category/tags we pass selectedModel to aiClient.generate, identical to the
+            // working preview path.
             this.summarizer.model = selectedModel;
 
             // Build a source object the shared core understands: transcript/chapters for summary,
