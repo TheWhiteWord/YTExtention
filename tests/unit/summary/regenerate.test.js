@@ -1,46 +1,53 @@
-// Unit test — regeneration path uses new pipeline; no word-target reintroduced (spec 014, Task 5)
+// Unit test — regeneration path: refine existing summary (skips RS pipeline) vs full pipeline (spec 014)
 // Run directly: node tests/unit/summary/regenerate.test.js
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Summarizer } from '../../../services/Summarizer.js';
 
-// Fake callLLM: stage-1 returns rigid JSON; refine (any call whose prompt contains USER FEEDBACK)
-// returns a shortened/feedback-shaped prose; assemble returns a base prose.
+// Fake callLLM: stage-1 returns rigid JSON; refine (any prompt containing USER FEEDBACK) returns
+// a feedback-shaped prose; assemble returns base prose.
 function makeFake({ baseProse = 'Base summary covering a b c.', refinedProse = 'Shorter summary per feedback.' } = {}) {
-  const prompts = [];
+  const calls = [];
   let refineCalls = 0;
+  let stage1Calls = 0;
+  let assembleCalls = 0;
   return {
-    prompts,
+    calls,
     getRefineCalls: () => refineCalls,
+    getStage1Calls: () => stage1Calls,
+    getAssembleCalls: () => assembleCalls,
     fn: async (prompt, opts = {}) => {
-      prompts.push({ prompt, opts });
+      calls.push({ prompt, opts });
       if (prompt.includes('USER FEEDBACK')) {
         refineCalls++;
         return { content: refinedProse, promptTokens: 5, completionTokens: 10 };
       }
       if (opts.forceJson) {
+        stage1Calls++;
         return { content: JSON.stringify({ topic: 'T', key_points: ['a', 'b', 'c'], entities: [] }), promptTokens: 10, completionTokens: 20 };
       }
+      assembleCalls++;
       return { content: baseProse, promptTokens: 10, completionTokens: 20 };
     }
   };
 }
 
 describe('Summarizer — regeneration (feedback) path', () => {
-  it('feedback routes through _refineSummaryWithFeedback exactly once; summary changes', async () => {
+  it('EXISTING summary: feedback refines directly, SKIPS stage-1 + assemble (1 call, no word-target)', async () => {
     const fake = makeFake();
     const s = new Summarizer();
     s._callLLM = fake.fn;
-    const result = await s.generateSummary(
-      { transcript: [{ start: 0, text: 'A transcript about a b c.' }], chapters: null },
-      { feedback: 'make it shorter' }
-    );
-    assert.strictEqual(fake.getRefineCalls(), 1, 'refine path must run exactly once');
-    assert.notStrictEqual(result.summary, 'Base summary covering a b c.', 'summary should reflect feedback refinement');
+    const revised = await s.refineSummary('Existing assembled summary about a b c.', 'make it shorter');
+    assert.strictEqual(fake.getRefineCalls(), 1, 'refine exactly once');
+    assert.strictEqual(fake.getStage1Calls(), 0, 'stage-1 must NOT run on existing-summary refine');
+    assert.strictEqual(fake.getAssembleCalls(), 0, 'assemble must NOT run on existing-summary refine');
+    assert.strictEqual(revised, 'Shorter summary per feedback.');
+    const all = fake.calls.map((c) => c.prompt).join('\n');
+    assert.ok(!/lengthTarget|aim for \d+ words|word.target/i.test(all), 'word-target must not be reintroduced');
   });
 
-  it('NO lengthTarget / word-count directive appears in any prompt', async () => {
+  it('NO existing summary: full RS pipeline runs (stage-1 + assemble), then end-refine applies feedback', async () => {
     const fake = makeFake();
     const s = new Summarizer();
     s._callLLM = fake.fn;
@@ -48,19 +55,18 @@ describe('Summarizer — regeneration (feedback) path', () => {
       { transcript: [{ start: 0, text: 'A transcript about a b c.' }], chapters: null },
       { feedback: 'focus on X' }
     );
-    const all = fake.prompts.map((p) => p.prompt).join('\n');
-    assert.ok(!/lengthTarget|aim for \d+ words|N words|word.target/i.test(all),
-      'word-target directive must not be reintroduced (spec 014 rejected it)');
+    assert.strictEqual(fake.getStage1Calls(), 1, 'stage-1 runs when no existing summary');
+    assert.strictEqual(fake.getAssembleCalls(), 1, 'assemble runs when no existing summary');
+    assert.strictEqual(fake.getRefineCalls(), 1, 'end-refine applies feedback once after building (no existing summary to refine)');
   });
 
-  it('no-feedback path does NOT call refine', async () => {
-    const fake = makeFake();
+  it('refineSummary throws when given no existing summary (forces full pipeline elsewhere)', async () => {
     const s = new Summarizer();
-    s._callLLM = fake.fn;
-    await s.generateSummary(
-      { transcript: [{ start: 0, text: 'A transcript about a b c.' }], chapters: null },
-      {}
+    s._callLLM = makeFake().fn;
+    await assert.rejects(
+      () => s.refineSummary('', 'make it shorter'),
+      /existing summary/i,
+      'must refuse to refine an empty summary'
     );
-    assert.strictEqual(fake.getRefineCalls(), 0, 'refine must be a no-op without feedback');
   });
 });

@@ -212,6 +212,23 @@ Revise the summary so it fully satisfies the user's feedback while staying accur
     return { summary: result.summary, confidence: result.confidence };
   }
 
+  /**
+   * Refine an already-assembled summary against regeneration feedback — WITHOUT re-running the RS
+   * pipeline. Used when the assembled summary already exists (post-save regen, or pre-save tweaks
+   * where the UI feeds the prior preview back in). Skips the expensive build-chunks → stage-1 →
+   * assemble pass: the user is asking to reshape the COMPOSED prose, not re-extract from the
+   * transcript. Keeps sections[]/chapterSummaries faithful to the video (they are NOT refreshed here).
+   * @param {string} existingSummary - the assembled final prose
+   * @param {string} feedback - user regeneration instruction
+   * @returns {Promise<string>} revised summary
+   */
+  async refineSummary(existingSummary, feedback) {
+    if (!existingSummary || !existingSummary.trim()) {
+      throw new Error('refineSummary requires an existing summary; full pipeline must run first');
+    }
+    return this._refineSummaryWithFeedback(existingSummary, feedback);
+  }
+
   _extractSummaryText(text) {
     let cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     cleaned = cleaned.replace(/^(?:summary|overview|description|about)[:\s]*/i, '').trim();

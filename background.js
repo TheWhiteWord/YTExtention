@@ -214,6 +214,26 @@ export class YouTubeCollectionsBackground {
    */
   async _generateSingleField(source, { field, feedback, model }) {
     if (field === 'summary') {
+      // Regeneration strategy (spec 014):
+      //  - If an assembled summary already exists (post-save entry, or pre-save UI feeding a prior
+      //    preview back), refine it directly. Skips the full RS pipeline — feedback reshapes the
+      //    COMPOSED prose, not the extraction; re-running would only re-produce the same class of
+      //    summary at N+1 model calls and would re-touch sections[]/chapterSummaries.
+      //  - Otherwise (first generation, no summary yet) run the full RS pipeline from the transcript.
+      //  - feedback applies only at the end (refine); it is NEVER injected into stage-1 (would
+      //    contaminate Level-2 embeddings and the faithful extraction RS bought us).
+      const existingSummary = source.aiInsights?.summary;
+      if (existingSummary && existingSummary.trim()) {
+        const revised = await this.summarizer.refineSummary(existingSummary, feedback || '');
+        return {
+          partial: {
+            summary: revised,
+            summaryConfidence: source.aiInsights?.summaryConfidence ?? 0.8,
+            processingStatus: 'complete'
+          },
+          value: revised
+        };
+      }
       // Transcript-only summary (never title-only). Throws on no transcript.
       const summaryResult = await this.summarizer.generateSummary(
         {

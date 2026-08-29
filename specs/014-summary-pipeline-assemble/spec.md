@@ -253,8 +253,13 @@ The RS-leaf + recursive-assemble design is now ported to production. Implementat
   hardcoded here.
 - `services/Summarizer.js` — `generateSummary` builds RS leaves + assembles the final prose; returns the unchanged
   `{summary (string), summaryConfidence, chapterSummaries (array, backward-compatible), sections, metadata}` contract.
-  `summarizeByChunks` kept for `ConversationManager` (returns `{summary, confidence}`). Feedback refine
-  (`_refineSummaryWithFeedback`) now routes through the same `_callLLM` path (no word-target, no 2nd assemble).
+  `summarizeByChunks` kept for `ConversationManager` (returns `{summary, confidence}`). Summary **regeneration**
+  feedback now short-circuits: if an assembled summary already exists (`source.aiInsights.summary`), `_generateSingleField`
+  calls `refineSummary()` directly — it edits the COMPOSED prose via one end-level `_refineSummaryWithFeedback` call and
+  skips the full build-chunks → stage-1 → assemble pass (no point re-deriving the same class of summary at N+1 calls, and
+  it keeps `sections[]`/`chapterSummaries` faithful to the video). First-generation-with-feedback (no existing summary)
+  still runs the full pipeline then applies the end-refine. Feedback is NEVER injected into stage-1 (would contaminate
+  Level-2 embeddings and the faithful extraction RS bought us).
 - `services/AIClient.js` — `chat()` now forwards `response_format` **local-style stacks only** (cloud stays clean;
   strict cloud APIs 400 on unknown body fields). This also fixes the latent `AnalysisPipeline` `format:'json'` calls
   that `chat()` previously ignored.
