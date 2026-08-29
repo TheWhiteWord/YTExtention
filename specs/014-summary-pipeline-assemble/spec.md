@@ -244,6 +244,37 @@ import, no test-suite coupling.
     video whose content they know well** — only then can thread-drop vs length be traded off correctly.
     Do NOT lock the constant from these two samples alone.
 
+## Port status (2026-08-29 — production port COMPLETE)
+
+The RS-leaf + recursive-assemble design is now ported to production. Implementation lives in:
+- `services/summary/AssemblePipeline.js` (NEW) — framework-free: `buildChunks`, `stage1Prompt`+`RS_LEAF_SCHEMA`,
+  `parseRigid` (salvage-tolerant), `computeLeafKeyPointCap` (`KP_*`), `assemble` (recursive merge, thinking OFF),
+  `generateRSLeaves`, `buildSectionsArtifact`. Every model call goes through an injected `callLLM` — no endpoint
+  hardcoded here.
+- `services/Summarizer.js` — `generateSummary` builds RS leaves + assembles the final prose; returns the unchanged
+  `{summary (string), summaryConfidence, chapterSummaries (array, backward-compatible), sections, metadata}` contract.
+  `summarizeByChunks` kept for `ConversationManager` (returns `{summary, confidence}`). Feedback refine
+  (`_refineSummaryWithFeedback`) now routes through the same `_callLLM` path (no word-target, no 2nd assemble).
+- `services/AIClient.js` — `chat()` now forwards `response_format` **local-style stacks only** (cloud stays clean;
+  strict cloud APIs 400 on unknown body fields). This also fixes the latent `AnalysisPipeline` `format:'json'` calls
+  that `chat()` previously ignored.
+- `background.js` — both embedding sites (1357/1757) prefer the faithful RS `sections[]` artifact from
+  `generateSummary`; fall back to `SemanticChunker.chunkSummary` only when a summary path produced no structured
+  sections. `SemanticChunker` import retained for the fallback.
+
+Verification (real model, qwen-4b @ 127.0.0.1:8000 via the live aiClient path):
+- `probe-production-e2e.mjs` drives the REAL `Summarizer`. short: 1309c/197w (experiment ref 1287c — model variance);
+  long: 6184c/870w (experiment ref 5496c — same pipeline class, ~688c delta, no hallucination markers, thinking OFF held).
+- Stage-1 `parseFails: 0` for both samples (schema-forcing reliable, as the spike predicted).
+- Unit gates (run with `node`, NOT `npm run test` — that suite hangs on keep-alive timers):
+  `assemble-pipeline` (7), `summarizer-rs` (4), `sections-artifact` (4), `regenerate` (3) — all green.
+
+**OPEN — cap tuning (`KP_MAX_TOTAL=48`):** flagged aggressive in the spike (long => 3/leaf dropped marginal threads
+Deris/Tibo physical-button, Amazon-reset analogy, whiteboard). Port keeps the constant named + tunable in
+`AssemblePipeline.js` (`leafCapMode` on `Summarizer`, default `'auto'`). **Final tuning deferred to user eval on a
+known-content video** — do NOT lock from these two samples. `lengthTarget` (soft word-target) is retained as an
+unused opt-in in `assemble` (spec rejected it: qwen-4b overshoots ~50%); the structural cap is the live lever.
+
 ## Deferred (explicitly out of 014 — separate specs)
 
 - **Semantic "verse" segmentation** (Scribby pattern): needs embeddings + LLM-judge, blocked by 015.
