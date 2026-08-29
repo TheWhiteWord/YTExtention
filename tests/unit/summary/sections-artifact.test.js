@@ -4,7 +4,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSectionsArtifact, buildLeafGrounding } from '../../../services/summary/AssemblePipeline.js';
+import { buildSectionsArtifact } from '../../../services/summary/AssemblePipeline.js';
 
 describe('buildSectionsArtifact — RS leaves → Level-2 sections', () => {
   const leaves = [
@@ -49,35 +49,5 @@ describe('buildSectionsArtifact — RS leaves → Level-2 sections', () => {
     for (const sec of s) {
       assert.ok(sec.text && typeof sec.text === 'string' && sec.text.trim().length > 0);
     }
-  });
-});
-
-describe('buildLeafGrounding — compact RS-leaf grounding for regeneration', () => {
-  const sections = [
-    { title: 'Introduction', keyPoints: ['a', 'b'], entities: ['X'] },
-    { title: 'Core Concepts', keyPoints: ['c', 'd', 'e'], entities: ['Y', 'Z'] },
-    { title: 'Applications', keyPoints: ['f', 'g'], entities: ['W'] }
-  ];
-
-  it('returns empty string when no sections', () => {
-    assert.strictEqual(buildLeafGrounding(null), '');
-    assert.strictEqual(buildLeafGrounding([]), '');
-  });
-
-  it('emits structured title + keyPoints + entities (not the verbose leaf .text)', () => {
-    const g = buildLeafGrounding(sections);
-    assert.ok(g.includes('Introduction') && g.includes('Core Concepts'));
-    assert.ok(g.includes('- a') && g.includes('- c'), 'keyPoints rendered as bullets');
-    assert.ok(g.includes('[entities: X') && g.includes('[entities: Y'), 'entities rendered');
-    // Must NOT embed the long-form section.text prose (grounding stays compact).
-    assert.ok(!g.includes('ASSEMBLE'), 'grounding excludes verbose leaf text');
-  });
-
-  it('stays within one stage-1-sized chunk (no re-introduction of the overwhelm failure)', () => {
-    const many = Array.from({ length: 40 }, (_, i) => ({
-      title: `Chapter ${i}`, keyPoints: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'], entities: [`E${i}`]
-    }));
-    const g = buildLeafGrounding(many);
-    assert.ok(g.length <= 4000, `grounding must be capped at 4000 chars, got ${g.length}`);
   });
 });

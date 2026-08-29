@@ -155,7 +155,7 @@ export function sectionToText(parsed) {
 // ---------- assemble (context-augmented, chapter order preserved) ----------
 const ASSEMBLE_BUDGET = 8000; // if combined sections exceed this, recursive map-reduce
 
-function assemblePrompt(sectionsText, chapters, lengthTarget) {
+function assemblePrompt(sectionsText, chapters, lengthTarget, feedback) {
   const withOrder = sectionsText
     .map((s, i) => {
       const ch = s.chapterTitle ? `Chapter ${s.chapterIndex + 1}: ${s.chapterTitle}` : `Section ${i + 1}`;
@@ -175,6 +175,13 @@ LENGTH GUIDANCE: aim for roughly ${lengthTarget} words. Preserve EVERY distinct 
 entity, product, and figure carried in the notes above — never drop a thread to hit the count. Trim
 redundant elaboration, repeated points, and connective filler instead. No padding; no introductory
 framing that adds no information.`;
+  }
+  // Feedback is applied EXACTLY ONCE, at the top-level final merge — never into per-block merges,
+  // so it can't cause drift (each block would optimise a directive it only partially sees). The
+  // directive therefore shapes the whole summary coherently from the merged sub-summaries.
+  if (feedback && feedback.trim()) {
+    prompt += `\n\nUSER REGENERATION DIRECTIVE (apply to the whole summary; do not drop distinct facts the directive does not address):
+${feedback.trim()}`;
   }
   prompt += `
 
@@ -197,7 +204,7 @@ ${withOrder}`;
  * @returns {Promise<{text:string, truncated:boolean, promptTokens:number, completionTokens:number}>}
  */
 export async function assemble(sections, chapters, opts = {}) {
-  const { callLLM, thinking = false, maxTokens = thinking ? 16000 : 3000, temperature = 0.3, lengthTarget } = opts;
+  const { callLLM, thinking = false, maxTokens = thinking ? 16000 : 3000, temperature = 0.3, lengthTarget, feedback } = opts;
   if (typeof callLLM !== 'function') throw new Error('assemble requires an injected callLLM');
 
   let totPt = 0, totCt = 0, truncated = false;
@@ -205,7 +212,7 @@ export async function assemble(sections, chapters, opts = {}) {
   const runMerge = async (parts, depth) => {
     const combined = parts.map((p) => p.text).join('\n\n');
     if (combined.length <= ASSEMBLE_BUDGET || parts.length === 1) {
-      const r = await callLLM(assemblePrompt(parts, chapters, depth === 0 ? lengthTarget : undefined), {
+      const r = await callLLM(assemblePrompt(parts, chapters, depth === 0 ? lengthTarget : undefined, ''), {
         maxTokens, temperature, thinking, label: `assemble-d${depth}`
       });
       const content = r?.content ?? '';
@@ -227,7 +234,7 @@ export async function assemble(sections, chapters, opts = {}) {
     const merged = [];
     for (let i = 0; i < groups.length; i++) {
       const g = groups[i];
-      const r = await callLLM(assemblePrompt(g, chapters), {
+      const r = await callLLM(assemblePrompt(g, chapters, undefined, ''), {
         maxTokens, temperature, thinking, label: `assemble-d${depth}-g${i}`
       });
       totPt += r?.promptTokens || 0;
@@ -238,7 +245,20 @@ export async function assemble(sections, chapters, opts = {}) {
     return runMerge(merged, depth + 1);
   };
 
-  const text = await runMerge(sections, 0);
+  // Normal recursive merge (per-block merges are directive-free; no drift). Feedback is applied
+  // EXACTLY ONCE, as a final single call on the merged text — never inside per-block merges, so the
+  // directive shapes the whole summary coherently. This is the only place feedback lands.
+  const mergedText = await runMerge(sections, 0);
+  let text = mergedText;
+  if (feedback && feedback.trim()) {
+    const r = await callLLM(assemblePrompt([{ chapterTitle: 'Final', chapterIndex: 0, text: mergedText }], chapters, undefined, feedback), {
+      maxTokens, temperature, thinking, label: 'assemble-final-feedback'
+    });
+    totPt += r?.promptTokens || 0;
+    totCt += r?.completionTokens || 0;
+    if (r?.finish === 'length') truncated = true;
+    text = r?.content ?? mergedText;
+  }
   return { text, truncated, promptTokens: totPt, completionTokens: totCt };
 }
 
@@ -323,38 +343,4 @@ export function buildSectionsArtifact(leaves) {
     .filter((s) => s.text && s.text.trim().length > 0);
 }
 
-/**
- * Build compact leaf grounding for summary REGENERATION (spec 014, feedback re-expression).
- *
- * Regeneration must reshape the user-facing summary against the FULL RS context, not just the
- * flattened prose — otherwise the user's directive can't recover threads the assembly dropped. But
- * the leaves must be supplied WITHOUT re-introducing the first-gen "one giant call overwhelms the
- * model" failure. Stage-1 solved that by never feeding more than MAX_CHUNK_CHARS (4000) to a single
- * call; we mirror it: emit only the STRUCTURED fields (title + key_points + entities), not the verbose
- * leaf `.text`, and cap the total at one stage-1-sized chunk. The leaves are the content-true constant;
- * the summary is one mutable presentation — so grounding stays compact and regeneration stays clean
- * across repeated takes.
- *
- * @param {Array<{title?:string,keyPoints?:string[],entities?:string[],text?:string}>} sections
- * @returns {string} compact grounding block (empty string if no sections)
- */
-export function buildLeafGrounding(sections) {
-  if (!Array.isArray(sections) || sections.length === 0) return '';
-  const lines = [];
-  for (const s of sections) {
-    const title = s.title || s.chapterTitle || 'Section';
-    const points = Array.isArray(s.keyPoints) && s.keyPoints.length
-      ? s.keyPoints
-      : (Array.isArray(s.key_points) ? s.key_points : []);
-    const ents = Array.isArray(s.entities) ? s.entities : [];
-    let block = `• ${title}`;
-    if (points.length) block += ':\n  - ' + points.join('\n  - ');
-    if (ents.length) block += `\n  [entities: ${ents.join(', ')}]`;
-    // Stop once we'd exceed one stage-1-sized chunk — same bound first-gen uses per call.
-    if (lines.join('\n').length + block.length > MAX_CHUNK_CHARS) break;
-    lines.push(block);
-  }
-  return lines.join('\n');
-}
-
-export const __testing__ = { buildChunks, computeLeafKeyPointCap, parseRigid, assemble, generateRSLeaves, stage1Prompt, sectionToText, buildSectionsArtifact, buildLeafGrounding, RS_LEAF_SCHEMA };
+export const __testing__ = { buildChunks, computeLeafKeyPointCap, parseRigid, assemble, generateRSLeaves, stage1Prompt, sectionToText, buildSectionsArtifact, RS_LEAF_SCHEMA };

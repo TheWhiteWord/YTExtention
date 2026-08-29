@@ -18,7 +18,7 @@
 import { aiClient } from './AIClient.js';
 import { resolveTaskModel } from './AIConfiguration.js';
 import {
-  buildChunks, computeLeafKeyPointCap, generateRSLeaves, buildSectionsArtifact, buildLeafGrounding, RS_LEAF_SCHEMA
+  buildChunks, computeLeafKeyPointCap, generateRSLeaves, buildSectionsArtifact, assemble, RS_LEAF_SCHEMA
 } from './summary/AssemblePipeline.js';
 
 class Summarizer {
@@ -66,14 +66,16 @@ class Summarizer {
       const summarySources = [source];
 
       // Execute strategy — both chapter-aware and chunk-based converge on the same RS pipeline.
+      // Feedback (if any) is threaded into _generateRSSummary → assemble() and applied ONCE at the
+      // final merge (see AssemblePipeline). No separate refine pass.
       if (strategy === 'chapter-aware' && videoData.chapters) {
-        const result = await this._generateRSSummary(videoData.transcript, videoData.chapters);
+        const result = await this._generateRSSummary(videoData.transcript, videoData.chapters, options.feedback);
         summary = result.summary;
         chapterSummaries = result.chapterSummaries;
         summaryConfidence = result.confidence;
         sections = result.sections;
       } else if (strategy === 'chunk-based' && videoData.transcript) {
-        const result = await this._generateRSSummary(videoData.transcript, null);
+        const result = await this._generateRSSummary(videoData.transcript, null, options.feedback);
         summary = result.summary;
         chapterSummaries = result.chapterSummaries;
         summaryConfidence = result.confidence;
@@ -82,13 +84,6 @@ class Summarizer {
         // Spec 012: no transcript ⇒ no summary. Descriptions are promo/SEO noise.
         throw new Error('No transcript available — summary requires a transcript. Video not summarized.');
       }
-
-      // Apply user feedback as a final-level refinement (single aggregation-stage call), grounded
-      // by the RS leaves so the directive is meaningful to the full extracted context.
-      if (options.feedback) {
-        summary = await this._refineSummaryWithFeedback(summary, options.feedback, sections);
-      }
-
       return {
         summary,
         summaryConfidence,
@@ -118,7 +113,7 @@ class Summarizer {
    * @returns {Promise<{summary, chapterSummaries, confidence, sections}>}
    * @private
    */
-  async _generateRSSummary(transcript, chapters) {
+  async _generateRSSummary(transcript, chapters, feedback = '') {
     const segments = (transcript || []).map((s) => ({ start: s.start ?? 0, text: s.text }));
     const chunks = buildChunks(segments, chapters);
 
@@ -132,7 +127,10 @@ class Summarizer {
       leafCap,
       responseFormat: RS_LEAF_SCHEMA,
       thinking: false,        // LOCKED OFF: ON hallucinates named entities on the real 4B path
-      maxTokens: 3000
+      maxTokens: 3000,
+      // Feedback is threaded into assemble() (final-merge-only) so first-generation-with-feedback
+      // and regeneration share ONE mechanism — directive lands exactly once, at the top.
+      feedback: feedback || ''
     });
 
     // chapterSummaries: re-sourced from RS leaves. Kept an ARRAY (backward-compatible with the
@@ -156,36 +154,33 @@ class Summarizer {
   }
 
   /**
-   * Refine an already-generated summary against the user's regeneration feedback.
-   * Single final-level call (reuses _callLLM, same endpoint/thinking policy as the RS pipeline)
-   * — kept separate from chunk/chapter summarization so feedback is an aggregation-stage
-   * instruction, not a per-segment one. Operates on the ASSEMBLED final string (the new
-   * pipeline's output). No word-target prompt, no 2nd assemble — the old "polish" 2nd call is
-   * forbidden (spec 014: reintroduces D1 + lost-in-the-middle).
+   * Regenerate the summary from the SAVED RS leaves (aiInsights.sections) — WITHOUT re-running
+   * extraction (build-chunks → stage-1). The expensive part of the pipeline (Steps 1–2) is already
+   * cached as sections; regeneration only re-runs the cheap composition: group leaves into ≤8000-char
+   * blocks, per-block merge (directive-free, identical to first-gen), then ONE final merge that
+   * carries the user's feedback. This is Step 3 replayed from persisted leaves — full coverage, no
+   * truncation, no blind 4000-char cutoff. The prior summary prose is NOT fed back in (the leaves are
+   * the source of truth; feeding the old prose would just re-edit a flattened string). Leaves
+   * themselves are NOT rewritten — they stay faithful to the video, so repeated regen stays clean.
    *
-   * Crucially, the refine is GROUNDED by the saved RS leaves (buildLeafGrounding) so the user's
-   * directive is applied against the FULL extracted context, not just the flattened prose — this is
-   * what makes regeneration "meaningful to the full context" and lets the model recover threads the
-   * assembly dropped. The grounding is compact (structured keyPoints/entities only, capped at one
-   * stage-1-sized chunk) so it does NOT reintroduce the first-gen "one giant call overwhelms the
-   * model" failure. The leaves themselves are NOT rewritten (they are the content-true constant;
-   * the summary is one mutable presentation) — so repeated regen stays clean.
-   * @private
+   * @param {Array<{chapterTitle?,chapterIndex?,text:string,keyPoints?,entities?}>} sections - saved RS leaves
+   * @param {string} feedback - user regeneration directive
+   * @param {Array} [chapters] - video chapters (context only)
+   * @returns {Promise<string>} revised summary
    */
-  async _refineSummaryWithFeedback(draftSummary, feedback, sections) {
-    const grounding = buildLeafGrounding(sections);
-    const prompt = `You are refining an existing video summary based on the user's feedback.
-
-EXISTING SUMMARY:
-${draftSummary}
-
-${grounding ? `SOURCE EXTRACTION (faithful RS leaves — use to honor the feedback without dropping distinct facts; the summary may omit some):\n${grounding}\n` : ''}USER FEEDBACK:
-${feedback}
-
-Revise the summary so it fully satisfies the user's feedback while staying accurate to the source content. Use the SOURCE EXTRACTION to recover any relevant thread the existing summary omitted. Integrate the feedback; do not invent facts not present in either the summary or the extraction. Output ONLY the revised summary.`;
-    const r = await this._callLLM(prompt, { maxTokens: 12000, thinking: false });
-    return this._extractSummaryText(r.content);
+  async regenerateFromLeaves(sections, feedback, chapters) {
+    if (!Array.isArray(sections) || sections.length === 0) {
+      throw new Error('regenerateFromLeaves requires saved sections (aiInsights.sections); full pipeline must run first');
+    }
+    const assembled = await assemble(sections, chapters || null, {
+      callLLM: (p, o) => this._callLLM(p, o),
+      thinking: false,        // LOCKED OFF (same as first-gen): ON hallucinates entities
+      maxTokens: 3000,
+      feedback: feedback || ''
+    });
+    return this._extractSummaryText(assembled.text);
   }
+
 
   // ==================== PRIVATE HELPERS ====================
 
@@ -220,25 +215,6 @@ Revise the summary so it fully satisfies the user's feedback while staying accur
   async summarizeByChunks(transcript) {
     const result = await this._generateRSSummary(transcript, null);
     return { summary: result.summary, confidence: result.confidence };
-  }
-
-  /**
-   * Refine an already-assembled summary against regeneration feedback — WITHOUT re-running the RS
-   * pipeline. Used when the assembled summary already exists (post-save regen, or pre-save tweaks
-   * where the UI feeds the prior preview back in). Skips the expensive build-chunks → stage-1 →
-   * assemble pass: the user is asking to reshape the COMPOSED prose, not re-extract from the
-   * transcript. Keeps sections[]/chapterSummaries faithful to the video (they are NOT refreshed here).
-   * @param {string} existingSummary - the assembled final prose
-   * @param {string} feedback - user regeneration instruction
-   * @param {Array} [sections] - saved RS leaves (aiInsights.sections); grounds the refine against the
-   *   full extracted context so the directive is meaningful (recovered dropped threads, etc.)
-   * @returns {Promise<string>} revised summary
-   */
-  async refineSummary(existingSummary, feedback, sections) {
-    if (!existingSummary || !existingSummary.trim()) {
-      throw new Error('refineSummary requires an existing summary; full pipeline must run first');
-    }
-    return this._refineSummaryWithFeedback(existingSummary, feedback, sections);
   }
 
   _extractSummaryText(text) {

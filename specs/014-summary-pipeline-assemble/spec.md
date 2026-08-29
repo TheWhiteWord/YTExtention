@@ -254,20 +254,20 @@ The RS-leaf + recursive-assemble design is now ported to production. Implementat
 - `services/Summarizer.js` — `generateSummary` builds RS leaves + assembles the final prose; returns the unchanged
   `{summary (string), summaryConfidence, chapterSummaries (array, backward-compatible), sections, metadata}` contract.
   `summarizeByChunks` kept for `ConversationManager` (returns `{summary, confidence}`). Summary **regeneration**
-  feedback now short-circuits: if an assembled summary already exists (`source.aiInsights.summary`), `_generateSingleField`
-  calls `refineSummary()` directly — it edits the COMPOSED prose via one end-level `_refineSummaryWithFeedback` call and
-  skips the full build-chunks → stage-1 → assemble pass (no point re-deriving the same class of summary at N+1 calls, and
-  it keeps `sections[]`/`chapterSummaries` faithful to the video). First-generation-with-feedback (no existing summary)
-  still runs the full pipeline then applies the end-refine. Feedback is NEVER injected into stage-1 (would contaminate
-  Level-2 embeddings and the faithful extraction RS bought us).
-  **Crucially, the refine is GROUNDED by the saved RS leaves** (`buildLeafGrounding(sections)` → `aiInsights.sections`), so the
-  user's directive is applied against the FULL extracted context, not just the flattened prose — this is what makes
-  regeneration "meaningful to the full context" and lets it recover threads the assembly dropped. The grounding is compact
-  (structured title/keyPoints/entities only, capped at `MAX_CHUNK_CHARS`=4000, the same bound first-gen stage-1 uses per call)
-  so it does NOT re-introduce the first-gen "one giant call overwhelms the model" failure. The leaves themselves are NOT
-  rewritten (they are the content-true constant; the summary is one mutable presentation) — so repeated regen stays clean.
-  Pre-save regen threads `sections` from the preview forward (`background.js` generate-ai-field source) so the same grounding
-  applies before save.
+  is a Step-3 replay from the SAVED RS leaves (`aiInsights.sections`) — it does NOT re-run extraction
+  (build-chunks → stage-1). The expensive Steps 1–2 are cached as `sections`; regen only re-runs the cheap
+  composition: `assemble()` groups leaves into ≤8000-char blocks, per-block merges (directive-free, identical
+  to first-gen), then ONE final merge carries the user's feedback. This gives **full leaf coverage (no
+  truncation, no blind 4000-char cutoff)** and applies the directive **exactly once** at the top (no drift).
+  The prior summary prose is NOT fed back in (leaves are the source of truth; feeding the old prose would just
+  re-edit a flattened string). `sections[]`/`chapterSummaries` are NOT rewritten — they stay faithful to the
+  video, so repeated regen stays clean. First-generation-with-feedback uses the SAME mechanism: feedback is
+  threaded into `assemble()` and lands once at the final merge. Feedback is NEVER in stage-1 (would contaminate
+  Level-2 embeddings). Pre-save regen threads `sections` + `chapters` from the preview forward
+  (`background.js` generate-ai-field source) so the same replay applies before save.
+  (Earlier mistake, corrected: an initial design truncated leaves to a 4000-char grounding block and edited the
+  flattened prose — that silently dropped late-chapter context and contradicted "feedback meaningful to full
+  context". Replaced by the Step-3 replay above.)
 - `services/AIClient.js` — `chat()` now forwards `response_format` **local-style stacks only** (cloud stays clean;
   strict cloud APIs 400 on unknown body fields). This also fixes the latent `AnalysisPipeline` `format:'json'` calls
   that `chat()` previously ignored.

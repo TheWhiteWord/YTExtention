@@ -224,11 +224,12 @@ export class YouTubeCollectionsBackground {
       //    contaminate Level-2 embeddings and the faithful extraction RS bought us).
       const existingSummary = source.aiInsights?.summary;
       if (existingSummary && existingSummary.trim()) {
-        // Ground the refine against the saved RS leaves (aiInsights.sections) so the user's
-        // directive is meaningful to the full extracted context (recovers dropped threads). Leaves
-        // are the content-true constant; they are NOT rewritten here.
-        const revised = await this.summarizer.refineSummary(
-          existingSummary, feedback || '', source.aiInsights?.sections
+        // Regenerate from the SAVED RS leaves (aiInsights.sections) — replay Step 3 (group → per-block
+        // merge → final merge with feedback) WITHOUT re-running extraction. Full leaf coverage, no
+        // truncation. The prior summary prose is intentionally NOT fed back in (leaves are the source
+        // of truth). Leaves are not rewritten — they stay faithful to the video.
+        const revised = await this.summarizer.regenerateFromLeaves(
+          source.aiInsights?.sections, feedback || '', source.chapters
         );
         return {
           partial: {
