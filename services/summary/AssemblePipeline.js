@@ -323,4 +323,38 @@ export function buildSectionsArtifact(leaves) {
     .filter((s) => s.text && s.text.trim().length > 0);
 }
 
-export const __testing__ = { buildChunks, computeLeafKeyPointCap, parseRigid, assemble, generateRSLeaves, stage1Prompt, sectionToText, buildSectionsArtifact, RS_LEAF_SCHEMA };
+/**
+ * Build compact leaf grounding for summary REGENERATION (spec 014, feedback re-expression).
+ *
+ * Regeneration must reshape the user-facing summary against the FULL RS context, not just the
+ * flattened prose — otherwise the user's directive can't recover threads the assembly dropped. But
+ * the leaves must be supplied WITHOUT re-introducing the first-gen "one giant call overwhelms the
+ * model" failure. Stage-1 solved that by never feeding more than MAX_CHUNK_CHARS (4000) to a single
+ * call; we mirror it: emit only the STRUCTURED fields (title + key_points + entities), not the verbose
+ * leaf `.text`, and cap the total at one stage-1-sized chunk. The leaves are the content-true constant;
+ * the summary is one mutable presentation — so grounding stays compact and regeneration stays clean
+ * across repeated takes.
+ *
+ * @param {Array<{title?:string,keyPoints?:string[],entities?:string[],text?:string}>} sections
+ * @returns {string} compact grounding block (empty string if no sections)
+ */
+export function buildLeafGrounding(sections) {
+  if (!Array.isArray(sections) || sections.length === 0) return '';
+  const lines = [];
+  for (const s of sections) {
+    const title = s.title || s.chapterTitle || 'Section';
+    const points = Array.isArray(s.keyPoints) && s.keyPoints.length
+      ? s.keyPoints
+      : (Array.isArray(s.key_points) ? s.key_points : []);
+    const ents = Array.isArray(s.entities) ? s.entities : [];
+    let block = `• ${title}`;
+    if (points.length) block += ':\n  - ' + points.join('\n  - ');
+    if (ents.length) block += `\n  [entities: ${ents.join(', ')}]`;
+    // Stop once we'd exceed one stage-1-sized chunk — same bound first-gen uses per call.
+    if (lines.join('\n').length + block.length > MAX_CHUNK_CHARS) break;
+    lines.push(block);
+  }
+  return lines.join('\n');
+}
+
+export const __testing__ = { buildChunks, computeLeafKeyPointCap, parseRigid, assemble, generateRSLeaves, stage1Prompt, sectionToText, buildSectionsArtifact, buildLeafGrounding, RS_LEAF_SCHEMA };

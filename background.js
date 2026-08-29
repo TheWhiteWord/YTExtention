@@ -224,7 +224,12 @@ export class YouTubeCollectionsBackground {
       //    contaminate Level-2 embeddings and the faithful extraction RS bought us).
       const existingSummary = source.aiInsights?.summary;
       if (existingSummary && existingSummary.trim()) {
-        const revised = await this.summarizer.refineSummary(existingSummary, feedback || '');
+        // Ground the refine against the saved RS leaves (aiInsights.sections) so the user's
+        // directive is meaningful to the full extracted context (recovers dropped threads). Leaves
+        // are the content-true constant; they are NOT rewritten here.
+        const revised = await this.summarizer.refineSummary(
+          existingSummary, feedback || '', source.aiInsights?.sections
+        );
         return {
           partial: {
             summary: revised,
@@ -880,6 +885,9 @@ export class YouTubeCollectionsBackground {
               chapters: videoMetadata.chapters,
               aiInsights: {
                 summary: videoMetadata.aiInsights?.summary || '',
+                // Thread the preview's RS leaves forward so pre-save regeneration can ground against
+                // the full extracted context (same as post-save reads from the saved entry).
+                sections: videoMetadata.aiInsights?.sections || null,
                 suggestedCategoryId: videoMetadata.aiInsights?.suggestedCategoryId || null,
                 suggestedCategory: videoMetadata.aiInsights?.suggestedCategory || null
               }

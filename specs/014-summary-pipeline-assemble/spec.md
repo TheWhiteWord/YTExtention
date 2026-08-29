@@ -260,6 +260,14 @@ The RS-leaf + recursive-assemble design is now ported to production. Implementat
   it keeps `sections[]`/`chapterSummaries` faithful to the video). First-generation-with-feedback (no existing summary)
   still runs the full pipeline then applies the end-refine. Feedback is NEVER injected into stage-1 (would contaminate
   Level-2 embeddings and the faithful extraction RS bought us).
+  **Crucially, the refine is GROUNDED by the saved RS leaves** (`buildLeafGrounding(sections)` → `aiInsights.sections`), so the
+  user's directive is applied against the FULL extracted context, not just the flattened prose — this is what makes
+  regeneration "meaningful to the full context" and lets it recover threads the assembly dropped. The grounding is compact
+  (structured title/keyPoints/entities only, capped at `MAX_CHUNK_CHARS`=4000, the same bound first-gen stage-1 uses per call)
+  so it does NOT re-introduce the first-gen "one giant call overwhelms the model" failure. The leaves themselves are NOT
+  rewritten (they are the content-true constant; the summary is one mutable presentation) — so repeated regen stays clean.
+  Pre-save regen threads `sections` from the preview forward (`background.js` generate-ai-field source) so the same grounding
+  applies before save.
 - `services/AIClient.js` — `chat()` now forwards `response_format` **local-style stacks only** (cloud stays clean;
   strict cloud APIs 400 on unknown body fields). This also fixes the latent `AnalysisPipeline` `format:'json'` calls
   that `chat()` previously ignored.
