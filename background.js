@@ -767,16 +767,19 @@ export class YouTubeCollectionsBackground {
              console.log(`✅ Tags suggested: ${suggestedTagNames.join(', ')}`);
 
              const insights = {
-                summary: summary,
-                suggestedCategory: null, // ID is unknown, pass name to be handled by UI
-                suggestedCategoryName: suggestedCategoryName,
-                generatedTags: [], // IDs are unknown
-                suggestedTagNames: suggestedTagNames,
-                confidence: summaryResult.summaryConfidence || 0.8,
-                processingStatus: 'complete',
-                ollamaModel: this.summarizer.model,
-                metadata: summaryResult.metadata
-              };
+               summary: summary,
+               // 014: structured RS sections[] artifact (Level-2 embeddings). Replaces the lossy
+               // SemanticChunker.chunkSummary char-cut downstream at the embedding step.
+               sections: summaryResult.sections || null,
+               suggestedCategory: null, // ID is unknown, pass name to be handled by UI
+               suggestedCategoryName: suggestedCategoryName,
+               generatedTags: [], // IDs are unknown
+               suggestedTagNames: suggestedTagNames,
+               confidence: summaryResult.summaryConfidence || 0.8,
+               processingStatus: 'complete',
+               ollamaModel: this.summarizer.model,
+               metadata: summaryResult.metadata
+             };
 
               sendResponse({ 
                 success: true, 
@@ -1352,12 +1355,11 @@ export class YouTubeCollectionsBackground {
           // Get transcript chunks if available
           const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(entry.videoEntryId);
           
-          // Chunk the summary into sections
-          console.log('🔪 Chunking summary into sections...');
-          const sections = await SemanticChunker.chunkSummary(
-            transformed.aiInsights.summary, 
-            entry.chapters || []
-          );
+          // 014: prefer the faithful RS sections[] artifact from generateSummary; fall back to the
+          // lossy char-cut only if a summary path produced no structured sections.
+          const sections = (transformed.aiInsights?.sections && transformed.aiInsights.sections.length)
+            ? transformed.aiInsights.sections
+            : await SemanticChunker.chunkSummary(transformed.aiInsights.summary, entry.chapters || []);
           console.log(`✅ Generated ${sections.length} sections from summary`);
           
           // Generate multi-level embeddings
@@ -1753,11 +1755,11 @@ export class YouTubeCollectionsBackground {
           // Get transcript chunks if available
           const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
           
-          // Chunk the summary into sections
-          const sections = await SemanticChunker.chunkSummary(
-            insights.summary,
-            videoEntry.chapters || []
-          );
+          // 014: prefer the faithful RS sections[] artifact from generateSummary; fall back to the
+          // lossy char-cut only if a summary path produced no structured sections.
+          const sections = (insights.sections && insights.sections.length)
+            ? insights.sections
+            : await SemanticChunker.chunkSummary(insights.summary, videoEntry.chapters || []);
           
           // Generate multi-level embeddings
           const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
