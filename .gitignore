@@ -52,3 +52,6 @@ web-ext-artifacts/
 # Temporary files
 *.tmp
 *.temp
+
+# Spec 014 experiment — self-regenerated harness outputs (recreated by `npm run experiment`)
+specs/014-summary-pipeline-assemble/experiment/results/
