@@ -229,7 +229,7 @@ export class YouTubeCollectionsBackground {
         // truncation. The prior summary prose is intentionally NOT fed back in (leaves are the source
         // of truth). Leaves are not rewritten — they stay faithful to the video.
         const revised = await this.summarizer.regenerateFromLeaves(
-          source.aiInsights?.sections || source.sections || null, feedback || '', source.chapters
+          source.sections || null, feedback || '', source.chapters
         );
         return {
           partial: {
@@ -1397,7 +1397,9 @@ export class YouTubeCollectionsBackground {
           // replays Step 3 from these leaves; it needs them even when embeddings are broken. The
           // embedding block below attaches vectors to a copy for retrieval, but the base leaves must
           // survive an embedding failure — otherwise post-save regen loses its source.
-          await this.videoRepo.updateAIInsights(entry.videoEntryId, { sections: sections.map((s) => ({
+          // NOTE: must go through update() (top-level entry.sections), NOT updateAIInsights() —
+          // updateAIInsights merges into aiInsights via a fixed field list that DROPS sections.
+          await this.videoRepo.update(entry.videoEntryId, { sections: sections.map((s) => ({
             ...s,
             embedding: undefined // store the raw leaf; vectors are added by the embedding step
           })) });
@@ -1804,7 +1806,8 @@ export class YouTubeCollectionsBackground {
 
           // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings) — same rationale
           // as the save path: regen needs these leaves even if the embedding call below fails.
-          await this.videoRepo.updateAIInsights(videoEntry.videoEntryId, { sections: sections.map((s) => ({
+          // Must go through update() (top-level entry.sections); updateAIInsights drops sections.
+          await this.videoRepo.update(videoEntry.videoEntryId, { sections: sections.map((s) => ({
             ...s,
             embedding: undefined
           })) });

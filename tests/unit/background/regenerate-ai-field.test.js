@@ -148,8 +148,8 @@ class RegenerateAIFieldTestSuite {
     assert.strictEqual(bg.summarizer.model, 'test-model');
   }
 
-  // Regression: regen must read saved leaves from aiInsights.sections (or top-level sections) even
-  // when embeddings are absent/broken — leaves are persisted embedding-independently (spec 014 fix).
+  // Regression: regen must read saved leaves from the top-level entry.sections (persisted
+  // embedding-independently) even when embeddings are absent/broken — spec 014 fix.
   async testRegenReadsLeavesWithoutEmbedding() {
     let capturedSections = null;
     const leaves = [
@@ -159,7 +159,8 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance({
       entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
         transcript: [{ start: 0, text: 'x' }], chapters: [],
-        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'], sections: leaves } },
+        sections: leaves, // top-level entry.sections — the real persisted location (NOT aiInsights.sections)
+        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
       summarizer: {
         model: null,
         generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }),
