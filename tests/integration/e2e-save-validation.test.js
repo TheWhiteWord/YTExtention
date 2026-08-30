@@ -25,6 +25,7 @@ import { PreviewDataTransformer } from '../../lib/PreviewDataTransformer.js';
 import { VideoEntryRepository } from '../../models/VideoEntryRepository.js';
 import { CategoryRepository } from '../../models/CategoryRepository.js';
 import { TagRepository } from '../../models/TagRepository.js';
+import { setupMockIDB } from '../mocks/idb-mock.js';
 
 class E2ESaveValidationTestSuite {
   constructor() {
@@ -33,6 +34,9 @@ class E2ESaveValidationTestSuite {
     this.failed = 0;
     this.startTime = Date.now();
     this.category = 'E2E Save Validation';
+
+    // Initialize mock IndexedDB (Node has no native IDB) before constructing repos.
+    setupMockIDB();
 
     // Initialize components
     this.logger = new SaveWorkflowLogger('e2e-test');

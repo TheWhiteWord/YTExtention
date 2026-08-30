@@ -106,17 +106,17 @@ class SaveVideoContractTestSuite {
 
     // Type validation (handle both single type and array of types)
     if (fieldSchema.type) {
+      // A null value is only valid if the schema explicitly allows it.
+      if (value === null) {
+        if (fieldSchema.nullable) return;
+        throw new Error(`${fieldPath}: Expected ${Array.isArray(fieldSchema.type) ? fieldSchema.type.join(' or ') : fieldSchema.type}, got null`);
+      }
       const expectedTypes = Array.isArray(fieldSchema.type) ? fieldSchema.type : [fieldSchema.type];
-      const actualType = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
-      
+      const actualType = Array.isArray(value) ? 'array' : typeof value;
+
       // Check if actual type matches any of the expected types
       if (!expectedTypes.includes(actualType)) {
         throw new Error(`${fieldPath}: Expected ${expectedTypes.join(' or ')}, got ${actualType}`);
-      }
-      
-      // If value is null and that's allowed, we're done
-      if (value === null) {
-        return;
       }
     }
 
@@ -335,7 +335,7 @@ class SaveVideoContractTestSuite {
         title: 'Test Video',
         channelTitle: 'Channel',
         publishedAt: '2024-01-15T10:30:00Z',
-        durationSeconds: 120,
+        duration: 120,
         thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
       },
@@ -933,7 +933,7 @@ class SaveVideoContractTestSuite {
         title: 'Offline Save Test',
         channelTitle: 'Test Channel',
         publishedAt: '2024-01-15T10:30:00Z',
-        durationSeconds: 180,
+        duration: 180,
         thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg',
         canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
       },
