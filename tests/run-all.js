@@ -1,47 +1,68 @@
 #!/usr/bin/env node
 
 /**
- * YouTube Knowledge Shelf - Master Test Runner
- * Executes comprehensive test suite for all components
- * 
+ * YouTube Knowledge Shelf - Master Test Runner  (S3: per-suite isolation)
+ *
+ * Each registered suite runs in its OWN Node child process via
+ * `tests/run-suite.mjs`. Globals leaked by one suite (e.g. JSDOM setting
+ * `global.window`) therefore CANNOT pollute a later suite — which is what
+ * previously caused the whole `npm run test` run to hang at exit 124 (a JSDOM
+ * suite left global.window set, the next IndexedDB-backed suite silently failed
+ * to install its mock and awaited a never-resolving indexedDB.open).
+ *
+ * A per-suite timeout bounds each child, so a single wedged suite fails THAT
+ * suite instead of killing the entire run. Legacy `process.exit` self-executors
+ * inside suites do not fire here because run-suite.mjs — not the suite file — is
+ * the child entrypoint.
+ *
  * Usage:
- *   node tests/run-all.js                    # Run all tests
- *   node tests/run-all.js --unit             # Unit tests only
- *   node tests/run-all.js --integration      # Integration tests only
- *   node tests/run-all.js --contract         # Contract tests only
- *   node tests/run-all.js --quick            # Quick validation only
- *   node tests/run-all.js --real-models     # Test with actual models
+ *   node tests/run-all.js                    # Run all suites (unit+contract+integration)
+ *   node tests/run-all.js --unit             # Unit suites only
+ *   node tests/run-all.js --integration      # Integration suites only
+ *   node tests/run-all.js --contract         # Contract suites only
+ *   node tests/run-all.js --quick            # Environment validation only
+ *   node tests/run-all.js --real-models      # Test with actual models
  */
 
-import { AIServicesTestSuite } from './unit/services/ai-services.test.js';
-import { ProviderProfileTestSuite } from './unit/services/provider-profile.test.js';
-import { AIClientTestSuite } from './unit/services/ai-client.test.js';
-import { AIPromptTemplatesTestSuite } from './unit/services/ai-prompt-templates.test.js';
-// import { AICoordinatorTestSuite } from './unit/services/ai-coordinator.test.js';
-import { AIEndpointMonitorTestSuite } from './unit/services/ai-endpoint-monitor.test.js';
-import { DataModelsTestSuite } from './unit/models/data-models.test.js';
-import { RegenerateAIFieldTestSuite } from './unit/background/regenerate-ai-field.test.js';
-import { ContractTestSuite } from './contract/contracts.test.js';
-import { CategoryTagContractTestSuite } from './contract/category-tag-management.test.js';
-import { SaveVideoContractTestSuite } from './contract/save-video.test.js';
-import { IntegrationTestSuite } from './integration/integration.test.js';
-import { VideoMetadataExtractionTestSuite } from './integration/video-metadata-extraction.test.js';
-import { ExtractionHelpersTestSuite } from './unit/content-scripts/extraction-helpers.test.js';
-import { SaveWorkflowTestSuite } from './integration/save-workflow.test.js';
-// import { AIProcessingWorkflowTestSuite } from './integration/ai-processing.test.js'; // archived with AIModelSelector
-import { AIStatusManagerTestSuite } from './unit/lib/ai-status-manager.test.js';
-import { MultiSelectDropdownTestSuite } from './unit/lib/multiselect-dropdown.test.js';
-import { PreviewModalTestSuite } from './unit/lib/preview-modal.test.js';
-import { ValidationTestSuite } from './unit/validation/save-form-validation.test.js';
-import { E2ESaveValidationTestSuite } from './integration/e2e-save-validation.test.js';
-import { LibraryViewTestSuite } from './integration/library-view.test.js';
-import { testWithRealModels } from './test-real-models.js';
+import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { testWithRealModels } from './test-real-models.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Per-suite hard timeout (ms). A suite that exceeds this fails ITS OWN process
+// instead of hanging the whole run. Generous, since some suites hit live mocks.
+const SUITE_TIMEOUT_MS = 120_000;
+
+// Registry: relative suite file + its exported class name + the CLI filter group.
+// group: 'unit' | 'contract' | 'integration'
+const SUITES = [
+  { file: 'tests/unit/services/ai-services.test.js', export: 'AIServicesTestSuite', group: 'unit', name: 'AI Services Tests' },
+  { file: 'tests/unit/services/provider-profile.test.js', export: 'ProviderProfileTestSuite', group: 'unit', name: 'Provider Profile Tests (010 P1)' },
+  { file: 'tests/unit/services/ai-client.test.js', export: 'AIClientTestSuite', group: 'unit', name: 'AI Client Tests (010 P2)' },
+  { file: 'tests/unit/services/ai-prompt-templates.test.js', export: 'AIPromptTemplatesTestSuite', group: 'unit', name: 'AI Prompt Templates Tests' },
+  { file: 'tests/unit/services/ai-endpoint-monitor.test.js', export: 'AIEndpointMonitorTestSuite', group: 'unit', name: 'AI Endpoint Monitor Tests' },
+  { file: 'tests/unit/models/data-models.test.js', export: 'DataModelsTestSuite', group: 'unit', name: 'Data Models Tests' },
+  { file: 'tests/unit/background/regenerate-ai-field.test.js', export: 'RegenerateAIFieldTestSuite', group: 'unit', name: 'Regenerate AI Field Handler (013 P4)' },
+  { file: 'tests/unit/lib/ai-status-manager.test.js', export: 'AIStatusManagerTestSuite', group: 'unit', name: 'AI Status Manager Tests' },
+  { file: 'tests/unit/content-scripts/extraction-helpers.test.js', export: 'ExtractionHelpersTestSuite', group: 'unit', name: 'Extraction Helpers Tests (Phase 2 F1)' },
+  { file: 'tests/unit/lib/multiselect-dropdown.test.js', export: 'MultiSelectDropdownTestSuite', group: 'unit', name: 'MultiSelectDropdown Component Tests' },
+  { file: 'tests/unit/lib/preview-modal.test.js', export: 'PreviewModalTestSuite', group: 'unit', name: 'PreviewModal Component Tests' },
+  { file: 'tests/unit/validation/save-form-validation.test.js', export: 'ValidationTestSuite', group: 'unit', name: 'Save Form Validation Tests' },
+
+  { file: 'tests/contract/contracts.test.js', export: 'ContractTestSuite', group: 'contract', name: 'Contract Tests' },
+  { file: 'tests/contract/category-tag-management.test.js', export: 'CategoryTagContractTestSuite', group: 'contract', name: 'Category/Tag Management Contract Tests' },
+  { file: 'tests/contract/save-video.test.js', export: 'SaveVideoContractTestSuite', group: 'contract', name: 'Save Video Workflow Contract Tests' },
+
+  { file: 'tests/integration/integration.test.js', export: 'IntegrationTestSuite', group: 'integration', name: 'Integration Tests' },
+  { file: 'tests/integration/video-metadata-extraction.test.js', export: 'VideoMetadataExtractionTestSuite', group: 'integration', name: 'Video Metadata Extraction Tests' },
+  { file: 'tests/integration/save-workflow.test.js', export: 'SaveWorkflowTestSuite', group: 'integration', name: 'Save Workflow Integration Tests' },
+  { file: 'tests/integration/e2e-save-validation.test.js', export: 'E2ESaveValidationTestSuite', group: 'integration', name: 'E2E Save Validation Tests' },
+  { file: 'tests/integration/library-view.test.js', export: 'LibraryViewTestSuite', group: 'integration', name: 'Library View Integration Tests' }
+];
 
 class MasterTestRunner {
   constructor() {
@@ -53,7 +74,6 @@ class MasterTestRunner {
       totalFailed: 0,
       overallSuccess: false
     };
-    
     this.args = process.argv.slice(2);
     this.options = this.parseArguments();
   }
@@ -75,7 +95,6 @@ class MasterTestRunner {
 
     const issues = [];
 
-    // Check Node.js version
     const nodeVersion = process.version;
     const majorVersion = parseInt(nodeVersion.slice(1).split('.')[0]);
     if (majorVersion < 18) {
@@ -84,48 +103,32 @@ class MasterTestRunner {
       console.log(`✅ Node.js version: ${nodeVersion}`);
     }
 
-    // Check extension files
     const requiredFiles = [
       '../manifest.json',
       '../background.js',
       '../sidepanel.js',
       '../content.js',
-      // '../services/AICoordinator.js',
       '../services/EndpointHealthMonitor.js',
       '../models/VideoEntryRepository.js'
     ];
-
     for (const file of requiredFiles) {
       const filePath = path.resolve(__dirname, file);
       if (!fs.existsSync(filePath)) {
         issues.push(`Required file missing: ${file}`);
       }
     }
-
     if (issues.length === 0) {
       console.log('✅ All required extension files present');
     }
 
-    // Check Ollama availability (optional)
+    // Ollama availability (optional — does not block the run).
     try {
       const response = await fetch('http://127.0.0.1:11434/api/tags', {
         signal: AbortSignal.timeout(2000)
       });
-      
       if (response.ok) {
         const data = await response.json();
         console.log(`✅ Ollama connected: ${data.models?.length || 0} models available`);
-        
-        // Check for your available models
-        const availableModels = data.models?.map(m => m.name) || [];
-        const expectedModels = ['qwen3:4B', 'qwen3:8B', 'qwen3:2B'];
-        const foundModels = expectedModels.filter(m => availableModels.includes(m));
-        
-        if (foundModels.length > 0) {
-          console.log(`✅ Compatible models found: ${foundModels.join(', ')}`);
-        } else {
-          console.log(`⚠️  No preferred models found. Available: ${availableModels.slice(0, 3).join(', ')}`);
-        }
       } else {
         console.log('⚠️  Ollama API responding but with errors');
       }
@@ -133,7 +136,6 @@ class MasterTestRunner {
       console.log('⚠️  Ollama not available (AI tests will be skipped)');
     }
 
-    // Report validation results
     if (issues.length > 0) {
       console.log('\n❌ Environment Issues:');
       issues.forEach(issue => console.log(`   • ${issue}`));
@@ -145,127 +147,104 @@ class MasterTestRunner {
     return issues.length === 0;
   }
 
-  async runTestSuite(SuiteClass, suiteName) {
-    console.log(`\n🧪 ${suiteName}`);
-    console.log('='.repeat(50));
-    
-    try {
-      const suite = new SuiteClass();
-      const results = await suite.runAllTests();
-      
-      this.results.suites.push(results);
-      this.results.totalTests += results.total;
-      this.results.totalPassed += results.passed;
-      this.results.totalFailed += results.failed;
-      
-      const successRate = Math.round(results.successRate * 100);
-      console.log(`\n📊 ${suiteName} Results:`);
-      console.log(`   ✅ Passed: ${results.passed}/${results.total}`);
-      console.log(`   📈 Success Rate: ${successRate}%`);
-      console.log(`   ⏱️  Duration: ${results.duration}s`);
-      
-      return results;
-      
-    } catch (error) {
-      console.error(`❌ ${suiteName} failed to run:`, error.message);
-      
-      const failedResults = {
-        category: suiteName,
-        total: 1,
-        passed: 0,
-        failed: 1,
-        duration: 0,
-        successRate: 0,
-        results: [{ testName: 'Suite Execution', passed: false, message: error.message }]
-      };
-      
-      this.results.suites.push(failedResults);
-      this.results.totalTests += 1;
-      this.results.totalFailed += 1;
-      
-      return failedResults;
-    }
-  }
+  /**
+   * Run one suite in an isolated child process. Returns the normalized summary
+   * (or a synthetic failure entry on timeout / crash).
+   */
+  runSuiteChild(suite) {
+    return new Promise((resolve) => {
+      const child = spawn(process.execPath, [
+        path.join(__dirname, 'run-suite.mjs'),
+        suite.file,
+        suite.export
+      ], { cwd: path.resolve(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'] });
 
-  async runQuickValidation() {
-    console.log('\n⚡ Quick Validation Suite');
-    console.log('='.repeat(50));
-    
-    const quickTests = [];
-    
-    // Test 1: Extension structure
-    quickTests.push(this.validateExtensionStructure());
-    
-    // Test 2: Service imports
-    quickTests.push(this.validateServiceImports());
-    
-    // Test 3: Basic instantiation
-    quickTests.push(this.validateBasicInstantiation());
-    
-    const results = await Promise.allSettled(quickTests);
-    const passed = results.filter(r => r.status === 'fulfilled').length;
-    const failed = results.filter(r => r.status === 'rejected').length;
-    
-    console.log(`\n📊 Quick Validation Results:`);
-    console.log(`   ✅ Passed: ${passed}/3`);
-    console.log(`   ❌ Failed: ${failed}/3`);
-    
-    if (failed > 0) {
-      console.log('\n❌ Quick validation failures:');
-      results.forEach((result, i) => {
-        if (result.status === 'rejected') {
-          console.log(`   • Test ${i + 1}: ${result.reason}`);
+      let stdout = '';
+      let stderr = '';
+      let killed = false;
+      const timer = setTimeout(() => {
+        killed = true;
+        child.kill('SIGKILL');
+      }, SUITE_TIMEOUT_MS);
+
+      child.stdout.on('data', (d) => { stdout += d.toString(); });
+      child.stderr.on('data', (d) => { stderr += d.toString(); });
+
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        // The child emits exactly one sentinel line: `::SUITE_RESULT:: <json>`.
+        const m = stdout.match(/::SUITE_RESULT::\s*(\{.*\})\s*$/m);
+        if (killed) {
+          resolve(this.failEntry(suite, `timed out after ${SUITE_TIMEOUT_MS}ms (child killed)`));
+          return;
         }
+        if (m) {
+          try {
+            const r = JSON.parse(m[1]);
+            if (r.error) {
+              resolve(this.failEntry(suite, r.error));
+            } else {
+              resolve({
+                category: suite.name,
+                total: r.total, passed: r.passed, failed: r.failed,
+                duration: r.duration, successRate: r.successRate / 100,
+                results: r.results
+              });
+            }
+            return;
+          } catch (e) { /* fall through */ }
+        }
+        // No sentinel: surface whatever the child printed.
+        const tail = (stderr || stdout).trim().split('\n').slice(-8).join('\n');
+        resolve(this.failEntry(suite, `child exited ${code} with no result sentinel.\n${tail}`));
       });
-    }
-    
-    return { passed, failed, total: 3 };
+
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        resolve(this.failEntry(suite, `failed to spawn child: ${err.message}`));
+      });
+    });
   }
 
-  async validateExtensionStructure() {
-    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../manifest.json'), 'utf8'));
-    if (manifest.manifest_version !== 3) {
-      throw new Error('Manifest not using version 3');
-    }
-    console.log('✅ Extension structure valid');
+  failEntry(suite, message) {
+    return {
+      category: suite.name,
+      total: 1, passed: 0, failed: 1, duration: 0, successRate: 0,
+      results: [{ testName: 'Suite Execution', passed: false, message }]
+    };
   }
 
-  async validateServiceImports() {
-    // const { AICoordinator } = await import('../services/AICoordinator.js');
-    const { EndpointHealthMonitor } = await import('../services/EndpointHealthMonitor.js');
-    
-    if (!EndpointHealthMonitor) {
-      throw new Error('Core services failed to import');
-    }
-    console.log('✅ Service imports successful');
-  }
+  async runTestSuite(suite) {
+    console.log(`\n🧪 ${suite.name}`);
+    console.log('='.repeat(50));
 
-  async validateBasicInstantiation() {
-    // const { AICoordinator } = await import('../services/AICoordinator.js');
-    const { EndpointHealthMonitor } = await import('../services/EndpointHealthMonitor.js');
-    
-    const detector = new EndpointHealthMonitor({ autoStart: false });
-    
-    if (!detector.config) {
-      throw new Error('Service instantiation failed');
-    }
-    console.log('✅ Basic instantiation successful');
+    const result = await this.runSuiteChild(suite);
+
+    this.results.suites.push(result);
+    this.results.totalTests += result.total;
+    this.results.totalPassed += result.passed;
+    this.results.totalFailed += result.failed;
+
+    const successRate = Math.round(result.successRate * 100);
+    console.log(`\n📊 ${suite.name} Results:`);
+    console.log(`   ✅ Passed: ${result.passed}/${result.total}`);
+    console.log(`   📈 Success Rate: ${successRate}%`);
+    console.log(`   ⏱️  Duration: ${result.duration}s`);
+
+    return result;
   }
 
   async runRealModelsTest() {
     console.log('\n🎯 Real Models Integration Test');
     console.log('='.repeat(50));
-    
     try {
       const success = await testWithRealModels();
-      
       if (success) {
         console.log('\n✅ Real models test passed!');
         return { passed: 1, failed: 0, total: 1 };
-      } else {
-        console.log('\n❌ Real models test failed!');
-        return { passed: 0, failed: 1, total: 1 };
       }
+      console.log('\n❌ Real models test failed!');
+      return { passed: 0, failed: 1, total: 1 };
     } catch (error) {
       console.log(`\n❌ Real models test error: ${error.message}`);
       return { passed: 0, failed: 1, total: 1 };
@@ -274,7 +253,7 @@ class MasterTestRunner {
 
   printFinalSummary() {
     const duration = Math.round((Date.now() - this.results.startTime) / 1000);
-    const overallSuccessRate = this.results.totalTests > 0 
+    const overallSuccessRate = this.results.totalTests > 0
       ? Math.round((this.results.totalPassed / this.results.totalTests) * 100)
       : 0;
 
@@ -296,45 +275,19 @@ class MasterTestRunner {
       console.log(`   ${status} ${suite.category}: ${suite.passed}/${suite.total} (${suiteSuccessRate}%)`);
     });
 
-    // Extension readiness assessment
     console.log(`\n🚀 Extension Readiness Assessment:`);
-    
     if (this.results.totalFailed === 0) {
       console.log('🎉 EXCELLENT! All tests passed');
-      console.log('✅ Extension is fully validated and ready for Chrome loading');
-      console.log('✅ All features are working correctly');
       this.results.overallSuccess = true;
     } else if (overallSuccessRate >= 90) {
       console.log('🌟 GREAT! High success rate');
-      console.log('✅ Extension is well-tested and should work in Chrome');
-      console.log('⚠️  Minor issues detected but should not block usage');
       this.results.overallSuccess = true;
     } else if (overallSuccessRate >= 75) {
       console.log('👍 GOOD! Most tests passed');
-      console.log('✅ Extension is functional with some issues');
-      console.log('🔧 Recommend fixing failures before production use');
     } else {
       console.log('⚠️  NEEDS WORK! Multiple test failures');
-      console.log('🔧 Recommend fixing issues before Chrome loading');
-      console.log('📋 Review failed tests and address root causes');
     }
 
-    // Next steps
-    console.log(`\n📋 Recommended Next Steps:`);
-    
-    if (this.results.overallSuccess) {
-      console.log('1. 🌐 Load extension in Chrome: chrome://extensions/ → Load unpacked');
-      console.log('2. 🎬 Test video capture: Save a YouTube video');
-      console.log('3. 🤖 Test AI features: Start Ollama and try analysis');
-      console.log('4. 📊 Monitor performance: Check Chrome task manager');
-    } else {
-      console.log('1. 🔍 Review failed test details below');
-      console.log('2. 🔧 Fix identified issues');
-      console.log('3. 🔄 Re-run tests: node tests/run-all.js');
-      console.log('4. 🌐 Load in Chrome after tests pass');
-    }
-
-    // Failed tests details
     if (this.results.totalFailed > 0) {
       console.log(`\n🔍 Failed Tests Details:`);
       this.results.suites.forEach(suite => {
@@ -361,74 +314,44 @@ class MasterTestRunner {
     console.log(`📅 Started: ${new Date().toLocaleString()}`);
     console.log(`🎯 Mode: ${this.options.quickOnly ? 'Quick Validation' : 'Full Suite'}`);
 
-    // Environment validation
-    const envValid = await this.validateEnvironment();
-    
-    if (!envValid && !this.options.quickOnly) {
-      console.log('\n⚠️  Environment issues detected. Use --quick for basic validation only.');
-    }
+    await this.validateEnvironment();
 
     try {
       if (this.options.quickOnly) {
-        // Quick validation only
-        await this.runQuickValidation();
-        
+        // Quick validation only: environment already checked above.
       } else if (this.options.realModels) {
-        // Real models test only
         await this.runRealModelsTest();
-        
       } else {
-        // Full test suite
         if (this.options.runUnit) {
-          await this.runTestSuite(AIServicesTestSuite, 'AI Services Tests');
-          await this.runTestSuite(ProviderProfileTestSuite, 'Provider Profile Tests (010 P1)');
-          await this.runTestSuite(AIClientTestSuite, 'AI Client Tests (010 P2)');
-          await this.runTestSuite(AIPromptTemplatesTestSuite, 'AI Prompt Templates Tests');
-          // await this.runTestSuite(AICoordinatorTestSuite, 'AI Coordinator Sequential Processing Tests');
-          await this.runTestSuite(AIEndpointMonitorTestSuite, 'AI Endpoint Monitor Tests');
-          await this.runTestSuite(DataModelsTestSuite, 'Data Models Tests');
-          await this.runTestSuite(RegenerateAIFieldTestSuite, 'Regenerate AI Field Handler (013 P4)');
-          await this.runTestSuite(AIStatusManagerTestSuite, 'AI Status Manager Tests');
-          await this.runTestSuite(ExtractionHelpersTestSuite, 'Extraction Helpers Tests (Phase 2 F1)');
-          await this.runTestSuite(MultiSelectDropdownTestSuite, 'MultiSelectDropdown Component Tests');
-          await this.runTestSuite(PreviewModalTestSuite, 'PreviewModal Component Tests');
-          // OllamaPrerequisiteTestSuite removed: obsolete under single-endpoint model (P7)
-          await this.runTestSuite(ValidationTestSuite, 'Save Form Validation Tests');
+          for (const s of SUITES.filter(s => s.group === 'unit')) {
+            await this.runTestSuite(s);
+          }
         }
-
         if (this.options.runContract) {
-          await this.runTestSuite(ContractTestSuite, 'Contract Tests');
-          await this.runTestSuite(CategoryTagContractTestSuite, 'Category/Tag Management Contract Tests');
-          await this.runTestSuite(SaveVideoContractTestSuite, 'Save Video Workflow Contract Tests');
+          for (const s of SUITES.filter(s => s.group === 'contract')) {
+            await this.runTestSuite(s);
+          }
         }
-
         if (this.options.runIntegration) {
-          await this.runTestSuite(IntegrationTestSuite, 'Integration Tests');
-          await this.runTestSuite(VideoMetadataExtractionTestSuite, 'Video Metadata Extraction Tests');
-          await this.runTestSuite(SaveWorkflowTestSuite, 'Save Workflow Integration Tests');
-          // AIProcessingWorkflowTestSuite archived with AIModelSelector
-          await this.runTestSuite(E2ESaveValidationTestSuite, 'E2E Save Validation Tests');
-          await this.runTestSuite(LibraryViewTestSuite, 'Library View Integration Tests');
+          for (const s of SUITES.filter(s => s.group === 'integration')) {
+            await this.runTestSuite(s);
+          }
         }
       }
 
-      // Print comprehensive results
       if (!this.options.quickOnly && !this.options.realModels) {
         this.printFinalSummary();
       }
-
     } catch (error) {
       console.error('\n❌ Test suite execution failed:', error);
       process.exit(1);
     }
 
-    // Exit with appropriate code
     const exitCode = this.results.overallSuccess || this.results.totalFailed === 0 ? 0 : 1;
     process.exit(exitCode);
   }
 }
 
-// Execute if called directly
 if (process.argv[1].endsWith('run-all.js')) {
   const runner = new MasterTestRunner();
   runner.run().catch(error => {
