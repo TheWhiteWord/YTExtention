@@ -79,20 +79,20 @@ class EmbeddingServiceTestSuite {
     return this.requests[this.requests.length - 1];
   }
 
-  async test_emptyModelUsesEndpointDefault() {
-    // embedModel '' → resolveEmbedModel returns '' → aiClient omits model → endpoint default.
-    this.responses.set('embeddings', () => ({
-      status: 200,
-      json: { data: [{ embedding: new Array(1536).fill(0.01) }] } // non-768 to prove softened guard
-    }));
+  async test_emptyModelThrowsLoud() {
+    // embedModel '' is no longer auto-detect: the Settings UI requires it, so
+    // an empty value reaching resolveEmbedModel is a genuine misconfiguration.
     this.resetService();
     await this.setProfile({ baseUrl: '', embedModel: '' });
 
-    const result = await EmbeddingService.generateEmbedding('some text');
-
-    this.assert('empty embedModel returns a vector (auto-detect)', result instanceof Float32Array && result.length === 1536);
-    this.assert('empty embedModel → model omitted from request', this.lastRequest().body.model === undefined);
-    this.assert('non-768 dimension accepted (no throw)', EmbeddingService._resolvedDimensions === 1536);
+    let threw = false, msg = '';
+    try {
+      await EmbeddingService.generateEmbedding('some text');
+    } catch (e) {
+      threw = true; msg = e.message;
+    }
+    this.assert('empty embedModel → throws', threw);
+    this.assert('error is actionable (set Embeddings Model message)', /Embeddings Model/i.test(msg), msg);
   }
 
   async test_namedModelForwarded() {
@@ -144,7 +144,7 @@ class EmbeddingServiceTestSuite {
     this.port = await this.startStub();
     try {
       const tests = [
-        () => this.test_emptyModelUsesEndpointDefault(),
+        () => this.test_emptyModelThrowsLoud(),
         () => this.test_namedModelForwarded(),
         () => this.test_noEndpointThrowsLoud(),
         () => this.test_emptyEmbeddingResponseDegradesToNull()

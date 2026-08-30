@@ -11,15 +11,13 @@
 import { aiClient } from './AIClient.js';
 import { getActiveProfile } from './ProviderProfile.js';
 
-// Resolve the embeddings model from the active provider profile (spec 010/015).
-// Two valid configurations, both supported by the Settings UI and by
-// aiClient.embeddings (which omits `model` when falsy):
-//   - empty embedModel → return '' so the ENDPOINT supplies its default
-//     embedding model (auto-detect; works for cloud/dedicated-embedding
-//     endpoints and local stacks without a named default).
-//   - named embedModel  → return that id.
-// The ONLY loud failure is "no endpoint configured" (baseUrl unset) — a genuine
-// misconfiguration, not a missing-model name.
+// Resolve the embeddings model from the active provider profile (spec 015).
+// The embed model is REQUIRED: the Settings UI validates it before save, so an
+// empty value here is a genuine misconfiguration (the user must name the model
+// used for embeddings — local stacks that expose one mixed endpoint need the
+// model named, and naming it removes any dimension surprise at embed time).
+// The ONLY loud failure is "no endpoint configured" (baseUrl unset) — but an
+// empty embedModel is an equally-loud misconfiguration, not an auto-detect hint.
 async function resolveEmbedModel() {
   const profile = await getActiveProfile();
   if (!profile.baseUrl) {
@@ -27,7 +25,12 @@ async function resolveEmbedModel() {
       'No AI endpoint configured. Open Settings → AI Endpoint and set the base URL, then save.'
     );
   }
-  return profile.embedModel || '';
+  if (!profile.embedModel) {
+    throw new Error(
+      'No embeddings model configured. Open Settings → AI Connection and set the Embeddings Model (required), then save.'
+    );
+  }
+  return profile.embedModel;
 }
 const MAX_TEXT_LENGTH = 8000;
 
@@ -36,9 +39,9 @@ const MAX_TEXT_LENGTH = 8000;
 export class EmbeddingService {
   static cache = new Map();
   static maxCacheSize = 100;
-  // Actual embedding dimension, recorded on first successful call. Providers
-  // return 768 / 1536 / 3072 / ... so we accept whatever the endpoint serves
-  // (the auto-detect path can return any of them) instead of a hardcoded gate.
+  // Actual embedding dimension, recorded on first successful call so a later
+  // call returning a different length can be flagged (model/dimension changed
+  // for the configured embed model — see Work Item 2 re-index flow in spec 015).
   static _resolvedDimensions = null;
 
   /**
@@ -60,8 +63,8 @@ export class EmbeddingService {
    * Generate embedding vector from input text
    * 
    * @param {string} text - Text to embed (video summary, query, etc.)
-   * @returns {Promise<Float32Array|null>} 768-dimensional embedding or null on failure
-   * @throws {Error} If input is invalid (empty string or non-string)
+   * @returns {Promise<Float32Array|null>} embedding vector (dimension = configured model) or null on failure
+   * @throws {Error} If input is invalid (empty string or non-string) or no embed model configured
    * 
    * @example
    * const embedding = await EmbeddingService.generateEmbedding('Python decorators...');
@@ -319,10 +322,10 @@ export class EmbeddingService {
     
     const startTime = Date.now();
 
-    // Log the effective embed model once for the whole run so mis-detection is
-    // diagnosable (spec 015): empty embedModel → endpoint default.
+    // Log the effective embed model once for the whole run (spec 015):
+    // the configured name, which is now required at save time.
     const profile = await getActiveProfile();
-    console.log(`🔢 Embedding: using embed model ${profile.embedModel || '<endpoint-default>'}`);
+    console.log(`🔢 Embedding: using embed model ${profile.embedModel}`);
 
     try {
       // Level 1: Summary embedding

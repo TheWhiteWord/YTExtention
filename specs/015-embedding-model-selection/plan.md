@@ -6,19 +6,23 @@ layers — fix the resolver, soften the dimension guard, add the test, verify.
 
 ---
 
-## Task 1 — Fix `resolveEmbedModel()` (the core defect)
+## Task 1 — Make `resolveEmbedModel()` require a named model (reverses auto-detect)
 
 **File:** `services/EmbeddingService.js:18-26`
 
-Replace the hard-throw on empty `embedModel` with the two-mode contract:
+The empty-field auto-detect path is removed (decision: embed model is required).
+Replace the `return ''` branch with an actionable throw:
 
 - If `profile.baseUrl` is unset/empty → throw actionable
   `"No AI endpoint configured. Open Settings → AI Endpoint and set the base URL, then save."`
-- Else if `profile.embedModel` is empty → `return ''` (endpoint default).
+- Else if `profile.embedModel` is empty → throw actionable
+  `"No embeddings model configured. Open Settings → AI Connection and set the Embeddings Model (required), then save."`
 - Else → `return profile.embedModel`.
 
-**Check:** `node --input-type=module -e "import('./services/EmbeddingService.js')..."`
-is not enough on its own (needs chrome). Gate via the unit test (Task 4).
+(Work Item 1 first shipped auto-detect — this reverses it. The dimension guard
+softening from the original Task 2 stays; WI2 turns it into a re-index signal.)
+
+**Check:** `node tests/run-suite.mjs tests/unit/services/embedding-service.test.js <Class>`
 
 ## Task 2 — Soften the dimension guard
 
@@ -101,6 +105,9 @@ Commit verified-green (tests pass) before adding the next Work Item.
 
 ## Open items for later Work Items (this spec)
 
-- Re-indexing existing entries when the embedding dimension changes.
-- Retrieval/search consistency across mixed dimensions.
+- **Work Item 2 (design recorded in spec.md):** Required Embeddings Model in
+  Settings + re-index on model/dimension change. Schema-tag every embedding
+  (`embeddingModel` + `embeddingDim`); detect at embed time; yellow-triangle box
+  + "Re-index embeddings" button in Settings; background sweep; search filters to
+  current model+dim until re-indexed. Implementation deferred — keep spec open.
 - Batch-embed + retry/backoff tuning for the embedding path.
