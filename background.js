@@ -229,20 +229,30 @@ export class YouTubeCollectionsBackground {
           // merge with feedback) WITHOUT re-running extraction. Full leaf coverage, no truncation.
           // The prior summary prose is intentionally NOT fed back in (leaves are the source of
           // truth). Leaves are not rewritten — they stay faithful to the video.
-          const revised = await this.summarizer.regenerateFromLeaves(
-            savedSections, feedback || '', source.chapters
-          );
-          return {
-            partial: { summary: revised, summaryConfidence: source.aiInsights?.summaryConfidence ?? 0.8, processingStatus: 'complete' },
-            value: revised
-          };
+          console.log('[REGEN] Primary route: regenerating summary from saved RS leaves', { count: savedSections.length });
+          try {
+            const revised = await this.summarizer.regenerateFromLeaves(
+              savedSections, feedback || '', source.chapters
+            );
+            console.log('[REGEN] Primary route succeeded (summary regenerated from RS leaves)');
+            return {
+              partial: { summary: revised, summaryConfidence: source.aiInsights?.summaryConfidence ?? 0.8, processingStatus: 'complete' },
+              value: revised
+            };
+          } catch (leafErr) {
+            // Primary route broken — log loudly and fall back to the full transcript pipeline.
+            // The fallback is kept (per decision), but it is ANNOUNCED so it cannot silently mask
+            // the real defect the way the unsolicited e0463a2 fallback originally did.
+            console.warn('[REGEN] Primary RS-leaves route FAILED — falling back to full transcript pipeline:', leafErr?.message || leafErr);
+          }
         }
         // Fallback: leaves were never persisted (e.g. entry saved before sections became
-        // embedding-independent, or embeddings were down at save time). Re-run the full RS pipeline
-        // from the transcript, which is always stored in the DB — this preserves the pre-014
-        // behaviour (regen worked as long as the transcript existed) and keeps regen robust even
-        // when no leaves are available. Feedback threads through generateSummary → assemble final merge.
-        console.log('⚠️ No saved RS leaves for regen — falling back to full pipeline from transcript');
+        // embedding-independent, or embeddings were down at save time), OR the primary route above
+        // threw. Re-run the full RS pipeline from the transcript, which is always stored in the DB —
+        // this preserves the pre-014 behaviour (regen worked as long as the transcript existed) and
+        // keeps regen robust even when no leaves are available. Feedback threads through
+        // generateSummary → assemble final merge.
+        console.log('[REGEN] Fallback route: regenerating summary via full transcript pipeline');
       }
       // Transcript-only summary (never title-only). Throws on no transcript.
       const summaryResult = await this.summarizer.generateSummary(
