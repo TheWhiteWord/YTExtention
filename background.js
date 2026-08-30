@@ -221,7 +221,9 @@ export class YouTubeCollectionsBackground {
       //    contaminate Level-2 embeddings and the faithful extraction RS bought us).
       const existingSummary = source.aiInsights?.summary;
       if (existingSummary && existingSummary.trim()) {
-        const savedSections = source.sections || null;
+        // Pre-save preview nests leaves under aiInsights.sections; post-save entry holds them
+        // top-level (entry.sections). Read both so the primary route fires in either case.
+        const savedSections = source.sections || source.aiInsights?.sections || null;
         if (savedSections && savedSections.length) {
           // Regenerate from the SAVED RS leaves — replay Step 3 (group → per-block merge → final
           // merge with feedback) WITHOUT re-running extraction. Full leaf coverage, no truncation.
@@ -896,6 +898,10 @@ export class YouTubeCollectionsBackground {
               ...videoMetadata,
               transcript: videoMetadata.transcript,
               chapters: videoMetadata.chapters,
+              // Mirror the preview RS leaves at top-level too, so _generateSingleField's primary
+              // route (which reads source.sections) catches them for an unsaved video. The preview
+              // stores leaves under aiInsights.sections; surface them here as well.
+              sections: videoMetadata.aiInsights?.sections || null,
               aiInsights: {
                 summary: videoMetadata.aiInsights?.summary || '',
                 // Thread the preview's RS leaves forward so pre-save regeneration can ground against
