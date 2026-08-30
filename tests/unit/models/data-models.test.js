@@ -423,6 +423,7 @@ class DataModelsTestSuite {
   }
 
   async testCollectionRepository() {
+    mockIDB.cleanup();
     const repo = new CollectionRepository();
     
     // Test instantiation and initialization
@@ -475,6 +476,7 @@ class DataModelsTestSuite {
   }
 
   async testUserQueryRepository() {
+    mockIDB.cleanup();
     const repo = new UserQueryRepository();
     
     // Test instantiation and initialization
@@ -519,6 +521,7 @@ class DataModelsTestSuite {
   }
 
   async testKnowledgeConnectionRepository() {
+    mockIDB.cleanup();
     const repo = new KnowledgeConnectionRepository();
     
     // Test instantiation and initialization

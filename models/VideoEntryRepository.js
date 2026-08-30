@@ -542,6 +542,9 @@ class VideoEntryRepository extends BaseRepository {
         durationSeconds: updates.metadata?.durationSeconds ?? existing.durationSeconds,
         thumbnailUrl: updates.metadata?.thumbnailUrl ?? existing.thumbnailUrl,
         canonicalUrl: updates.metadata?.canonicalUrl ?? existing.canonicalUrl,
+        // watchStatus is a top-level field (indexed byWatchStatus). Accept it flat
+        // or nested under userInputs, falling back to the existing value.
+        watchStatus: updates.watchStatus ?? updates.userInputs?.watchStatus ?? existing.watchStatus ?? 'to-watch',
         // Update T053 fields
         transcript: updates.transcript ?? existing.transcript,
         transcriptLanguage: updates.transcriptLanguage ?? existing.transcriptLanguage,
@@ -579,7 +582,8 @@ class VideoEntryRepository extends BaseRepository {
           ...updates.userInputs,
           tags: updates.userInputs?.tags ?? existing.userInputs?.tags ?? [],
           notes: updates.userInputs?.notes ?? existing.userInputs?.notes ?? '',
-          watchStatus: updates.userInputs?.watchStatus ?? existing.userInputs?.watchStatus ?? 'to-watch'
+          // Accept watchStatus at the top level (callers often pass it flat) or nested.
+          watchStatus: updates.watchStatus ?? updates.userInputs?.watchStatus ?? existing.userInputs?.watchStatus ?? 'to-watch'
         },
         // Update collections
         collections: updates.collections ?? updates.userInputs?.collections ?? existing.collections ?? [],
