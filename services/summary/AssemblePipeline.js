@@ -155,12 +155,20 @@ export function sectionToText(parsed) {
 // ---------- assemble (context-augmented, chapter order preserved) ----------
 const ASSEMBLE_BUDGET = 8000; // if combined sections exceed this, recursive map-reduce
 
+// Resolve a section's display label from whichever title field the source happens to carry
+// (RS artifact: chapterTitle|title; SemanticChunker fallback: sectionTitle). Keeps regen tolerant
+// of both the faithful RS-leaf shape and the legacy char-cut shape persisted to entry.sections.
+function sectionLabel(s, i) {
+  const title = s.chapterTitle ?? s.title ?? s.sectionTitle ?? null;
+  if (title && s.chapterIndex != null) return `Chapter ${s.chapterIndex + 1}: ${title}`;
+  // No chapter index (legacy SemanticChunker shape): still surface the title so it isn't lost.
+  if (title) return `Section ${i + 1}: ${title}`;
+  return `Section ${i + 1}`;
+}
+
 function assemblePrompt(sectionsText, chapters, lengthTarget, feedback) {
   const withOrder = sectionsText
-    .map((s, i) => {
-      const ch = s.chapterTitle ? `Chapter ${s.chapterIndex + 1}: ${s.chapterTitle}` : `Section ${i + 1}`;
-      return `[${ch}]\n${s.text}`;
-    })
+    .map((s, i) => `[${sectionLabel(s, i)}]\n${s.text}`)
     .join('\n\n');
   let prompt = `You are assembling the FINAL user-facing summary of a video from per-section notes, IN ORDER.
 Write ONE fluid prose block (article style) — do NOT use chapter headers or bullet lists as a
@@ -240,7 +248,15 @@ export async function assemble(sections, chapters, opts = {}) {
       totPt += r?.promptTokens || 0;
       totCt += r?.completionTokens || 0;
       if (r?.finish === 'length') truncated = true;
-      merged.push({ chapterTitle: g[0].chapterTitle, chapterIndex: g[0].chapterIndex, text: r?.content ?? '' });
+      // Carry the block's chapter label forward (tolerant of chapterTitle|title|sectionTitle).
+      const head = g[0];
+      const label = head.chapterTitle ?? head.title ?? head.sectionTitle ?? null;
+      merged.push({
+        chapterTitle: label,
+        chapterIndex: head.chapterIndex ?? null,
+        title: head.title ?? label,
+        text: r?.content ?? ''
+      });
     }
     return runMerge(merged, depth + 1);
   };
