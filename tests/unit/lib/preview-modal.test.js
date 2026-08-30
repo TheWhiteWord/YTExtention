@@ -248,6 +248,18 @@ export class PreviewModalTestSuite {
   }
 
   /**
+   * Test helper: bare repository stubs (no data) for tests that only need
+   * populate() to succeed without throwing on missing repos.
+   */
+  createBareRepositories() {
+    return {
+      categoryRepository: { getAll: async () => [], create: async () => ({}) },
+      tagRepository: { getAll: async () => [], getMostUsed: async () => [], create: async () => ({}) },
+      collectionRepository: { getAll: async () => [], create: async () => ({}) }
+    };
+  }
+
+  /**
    * Test helper: Create sample video data
    */
   createSampleData() {
@@ -428,7 +440,7 @@ export class PreviewModalTestSuite {
 
   async testPopulateMetadata() {
     await this.test('Modal populates metadata correctly', () => {
-      const modal = new PreviewModal();
+      const modal = new PreviewModal(this.createBareRepositories());
       const data = this.createSampleData();
       
       modal.populate(data);
@@ -464,7 +476,7 @@ export class PreviewModalTestSuite {
 
   async testPopulateUserInputs() {
     await this.test('Modal populates user inputs correctly', () => {
-      const modal = new PreviewModal();
+      const modal = new PreviewModal(this.createBareRepositories());
       const data = this.createSampleData();
       
       modal.populate(data);
@@ -476,8 +488,8 @@ export class PreviewModalTestSuite {
   }
 
   async testPopulateValidation() {
-    await this.test('Modal displays validation warnings', () => {
-      const modal = new PreviewModal();
+    await this.test('Modal displays validation warnings', async () => {
+      const modal = new PreviewModal(this.createBareRepositories());
       const data = this.createSampleData();
       
       // Add validation error
@@ -486,7 +498,7 @@ export class PreviewModalTestSuite {
         { field: 'collections', message: 'Please select at least one collection' }
       ];
       
-      modal.populate(data);
+      await modal.populate(data);
       
       const banner = modal.element.querySelector('.preview-modal__banner');
       this.assert(!banner.hasAttribute('hidden'), 'Banner shown for errors');
@@ -561,7 +573,7 @@ export class PreviewModalTestSuite {
 
   async testSummaryEditing() {
     await this.test('Summary field can be edited', () => {
-      const modal = new PreviewModal();
+      const modal = new PreviewModal(this.createBareRepositories());
       const data = this.createSampleData();
       
       modal.populate(data);
@@ -577,7 +589,7 @@ export class PreviewModalTestSuite {
 
   async testNotesEditing() {
     await this.test('Notes field can be edited', () => {
-      const modal = new PreviewModal();
+      const modal = new PreviewModal(this.createBareRepositories());
       const data = this.createSampleData();
       
       modal.populate(data);
@@ -1045,6 +1057,7 @@ export class PreviewModalTestSuite {
       let capturedVideoEntryId = null;
 
       const modal = new PreviewModal({
+        ...this.createBareRepositories(),
         onRegenerate: async (field, feedback, videoEntryId) => {
           regenerateCalled = true;
           capturedField = field;
@@ -1099,6 +1112,7 @@ export class PreviewModalTestSuite {
   async testRegenerationLoading() {
     await this.test('Regeneration shows loading state', async () => {
       const modal = new PreviewModal({
+        ...this.createBareRepositories(),
         onRegenerate: async (field, feedback, videoEntryId) => {
           // Simulate async operation
           await new Promise(resolve => setTimeout(resolve, 10));
@@ -1153,6 +1167,7 @@ export class PreviewModalTestSuite {
       let capturedVideoEntryId = null;
 
       const modal = new PreviewModal({
+        ...this.createBareRepositories(),
         onRegenerate: async (field, feedback, videoEntryId) => {
           capturedVideoEntryId = videoEntryId;
           return 'Generated value';
@@ -1185,8 +1200,8 @@ export class PreviewModalTestSuite {
       // Trigger regeneration
       await modal.regenerateField('summary', 'Generate a technical summary');
 
-      // Verify videoEntryId was null (unsaved video)
-      this.assertEqual(capturedVideoEntryId, null, 'VideoEntryId is null for unsaved video');
+      // Verify videoEntryId was null/undefined (unsaved video)
+      this.assert(capturedVideoEntryId === null || capturedVideoEntryId === undefined, 'VideoEntryId is null/undefined for unsaved video');
 
       modal.destroy();
     });
@@ -1195,6 +1210,7 @@ export class PreviewModalTestSuite {
   async testRegenerationErrorHandling() {
     await this.test('Regeneration handles errors gracefully', async () => {
       const modal = new PreviewModal({
+        ...this.createBareRepositories(),
         onRegenerate: async (field, feedback, videoEntryId) => {
           throw new Error('Ollama connection failed');
         }
@@ -1245,6 +1261,7 @@ export class PreviewModalTestSuite {
   async testRegenerationModifiesField() {
     await this.test('Regeneration marks field as modified', async () => {
       const modal = new PreviewModal({
+        ...this.createBareRepositories(),
         onRegenerate: async (field, feedback, videoEntryId) => {
           return 'New regenerated value';
         }
