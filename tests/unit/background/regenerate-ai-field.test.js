@@ -48,13 +48,20 @@ class RegenerateAIFieldTestSuite {
     };
     bg.videoRepo = {
       findById: async (id) => (id === 'missing' ? null : (overrides.entry || defaultEntry)),
+      // Mirrors the real repo: `suggestedCategory`/`generatedTags` arrive as NAMES and are
+      // RESOLVED to stored IDs before persisting (VideoEntryRepository._resolveRefToId), so a
+      // name must never survive into suggestedCategoryId. Fake resolution as name -> "id-<name>".
       updateAIInsights: async (id, partial) => ({
         videoEntryId: id,
         aiInsights: {
-          summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'],
+          summary: 'old', suggestedCategoryId: 'cat-1', suggestedTagIds: ['tag-a'],
           ...partial,
-          // mirror real repo mapping: suggestedCategory -> suggestedCategoryId
-          suggestedCategoryId: partial.suggestedCategory !== undefined ? partial.suggestedCategory : 'cat-1'
+          suggestedCategoryId: partial.suggestedCategory !== undefined
+            ? `id-${partial.suggestedCategory}`
+            : 'cat-1',
+          suggestedTagIds: partial.generatedTags !== undefined
+            ? partial.generatedTags.map(t => `id-${t}`)
+            : ['tag-a']
         },
         uiMetadata: {}
       })
@@ -106,8 +113,13 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance();
     const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'category' });
     assert.strictEqual(res.success, true);
+    // newValue is the human-readable NAME (what the UI shows for the regenerated field)
     assert.strictEqual(res.data.newValue, 'Programming');
-    assert.strictEqual(res.data.updatedEntry.aiInsights.suggestedCategoryId, 'Programming');
+    // ...but the PERSISTED field must hold the resolved ID, never the raw name.
+    const persisted = res.data.updatedEntry.aiInsights.suggestedCategoryId;
+    assert.strictEqual(persisted, 'id-Programming');
+    assert.notStrictEqual(persisted, 'Programming',
+      'suggestedCategoryId must be a resolved ID, not the category name');
   }
 
   async testTagsRegen() {

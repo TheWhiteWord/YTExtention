@@ -141,8 +141,8 @@ additionally filed on **false premises** (see each) — the product behaviour wa
   present with this change stashed (baseline run on f222858), so it is not caused by C2. Triaged and
   fixed separately as D below.
 
-**Product defects found while diagnosing C2/C3 (not part of either fix, not yet filed):**
-- `VideoEntryRepository.js:636` — `updateAIInsights()` persists regenerated tags under
+**Product defects found while diagnosing C2/C3 — ✅ ALL FIXED 2026-08-30 (see E below):**
+- `VideoEntryRepository.js:636` — `updateAIInsights()` persisted regenerated tags under
   `generatedTags`, but `create()` persists `suggestedTagIds`. The regen path writes a key no reader
   uses.
 - `VideoEntryRepository.js:635` and `:575` — both assign `partial.suggestedCategory` /
@@ -203,6 +203,70 @@ additionally filed on **false premises** (see each) — the product behaviour wa
   `type:"string"` + null → still throws; `type:"array"` + null → still throws;
   `["object","null"]` + null → passes; `nullable:true` + null → passes.
 - Result: Save Video Workflow Contract **40/41 → 41/41**; full suite **381/381, 0 failures**.
+
+---
+
+## Product defects (E) — ✅ FIXED 2026-08-30
+
+Everything above was test-only: it made the tests tell the truth. E is the first **product** change.
+One root cause, four symptoms. `create()` decided ID-vs-name by **numeric-string sniffing**
+(`typeof === 'number'` → id; `!isNaN(str)` → `Number(str)`; else → `getOrCreate(name)`). That logic
+predates UUID keys: **every UUID is a non-numeric string**, so an ID handed back in was classified as
+a *name*.
+
+**Reproduced before fixing** (probe driving the real `create` / `update` / `updateAIInsights` +
+Category/Tag repos):
+
+| Observation | Before | After |
+| --- | --- | --- |
+| Edit round-trip keeps the same category id | `false` | `true` |
+| Category count after one edit | 1 → **2** | 1 |
+| Category record *named* after a UUID | **yes** (`47eef37b-…`) | no |
+| Tag record named after a UUID | **yes** | no |
+| Regen persists `suggestedCategoryId` as | `"Machine Learning"` (a name) | a real UUID |
+| Category created on regen | `false` | `true` |
+| Stray `generatedTags` key on the entity | present | absent |
+| `categoryRepo.findById(suggestedCategoryId)` (what `DetailView.js:174` does) | `null` → **UI shows no category** | resolves to `"Machine Learning"` |
+
+**E1 — edit-save corrupted the category/tag stores.** `DetailView.js:595` hands the id back as
+`suggestedCategory`; the UUID fell into the name branch, so `getOrCreate(<uuid>)` created a junk
+record *named* after the UUID, put a different id on the entry, and orphaned the original. Every
+edit-save polluted both stores.
+
+**E2 — regen wrote a name into an id field.** `_generateSingleField` returns names
+(`parseCategoryResponse` / `parseTagsResponse`); `updateAIInsights` stored one verbatim, so the
+category was never created and the UI could not resolve it.
+
+**E3 — stray `generatedTags` key.** `updateAIInsights` wrote regenerated tags under the input-layer
+name while `create()` writes `suggestedTagIds`; no reader consumed it.
+
+**E4 — dead validator guard.** `SaveDataValidator.js:344` read `entry.aiInsights.suggestedCategory`
+on a **saved** entry — always `undefined`, so the "must be a UUID, not a name" guard could never fire.
+It now reads `suggestedCategoryId`, which is exactly the corruption E1/E2 produced.
+
+**Fix — stop guessing, ask the store.** New `VideoEntryRepository._resolveRefToId(repo, ref, idField)`
+(+ `_resolveRefsToIds` for lists): if `repo.findById(ref)` hits, `ref` *is* an id — use it, create
+nothing; otherwise a string is a name → `getOrCreate` + `incrementUsage`; a non-string that is not a
+known key resolves to `null` rather than persisting a dangling reference. Applied at all three
+guessing sites (`create`, `update`, `updateAIInsights`), replacing ~44 lines of type-sniffing with one
+shared resolver. Both writers also `delete aiInsights.generatedTags` so a spread of a legacy entity
+cannot carry the stale key forward.
+
+**Verified by mutation testing, not just a green run.** Two new checks in
+`tests/unit/models/data-models.test.js` (`updateAIInsights()`), which drives the **real** repository —
+not a mock:
+- reverting `updateAIInsights` to persist the raw name → fails with *"persisted a category NAME in
+  suggestedCategoryId"*;
+- reverting `_resolveRefToId` to numeric sniffing → fails with *"Round-tripping an existing category
+  ID changed it"*.
+
+**Mock that encoded the bug.** `tests/unit/background/regenerate-ai-field.test.js:110` *asserted* the
+defect (`suggestedCategoryId === 'Programming'`) and passed only because its fake `updateAIInsights`
+reimplemented the broken mapping — it never exercised the real repo. The fake now models resolution
+(`name → "id-<name>"`) and the test asserts `newValue` stays the display **name** while the persisted
+field holds the **id**.
+
+Full suite after E: **381/381, 0 failures.**
 
 ---
 
