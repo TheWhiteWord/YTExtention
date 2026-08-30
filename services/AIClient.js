@@ -244,7 +244,7 @@ class AIClient {
 
   /**
    * Embeddings (OpenAI format).
-   * @param {string} model - embed model id ('' → omit, use server default)
+   * @param {string} model - embed model id (always non-empty per spec 015; the '' → omit branch is retained for contract safety but is no longer reached)
    * @param {string} text - input text
    * @returns {Promise<Object>} normalized: { embedding, dimensions, raw }
    */

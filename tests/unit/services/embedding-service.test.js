@@ -1,5 +1,5 @@
 // EmbeddingService.test.js - Unit tests for embed-model resolution (spec 015)
-// Tests: empty embedModel → auto-detect (endpoint default), named embedModel →
+// Tests: empty embedModel → throws (model is required), named embedModel →
 // forwarded verbatim, no-endpoint → loud throw, any real vector length accepted.
 // Network goes to a local stub matching the AIClient contract (the ai-client
 // suite's pattern). EmbeddingService statically imports aiClient + getActiveProfile,

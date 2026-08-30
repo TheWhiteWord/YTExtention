@@ -10,7 +10,7 @@
 //     baseUrl:   string   – origin root WITHOUT /v1 (client appends /v1/<route>)
 //     apiKey:    string   – optional Bearer token ('' when none)
 //     model:     string   – chat/generation model name
-//     embedModel:string   – embeddings model name ('' = server-side default)
+//     embedModel:string   – embeddings model name (required; the Settings UI rejects an empty value)
 //   }
 
 const KEY_PROVIDER_PROFILE = 'aiProviderProfile';

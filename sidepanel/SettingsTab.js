@@ -288,6 +288,13 @@ export class SettingsTab {
 
     if (!baseUrl) { this.setStatus('Base URL is required', false); return; }
 
+    // Embeddings Model is required (spec 015): naming it keeps the embedding
+    // dimension known up front so a model swap never silently breaks search.
+    // The background throws the same message at embed time, but catching it
+    // here gives instant feedback before the connection is saved.
+    const embedModel = document.getElementById('aiEmbedModel').value.trim();
+    if (!embedModel) { this.setStatus('Embeddings Model is required', false); return; }
+
     // Early guard: refuse to send an API key over plaintext http:// to a remote
     // host (the background enforces the same rule, but feedback here is instant).
     const apiKey = document.getElementById('aiApiKey').value.trim();
@@ -314,7 +321,7 @@ export class SettingsTab {
           baseUrl,
           apiKey: document.getElementById('aiApiKey').value.trim(),
           model,
-          embedModel: document.getElementById('aiEmbedModel').value.trim()
+          embedModel
         });
         await this.activateProfile({ preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, activeEndpointId: id });
         return;
@@ -332,7 +339,7 @@ export class SettingsTab {
           baseUrl,
           apiKey: document.getElementById('aiApiKey').value.trim(),
           model,
-          embedModel: document.getElementById('aiEmbedModel').value.trim()
+          embedModel
         });
         await this.activateProfile(
           { preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, activeEndpointId: savedEntry.id }
@@ -349,7 +356,7 @@ export class SettingsTab {
       baseUrl,
       apiKey: document.getElementById('aiApiKey').value.trim(),
       model,
-      embedModel: document.getElementById('aiEmbedModel').value.trim()
+      embedModel
     };
     try {
       this.setStatus('Testing connection…');
