@@ -1,0 +1,483 @@
+{
+  "url": "https://www.youtube.com/watch?v=LBiNcdGNgrg",
+  "videoId": "LBiNcdGNgrg",
+  "language": "en",
+  "segments": [
+    {
+      "start": 0,
+      "end": 7.64,
+      "text": "This is the new Qwen 3.8 Flash Next AI"
+    },
+    {
+      "start": 4.4,
+      "end": 10.16,
+      "text": "and the first results look fantastic."
+    },
+    {
+      "start": 7.64,
+      "end": 13,
+      "text": "Incredible system and we are lucky to"
+    },
+    {
+      "start": 10.16,
+      "end": 15.44,
+      "text": "get so many of these open and free AI"
+    },
+    {
+      "start": 13,
+      "end": 17.72,
+      "text": "systems that it's easy to confuse which"
+    },
+    {
+      "start": 15.44,
+      "end": 19.84,
+      "text": "is which. Fellow scholars, that is a"
+    },
+    {
+      "start": 17.72,
+      "end": 21.96,
+      "text": "very good problem to have and it seems"
+    },
+    {
+      "start": 19.84,
+      "end": 24.64,
+      "text": "that we can switch out paid closed"
+    },
+    {
+      "start": 21.96,
+      "end": 27.92,
+      "text": "systems to open weights AI that we can"
+    },
+    {
+      "start": 24.64,
+      "end": 30.88,
+      "text": "download and run ourselves forever. No"
+    },
+    {
+      "start": 27.92,
+      "end": 33.68,
+      "text": "subscriptions and we have a paper, too."
+    },
+    {
+      "start": 30.88,
+      "end": 36.2,
+      "text": "We are spoiled here and I am really"
+    },
+    {
+      "start": 33.68,
+      "end": 38.48,
+      "text": "grateful and that is why I keep covering"
+    },
+    {
+      "start": 36.2,
+      "end": 40.92,
+      "text": "as many of these as I can. I want to"
+    },
+    {
+      "start": 38.48,
+      "end": 43.24,
+      "text": "show you how I and you fellow scholars"
+    },
+    {
+      "start": 40.92,
+      "end": 46.44,
+      "text": "are already using it out there in the"
+    },
+    {
+      "start": 43.24,
+      "end": 49.68,
+      "text": "wild. Now, there is Qwen 3.8 Max,"
+    },
+    {
+      "start": 46.44,
+      "end": 52.28,
+      "text": "incredibly huge, then the 27 billion."
+    },
+    {
+      "start": 49.68,
+      "end": 56.56,
+      "text": "This runs on a very beefy laptop or a"
+    },
+    {
+      "start": 52.28,
+      "end": 59.56,
+      "text": "desktop. This is 3.8 Flash Next. This is"
+    },
+    {
+      "start": 56.56,
+      "end": 62.92,
+      "text": "in the middle, but it is so different."
+    },
+    {
+      "start": 59.56,
+      "end": 65.56,
+      "text": "The small guy, 27B, is a dense model."
+    },
+    {
+      "start": 62.92,
+      "end": 68.44,
+      "text": "Now, this one is a mixture of experts"
+    },
+    {
+      "start": 65.56,
+      "end": 71.48,
+      "text": "model, very different. This means that"
+    },
+    {
+      "start": 68.44,
+      "end": 74.2,
+      "text": "for each token, it only uses a small"
+    },
+    {
+      "start": 71.48,
+      "end": 76.72,
+      "text": "part of the model. Great for systems"
+    },
+    {
+      "start": 74.2,
+      "end": 79.88,
+      "text": "with lots of memory and slower memory"
+    },
+    {
+      "start": 76.72,
+      "end": 81.76,
+      "text": "bandwidth, like the DGX Spark or two. I"
+    },
+    {
+      "start": 79.88,
+      "end": 85.6,
+      "text": "am running experiments with it on two"
+    },
+    {
+      "start": 81.76,
+      "end": 87.92,
+      "text": "Sparks. Day one, it runs about 38 tokens"
+    },
+    {
+      "start": 85.6,
+      "end": 90.36,
+      "text": "per second, very respectable. Thank you"
+    },
+    {
+      "start": 87.92,
+      "end": 92.4,
+      "text": "so much to Jensen, Brad, and Mark from"
+    },
+    {
+      "start": 90.36,
+      "end": 94.92,
+      "text": "Nvidia for the hardware. Now, you"
+    },
+    {
+      "start": 92.4,
+      "end": 97.4,
+      "text": "brilliant fellow scholars already found"
+    },
+    {
+      "start": 94.92,
+      "end": 100.92,
+      "text": "a way to run this on much more modest"
+    },
+    {
+      "start": 97.4,
+      "end": 103.6,
+      "text": "hardware. Now, 3.8 Flash Next is the"
+    },
+    {
+      "start": 100.92,
+      "end": 106.08,
+      "text": "first of their next generation model and"
+    },
+    {
+      "start": 103.6,
+      "end": 108.2,
+      "text": "has substantial innovations. Here's"
+    },
+    {
+      "start": 106.08,
+      "end": 110.08,
+      "text": "three. Dear fellow scholars, this is Two"
+    },
+    {
+      "start": 108.2,
+      "end": 113.32,
+      "text": "Minute Papers with Dr. Carola Zsolnai"
+    },
+    {
+      "start": 110.08,
+      "end": 115.28,
+      "text": "Feher. One, Qwen sparse attention. As we"
+    },
+    {
+      "start": 113.32,
+      "end": 118.36,
+      "text": "start adding documents or just keep"
+    },
+    {
+      "start": 115.28,
+      "end": 121.36,
+      "text": "talking to the AI longer, its memory, we"
+    },
+    {
+      "start": 118.36,
+      "end": 123.92,
+      "text": "call context, starts filling up. And"
+    },
+    {
+      "start": 121.36,
+      "end": 126.76,
+      "text": "with that, things get really expensive."
+    },
+    {
+      "start": 123.92,
+      "end": 129.64,
+      "text": "This is called full attention, and it"
+    },
+    {
+      "start": 126.76,
+      "end": 132.56,
+      "text": "has quadratic complexity. So, processing"
+    },
+    {
+      "start": 129.64,
+      "end": 135.16,
+      "text": "twice as much context is roughly four"
+    },
+    {
+      "start": 132.56,
+      "end": 138.12,
+      "text": "times as much work. DeepSeek tried to"
+    },
+    {
+      "start": 135.16,
+      "end": 141.16,
+      "text": "ease this with DSA, which picks only"
+    },
+    {
+      "start": 138.12,
+      "end": 145.08,
+      "text": "important individual tokens. Qwen's new"
+    },
+    {
+      "start": 141.16,
+      "end": 148.4,
+      "text": "QSA, however, goes further. It bundles"
+    },
+    {
+      "start": 145.08,
+      "end": 152.44,
+      "text": "these tokens up into tiny blocks, and"
+    },
+    {
+      "start": 148.4,
+      "end": 154.48,
+      "text": "only searches those blocks. Why? Well,"
+    },
+    {
+      "start": 152.44,
+      "end": 157.64,
+      "text": "because it makes this kind of growing"
+    },
+    {
+      "start": 154.48,
+      "end": 159.92,
+      "text": "context even cheaper. Two, for each"
+    },
+    {
+      "start": 157.64,
+      "end": 163.24,
+      "text": "token, the model carries additional"
+    },
+    {
+      "start": 159.92,
+      "end": 165.88,
+      "text": "information about that token. But here,"
+    },
+    {
+      "start": 163.24,
+      "end": 168.72,
+      "text": "the layers can step on each other's toes"
+    },
+    {
+      "start": 165.88,
+      "end": 171.6,
+      "text": "because they all keep rewriting the same"
+    },
+    {
+      "start": 168.72,
+      "end": 174.76,
+      "text": "running information. Now, here, instead"
+    },
+    {
+      "start": 171.6,
+      "end": 177.64,
+      "text": "they use not one, but four branches."
+    },
+    {
+      "start": 174.76,
+      "end": 180.8,
+      "text": "Why? Because here, information can be"
+    },
+    {
+      "start": 177.64,
+      "end": 183.92,
+      "text": "left alone while the rest is changed."
+    },
+    {
+      "start": 180.8,
+      "end": 186.239,
+      "text": "They call it gated residual. And three,"
+    },
+    {
+      "start": 183.92,
+      "end": 189.68,
+      "text": "imagine a hot dog."
+    },
+    {
+      "start": 186.239,
+      "end": 192.2,
+      "text": "Yummy. Now, the two words separately"
+    },
+    {
+      "start": 189.68,
+      "end": 195.76,
+      "text": "mean something quite different, right?"
+    },
+    {
+      "start": 192.2,
+      "end": 197.92,
+      "text": "Hot and dog does not equal hot dog. So,"
+    },
+    {
+      "start": 195.76,
+      "end": 200.92,
+      "text": "Qwen can bunch these short token"
+    },
+    {
+      "start": 197.92,
+      "end": 203.28,
+      "text": "combinations together and build lookup"
+    },
+    {
+      "start": 200.92,
+      "end": 205.959,
+      "text": "memory for them to retrieve from quickly"
+    },
+    {
+      "start": 203.28,
+      "end": 208,
+      "text": "and cheaply. They call it ngram"
+    },
+    {
+      "start": 205.959,
+      "end": 210.88,
+      "text": "embedding. It's a variant of what"
+    },
+    {
+      "start": 208,
+      "end": 213.08,
+      "text": "DeepSeek already does. DeepSeek spreads"
+    },
+    {
+      "start": 210.88,
+      "end": 216.72,
+      "text": "this lookup memory across multiple"
+    },
+    {
+      "start": 213.08,
+      "end": 219.4,
+      "text": "layers, while Qwen puts it into one huge"
+    },
+    {
+      "start": 216.72,
+      "end": 222.04,
+      "text": "lookup layer near the start. And these"
+    },
+    {
+      "start": 219.4,
+      "end": 225.04,
+      "text": "three give you a system that already"
+    },
+    {
+      "start": 222.04,
+      "end": 228.8,
+      "text": "outperforms some of the best open-weight"
+    },
+    {
+      "start": 225.04,
+      "end": 231.84,
+      "text": "AI systems, maybe even DeepSeek 4 Pro,"
+    },
+    {
+      "start": 228.8,
+      "end": 234.76,
+      "text": "that is much, much bigger. And all of"
+    },
+    {
+      "start": 231.84,
+      "end": 237.08,
+      "text": "just a few days after release. This is"
+    },
+    {
+      "start": 234.76,
+      "end": 240,
+      "text": "mind-blowing and we get all this for"
+    },
+    {
+      "start": 237.08,
+      "end": 243.36,
+      "text": "free forever. What a time to be alive."
+    },
+    {
+      "start": 240,
+      "end": 246.36,
+      "text": "We need new tools for the era of LLMs"
+    },
+    {
+      "start": 243.36,
+      "end": 248.28,
+      "text": "and weights and biases now has weave a"
+    },
+    {
+      "start": 246.36,
+      "end": 251.2,
+      "text": "lightweight toolkit to confidently"
+    },
+    {
+      "start": 248.28,
+      "end": 253.76,
+      "text": "iterate on LLM applications. Use traces"
+    },
+    {
+      "start": 251.2,
+      "end": 256.4,
+      "text": "to debug how data flows through each"
+    },
+    {
+      "start": 253.76,
+      "end": 259.359,
+      "text": "step of your app and use evaluations to"
+    },
+    {
+      "start": 256.4,
+      "end": 263.64,
+      "text": "measure your progress. It is the best."
+    },
+    {
+      "start": 259.359,
+      "end": 265.72,
+      "text": "Try it out now at wnb.me/papers"
+    },
+    {
+      "start": 263.64,
+      "end": 268.16,
+      "text": "or click the link in the description"
+    },
+    {
+      "start": 265.72,
+      "end": 268.16,
+      "text": "below."
+    }
+  ],
+  "chapters": []
+}

@@ -10,7 +10,8 @@
     "test": "node tests/run-all.js",
     "test:unit": "node tests/run-all.js --unit",
     "test:integration": "node tests/run-all.js --integration",
-    "test:migration": "node --test tests/integration/database-migration.test.js"
+    "test:migration": "node --test tests/integration/database-migration.test.js",
+    "experiment": "node specs/014-summary-pipeline-assemble/experiment/probe-assembly.mjs"
   },
   "devDependencies": {
     "idb": "^7.1.1",

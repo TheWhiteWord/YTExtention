@@ -34,20 +34,34 @@ class RegenerateAIFieldTestSuite {
   makeInstance(overrides = {}) {
     const bg = Object.create(YouTubeCollectionsBackground.prototype);
     bg.resolveModel = async () => 'test-model'; // injectable model resolution
-    bg.summarizer = { model: null, generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }) };
+    bg.summarizer = overrides.summarizer || {
+      model: null,
+      generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }),
+      // Regen (Step-3 replay from saved leaves) — mirrors the new Summarizer.regenerateFromLeaves
+      // contract: (sections, feedback, chapters) => revised string.
+      regenerateFromLeaves: async (sections, feedback) => `REGEN:${feedback || ''}`
+    };
+    const defaultEntry = {
+      videoEntryId: 'v1', title: 'T', channelTitle: 'C',
+      transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
+      aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'], sections: [{ chapterTitle: 'S', chapterIndex: 0, text: 'leaf' }] }
+    };
     bg.videoRepo = {
-      findById: async (id) => (id === 'missing' ? null : {
-        videoEntryId: id, title: 'T', channelTitle: 'C',
-        transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
-        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] }
-      }),
+      findById: async (id) => (id === 'missing' ? null : (overrides.entry || defaultEntry)),
+      // Mirrors the real repo: `suggestedCategory`/`generatedTags` arrive as NAMES and are
+      // RESOLVED to stored IDs before persisting (VideoEntryRepository._resolveRefToId), so a
+      // name must never survive into suggestedCategoryId. Fake resolution as name -> "id-<name>".
       updateAIInsights: async (id, partial) => ({
         videoEntryId: id,
         aiInsights: {
-          summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'],
+          summary: 'old', suggestedCategoryId: 'cat-1', suggestedTagIds: ['tag-a'],
           ...partial,
-          // mirror real repo mapping: suggestedCategory -> suggestedCategoryId
-          suggestedCategoryId: partial.suggestedCategory !== undefined ? partial.suggestedCategory : 'cat-1'
+          suggestedCategoryId: partial.suggestedCategory !== undefined
+            ? `id-${partial.suggestedCategory}`
+            : 'cat-1',
+          suggestedTagIds: partial.generatedTags !== undefined
+            ? partial.generatedTags.map(t => `id-${t}`)
+            : ['tag-a']
         },
         uiMetadata: {}
       })
@@ -84,6 +98,10 @@ class RegenerateAIFieldTestSuite {
   async testSummaryPassesTranscriptNotDescription() {
     let seen = null;
     const bg = this.makeInstance({
+      // First generation: no prior summary → full pipeline via generateSummary (transcript path).
+      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
+        transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
+        aiInsights: { suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
       summarizer: { model: null, generateSummary: async (vd) => { seen = vd; return { summary: 'S', summaryConfidence: 1 }; } }
     });
     await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
@@ -95,8 +113,13 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance();
     const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'category' });
     assert.strictEqual(res.success, true);
+    // newValue is the human-readable NAME (what the UI shows for the regenerated field)
     assert.strictEqual(res.data.newValue, 'Programming');
-    assert.strictEqual(res.data.updatedEntry.aiInsights.suggestedCategoryId, 'Programming');
+    // ...but the PERSISTED field must hold the resolved ID, never the raw name.
+    const persisted = res.data.updatedEntry.aiInsights.suggestedCategoryId;
+    assert.strictEqual(persisted, 'id-Programming');
+    assert.notStrictEqual(persisted, 'Programming',
+      'suggestedCategoryId must be a resolved ID, not the category name');
   }
 
   async testTagsRegen() {
@@ -135,6 +158,56 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance();
     await bg.regenerateAIField({ videoEntryId: 'v1', field: 'category' });
     assert.strictEqual(bg.summarizer.model, 'test-model');
+  }
+
+  // Regression: regen must read saved leaves from the top-level entry.sections (persisted
+  // embedding-independently) even when embeddings are absent/broken — spec 014 fix.
+  async testRegenReadsLeavesWithoutEmbedding() {
+    let capturedSections = null;
+    const leaves = [
+      { chapterTitle: 'A', chapterIndex: 0, text: 'leaf A', embedding: null },
+      { chapterTitle: 'B', chapterIndex: 1, text: 'leaf B', embedding: null }
+    ];
+    const bg = this.makeInstance({
+      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
+        transcript: [{ start: 0, text: 'x' }], chapters: [],
+        sections: leaves, // top-level entry.sections — the real persisted location (NOT aiInsights.sections)
+        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
+      summarizer: {
+        model: null,
+        generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }),
+        regenerateFromLeaves: async (sections, feedback) => { capturedSections = sections; return `REGEN:${feedback || ''}`; }
+      }
+    });
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary', feedback: 'focus on A' });
+    assert.strictEqual(res.success, true, 'regen should succeed with raw leaves (no embedding)');
+    assert.ok(Array.isArray(capturedSections) && capturedSections.length === 2,
+      'regen must receive the saved leaves (embedding-independent)');
+    assert.strictEqual(capturedSections[0].text, 'leaf A', 'leaves must be the persisted RS leaves');
+  }
+
+  // Regression: when an existing summary is present BUT no RS leaves were persisted (e.g. entry saved
+  // before sections became embedding-independent, or embeddings were down at save), regen must fall
+  // back to the full transcript pipeline — NOT throw "requires saved sections". Restores pre-014
+  // robustness (regen worked as long as the transcript existed in the DB).
+  async testRegenFallsBackToTranscriptWhenNoLeaves() {
+    let usedRegen = false, usedFullPipeline = false, seenTranscript = null;
+    const bg = this.makeInstance({
+      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
+        transcript: [{ start: 0, text: 'x' }], chapters: [],
+        // summary present, but NO top-level sections (leaves never persisted)
+        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
+      summarizer: {
+        model: null,
+        generateSummary: async (vd) => { usedFullPipeline = true; seenTranscript = vd.transcript; return { summary: 'S', summaryConfidence: 0.9 }; },
+        regenerateFromLeaves: async () => { usedRegen = true; return 'REGEN'; }
+      }
+    });
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary', feedback: 'focus' });
+    assert.strictEqual(res.success, true, 'regen must succeed via transcript fallback');
+    assert.strictEqual(usedRegen, false, 'must NOT call regenerateFromLeaves when leaves absent');
+    assert.strictEqual(usedFullPipeline, true, 'must fall back to full pipeline from transcript');
+    assert.ok(seenTranscript && seenTranscript.length > 0, 'transcript must reach the fallback pipeline');
   }
 
   async testSharedCoreSummary() {
@@ -271,6 +344,8 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('missing entry: throws not-found', () => this.testMissingEntry());
     await this.runTest('invalid field: throws', () => this.testInvalidField());
     await this.runTest('sets this.summarizer.model from resolved model', () => this.testSetsModel());
+    await this.runTest('regen reads saved leaves even without embeddings (014 fix)', () => this.testRegenReadsLeavesWithoutEmbedding());
+    await this.runTest('regen falls back to transcript when leaves absent (014 fix)', () => this.testRegenFallsBackToTranscriptWhenNoLeaves());
     await this.runTest('shared core: summary generation', () => this.testSharedCoreSummary());
     await this.runTest('shared core: category generation', () => this.testSharedCoreCategory());
     await this.runTest('shared core: tags generation', () => this.testSharedCoreTags());

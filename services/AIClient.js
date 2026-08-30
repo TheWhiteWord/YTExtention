@@ -180,7 +180,13 @@ class AIClient {
    * Chat completion (OpenAI format). Supports tools, temperature, maxTokens.
    * @param {string} model - model id
    * @param {Array} messages - [{role, content}]
-   * @param {Object} options - {tools?, temperature?, maxTokens?, stream?, timeout?, signal?, thinkingMode?}
+   * @param {Object} options - {tools?, temperature?, maxTokens?, stream?, timeout?, signal?, thinkingMode?,
+   *   responseFormat?, forceJson?}
+   *   responseFormat: an OpenAI `response_format` object (e.g. {type:'json_schema', json_schema:{...}}).
+   *     Forwarded ONLY on local-style stacks (ollama/lmstudio/localhost-custom) — strict cloud APIs
+   *     reject unknown body fields with 400. `forceJson` is a convenience: when true and no
+   *     responseFormat is given, the caller is responsible for supplying one; we forward whatever is
+   *     provided. If a cloud endpoint supports json_schema, set it explicitly — we don't assume.
    * @returns {Promise<Object>} normalized: { content, message, raw }
    */
   async chat(model, messages, options = {}) {
@@ -199,6 +205,10 @@ class AIClient {
       ...(options.tools && { tools: options.tools }),
       ...this._providerExtras(profile, { ...options, thinkingMode: thinking ? 'on' : 'off' })
     };
+    // response_format (structured output) — local-style stacks only, mirroring chat_template_kwargs.
+    if (options.responseFormat && this._isLocalStyle(profile)) {
+      requestBody.response_format = options.responseFormat;
+    }
 
     if (this.debug) console.log('[AIClient] chat:', JSON.stringify(requestBody).slice(0, 200));
 

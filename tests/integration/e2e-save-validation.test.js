@@ -25,6 +25,7 @@ import { PreviewDataTransformer } from '../../lib/PreviewDataTransformer.js';
 import { VideoEntryRepository } from '../../models/VideoEntryRepository.js';
 import { CategoryRepository } from '../../models/CategoryRepository.js';
 import { TagRepository } from '../../models/TagRepository.js';
+import { setupMockIDB } from '../mocks/idb-mock.js';
 
 class E2ESaveValidationTestSuite {
   constructor() {
@@ -33,6 +34,9 @@ class E2ESaveValidationTestSuite {
     this.failed = 0;
     this.startTime = Date.now();
     this.category = 'E2E Save Validation';
+
+    // Initialize mock IndexedDB (Node has no native IDB) before constructing repos.
+    setupMockIDB();
 
     // Initialize components
     this.logger = new SaveWorkflowLogger('e2e-test');
@@ -143,29 +147,17 @@ class E2ESaveValidationTestSuite {
     // 7. Verify v3 schema compliance
     this.assertV3SchemaCompliance(savedEntry);
 
-    // 8. Verify field aliases populated
-    if (savedEntry.url !== savedEntry.canonicalUrl) {
-      throw new Error('url alias not set correctly');
+    // 8. Verify category is ID not name (PERSISTED name: create() stores suggestedCategoryId).
+    // Read the persisted key, and require it to be set — reading the input-layer
+    // `suggestedCategory` here yielded undefined, making this check vacuous.
+    if (!savedEntry.aiInsights.suggestedCategoryId) {
+      throw new Error('suggestedCategoryId not set on saved entry');
     }
-    if (savedEntry.channel !== savedEntry.channelTitle) {
-      throw new Error('channel alias not set correctly');
-    }
-    if (savedEntry.duration !== savedEntry.durationSeconds) {
-      throw new Error('duration alias not set correctly');
-    }
-    if (savedEntry.thumbnail !== savedEntry.thumbnailUrl) {
-      throw new Error('thumbnail alias not set correctly');
+    if (savedEntry.aiInsights.suggestedCategoryId === 'Music') {
+      throw new Error('suggestedCategoryId should be ID (UUID) not name');
     }
 
-    // 9. Verify category is ID not name
-    if (savedEntry.aiInsights?.suggestedCategory) {
-      // Category IDs are UUIDs, verify it's not the original name
-      if (savedEntry.aiInsights.suggestedCategory === 'Music') {
-        throw new Error('suggestedCategory should be ID (UUID) not name');
-      }
-    }
-
-    // 10. Verify tags are IDs not names (UUIDs)
+    // 9. Verify tags are IDs not names (UUIDs)
     if (savedEntry.tags && savedEntry.tags.length > 0) {
       for (const tagId of savedEntry.tags) {
         // Tag IDs are UUIDs, verify it's not the original name
@@ -175,13 +167,16 @@ class E2ESaveValidationTestSuite {
       }
     }
 
-    // 11. Verify category usage count incremented
-    const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategory);
-    if (category && category.usageCount < 1) {
+    // 10. Verify category usage count incremented (must resolve; was findById(undefined) → null → skipped)
+    const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategoryId);
+    if (!category) {
+      throw new Error('Category not found for suggestedCategoryId');
+    }
+    if (category.usageCount < 1) {
       throw new Error('Category usage count not incremented');
     }
 
-    // 12. Verify tag usage counts incremented
+    // 11. Verify tag usage counts incremented
     for (const tagId of savedEntry.tags) {
       const tag = await this.tagRepo.findById(tagId);
       if (tag && tag.usageCount < 1) {
@@ -190,7 +185,7 @@ class E2ESaveValidationTestSuite {
     }
 
     console.log(`     ✓ Entry saved with videoEntryId: ${savedEntry.videoEntryId}`);
-    console.log(`     ✓ Category converted: Music → ${savedEntry.aiInsights.suggestedCategory}`);
+    console.log(`     ✓ Category converted: Music → ${savedEntry.aiInsights.suggestedCategoryId}`);
     console.log(`     ✓ ${savedEntry.tags.length} tags converted to IDs`);
   }
 
@@ -228,18 +223,19 @@ class E2ESaveValidationTestSuite {
     const transformedData = this.transformer.transform(previewData);
     const savedEntry = await this.videoRepo.create(transformedData);
 
-    // Verify offline structure
+    // Verify offline structure (PERSISTED names: create() stores suggestedCategoryId /
+    // suggestedTagIds, never the input-layer suggestedCategory / generatedTags)
     if (savedEntry.aiInsights.processingStatus !== 'offline') {
       throw new Error('processingStatus should be "offline"');
     }
     if (savedEntry.aiInsights.summary !== null) {
       throw new Error('summary should be null in offline mode');
     }
-    if (savedEntry.aiInsights.suggestedCategory !== null) {
-      throw new Error('suggestedCategory should be null in offline mode');
+    if (savedEntry.aiInsights.suggestedCategoryId !== null) {
+      throw new Error('suggestedCategoryId should be null in offline mode');
     }
-    if (savedEntry.aiInsights.generatedTags.length > 0) {
-      throw new Error('generatedTags should be empty in offline mode');
+    if (savedEntry.aiInsights.suggestedTagIds.length > 0) {
+      throw new Error('suggestedTagIds should be empty in offline mode');
     }
 
     // Verify user tags still saved
@@ -340,8 +336,8 @@ class E2ESaveValidationTestSuite {
     const transformedData = this.transformer.transform(previewData);
     const savedEntry = await this.videoRepo.create(transformedData);
 
-    // Verify category created
-    const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategory);
+    // Verify category created (PERSISTED name: create() stores suggestedCategoryId)
+    const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategoryId);
     if (!category) {
       throw new Error('Category not created');
     }
@@ -349,8 +345,8 @@ class E2ESaveValidationTestSuite {
       throw new Error('Category name mismatch');
     }
 
-    // Verify tags created
-    for (const tagId of savedEntry.aiInsights.generatedTags) {
+    // Verify tags created (PERSISTED name: create() stores suggestedTagIds)
+    for (const tagId of savedEntry.aiInsights.suggestedTagIds) {
       const tag = await this.tagRepo.findById(tagId);
       if (!tag) {
         throw new Error(`Tag not created: ${tagId}`);
@@ -361,7 +357,7 @@ class E2ESaveValidationTestSuite {
     }
 
     console.log(`     ✓ Category created: ${uniqueCategory} → ${category.categoryId}`);
-    console.log(`     ✓ ${savedEntry.aiInsights.generatedTags.length} tags created`);
+    console.log(`     ✓ ${savedEntry.aiInsights.suggestedTagIds.length} tags created`);
   }
 
   /**
@@ -466,16 +462,11 @@ class E2ESaveValidationTestSuite {
       'videoEntryId',
       'youtubeId',
       'canonicalUrl',
-      'url', // alias
       'title',
       'channelTitle',
-      'channel', // alias
       'publishedAt',
-      'publishDate', // alias
       'durationSeconds',
-      'duration', // alias
       'thumbnailUrl',
-      'thumbnail', // alias
       'collections',
       'tags',
       'notes',
@@ -512,11 +503,14 @@ class E2ESaveValidationTestSuite {
       throw new Error('durationSeconds must be number');
     }
 
-    // Verify aiInsights structure
+    // Verify aiInsights structure.
+    // NOTE: these are the PERSISTED names. `suggestedCategory` / `generatedTags` are
+    // INPUT-layer names (repository-input.schema.json: "Category NAME (repository converts
+    // to ID)"); create() stores only the ID-shaped `suggestedCategoryId` / `suggestedTagIds`.
     const aiRequiredFields = [
       'summary',
-      'suggestedCategory',
-      'generatedTags',
+      'suggestedCategoryId',
+      'suggestedTagIds',
       'directionalSummaries',
       'confidence',
       'processingStatus',

@@ -213,6 +213,7 @@
             },
             "aiInsights": {
               "type": "object",
+              "nullable": true,
               "properties": {
                 "summary": {
                   "type": "string",

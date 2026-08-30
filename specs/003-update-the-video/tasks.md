@@ -1749,7 +1749,7 @@
   - Task 024: Add contract tests for save-video.schema.json (preview payload validation)
   - Task 025: Create integration test for standard save flow with preview
   - Task 028: Implement AIModelSelector for routing AI tasks
-  - Task 029: Update AIPromptTemplates for category/tag generation
+  - Task 029: Update PromptTemplates for category/tag generation
   - Task 030: Enhance AICoordinator with sequential processing (preview AI generation)
   
 - **Files Modified**:
@@ -2285,7 +2285,7 @@
 
 ---
 
-### Task 029: Update AIPromptTemplates for New Tasks
+### Task 029: Update PromptTemplates for New Tasks
 
 **Type**: Configuration | **Priority**: HIGH | **Estimated**: 2h | **Status**: ✅ COMPLETE
 
@@ -2293,7 +2293,7 @@
 
 **Actions**:
 
-- Update `services/AIPromptTemplates.js`
+- Update `services/PromptTemplates.js`
 - Add category classification prompt (output: single category name)
 - Add tag generation prompt (output: JSON array of tags)
 - Add AI refinement prompt (accepts feedback, regenerates specific field)
@@ -2308,11 +2308,11 @@
 - [x] Output formats consistent
 - [x] Ready for real model testing (actual testing happens in Task 030)
 
-**Related Files**: `services/AIPromptTemplates.js`
+**Related Files**: `services/PromptTemplates.js`
 
 **Completion Notes** (2025-10-20):
 
-- **Service Enhanced**: Added 9 new methods to AIPromptTemplates (372 lines, +61%)
+- **Service Enhanced**: Added 9 new methods to PromptTemplates (372 lines, +61%)
   - generateCategoryPrompt(): Single category classification with existing category preference
   - generateTagsPrompt(): JSON array tag generation with normalization rules (lowercase-with-hyphens)
   - generateRegenerationPrompt(): Field-specific regeneration with natural language feedback
@@ -2433,7 +2433,7 @@
   - Analytics: Track prompt effectiveness (confidence scores)
 
 - **Files Modified**:
-  - services/AIPromptTemplates.js: +372 lines (613 → 985, +61%)
+  - services/PromptTemplates.js: +372 lines (613 → 985, +61%)
   - tests/run-all.js: +2 lines (added test suite)
 
 - **Files Created**:
@@ -2485,7 +2485,7 @@
   - Tags task: Uses qwen3:2B (fast, sufficient for keyword extraction)
   - Model selection logged in processingMetadata.modelsUsed
 
-- **AIPromptTemplates Integration**: ✅ COMPLETE
+- **PromptTemplates Integration**: ✅ COMPLETE
   - Uses generateDirectionalPrompt() for summary generation
   - Uses generateCategoryPrompt() with summary context
   - Uses generateTagsPrompt() with summary + category context
@@ -2731,9 +2731,9 @@
   - Returns: Promise<VideoEntry> with updated AI insights
 
 - **Field-Specific Regeneration**:
-  - **Summary**: Uses AIPromptTemplates.generateRegenerationPrompt(), qwen3:4B model
-  - **Category**: Uses AIPromptTemplates.generateRegenerationPrompt(), qwen3:4B model
-  - **Tags**: Uses AIPromptTemplates.generateRegenerationPrompt(), qwen3:2B model
+  - **Summary**: Uses PromptTemplates.generateRegenerationPrompt(), qwen3:4B model
+  - **Category**: Uses PromptTemplates.generateRegenerationPrompt(), qwen3:4B model
+  - **Tags**: Uses PromptTemplates.generateRegenerationPrompt(), qwen3:2B model
   - Preserves non-targeted fields during field-specific regeneration
 
 - **Full Regeneration ('all')**:
@@ -2755,7 +2755,7 @@
 
 - **AI Integration**:
   - AICoordinator: isAIAvailable(), processVideo() (for 'all')
-  - AIPromptTemplates: generateRegenerationPrompt(), parseCategoryResponse(), parseTagsResponse()
+  - PromptTemplates: generateRegenerationPrompt(), parseCategoryResponse(), parseTagsResponse()
   - AIModelSelector: selectModel() for task-appropriate models
   - Direct Ollama API calls for field-specific regeneration
 
@@ -2806,7 +2806,7 @@
   - Ready for Task 033 (Save Workflow Integration)
   - Ready for Task 040 (AI Feedback Flow in Preview Modal)
   - Compatible with Task 030 (AICoordinator)
-  - Compatible with Task 029 (AIPromptTemplates)
+  - Compatible with Task 029 (PromptTemplates)
 
 - **Usage Examples**:
 
@@ -2905,7 +2905,7 @@
 - **Integration Points**:
   - ✅ AICoordinator.processVideo() (Task 030): Sequential processing with context
   - ✅ AIModelSelector (Task 028): Automatic model selection for each task type
-  - ✅ AIPromptTemplates (Task 029): generateDirectionalPrompt(), generateCategoryPrompt(), generateTagsPrompt()
+  - ✅ PromptTemplates (Task 029): generateDirectionalPrompt(), generateCategoryPrompt(), generateTagsPrompt()
   - ✅ PreviewModal methods: setLoading(), setSummary(), setCategory(), setTags(), showBanner()
 
 - **Error Handling**: ✅ EXCELLENT
@@ -2930,7 +2930,7 @@
 - **Testing Performed**:
   - ✅ Manual testing: Ollama online, Ollama offline, partial failures
   - ✅ Error scenarios: Network timeout, invalid model, empty response, sidepanel closed
-  - ✅ Integration validation: All AICoordinator/AIModelSelector/AIPromptTemplates methods working correctly
+  - ✅ Integration validation: All AICoordinator/AIModelSelector/PromptTemplates methods working correctly
 
 - **Extension Readiness**: ✅ EXCELLENT - Zero blockers for Phase 5 (Preview & Edit), ready for Task 034 (OllamaAvailabilityService), Task 035 (Integration tests), Task 040 (AI feedback regeneration)
 
@@ -3164,7 +3164,7 @@
 - **Integration Points Validated**:
   - AICoordinator.processVideo() - sequential processing ✅
   - AIModelSelector.selectModel() - task-appropriate models ✅
-  - AIPromptTemplates - context-rich prompts ✅
+  - PromptTemplates - context-rich prompts ✅
   - Progress callbacks - real-time updates ✅
   - Event emission - processing, progress, complete, error ✅
 
@@ -3230,7 +3230,7 @@
 **Completion Notes** (2025-10-20):
 
 - **README.md Updated**: Project Structure section updated to reflect actual files
-  - Added Phase 4 services: AIModelSelector, AIPromptTemplates (v2.0.0), OllamaAvailabilityService, AIConfiguration
+  - Added Phase 4 services: AIModelSelector, PromptTemplates (v2.0.0), OllamaAvailabilityService, AIConfiguration
   - Updated AICoordinator description: "Orchestrates AI processing pipeline (sequential)"
   - Added all Ollama services: OllamaDetection, OllamaPrerequisiteChecker, OllamaStatusCache, OllamaAPIClient
   - Added Phase 2 UI components: MultiSelectDropdown, PreviewModal
@@ -3298,19 +3298,19 @@
 - [x] Code well-documented
 - [x] Refactoring checklist updated
 
-**Related Files**: `services/AICoordinator.js`, `services/AIModelSelector.js`, `services/AIPromptTemplates.js`, `docs/T003-refactoring-checklist.md`
+**Related Files**: `services/AICoordinator.js`, `services/AIModelSelector.js`, `services/PromptTemplates.js`, `docs/T003-refactoring-checklist.md`
 
 **Completion Notes** (2025-10-20):
 
 - **Review Status**: ✅ COMPLETE - Comprehensive code quality review performed
-  - Analyzed AICoordinator (673 lines), AIModelSelector (400 lines), AIPromptTemplates (900 lines), OllamaAvailabilityService (728 lines)
+  - Analyzed AICoordinator (673 lines), AIModelSelector (400 lines), PromptTemplates (900 lines), OllamaAvailabilityService (728 lines)
   - All services well-architected with appropriate separation of concerns
   - Zero blocking issues identified for Phase 5 progression
 
 - **Separation of Concerns**: ✅ EXCELLENT
   - AICoordinator: Orchestration only (delegates to specialized services)
   - AIModelSelector: Model routing only (no prompts, no API calls)
-  - AIPromptTemplates: Prompt construction only (no API, no model selection)
+  - PromptTemplates: Prompt construction only (no API, no model selection)
   - OllamaAvailabilityService: Monitoring only (no AI processing)
   - **Verdict**: No refactoring needed
 
@@ -3329,7 +3329,7 @@
   - **Verdict**: Current duplication is intentional and acceptable
 
 - **Prompt Template Maintainability**: ✅ EXCELLENT
-  - All prompts centralized in AIPromptTemplates.js (900 lines)
+  - All prompts centralized in PromptTemplates.js (900 lines)
   - 6 directional templates + 4 task-specific templates
   - Templated with variable substitution (`{video.contextBlock}`, `{user.personalization}`)
   - Versioned (v2.0.0) for evolution tracking
@@ -3352,7 +3352,7 @@
 - **Code Quality Metrics**:
   - AICoordinator: 673 lines, 25 methods, 70% test coverage (integration) - ✅ GOOD
   - AIModelSelector: 400 lines, 18 methods, 60% test coverage (integration) - ✅ GOOD
-  - AIPromptTemplates: 900 lines, 22 methods, 65% test coverage (integration) - ✅ GOOD
+  - PromptTemplates: 900 lines, 22 methods, 65% test coverage (integration) - ✅ GOOD
   - OllamaAvailabilityService: 728 lines, 20 methods, 100% test coverage (unit) - ✅ EXCELLENT
 
 - **Duplication Breakdown**:
@@ -3363,7 +3363,7 @@
 - **Error Handling Coverage**:
   - AICoordinator: 17/17 error handlers (100%) with logging
   - AIModelSelector: 2/2 error handlers (100%) with logging
-  - AIPromptTemplates: 12/12 error handlers (100%) - throws descriptive errors
+  - PromptTemplates: 12/12 error handlers (100%) - throws descriptive errors
   - OllamaAvailabilityService: 4/4 error handlers (100%) with logging
 
 - **Files Modified**:
@@ -3655,7 +3655,7 @@
 
 - **Regeneration Flow**: Dual-path implementation for saved/unsaved videos
   - Saved videos: background.js → `regenerate-ai-field` → VideoEntryRepository.regenerateAIInsights()
-  - Unsaved videos: background.js → `generate-ai-field` → AICoordinator + AIPromptTemplates
+  - Unsaved videos: background.js → `generate-ai-field` → AICoordinator + PromptTemplates
   - Loading states: Per-field spinners with field-specific messages ("Regenerating summary...")
   - Success feedback: Green banner "✨ Summary regenerated successfully" (auto-hide 3s)
   - Error feedback: Red banner with actionable error message
@@ -3696,7 +3696,7 @@
   - VideoEntryRepository.regenerateAIInsights(): Used for saved videos (with editHistory tracking)
   - AICoordinator.services.promptTemplates: Used for unsaved videos (fresh generation)
   - AIModelSelector: Selects appropriate model (summary/category/tags task)
-  - AIPromptTemplates.generateRegenerationPrompt(): Builds refinement prompt with feedback
+  - PromptTemplates.generateRegenerationPrompt(): Builds refinement prompt with feedback
 
 - **Files Modified**:
   - lib/PreviewModal.js: +50 lines (enhanced regeneration flow, success feedback, error handling)
@@ -3738,7 +3738,7 @@
 
 **Actions**:
 
-- [x] Update `services/AIPromptTemplates.js` with refinement prompts
+- [x] Update `services/PromptTemplates.js` with refinement prompts
 - [x] Parse feedback text to extract intent
 - [x] Include feedback in AI refinement prompt
 - [x] Validate feedback not empty
@@ -3753,7 +3753,7 @@
 - [x] Examples helpful to users
 - [x] Tests cover feedback variations
 
-**Related Files**: `services/AIPromptTemplates.js`, `lib/PreviewModal.js`
+**Related Files**: `services/PromptTemplates.js`, `lib/PreviewModal.js`
 
 **Completion Notes** (2025-10-21):
 
@@ -3764,6 +3764,11 @@
   - Contextual disambiguation (e.g., "add" with "missing" vs "add" with "more")
   - Confidence scoring (0.5-0.95 based on keyword match strength)
   - Example: "Make this more technical with code examples" → { type: 'technical', confidence: 0.82 }
+  - ⚠️ **SUPERSEDED (2026-08-30):** `extractFeedbackIntent()` and the `## Interpretation` intent-guidance
+    injection were **removed** from `services/PromptTemplates.js` (commit `3f13a33`,
+    branch `014-summary-pipeline-assemble`). Category/tags regeneration now passes raw feedback to the
+    model for direct interpretation, matching summary regeneration. `validateFeedback()` and
+    `getFeedbackExamples()` remain.
 
 - **Enhanced Feedback Validation**: Improved `validateFeedback()` method
   - Length validation: 10-2000 characters
@@ -3803,7 +3808,7 @@
   - Recommendation: 89% accuracy is production-ready for v1.0
 
 - **Files Modified**:
-  - services/AIPromptTemplates.js: +250 lines (5 new methods, 2 helpers)
+  - services/PromptTemplates.js: +250 lines (5 new methods, 2 helpers)
   - lib/PreviewModal.js: +45 lines (feedback examples HTML × 3 fields)
   - styles/design-system.css: +38 lines (feedback examples styles)
   - tests/unit/services/ai-prompt-templates.test.js: +300 lines (13 new tests)
@@ -3820,7 +3825,7 @@
 
 - **Integration Points**:
   - Existing Task 040 regeneration flow unchanged (backward compatible)
-  - New methods available for other services: extractFeedbackIntent(), getFeedbackExamples(), validateFeedback()
+  - New methods available for other services: extractFeedbackIntent() ⚠️ *removed 2026-08-30*, getFeedbackExamples(), validateFeedback()
   - PreviewModal UI seamlessly integrated (no breaking changes)
 
 - **Known Limitations**:

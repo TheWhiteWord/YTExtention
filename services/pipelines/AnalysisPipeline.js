@@ -564,7 +564,11 @@ export default class AnalysisPipeline {
 
   async _synthesizeSingle(videoSections, topic) {
     const context = videoSections.map(v => {
-      const sectionsText = v.sections.map(s => `- [Section] ${s.sectionTitle}: ${s.text}`).join('\n');
+      const sectionsText = v.sections.map(s => {
+        // Tolerant title read: RS artifact uses title/chapterTitle; legacy persisted entries use sectionTitle.
+        const label = s.chapterTitle ?? s.title ?? s.sectionTitle ?? 'Section';
+        return `- [Section] ${label}: ${s.text}`;
+      }).join('\n');
       const chunksText = v.chunks.map(c => `- [Quote ${c.startTimestamp}s]: ${c.transcriptText}`).join('\n');
       
       return `Video: ${v.video.title}

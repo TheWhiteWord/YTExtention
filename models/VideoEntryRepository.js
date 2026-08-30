@@ -208,6 +208,64 @@ class VideoEntryRepository extends BaseRepository {
   }
 
   /**
+   * Resolve a category/tag reference to a stored ID, creating the record when the
+   * reference is a name.
+   *
+   * Callers hand us either an existing ID or a display name (the AI generates names,
+   * the UI hands back IDs). Deciding which by inspecting the string cannot work: IDs
+   * are UUIDs, so a numeric-string test classifies every UUID as a name and
+   * `getOrCreate()` then creates a junk record *named* after the UUID. So don't guess —
+   * ask the store: if the value is a key it already holds, it is an ID.
+   *
+   * @private
+   * @param {{findById: Function, getOrCreate: Function, incrementUsage: Function}} repo
+   * @param {string|number|null|undefined} ref - existing ID or a display name
+   * @param {string} idField - entity key holding the id ('categoryId' | 'tagId')
+   * @returns {Promise<string|number|null>} stored ID, or null when there is nothing to resolve
+   */
+  async _resolveRefToId(repo, ref, idField) {
+    if (ref === null || ref === undefined || ref === '') {
+      return null;
+    }
+
+    // Already a stored record's key? Then it is an ID — use it as-is, create nothing.
+    const existingById = await repo.findById(ref);
+    if (existingById) {
+      return existingById[idField];
+    }
+
+    // Not a known key. A non-string cannot be a name, so there is nothing to create;
+    // returning it unchanged would write a dangling reference.
+    if (typeof ref !== 'string') {
+      return null;
+    }
+
+    // A name: get-or-create, and count the new usage.
+    const record = await repo.getOrCreate(ref);
+    await repo.incrementUsage(record[idField]);
+    return record[idField];
+  }
+
+  /**
+   * Resolve a list of category/tag references to stored IDs. Order is preserved and
+   * unresolvable entries are dropped rather than persisted as dangling references.
+   * @private
+   */
+  async _resolveRefsToIds(repo, refs, idField) {
+    if (!Array.isArray(refs)) {
+      return [];
+    }
+    const ids = [];
+    for (const ref of refs) {
+      const id = await this._resolveRefToId(repo, ref, idField);
+      if (id !== null) {
+        ids.push(id);
+      }
+    }
+    return ids;
+  }
+
+  /**
    * Create new video entry (v8 schema with multi-level embeddings)
    * T030: Extended to support sections array and youtubeChapters
    */
@@ -240,51 +298,18 @@ class VideoEntryRepository extends BaseRepository {
         this._validateChapters(input.youtubeChapters);
       }
       
-      // Process tags: convert names to IDs, create if needed
-      const tagIds = [];
-      if (input.tags && Array.isArray(input.tags)) {
-        for (const tagName of input.tags) {
-          const tag = await this.tagRepo.getOrCreate(tagName);
-          tagIds.push(tag.tagId);
-          await this.tagRepo.incrementUsage(tag.tagId);
-        }
-      }
-      
-      // Process AI-generated category: convert name to ID, create if needed
-      let suggestedCategoryId = null;
-      if (input.aiInsights?.suggestedCategory) {
-        if (typeof input.aiInsights.suggestedCategory === 'number') {
-          // Already a numeric ID
-          suggestedCategoryId = input.aiInsights.suggestedCategory;
-        } else if (typeof input.aiInsights.suggestedCategory === 'string' && !isNaN(input.aiInsights.suggestedCategory)) {
-          // Numeric string ID, convert to number
-          suggestedCategoryId = Number(input.aiInsights.suggestedCategory);
-        } else if (typeof input.aiInsights.suggestedCategory === 'string') {
-          // It's a name, convert to ID
-          const category = await this.categoryRepo.getOrCreate(input.aiInsights.suggestedCategory);
-          suggestedCategoryId = category.categoryId;
-          await this.categoryRepo.incrementUsage(category.categoryId);
-        }
-      }
-      
-      // Process AI-generated tags: convert names to IDs, create if needed
-      const generatedTagIds = [];
-      if (input.aiInsights?.generatedTags && Array.isArray(input.aiInsights.generatedTags)) {
-        for (const tagNameOrId of input.aiInsights.generatedTags) {
-          if (typeof tagNameOrId === 'number') {
-            // Already a numeric ID
-            generatedTagIds.push(tagNameOrId);
-          } else if (typeof tagNameOrId === 'string' && !isNaN(tagNameOrId)) {
-            // Numeric string ID, convert to number
-            generatedTagIds.push(Number(tagNameOrId));
-          } else {
-            // It's a name, convert to ID
-            const tag = await this.tagRepo.getOrCreate(tagNameOrId);
-            generatedTagIds.push(tag.tagId);
-            await this.tagRepo.incrementUsage(tag.tagId);
-          }
-        }
-      }
+      // Process tags: resolve names/IDs to stored IDs, creating by name where needed
+      const tagIds = await this._resolveRefsToIds(this.tagRepo, input.tags, 'tagId');
+
+      // Process AI-generated category: resolve name/ID to a stored ID
+      const suggestedCategoryId = await this._resolveRefToId(
+        this.categoryRepo, input.aiInsights?.suggestedCategory, 'categoryId'
+      );
+
+      // Process AI-generated tags: resolve names/IDs to stored IDs
+      const generatedTagIds = await this._resolveRefsToIds(
+        this.tagRepo, input.aiInsights?.generatedTags, 'tagId'
+      );
       
       const videoEntry = {
         videoEntryId: input.videoEntryId || this.generateId(),
@@ -528,6 +553,16 @@ class VideoEntryRepository extends BaseRepository {
         throw new Error(`Video entry ${videoEntryId} not found`);
       }
 
+      // Resolve category/tag references to stored IDs before persisting. The modal sends
+      // `suggestedCategory`/`generatedTags` holding either IDs or names; writing them
+      // through unresolved would leave a name sitting in an ID field.
+      const updatedCategoryId = updates.aiInsights?.suggestedCategory !== undefined
+        ? await this._resolveRefToId(this.categoryRepo, updates.aiInsights.suggestedCategory, 'categoryId')
+        : existing.aiInsights?.suggestedCategoryId;
+      const updatedTagIds = updates.aiInsights?.generatedTags !== undefined
+        ? await this._resolveRefsToIds(this.tagRepo, updates.aiInsights.generatedTags, 'tagId')
+        : existing.aiInsights?.suggestedTagIds;
+
       // Build updated entry carefully - preserve key fields that shouldn't change
       const updatedEntry = {
         ...existing,
@@ -542,6 +577,9 @@ class VideoEntryRepository extends BaseRepository {
         durationSeconds: updates.metadata?.durationSeconds ?? existing.durationSeconds,
         thumbnailUrl: updates.metadata?.thumbnailUrl ?? existing.thumbnailUrl,
         canonicalUrl: updates.metadata?.canonicalUrl ?? existing.canonicalUrl,
+        // watchStatus is a top-level field (indexed byWatchStatus). Accept it flat
+        // or nested under userInputs, falling back to the existing value.
+        watchStatus: updates.watchStatus ?? updates.userInputs?.watchStatus ?? existing.watchStatus ?? 'to-watch',
         // Update T053 fields
         transcript: updates.transcript ?? existing.transcript,
         transcriptLanguage: updates.transcriptLanguage ?? existing.transcriptLanguage,
@@ -568,10 +606,11 @@ class VideoEntryRepository extends BaseRepository {
           ollamaModel: updates.aiInsights?.ollamaModel ?? existing.aiInsights?.ollamaModel,
           lastProcessed: updates.aiInsights?.lastProcessed ?? existing.aiInsights?.lastProcessed,
           promptVersion: updates.aiInsights?.promptVersion ?? existing.aiInsights?.promptVersion,
-          // Map field names: suggestedCategory (from modal) -> suggestedCategoryId (database)
-          suggestedCategoryId: updates.aiInsights?.suggestedCategory ?? existing.aiInsights?.suggestedCategoryId,
+          // Map field names: suggestedCategory (from modal) -> suggestedCategoryId (database),
+          // resolved to a stored ID above.
+          suggestedCategoryId: updatedCategoryId,
           // Map field names: generatedTags (from modal) -> suggestedTagIds (database)
-          suggestedTagIds: updates.aiInsights?.generatedTags ?? existing.aiInsights?.suggestedTagIds
+          suggestedTagIds: updatedTagIds
         },
         // Update user inputs
         userInputs: {
@@ -579,7 +618,8 @@ class VideoEntryRepository extends BaseRepository {
           ...updates.userInputs,
           tags: updates.userInputs?.tags ?? existing.userInputs?.tags ?? [],
           notes: updates.userInputs?.notes ?? existing.userInputs?.notes ?? '',
-          watchStatus: updates.userInputs?.watchStatus ?? existing.userInputs?.watchStatus ?? 'to-watch'
+          // Accept watchStatus at the top level (callers often pass it flat) or nested.
+          watchStatus: updates.watchStatus ?? updates.userInputs?.watchStatus ?? existing.userInputs?.watchStatus ?? 'to-watch'
         },
         // Update collections
         collections: updates.collections ?? updates.userInputs?.collections ?? existing.collections ?? [],
@@ -592,6 +632,10 @@ class VideoEntryRepository extends BaseRepository {
       delete updatedEntry.tagDetails;
       delete updatedEntry.aiInsights?.suggestedCategoryDetails;
       delete updatedEntry.aiInsights?.generatedTagDetails;
+      // `generatedTags` is an input-layer name; the persisted field is `suggestedTagIds`.
+      // Spreading a previously-written entry can carry it forward — drop it so no stale
+      // name list survives beside the IDs.
+      delete updatedEntry.aiInsights?.generatedTags;
 
       // Update watch status based on percentage (original logic)
       if (updates.watchPercent !== undefined) {
@@ -624,12 +668,23 @@ class VideoEntryRepository extends BaseRepository {
       }
 
       const prev = existing.aiInsights || {};
+
+      // Resolve category/tag references to stored IDs. The regen path supplies NAMES
+      // (PromptTemplates.parseCategoryResponse / parseTagsResponse), so persisting them
+      // unresolved would put a name in an ID field and the UI could not resolve it.
+      const mergedCategoryId = partial.suggestedCategory !== undefined
+        ? await this._resolveRefToId(this.categoryRepo, partial.suggestedCategory, 'categoryId')
+        : prev.suggestedCategoryId;
+      const mergedTagIds = partial.generatedTags !== undefined
+        ? await this._resolveRefsToIds(this.tagRepo, partial.generatedTags, 'tagId')
+        : prev.suggestedTagIds;
+
       const merged = {
         ...prev,
         summary: partial.summary !== undefined ? partial.summary : prev.summary,
         summaryConfidence: partial.summaryConfidence !== undefined ? partial.summaryConfidence : prev.summaryConfidence,
-        suggestedCategoryId: partial.suggestedCategory !== undefined ? partial.suggestedCategory : prev.suggestedCategoryId,
-        generatedTags: partial.generatedTags !== undefined ? partial.generatedTags : prev.generatedTags,
+        suggestedCategoryId: mergedCategoryId,
+        suggestedTagIds: mergedTagIds,
         confidence: partial.confidence !== undefined ? partial.confidence : prev.confidence,
         processingStatus: partial.processingStatus !== undefined ? partial.processingStatus : prev.processingStatus,
         errorMessage: partial.errorMessage !== undefined ? partial.errorMessage : prev.errorMessage,
@@ -649,6 +704,10 @@ class VideoEntryRepository extends BaseRepository {
       delete updatedEntry.tagDetails;
       delete updatedEntry.aiInsights?.suggestedCategoryDetails;
       delete updatedEntry.aiInsights?.generatedTagDetails;
+      // `generatedTags` is an input-layer name; the persisted field is `suggestedTagIds`.
+      // Spreading a previously-written entry can carry it forward — drop it so no stale
+      // name list survives beside the IDs.
+      delete updatedEntry.aiInsights?.generatedTags;
 
       await db.put('videoEntries', updatedEntry);
       return updatedEntry;

@@ -17,7 +17,15 @@ Implemented natural language feedback processing to guide AI regeneration more e
 
 ### 1. Feedback Intent Extraction
 
-**File**: `services/AIPromptTemplates.js`
+> ⚠️ **SUPERSEDED (2026-08-30).** The hardcoded feedback-intent classifier described in this
+> section — `extractFeedbackIntent()` + `_generateIntentGuidance()` and the `## Interpretation`
+> injection in `generateRegenerationPrompt()` — has been **removed** from `services/PromptTemplates.js`
+> (committed as `3f13a33` on branch `014-summary-pipeline-assemble`). The classifier was keyword-scored,
+> blind to content, field-ignorant (e.g. injected "increase length 50-100%" for a single-word category),
+> and tautological. Category/tags regeneration now matches summary regeneration: the raw feedback is passed
+> to the model and interpreted directly. `validateFeedback()` and `getFeedbackExamples()` remain.
+
+**File**: `services/PromptTemplates.js`
 
 **Method**: `extractFeedbackIntent(feedback)`
 
@@ -56,7 +64,7 @@ const intent = templates.extractFeedbackIntent('Make this more technical with co
 
 ### 2. Enhanced Feedback Validation
 
-**File**: `services/AIPromptTemplates.js`
+**File**: `services/PromptTemplates.js`
 
 **Method**: `validateFeedback(feedback)`
 
@@ -82,7 +90,7 @@ const result = templates.validateFeedback('short');
 
 ### 3. Feedback Examples for Users
 
-**File**: `services/AIPromptTemplates.js`
+**File**: `services/PromptTemplates.js`
 
 **Method**: `getFeedbackExamples(fieldName)`
 
@@ -119,7 +127,7 @@ Returns 6 contextual examples per field type:
 
 ### 4. Context-Aware Feedback Parsing
 
-**File**: `services/AIPromptTemplates.js`
+**File**: `services/PromptTemplates.js`
 
 **Method**: `parseFeedbackWithContext(feedback, fieldName, context)`
 
@@ -155,7 +163,7 @@ Enhances feedback with metadata for AI understanding:
 
 ### 5. Intent-Based Regeneration Prompts
 
-**File**: `services/AIPromptTemplates.js`
+**File**: `services/PromptTemplates.js`
 
 **Method**: `generateRegenerationPrompt(fieldName, videoData, currentValue, feedback, context)`
 
@@ -253,13 +261,13 @@ User wants MORE detail. Increase length by 50-100%, add specific examples, elabo
 
 ## Files Modified
 
-1. **services/AIPromptTemplates.js**: +250 lines
-   - Added `extractFeedbackIntent()`
+1. **services/PromptTemplates.js**: +250 lines
+   - Added `extractFeedbackIntent()`  ⚠️ *removed 2026-08-30 — see §1 addendum*
    - Enhanced `validateFeedback()` with suggestions
    - Added `getFeedbackExamples()`
-   - Added `parseFeedbackWithContext()`
-   - Enhanced `generateRegenerationPrompt()` with intent guidance
-   - Added `_generateIntentGuidance()` helper
+   - Added `parseFeedbackWithContext()`  ⚠️ *removed in v3.0.0 lean rewrite (no live caller)*
+   - Enhanced `generateRegenerationPrompt()` with intent guidance  ⚠️ *intent guidance removed 2026-08-30*
+   - Added `_generateIntentGuidance()` helper  ⚠️ *removed 2026-08-30*
    - Added `_extractIntentDetails()` helper
 
 2. **lib/PreviewModal.js**: +45 lines
@@ -337,9 +345,12 @@ Result: Summary regenerated with detailed code examples and framework mentions
 
 ### New Capabilities Available
 
-- `AIPromptTemplates.extractFeedbackIntent()` - can be called from any service
-- `AIPromptTemplates.getFeedbackExamples()` - can be used in other UI components
-- `AIPromptTemplates.validateFeedback()` - can be used for client-side validation
+> ⚠️ `extractFeedbackIntent()` listed below was **removed** 2026-08-30 (see §1 addendum). The
+> remaining helpers are current.
+
+- `PromptTemplates.extractFeedbackIntent()` - ⚠️ *removed 2026-08-30*
+- `PromptTemplates.getFeedbackExamples()` - can be used in other UI components
+- `PromptTemplates.validateFeedback()` - can be used for client-side validation
 
 ---
 

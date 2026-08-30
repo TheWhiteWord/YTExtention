@@ -8,7 +8,7 @@
 
 **Unit Tests**: 16/16 passing
 
-- **AI Services** (6/6): OllamaDetection, DynamicSummarizer, AICoordinator, ConnectionDiscovery, AIPromptTemplates
+- **AI Services** (4/4): OllamaDetection, DynamicSummarizer, ConnectionDiscovery, AIPromptTemplates
 - **Data Models** (5/5): VideoEntryRepository (v3 schema), Category entity, Tag entity with relationships
 - **AI Status Manager** (5/5): Status tracking, state management, error handling
 
@@ -48,9 +48,7 @@ tests/
 │
 ├── unit/                                   # Unit tests for isolated components
 │   ├── services/
-│   │   ├── ai-services.test.js            # AI service tests (6/6 passing)
-│   │   ├── ai-coordinator.test.js         # AICoordinator (10/10 passing) - PHASE 4
-│   │   ├── ai-model-selector.test.js      # AIModelSelector (29/29 passing) - PHASE 4
+│   │   ├── ai-services.test.js            # AI service tests (4/4 passing; AICoordinator/AIModelSelector retired)
 │   │   ├── ai-prompt-templates.test.js    # AIPromptTemplates (32/32 passing) - PHASE 4
 │   │   ├── ollama-availability.test.js    # OllamaAvailabilityService (13/13 passing) - PHASE 4
 │   │   └── ollama-prerequisite.test.js    # OllamaPrerequisiteChecker (14/19 passing)

@@ -1,0 +1,19 @@
+{
+  "sample": "short",
+  "variant": "R",
+  "model": "qwen-4b",
+  "chunkCount": 1,
+  "segmentCount": 95,
+  "chapterCount": 0,
+  "stage1Calls": 1,
+  "stage1Ms": 2611,
+  "stage1PromptTok": 973,
+  "stage1CompTok": 260,
+  "parseFails": 0,
+  "parseSuccess": 1,
+  "salvaged": 0,
+  "finalChars": 1132,
+  "finalMs": 2156,
+  "finalPromptTok": 395,
+  "finalCompTok": 209
+}

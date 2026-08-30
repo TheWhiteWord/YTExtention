@@ -409,10 +409,9 @@ YTExtention/
 │   └── Tag.js                      # Tag entity with validation
 │
 ├── services/               # Business logic layer
-│   ├── AICoordinator.js            # Orchestrates AI processing pipeline (sequential)
+│   ├── PipelineOrchestrator.js     # Single entry point for Chat + Agent Mode (replaces AICoordinator)
 │   ├── AIPromptTemplates.js        # Prompt generation (v2.0.0 with category/tags)
-│   ├── AIModelSelector.js          # Task-based model routing with fallbacks
-│   ├── AIConfiguration.js          # AI configuration management
+│   ├── AIConfiguration.js          # AI configuration + model resolution (ProviderProfile, spec 010)
 │   ├── DynamicSummarizer.js        # Multi-direction summarization
 │   ├── ConnectionDiscovery.js      # Knowledge graph algorithms
 │   ├── OllamaDetection.js          # Ollama availability checking
@@ -630,7 +629,7 @@ Check Ollama Available?
      ↓              ↓
    YES            NO
      ↓              ↓
-AICoordinator  Set status: 'offline'
+PipelineOrchestrator  Set status: 'offline'
      ↓              ↓
 Generate       Display: "Install Ollama"
  Summary            ↓
@@ -675,7 +674,7 @@ node tests/run-all.js --real-models
 
 **Unit Tests**: ✅ 16/16 passing (100%)
 
-- AI Services (6 tests) - OllamaDetection, DynamicSummarizer, AICoordinator
+- AI Services (4 tests) - OllamaDetection, DynamicSummarizer, ConnectionDiscovery, AIPromptTemplates
 - Data Models (5 tests) - VideoEntry, Category, Tag repositories
 - AI Status Manager (5 tests) - Status tracking and updates
 
@@ -817,24 +816,17 @@ const results = await categoryRepo.search('java');
 const popular = await categoryRepo.getMostUsed(10);
 ```
 
-**Using AICoordinator:**
+**Using PipelineOrchestrator (spec 010 — model resolved from the active ProviderProfile):**
 
 ```javascript
-import { AICoordinator } from './services/AICoordinator.js';
+import { PipelineOrchestrator } from './services/PipelineOrchestrator.js';
+import { resolveTaskModel } from './services/AIConfiguration.js';
 
-const ai = new AICoordinator();
+// The active model is resolved from the user's saved ProviderProfile, not a
+// hardcoded config block. resolveTaskModel() throws a clear error if none is set.
+const model = await resolveTaskModel('summary');
 
-// Check Ollama availability
-const isAvailable = await ai.checkOllamaAvailable();
-
-// Process video with AI
-const insights = await ai.processVideo({
-  title: 'Learn JavaScript',
-  description: '...',
-  model: 'qwen3:4b'
-});
-
-// insights = { summary, suggestedCategory, generatedTags, confidence }
+const orchestrator = new PipelineOrchestrator({ /* repos, aiClient, ... */ });
 ```
 
 **Using MultiSelectDropdown Component:**
@@ -908,8 +900,8 @@ const previewModal = new PreviewModal({
     console.log('User cancelled');
   },
   onRegenerate: async (field, feedback) => {
-    // Call AICoordinator to regenerate specific field
-    const result = await aiCoordinator.regenerateField(videoId, field, feedback);
+    // Regenerate the field through the live regeneration handler
+    const result = await regenerateAIField(videoId, field, feedback);
     return result;
   },
   onFieldChange: (field, oldValue, newValue) => {
@@ -1024,9 +1016,8 @@ Upload the zip file to Chrome Web Store or distribute directly.
 
 - [x] Always-on AI processing (no toggles)
 - [x] Natural language feedback for regeneration
-- [x] Sequential model processing (AICoordinator)
+- [x] Model resolution via active ProviderProfile (spec 010; legacy AICoordinator retired)
 - [x] Directional summary generation (AIPromptTemplates v2.0.0)
-- [x] Task-based model routing (AIModelSelector)
 - [x] Ollama auto-reconnect with exponential backoff
 - [x] Comprehensive AI service test coverage (94 unit + 54 contract + 35 integration)
 

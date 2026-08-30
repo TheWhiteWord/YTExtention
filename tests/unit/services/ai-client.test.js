@@ -14,8 +14,8 @@ const LOCAL_PROFILE = {
 };
 
 const CLOUD_PROFILE = {
-  preset: 'custom',
-  baseUrl: 'http://127.0.0.1:8000',
+  preset: 'openai',
+  baseUrl: 'https://api.openai.com/v1',
   apiKey: 'sk-test-123',
   model: 'gpt-x',
   embedModel: ''

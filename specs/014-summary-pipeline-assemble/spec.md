@@ -1,244 +1,306 @@
-# Spec 014 — Summary pipeline: assemble, don't re-summarize (+ final-call context cap)
+# Spec 014 — Summary pipeline: redesign for a trusted library
 
-**Status:** Draft (PRIORITY over embedding — user decision 2026-08-27)
-**Branch (proposed):** `014-summary-pipeline-assemble` (cut from `main` after 013 merges)
-**Parent:** 013 (transcript-only summary established; regenerate path built). 014 fixes the
-*quality* of the summary the pipeline already produces.
+**Status:** In progress (branch `014-summary-pipeline-assemble`, cut from `main` @ `873546c`).
+Schema spike **delivered + decision locked (RS + two-artifact assemble)**; production-port
+verification + implementation remain (see §End-of-spec next-steps).
+**Parent:** 013 (transcript-only summary established; regenerate + feedback path built).
+**Decision (2026-08-28):** 014 is a **validity investigation + redesign** of the summary logic,
+not a patch. The reduce step was found weak in principle (confirmed by external research, see
+`references/summarization-research.md` and the project case study); the branch asks whether the
+logic itself is sound before patching symptoms.
 
-## Context — confirmed from code read (services/Summarizer.js, 2026-08-27)
+## Decision record — why redesign, not patch
 
-The user reports final summaries are poor quality / sometimes "overwhelm the model." Investigation
-of the actual LLM calls confirms the design logic is flawed. Two-stage pipeline:
+External research (consolidated in `/media/theww/AI/TWW/DESK/research/summarization-research.md`,
+project application in `/media/theww/AI/TWW/DESK/research/ytextension-summarization-case-study.md`)
+converges on:
 
-- **Stage 1 — per-section summaries** (`_summarizeChunk` 404, `_summarizeChapter` 358): each ~4KB
-  chunk (or chapter) gets a "Detailed Summary" prompt (lines 500-513), asking for 4-30 sentences.
-  This is a SUMMARY of raw transcript.
-- **Stage 2 — final synthesis** (`_synthesizeFinalSummary` 425-478): concatenates ALL stage-1
-  summaries (`combinedText`) and sends ONE prompt telling the model to "Synthesize these N section
-  summaries into a unified, comprehensive video summary" with length guidance up to `65-85 sentences`.
+- Map-reduce is a legitimate baseline. The **reduce is the documented weak link** (lossy,
+  hallucination-amplifying). Fix = *context-augmented hierarchical merge* (enrich each merge with
+  source context + structure), not a flat "summary of summaries."
+- For a **trusted/durable library**, the recipe is: structured extraction at leaves + context-augmented
+  combine + (later) a faithfulness gate. Not a prose nugget.
+- Faithfulness gate and semantic segmentation are explicit **later** work (hardware-/015-gated).
 
-User's hypothesis (verified correct): the final prompt should ASSEMBLE the previous summaries, not
-re-summarize them — summarizing summaries compresses further instead of making the summary more
-complete. The code confirms this and adds two more defects.
+Confirmed from code read (`services/Summarizer.js`):
 
-## Confirmed defects (with line evidence)
+| Defect | Location | Status |
+|--------|----------|--------|
+| D1 final re-summarizes (not assembles) | `_synthesizeFinalSummary` 461 | real |
+| D2 no cap / overflow risk (12000 fixed maxTokens) | `_callOllama` 589 | real, but window is 16K+ so bounded not fatal |
+| D3 silent stage-1 truncation at 2000 chars | `_summarizeChunk` 432, `_summarizeChapter` 386 | real, ~half chunk dropped |
+| D4 chapter structure lost at final | `_synthesizeFinalSummary` 454 (flat `combinedText`) | real |
 
-**Defect 1 — final prompt re-summarizes instead of assembling.**
-`_synthesizeFinalSummary` line 461: `Create a DETAILED summary that: - Covers ALL major topics...
-- Preserves specific details...`. This is a summarization instruction on already-summarized text.
-Stage-1 outputs are already condensed ~10×; the final pass condenses them AGAIN. Result: reduction,
-not completeness. The "comprehensive" target length fights a model told to summarize summarized
-input. Fix: final call must INTEGRATE/ASSEMBLE section summaries (treat each as authoritative content
-to include), not re-condense.
+## Environment constraints (measured/confirmed 2026-08-28)
 
-**Defect 2 — final call can overflow context (the "overwhelm" symptom).**
-- `_callOllama` uses a FIXED `maxTokens: 12000` (line 565) for every call, including the final.
-- The final prompt concatenates ALL section summaries as one monolithic `combinedText` (line 426-429).
-  There is NO second-level chunking / map-reduce at the top level. For a long video (many sections),
-  `combinedText` + 65-85-sentence output can exceed the model's context → truncation/garbling. This
-  is the "sometimes overwhelming the model / poor quality" failure. Fix: cap the final input; if it
-  exceeds a budget, split section summaries into groups, synthesize each group, then assemble
-  (map-reduce), instead of one 12000-token monolith.
+- **Model:** Qwen latest-gen ~4B (Qwen3.5-4B class), quant **q8** (~4GB). Kept at q8 — the task
+  (structured extraction) is precision-sensitive; shrinking to q4 risks leaf fidelity. VRAM pressure
+  comes from **context/KV cache**, not weights, so the VRAM lever is *pipeline context capping*, not
+  model shrink.
+- **Context:** llama-swap sets **16384**; native 262K+. `AIConfiguration.contextWindowSize: 4096` is a
+  stale static default — NOT the live limit. Normal videos fit in 16K; the 262K ceiling is reserved
+  for extreme videos and competes with TTS + (015) embeddings on the same card.
+- **Concurrency:** local single-GPU endpoint serializes (`maxConcurrentLocal = 1`). Stage-1 calls are
+  chunk-sized and cheap; the final assemble is the only large-context call.
+- **Red flag resolved:** the 12000 `maxTokens` + 4096 "window" mismatch is stale-config noise; live
+  window is 16K+. D2 is a quality/VRAM guard, not survival.
 
-**Defect 3 — stage-1 input is silently truncated (early info loss).**
-`_summarizeChunk` line 409 and `_summarizeChapter` line 361 both do `text.slice(0, 2000)` — the chunk
-text is truncated to 2000 chars before summarization, even though chunks are up to 4000 chars
-(`maxTokensPerChunk = 1000` → 4000 chars, line 28). So stage 1 drops ~half the chunk content, and
-the loss is permanent before it reaches the final call. Fix: stop truncating; summarize the full
-chunk (or raise the slice to match chunk size).
+## Target design (redesign B — structured-at-merge, soft-structured leaves)
 
-**Defect 4 — chapter structure lost by the final call.**
-`summarizeByChapters` (104) produces ordered chapter summaries, but `_synthesizeFinalSummary` receives
-only the flattened `combinedText` (line 426-429) — chapter titles/order are NOT passed to the final
-prompt. So chapter-aware input collapses to a flat list at the final stage, losing narrative order.
-Fix: pass chapter title + order with each section summary into the final assembly prompt.
+```
+generateSummary
+ ├─ segment: chapters-as-hint; otherwise fixed chunks split on SENTENCE boundaries
+ │            (no 2000-char truncation; D3 fixed by aligning chunk to whole sentences)
+ ├─ Stage 1 — per-segment summary, PROMPT-SHAPED into section form:
+ │       "one-line topic + 3–6 bullet key points; name entities inline"
+ │       (soft structure: natural-language prose, NOT rigid JSON — see §Schema spike)
+ ├─ Stage 2 — CONTEXT-AUGMENTED ASSEMBLE (the core fix):
+ │       group section summaries; merge each group WITH chapter title + order + (internal) source ref
+ │       → integrate / preserve / keep order; do NOT re-condense
+ │       → recursive map-reduce merge ONLY if combined input > context/VRAM budget
+ ├─ derive `summary` prose string FROM the assembled sections (backward-compatible)
+ └─ feedback: final-level EDIT of the assembled summary toward the directive (re-expressed as
+             assemble-toward-feedback, since "re-summarize" now fights the assemble instruction)
+```
 
-## Variable attachment per summary type (what the user asked to investigate)
+### Why soft structure (not rigid JSON) at the leaves
+A rigid `{topic, key_points[], entities[]}` leaf schema is what the ACL-2025 gate-oriented pipeline
+used — but its payoff (machine merge + NLI faithfulness) is deferred. Forcing 4B JSON on every
+always-on summary call buys merge fidelity but risks parse failures / dropped fields / token waste,
+for an output that is ultimately rendered as prose. So: **structure lives in the prompt, not the
+wire format.** The merge still gets section-shaped prose + chapter labels to preserve — the fidelity
+gain comes from *assemble-not-condense* + *chapter spine*, not from JSON.
 
-| Type | Prompt carries | Source |
-|------|----------------|--------|
-| chunk (`_summarizeChunk` 404) | `Context: {timestamp or "Part of: <title>"}` + `Content` (TRUNCATED 2000) | 405-410 |
-| chapter (`_summarizeChapter` 358) | `Chapter: <title>` + `Content` (TRUNCATED 2000) | 360-362 |
-| within-chapter sub-chunk (`_chunkWithinBoundary` 251 → `_synthesizeChapterSummary` 380) | hardcoded "Synthesize these chunk summaries into a coherent chapter summary (3-5 sentences)" — correctly says "synthesize", but the result is re-summarized again at the final stage | 380-386 |
-| final (`_synthesizeFinalSummary` 425) | NO chapter structure; flat `combinedText` of all summaries; length guidance 10-85 sentences | 455-473 |
+### What is preserved (no consumer breakage)
+- `aiInsights.summary` remains the durable user-facing string (DetailView render, category/tags
+  prompts, 015 embeddings all read it unchanged).
+- `chapterSummaries` / `sections` shape retained.
 
-Note the within-chapter synthesizer (380) already uses assemble-language ("Synthesize these chunk
-summaries"), but then `_synthesizeFinalSummary` re-summarizes its output — so the good instinct is
-undone at the top level.
+## Schema spike (delivered 2026-08-28 — measuring complete; decision locked)
 
-## Fix direction (agreed)
+**Open question:** does a rigid JSON leaf schema help or hurt on a 4B model, given the final output
+is user-facing prose anyway? 014 empirically tested **three** variants on two real transcripts
+(short 5-min Two Minute Papers; long 44-min Tibo interview, 16 chapters) via a contained harness
+(`specs/014.../experiment/run-experiment.mjs`, live Toolbox endpoint, Qwen3.5-4B q8, 16K ctx):
 
-1. **Final call = assemble, not summarize.** Rewrite `_synthesizeFinalSummary` to instruct: "You are
-   given N section summaries (in order, with chapter labels). Produce ONE coherent video summary that
-   INTEGRATES them — preserve their facts, examples, structure, and order; do not re-condense; treat
-   each section summary as authoritative content to include." Drop "covers all major topics / preserve
-   specific details" summarize-language.
-2. **Cap/segment the final input.** If `combinedText` exceeds a token budget, do a second map-reduce
-   (group section summaries → synthesize each group → assemble) instead of one 12000-token monolith.
-   Consider raising the final `maxTokens` and guarding input length.
-3. **Stop truncating stage-1 input at 2000** — summarize the full chunk (align slice with chunk size).
-4. **Preserve chapter structure into the final call** (pass chapter title + order per section summary)
-   so assembly keeps narrative order.
-5. Keep `_callOllama` non-blocking / error-tolerant (consistent with 013 embedding handling).
+- **S (soft):** prompt-shaped prose sections. No JSON parse.
+- **R (rigid):** per-segment `{topic, key_points[], entities[]}` as JSON, prompt-only.
+- **RS (rigid + schema-forced):** same JSON, but the endpoint's `response_format` grammar enforces
+  the schema (see §Endpoint caveat).
 
-## Feedback integration into summaries (014 scope)
+**Measured (long sample, 18 chunks / 16 chapters):**
 
-**Status: in-scope for this branch** — not deferred. The summary pipeline and feedback injection are the
-same surface; 014 must leave feedback working correctly under the new assemble semantics.
+| Variant | stage-1 parse fails | finalChars | stage1CompTok | notes |
+|---------|--------------------:|-----------:|--------------:|-------|
+| S  | n/a (prose)        | 5,642 | 2,874 | smaller prose; user-facing cost lowest |
+| R  | 1/18 (prompt drift: `key_points` emitted as one string, not array) | 7,050 | 2,674 | JSON usable but occasionally malformed |
+| RS | **0/18** | 9,398 | 3,373 | grammar-forced → always valid; leaves verbose |
 
-### Current state (shipped in 013 P4)
-User guidance reaches the summary via **one path only — the final/aggregation level**, reusing
-`Summarizer._refineSummaryWithFeedback` (a single extra `_callOllama` call after the normal pipeline).
-Two distinct inputs flow through it:
+**Retrieval probe (`probe-retrieval.mjs`, live 768-dim embeddings, 8 topical queries):**
+S hit@1=6/8 hit@3=8/8 · RS hit@1=6/8 hit@3=7/8 → **no recall win for RS on coarse queries.**
+RS's real edge is **granularity**: 18 topic-coherent chapter leaves vs S's 3 char-sliced blocks
+(compare `SemanticChunker.chunkSummary`, which `summary.slice()`s by char count — a lossy cut).
+Granularity aids *precision / citation-grounding* (point a chat answer at one chapter leaf), which
+this coarse probe does not measure but the Level-2 embedding design already wants.
 
-- **First generation (initial "AI guidance" field):** `SaveTab` sends `userContext.naturalInput`;
-  `generate-preview-insights` (`background.js:718`) passes it as `feedback` to `generateSummary`.
-  Summary-scoped only — category/tags receive the shaped summary as context but never the raw guidance
-  string (enforced + unit-tested: `testInitialGuidanceReachesSummaryOnly`).
-- **Regeneration (preview pre-save + saved post-save):** `_generateSingleField` passes the user's
-  regenerate feedback as `options.feedback` to `generateSummary`. Category/tags use the dedicated
-  `PromptTemplates.generateRegenerationPrompt` (injects `## User Feedback`); tags remain overwrite
-  (not additive), confirmed desired.
+**Decision (locked): adopt RS + context-augmented assemble, emitting TWO artifacts.**
+1. `summary` — prose, user-facing (DetailView + Level 1 embedding).
+2. `sections[]` — structured `{topic, key_points[], entities[]}` per chapter, fed **directly** to
+   `EmbeddingService.generateMultiLevelEmbeddings` Level 2, **replacing `SemanticChunker.chunkSummary`**
+   for the summary path (called only from `background.js` 1357/1757; transcript-only path untouched).
+- S stays the documented **fallback** when the production provider cannot do `response_format`
+  (then `SemanticChunker` remains). RS is *more* reliable than R (0/18 vs 1/18) and structurally
+  richer than S (granular + entity-tagged), so it is the default, not a deferred opt-in.
+- Scope boundary: 014 adopts the structured-section output + wires it to the *existing*
+  `EmbeddingService` Level 2. **Rebuilding retrieval *around* `entities[]` is out of scope** (spec 015).
 
-In both cases the directive is applied **after** chunk/chapter summarization; the section prompts
-(`_summarizeChunk` 404, `_summarizeChapter` 358) carry no feedback today.
+### Endpoint caveat (critical, production-port gate)
+The live Toolbox/llama-swap endpoint **ignores `enable_thinking:false`** but **honors
+`chat_template_kwargs:{enable_thinking:false}`** (proven: without it, `reasoning_content` consumes
+the token budget and `content` returns empty). It also honors `response_format` with
+`json_schema`+`strict:true` for grammar-forced JSON. **These knobs are endpoint-specific** — the
+production LLM (spec 010 provider) may not support them identically. See §End-of-spec next-steps.
 
-### Investigation — where should the directive be injected? (014 deliverable)
-The current "final-level-only" choice is the *easiest working* option, not a proven-best one. 014 must
-determine the optimal injection point(s) and implement the chosen design:
+## Final-string contract (user-facing `summary` — defined 2026-08-28)
 
-1. **Final level only (current):** directive steers the assembled summary. Pros: simple, one extra call.
-   Cons: section drafts are blind to the directive, so "focus on technical details" can't bias *which*
-   content is extracted at section level — only how the final is reshaped. Low-signal moments may be
-   lost in stage-1 before the final call sees them.
-2. **Chunk/chapter level only:** inject the directive into each `_summarizeChunk`/`_summarizeChapter`
-   prompt so sections are extracted already biased toward the directive. Pros: influences what is kept at
-   the source. Cons: N extra injections; risk of over-biasing; consistency across chunks harder.
-3. **Both levels:** directive in section prompts AND final refinement. Pros: most control. Cons: most
-   tokens/calls; possible redundancy/contradiction if not phrased carefully.
+**Open gap closed:** the leaf schema (RS) and the merge *mechanism* (assemble) were locked, but the
+**presentation of the final user-facing string** was not. This section defines it.
 
-The investigation must cover **both first-generation and regeneration** (they share
-`_refineSummaryWithFeedback`, so the conclusion applies to both).
+- **Source = the assemble output, NOT a second call.** The final `summary` prose is emitted by the
+  context-augmented hierarchical `assemble` (Stage 2) directly. A *separate* trailing call that
+  re-stuffs all leaves into one prompt and asks for prose is **forbidden** — it reintroduces both
+  D1 (summary-of-summaries re-condense) and lost-in-the-middle on long inputs
+  (research §1: 200K+ windows still lose middle content; structured combine wins). The experiment's
+  harness 2nd "polish" call is a probe artifact and must not port to prod.
+- **Shape = ONE fluid prose block.** Chapters may be *mentioned in passing*; there is **no backend
+  chapter-header structure** in the user string (the chapter spine lives in `sections[]` for
+  retrieval/rendering, not in the prose). Single-speaker videos → no speaker labels.
+- **Faithfulness guard retained:** integrate *only* section content; preserve every distinct fact and
+  entity; do not invent. (Full NLI gate = deferred spec, see §Deferred.)
+- **Length = empirical target, not a hard formula.** Research §1 explicitly flags a *compression-ratio
+  gap* ("no canonical target benchmark found… define our own ratio empirically, e.g. per-chapter
+  target length"). So: the assemble prompt instructs **"integrate into one fluid, readable summary —
+  combine redundant points, keep every distinct fact/entity, flow naturally"** (compress *toward
+  readability*, distinct from the lossy re-condense we killed), bounded by `maxTokens`. **Never
+  hard-truncate** (that is D3). The concrete per-video length target is set empirically in a short
+  follow-up (measure final length vs duration; aim for scannable, not a 9K dump like the verbose RS
+  leaves produced).
+- **Why fluid (not labeled):** user consumption in DetailView reads better as an article; the
+  chapter structure is already navigable via `sections[]` + the video's own chapter UI.
 
-**Hard constraint from 014's primary fix:** once the final call becomes *assemble, not re-summarize*,
-the final-level refinement prompt MUST be re-expressed to *edit/assemble toward the directive* rather
-than re-summarize — otherwise it fights the new assemble instruction. So 014's summary-pipeline change
-and its feedback-injection change are coupled and must land together.
+## End-of-spec next-steps (explicit, before port to prod)
 
-**Decision record:** "final level only" is the deliberate interim answer as of 013 merge; 014 owns the
-definitive resolution (may move injection to chunk/chapter and/or both).
+1. **Production-port verification of endpoint knobs:** confirm the target provider (spec 010) honors
+   (a) `chat_template_kwargs:{enable_thinking:false}` (or its equivalent) and (b)
+   `response_format` `json_schema` strict mode. If (b) is unsupported → fall back to **S** variant
+   (prose leaves) + keep `SemanticChunker` for Level 2. If (a) is unsupported → gate thinking off at
+   the request layer so `content` is never empty. This is a *pre-merge* check, not an assumption.
+2. **Implement** the RS leaf stage + two-artifact assemble in `services/Summarizer.js`, and replace
+   the `SemanticChunker.chunkSummary` call in `background.js` (1357/1757) with the structured sections.
+3. **Faithfulness gate, semantic segmentation, VRAM arbitration:** still deferred (see §Deferred).
+
+## Feedback integration (014 scope, coupled to the redesign)
+
+Single path unchanged: initial "AI guidance" (`userContext.naturalInput`) and regenerate feedback
+both reach `generateSummary → _refineSummaryWithFeedback` (final-level only). Under the new assemble
+semantics, that refinement prompt MUST be re-expressed as **"edit/assemble the summary toward the
+directive while preserving the other content"** — the current wording ("Revise… staying accurate")
+reads as re-summarize and fights the assemble instruction. Injection-point question (chunk-level vs
+both) remains deferred to after the assemble semantics are proven; final-level is the deliberate
+interim (consistent with 013).
 
 ## Acceptance (for 014)
 
-1. Final summary preserves the content of all stage-1 section summaries (no further ~10× compression
-   at the final stage) — verifiable by comparing section-summary token/info content vs final.
-2. Long videos (many sections) no longer overflow the final call — final input is capped / map-reduced.
-3. Stage-1 summaries cover the full chunk (no 2000-char silent truncation).
-4. Chapter titles/order survive into the final assembly.
-5. No regression to 013 (transcript-only; no title/description fallback).
+1. Final summary **integrates** all stage-1 section content (no further ~10× compression at the merge) —
+   verifiable by comparing section vs final fact coverage.
+2. Stage-1 covers the **full chunk** (no 2000-char silent truncation; sentence-boundary split).
+3. Chapter titles/order survive into the final assembly (narrative spine preserved).
+4. Final input is **capped**; long videos map-reduce instead of one monolithic call (VRAM/context guard).
+5. **Schema + final-string decision recorded** from the spike (RS adopted + two-artifact assemble;
+   final = fluid prose from one assemble call; measured rationale in §Schema spike + §Final-string contract).
+6. No regression to 013 (transcript-only; no title/description fallback).
+7. Feedback refinement works under assemble semantics (re-expressed prompt, not re-summarize).
 
-## Embedding (DEFERRED → becomes Spec 015, not opened yet)
+## Verification (contained, self-exits)
 
-The embedding work the user previously scoped is rolled into the next branch. Preserved findings:
+`npm run test` **hangs** in this project (AIStatusManager keep-alive timers never exit the process,
+exit 124 — no pass/fail verdict), so 014 verification lives in `experiment/run-test.mjs`: one command
+that fetches the samples if missing, runs S/R/RS + the retrieval probe + analysis against the **live**
+endpoint, and asserts the locked invariants (RS `parseFails === 0`; every final non-empty; probe wrote).
+Exits 0 on PASS, 1 on FAIL; never hangs. `run-experiment.mjs` / `probe-retrieval.mjs` / `analyze.mjs`
+are the reusable pieces it orchestrates. All under `specs/014.../experiment/` — no chrome.*, no app
+import, no test-suite coupling.
 
-- **When embeddings fire (confirmed):** only at save (gated on `aiInsights.summary`,
-  `background.js:1304`) + `processVideoWithAI` (1700); transcript-chunk embedding at save-transcript
-  time (1460). Three levels: summary / sections / chunks via `EmbeddingService.generateMultiLevelEmbeddings`.
-- **Preview never persists embeddings (correct, preserve):** preview generate/regenerate updates
-  display only; pre-save regenerate is now ALLOWED (013 P4 unblocked it) and routes via `generate-ai-field`
-  (no persist). Post-save regenerate persists via `regenerateAIField`.
-- **regenerateAIField (013 P4) does NOT re-embed** → summary-regenerate leaves `sections[].embedding` stale.
-- **CLARIFICATION (user confusion 2026-08-27):** a successful summary *regeneration* does NOT prove embeddings
-  work, and does NOT even consume embeddings. `generateSummary` / `_generateSingleField` consume the
-  RAW transcript TEXT (`videoData.transcript`, persisted at save — confirmed live: hasTranscript:true).
-  `_selectSourceAndStrategy` (210) returns a transcript strategy only if `videoData.transcript` exists;
-  it never reads `sections[].embedding` / `transcriptChunk.embedding`. So summary regen is independent
-  of any vector.
-- **Two embedding calls, one resolver:** both `saveTranscriptChunks` (1513 → `generateEmbedding`) and
-  `generateMultiLevelEmbeddings` (1365/1763 → `generateEmbedding`) go through the SAME
-  `EmbeddingService.generateEmbedding` → `resolveEmbedModel()` (90). The live "Generated 4/4 transcript
-  chunk embeddings" (1530) was from an EARLIER save-transcript run when the embeddings model resolved;
-  the later "No embeddings model configured" (22) is the same resolver now returning unset (015 OPEN
-  bug (a) — the embeddings-model setting is separate from the chat model and was cleared/unset). So the
-  two logs are different runs/config states, not two code paths with different resolvers.
-- **Summary regen needs NONE of this:** `generateSummary` / `_generateSingleField` read RAW transcript
-  TEXT only (`videoData.transcript`; `_selectSourceAndStrategy` 210 returns a transcript strategy iff
-  `videoData.transcript` exists — never reads `sections[].embedding` / `transcriptChunk.embedding`). So
-  "summary regenerated fine" is independent of both embedding calls. Transcript TEXT availability ≠
-  embedding availability. The two facts are consistent, not contradictory.
-- **OPEN bug:** embeddings "not working" end-to-end. Investigate at 015 start: (a) embedding endpoint/
-  model resolution under 010 single-endpoint model — `generateMultiLevelEmbeddings` may need its own
-  model separate from `resolveTaskModel`; (b) `EmbeddingStore` / `transcriptChunkRepo.updateEmbedding`
-  write succeeds + dimension matches `semanticSearch`/`ContextSelector`; (c) the 1304 summary-gate skips
-  embeddings on offline saves; (d) consumer/search actually reads `sections[].embedding` +
-  `transcriptChunk.embedding`. Reproduce with a real endpoint + summarized video first.
-- **Agreed solution for regenerate (015):** regenerate-summary re-embeds ONLY summary/section levels
-  via `generateMultiLevelEmbeddings({ summary, sections, transcriptChunks: [] })`, non-blocking, no
-  chunk re-embed. Honors "don't re-run the whole embedding process on regenerate."
+## Session state & next-step (recorded 2026-08-28, pre-thinking-test resolution)
 
-### Sequence-consistency defect (confirmed live 2026-08-27, no re-run needed)
-The save-then-embed ordering leaves the stored video entry with **stale embedding metadata**:
-- `saveVideo` (1202) calls `videoRepo.create` (1271) **first**, while transcript chunks + embeddings
-  do not yet exist. The AI Insights block written at that point (VideoEntryRepository ~371) carries
-  `hasEmbedding:false, embeddingDimensions:0, hasChunkEmbeddings:false, chunkCount:0`.
-- **After** the save, `saveVideo` generates + stores transcript chunks (1303 `saveTranscriptChunks`,
-  which DOES embed + persist the 4 chunks) and the multi-level embeddings, then updates the entry with
-  `sections` only (1347 `videoRepo.update({ sections })`). It **never writes back** `hasChunkEmbeddings`,
-  `chunkCount`, or `hasEmbedding`/`embeddingDimensions`.
-- Net result: entry persisted with `chunkCount:0` / `hasChunkEmbeddings:false` even though 4 chunks +
-  embeddings now exist in `TranscriptChunkRepository`. Consumers reading `entry.chunkCount` /
-  `entry.hasChunkEmbeddings` get permanently-stale false/0 → semantic search / "has embeddings" UI
-  shows wrong state. The actual chunk embeddings ARE stored (just the parent-entry flags are not
-  refreshed post-save).
-- **015 fix:** after the post-save embedding block, update the video entry's embedding flags
-  (`hasChunkEmbeddings:true`, `chunkCount`, `hasEmbedding`, `embeddingDimensions`) to reflect what was
-  actually generated — OR generate chunks/embeddings *before* `videoRepo.create` so the initial write is
-  correct. Also confirm the summary-level embedding from `generateMultiLevelEmbeddings` is attached to
-  the entry (currently only `sections` is written back at 1347).
-- **Endpoint gap seen live:** `EmbeddingService.js:123 "No embeddings model configured. Open Settings →
-  AI Endpoint and set the Embeddings Model"` — the embedding model is a separate setting from the chat
-  model and was unset; until configured, `generateMultiLevelEmbeddings` aborts. 015 must ensure the
-  embeddings model is resolved (likely its own `resolveEmbeddingModel`) and surface a clear UI state
-  rather than silently skipping. This is the "not working end-to-end" root cause for the user.
+**Locked decisions (stable, do not re-litigate):**
+1. Pipeline = chunk (sentence/chapter, no 2000-char truncation) → Stage-1 RS leaves
+   `{topic, key_points[], entities[]}` (schema-forced, `response_format` json_schema+strict) →
+   context-augmented recursive **assemble** → ONE fluid-prose `summary` + structured `sections[]`.
+2. Final `summary` = output of `assemble()` directly (one call; the old 2nd "polish" call is forbidden —
+   it reintroduced D1 + lost-in-the-middle). Fluid prose, chapters mentioned not labeled. Never
+   hard-truncate. Length = empirical target, not a hard formula (research §1 compression-ratio gap).
+3. `sections[]` replaces `SemanticChunker.chunkSummary` in `background.js` (1357/1757) for the summary
+   path — Level-2 embeddings get structured leaves, not char-sliced prose.
+4. RS chosen over S: schema-forcing makes leaves reliable (0/18 parse fails); retrieval probe showed
+   parity on coarse recall but RS wins on granularity/entities; on long videos RS final keeps more
+   chapter-distinct facts than S (S blends chapters into one flow).
+5. Endpoint caveats (MUST verify at prod-port, spec 010 provider): thinking disabled via
+   `chat_template_kwargs:{enable_thinking:false}`; JSON forced via `response_format` json_schema+strict.
+   `npm run test` hangs (exit 124) → verification = `experiment/probe-assembly.mjs` (drives the REAL
+   pipeline; see OPEN below).
 
-- **Catalog lifecycle vs embeddings (015 — NEW, added 2026-08-27):** beyond the save path, 015 must audit
-  how library entries are **updated**, **post-save regenerated**, and **deleted**, and whether embeddings stay
-  consistent at each step:
-  - **Update (save-over-existing):** the 013 `videoRepo.create` upsert-on-`videoEntryId` (commit `0db8418`) now
-    overwrites the entry — but does it also refresh `hasChunkEmbeddings`/`chunkCount`/`hasEmbedding`/
-    `embeddingDimensions` and re-embed (or preserve) the stored transcript chunks? Confirm update does NOT leave
-    stale embedding flags/chunks behind, and does NOT silently drop existing chunks when only summary/metadata changes.
-  - **Post-save regeneration (`regenerateAIField` / DetailView):** summary regen already does NOT re-embed (known
-    gap, solution B above). Audit category/tags regen too — do they touch `suggestedCategoryId`/`suggestedTagIds`
-    only (safe) or incidentally invalidate embedding-derived data? Confirm regen never orphans chunk embeddings.
-  - **Delete:** when a video entry is removed, are its `TranscriptChunkRepository` rows + their `transcriptChunk.embedding`
-    vectors deleted too, or do they leak (orphaned chunks/vectors bloating the store and polluting semantic search)?
-    Verify delete cascades to chunks, or document that it must (015 fix).
-  - Net: 015 must define the embeddings sync contract for all three lifecycle ops (update / regen / delete), not just save.
+**OPEN — thinking on the final assemble step (test rebuilt to run the REAL pipeline; conclusion NOT locked):**
+- Question: does `enable_thinking:true` on the final `assemble()` call improve summary quality, and can
+  the answer be truncated by the token budget?
+- Constraint discovered: this endpoint counts `reasoning_content` INSIDE the same `max_tokens` budget as
+  the answer; reasoning can run ~17k tokens, so a small budget starves the answer. `reasoning_budget` /
+  `reasoning_effort` / `reasoning_max_tokens` were NOT honored by the endpoint (reasoning ignored the
+  cap). `max_tokens` is capped at 16384.
+- **The earlier probes (probe-thinking / probe-retrieval / analyze / run-test) were INVALIDATED** — they
+  tested AROUND the pipeline (pre-made sections, flattened prompts, a parallel re-implementation), not
+  the actual designed implementation. They were DELETED. The constraint above about real-path numbers
+  from those probes is therefore NOT trustworthy.
+- **New probe (`probe-assembly.mjs`) runs the REAL designed pipeline**: it imports `runVariant` from
+  `run-experiment.mjs` (real `buildChunks` → real RS leaves → real `assemble`) and surfaces the final
+  assembly output for thinking OFF vs ON (temperature NOT passed — pipeline default; reasoning only on
+  the final assemble call). This is the candidate replacement code, so its output IS representative.
+  Results land in `results/probe-assembly/<sample>/<off|on>/final.txt`.
 
-**Sequence:** finish 014 (summary quality) → then cut `015-embedding` from the 014-merged `main`,
-starting from the notes above. Do NOT open 015 yet.
+- **Length compression — SOLVED via structural cap (keep this).** The soft word-target (`lengthTarget`)
+  on the final call was rejected: qwen-4b overshoots ~50% (long ~1,100 words vs 684 target). Replacement:
+  STRUCTURAL compression at Stage-1 — cap `key_points` per RS leaf, distributed from a total budget
+  (`computeLeafKeyPointCap(leafCount)`, `KP_MAX_TOTAL=48`, `KP_MIN=2`, `KP_MAX=6`). Long (18 leaves) =>
+  ~3 pts/leaf (total 48), short (1) => 6 (full detail). Enforced by slicing parsed `key_points`, so the
+  final merges tight structured notes and shrinks WITHOUT a global word count the model ignores.
+  Volume-aware by construction: compression tracks thread count (the structure we impose), not a number
+  the model disregards. Result (real pipeline): long 6,380→5,657 chars (−11%), short unchanged (1,254).
+  `--cap auto|N|off` in `probe-assembly.mjs`. `lengthTarget` retained but unused; remove once cap proven
+  sufficient on a real video.
+  - **TUNING FLAGGED (aggressive):** `KP_MAX_TOTAL=48` (long => 3/leaf) dropped some MARGINAL threads
+    (Deris/Tibo physical-button anecdote, Amazon reset analogy, whiteboard) — real anecdotes, not filler.
+    Cap is structurally faithful (every leaf still represented) but trims the periphery. Likely needs
+    softening (e.g. 48→60 => ~3–4/leaf) to recover those. **Final tuning must be judged by the user on a
+    video whose content they know well** — only then can thread-drop vs length be traded off correctly.
+    Do NOT lock the constant from these two samples alone.
 
----
+## Port status (2026-08-29 — production port COMPLETE)
 
-> ## ⚠️ STANDALONE NOTE — Embedding work is SPEC 015, NOT 014
->
-> The `## Embedding (DEFERRED → becomes Spec 015)` block above (lines 140-220) is **preserved here as a
-> working note only**. It is rolled into the next branch (015-embedding) and must **not** be acted on
-> during 014. 014's scope is summary quality (RS leaf + recursive assemble + structural `key_points` cap)
-> only — see Goal/Acceptance above.
->
-> **Do not forget, for 015 start:**
-> - Embeddings fire only at save (`background.js:1304` gate + `processVideoWithAI` ~1700) and
->   transcript-chunk embed at save-transcript (~1460); three levels via `generateMultiLevelEmbeddings`.
-> - `regenerateAIField` (013 P4) does NOT re-embed → summary-regenerate leaves `sections[].embedding` stale.
-> - Summary regen reads RAW transcript TEXT, not vectors — independent of embeddings entirely.
-> - OPEN bug: embeddings "not working" end-to-end — resolver/endpoint gap (embedding model is a separate
->   setting, was unset); sequence-consistency defect (stale `chunkCount`/`hasChunkEmbeddings` flags after
->   save); catalog lifecycle (update/regen/delete) embedding-sync contract undefined.
-> - **015 fix shape:** re-embed only summary/section levels on regenerate (non-blocking); refresh
->   entry embedding flags post-save; cascade delete to `TranscriptChunkRepository`; resolve embeddings
->   model independently of chat model.
->
-> When 015 opens, lift this block verbatim into the new spec's working notes. Do NOT prune it from 014
-> until 015 has captured it (avoid single-source loss).
+The RS-leaf + recursive-assemble design is now ported to production. Implementation lives in:
+- `services/summary/AssemblePipeline.js` (NEW) — framework-free: `buildChunks`, `stage1Prompt`+`RS_LEAF_SCHEMA`,
+  `parseRigid` (salvage-tolerant), `computeLeafKeyPointCap` (`KP_*`), `assemble` (recursive merge, thinking OFF),
+  `generateRSLeaves`, `buildSectionsArtifact`. Every model call goes through an injected `callLLM` — no endpoint
+  hardcoded here.
+- `services/Summarizer.js` — `generateSummary` builds RS leaves + assembles the final prose; returns the unchanged
+  `{summary (string), summaryConfidence, chapterSummaries (array, backward-compatible), sections, metadata}` contract.
+  `summarizeByChunks` kept for `ConversationManager` (returns `{summary, confidence}`). Summary **regeneration**
+  is a Step-3 replay from the SAVED RS leaves (`aiInsights.sections`) — it does NOT re-run extraction
+  (build-chunks → stage-1). The expensive Steps 1–2 are cached as `sections`; regen only re-runs the cheap
+  composition: `assemble()` groups leaves into ≤8000-char blocks, per-block merges (directive-free, identical
+  to first-gen), then ONE final merge carries the user's feedback. This gives **full leaf coverage (no
+  truncation, no blind 4000-char cutoff)** and applies the directive **exactly once** at the top (no drift).
+  The prior summary prose is NOT fed back in (leaves are the source of truth; feeding the old prose would just
+  re-edit a flattened string). `sections[]`/`chapterSummaries` are NOT rewritten — they stay faithful to the
+  video, so repeated regen stays clean. First-generation-with-feedback uses the SAME mechanism: feedback is
+  threaded into `assemble()` and lands once at the final merge. Feedback is NEVER in stage-1 (would contaminate
+  Level-2 embeddings). Pre-save regen threads `sections` + `chapters` from the preview forward
+  (`background.js` generate-ai-field source) so the same replay applies before save.
+  (Earlier mistake, corrected: an initial design truncated leaves to a 4000-char grounding block and edited the
+  flattened prose — that silently dropped late-chapter context and contradicted "feedback meaningful to full
+  context". Replaced by the Step-3 replay above.)
+- `services/AIClient.js` — `chat()` now forwards `response_format` **local-style stacks only** (cloud stays clean;
+  strict cloud APIs 400 on unknown body fields). This also fixes the latent `AnalysisPipeline` `format:'json'` calls
+  that `chat()` previously ignored.
+- `background.js` — both embedding sites (1357/1757) prefer the faithful RS `sections[]` artifact from
+  `generateSummary`; fall back to `SemanticChunker.chunkSummary` only when a summary path produced no structured
+  sections. `SemanticChunker` import retained for the fallback.
+
+Verification (real model, qwen-4b @ 127.0.0.1:8000 via the live aiClient path):
+- `probe-production-e2e.mjs` drives the REAL `Summarizer`. short: 1309c/197w (experiment ref 1287c — model variance);
+  long: 6184c/870w (experiment ref 5496c — same pipeline class, ~688c delta, no hallucination markers, thinking OFF held).
+- Stage-1 `parseFails: 0` for both samples (schema-forcing reliable, as the spike predicted).
+- Unit gates (run with `node`, NOT `npm run test` — that suite hangs on keep-alive timers):
+  `assemble-pipeline` (7), `summarizer-rs` (4), `sections-artifact` (4), `regenerate` (3) — all green.
+
+**OPEN — cap tuning (`KP_MAX_TOTAL=48`):** flagged aggressive in the spike (long => 3/leaf dropped marginal threads
+Deris/Tibo physical-button, Amazon-reset analogy, whiteboard). Port keeps the constant named + tunable in
+`AssemblePipeline.js` (`leafCapMode` on `Summarizer`, default `'auto'`). **Final tuning deferred to user eval on a
+known-content video** — do NOT lock from these two samples. `lengthTarget` (soft word-target) is retained as an
+unused opt-in in `assemble` (spec rejected it: qwen-4b overshoots ~50%); the structural cap is the live lever.
+
+## Deferred (explicitly out of 014 — separate specs)
+
+- **Semantic "verse" segmentation** (Scribby pattern): needs embeddings + LLM-judge, blocked by 015.
+- **Faithfulness gate** (HallDetect-style NLI): extra serialized pass on 4B likely noisy; run async
+  post-save later, hardware-gated. May re-impose a machine-readable schema at that point (opt-in).
+- **Quant / runtime VRAM arbitration** across LLM + TTS + (015) embeddings: a runtime concern. 014
+  only *respects* a per-call context budget; the arbitration belongs to its own spec. Do NOT shrink
+  the model in 014 to save VRAM.
+- **Embedding (→ Spec 015, not opened yet):** full findings preserved standalone in
+  `NOTE-015-embeddings.md` (deferred 015 work — do NOT act on during 014). 015 cut from the
+  014-merged `main`.
+
+## Sequence
+
+Finish 014 (summary quality + schema decision + feedback re-expression) → cut `015-embedding`.
+Do NOT open 015 yet.

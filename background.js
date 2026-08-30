@@ -8,13 +8,11 @@ import { CategoryRepository } from './models/CategoryRepository.js';
 import { TagRepository } from './models/TagRepository.js';
 import { StudyRepository } from './models/StudyRepository.js';
 import { AIStatusManager } from './lib/AIStatusManager.js';
-// import { AICoordinator } from './services/AICoordinator.js';
 import { SaveWorkflowLogger } from './lib/SaveWorkflowLogger.js';
 import { SaveDataValidator } from './lib/SaveDataValidator.js';
 import { PreviewDataTransformer } from './lib/PreviewDataTransformer.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
 import { EmbeddingStore } from './services/EmbeddingStore.js';
-import { SemanticChunker } from './services/SemanticChunker.js';
 import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js';
 import PipelineOrchestrator from './services/PipelineOrchestrator.js';
 import { Summarizer } from './services/Summarizer.js';
@@ -131,7 +129,6 @@ export class YouTubeCollectionsBackground {
     this.tagRepo = null;
     this.transcriptChunkRepo = null;
     this.embeddingService = null;
-    // Note: SemanticChunker uses only static methods, no instance needed
     this.messaging = null;
     this.aiCoordinator = null;
     this.aiStatusManager = new AIStatusManager({
@@ -214,6 +211,49 @@ export class YouTubeCollectionsBackground {
    */
   async _generateSingleField(source, { field, feedback, model }) {
     if (field === 'summary') {
+      // Regeneration strategy (spec 014):
+      //  - If an assembled summary already exists (post-save entry, or pre-save UI feeding a prior
+      //    preview back), refine it directly. Skips the full RS pipeline — feedback reshapes the
+      //    COMPOSED prose, not the extraction; re-running would only re-produce the same class of
+      //    summary at N+1 model calls and would re-touch sections[]/chapterSummaries.
+      //  - Otherwise (first generation, no summary yet) run the full RS pipeline from the transcript.
+      //  - feedback applies only at the end (refine); it is NEVER injected into stage-1 (would
+      //    contaminate Level-2 embeddings and the faithful extraction RS bought us).
+      const existingSummary = source.aiInsights?.summary;
+      if (existingSummary && existingSummary.trim()) {
+        // Pre-save preview nests leaves under aiInsights.sections; post-save entry holds them
+        // top-level (entry.sections). Read both so the primary route fires in either case.
+        const savedSections = source.sections || source.aiInsights?.sections || null;
+        if (savedSections && savedSections.length) {
+          // Regenerate from the SAVED RS leaves — replay Step 3 (group → per-block merge → final
+          // merge with feedback) WITHOUT re-running extraction. Full leaf coverage, no truncation.
+          // The prior summary prose is intentionally NOT fed back in (leaves are the source of
+          // truth). Leaves are not rewritten — they stay faithful to the video.
+          console.log('[REGEN] Primary route: regenerating summary from saved RS leaves', { count: savedSections.length });
+          try {
+            const revised = await this.summarizer.regenerateFromLeaves(
+              savedSections, feedback || '', source.chapters
+            );
+            console.log('[REGEN] Primary route succeeded (summary regenerated from RS leaves)');
+            return {
+              partial: { summary: revised, summaryConfidence: source.aiInsights?.summaryConfidence ?? 0.8, processingStatus: 'complete' },
+              value: revised
+            };
+          } catch (leafErr) {
+            // Primary route broken — log loudly and fall back to the full transcript pipeline.
+            // The fallback is kept (per decision), but it is ANNOUNCED so it cannot silently mask
+            // the real defect the way the unsolicited e0463a2 fallback originally did.
+            console.warn('[REGEN] Primary RS-leaves route FAILED — falling back to full transcript pipeline:', leafErr?.message || leafErr);
+          }
+        }
+        // Fallback: leaves were never persisted (e.g. entry saved before sections became
+        // embedding-independent, or embeddings were down at save time), OR the primary route above
+        // threw. Re-run the full RS pipeline from the transcript, which is always stored in the DB —
+        // this preserves the pre-014 behaviour (regen worked as long as the transcript existed) and
+        // keeps regen robust even when no leaves are available. Feedback threads through
+        // generateSummary → assemble final merge.
+        console.log('[REGEN] Fallback route: regenerating summary via full transcript pipeline');
+      }
       // Transcript-only summary (never title-only). Throws on no transcript.
       const summaryResult = await this.summarizer.generateSummary(
         {
@@ -333,7 +373,6 @@ export class YouTubeCollectionsBackground {
       
       // Initialize Phase 008 services for multi-level embeddings
       this.embeddingService = EmbeddingService;
-      // Note: SemanticChunker uses only static methods, no instance needed
       
       // Initialize Pipeline Orchestrator (Phase 9)
       this.studyRepo = new StudyRepository();
@@ -713,10 +752,11 @@ export class YouTubeCollectionsBackground {
              }
 
              // 2. Generate Summary using Summarizer (Extensive Implementation)
-             // The initial "AI guidance (optional)" field (userContext.naturalInput) is threaded
-             // into the summary ONLY, via the same final-level refinement path used for regenerate
-             // feedback (Summarizer._refineSummaryWithFeedback). Category/tags below receive the
-             // (guidance-shaped) summary as context but NEVER the raw guidance string, per design.
+             // The initial "AI guidance (optional)" field (userContext.naturalInput) is threaded into
+             // the summary ONLY, via the SAME mechanism as regenerate feedback: generateSummary passes
+             // it as `feedback` into assemble(), which applies it exactly once at the final merge
+             // (Step 3 replay from the RS leaves). Category/tags below receive the (guidance-shaped)
+             // summary as context but NEVER the raw guidance string, per design.
              console.log('🧠 Generating extensive summary...');
              sendProgress('Generating smart summary...');
              const summaryResult = await this.summarizer.generateSummary(videoMetadata, {
@@ -767,16 +807,19 @@ export class YouTubeCollectionsBackground {
              console.log(`✅ Tags suggested: ${suggestedTagNames.join(', ')}`);
 
              const insights = {
-                summary: summary,
-                suggestedCategory: null, // ID is unknown, pass name to be handled by UI
-                suggestedCategoryName: suggestedCategoryName,
-                generatedTags: [], // IDs are unknown
-                suggestedTagNames: suggestedTagNames,
-                confidence: summaryResult.summaryConfidence || 0.8,
-                processingStatus: 'complete',
-                ollamaModel: this.summarizer.model,
-                metadata: summaryResult.metadata
-              };
+               summary: summary,
+               // 014: structured RS sections[] artifact (Level-2 embeddings). Replaces the lossy
+               // the faithful RS leaves through to entry.sections (embedding-independent).
+               sections: summaryResult.sections || null,
+               suggestedCategory: null, // ID is unknown, pass name to be handled by UI
+               suggestedCategoryName: suggestedCategoryName,
+               generatedTags: [], // IDs are unknown
+               suggestedTagNames: suggestedTagNames,
+               confidence: summaryResult.summaryConfidence || 0.8,
+               processingStatus: 'complete',
+               ollamaModel: this.summarizer.model,
+               metadata: summaryResult.metadata
+             };
 
               sendResponse({ 
                 success: true, 
@@ -843,9 +886,10 @@ export class YouTubeCollectionsBackground {
               sendResponse({ success: false, error: 'Generation failed: no AI model configured. Set a provider profile / endpoint first.' });
               break;
             }
-            // For summary, let Summarizer._callOllama resolve the model itself (matches the
-            // proven generate-preview-insights path). For category/tags we pass selectedModel
-            // to aiClient.generate, identical to the working preview path.
+            // For summary, set the resolved model on the Summarizer (matches the proven
+            // generate-preview-insights path) so the shared RS pipeline resolves it once.
+            // For category/tags we pass selectedModel to aiClient.generate, identical to the
+            // working preview path.
             this.summarizer.model = selectedModel;
 
             // Build a source object the shared core understands: transcript/chapters for summary,
@@ -854,8 +898,15 @@ export class YouTubeCollectionsBackground {
               ...videoMetadata,
               transcript: videoMetadata.transcript,
               chapters: videoMetadata.chapters,
+              // Mirror the preview RS leaves at top-level too, so _generateSingleField's primary
+              // route (which reads source.sections) catches them for an unsaved video. The preview
+              // stores leaves under aiInsights.sections; surface them here as well.
+              sections: videoMetadata.aiInsights?.sections || null,
               aiInsights: {
                 summary: videoMetadata.aiInsights?.summary || '',
+                // Thread the preview's RS leaves forward so pre-save regeneration can ground against
+                // the full extracted context (same as post-save reads from the saved entry).
+                sections: videoMetadata.aiInsights?.sections || null,
                 suggestedCategoryId: videoMetadata.aiInsights?.suggestedCategoryId || null,
                 suggestedCategory: videoMetadata.aiInsights?.suggestedCategory || null
               }
@@ -1352,14 +1403,28 @@ export class YouTubeCollectionsBackground {
           // Get transcript chunks if available
           const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(entry.videoEntryId);
           
-          // Chunk the summary into sections
-          console.log('🔪 Chunking summary into sections...');
-          const sections = await SemanticChunker.chunkSummary(
-            transformed.aiInsights.summary, 
-            entry.chapters || []
-          );
-          console.log(`✅ Generated ${sections.length} sections from summary`);
-          
+          // 014: persist the faithful RS leaves from generateSummary. generateSummary ALWAYS returns
+          // sections when it returns a summary (one per transcript chunk), so entry.sections is
+          // shape A here. The lossy SemanticChunker char-cut fallback is deleted — it only ever
+          // masked a save-path reference drop, never a genuine content gap.
+          if (!Array.isArray(transformed.aiInsights.sections) || transformed.aiInsights.sections.length === 0) {
+            console.error('[SAVE] no RS leaves on aiInsights — embeddings will have no sections (summary source dropped before save)');
+          }
+          const sections = transformed.aiInsights.sections || [];
+          console.log(`✅ Persisting ${sections.length} RS leaves (shape A) for regen`);
+
+          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings). Regeneration
+          // replays Step 3 from these leaves; it needs them even when embeddings are broken. The
+          // embedding block below attaches vectors to a copy for retrieval, but the base leaves must
+          // survive an embedding failure — otherwise post-save regen loses its source.
+          // NOTE: must go through update() (top-level entry.sections), NOT updateAIInsights() —
+          // updateAIInsights merges into aiInsights via a fixed field list that DROPS sections.
+          await this.videoRepo.update(entry.videoEntryId, { sections: sections.map((s) => ({
+            ...s,
+            embedding: undefined // store the raw leaf; vectors are added by the embedding step
+          })) });
+          console.log('✅ Raw RS leaves saved (regen source, embedding-independent)');
+
           // Generate multi-level embeddings
           console.log('🧠 Generating embeddings for all levels...');
           const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
@@ -1399,8 +1464,7 @@ export class YouTubeCollectionsBackground {
           console.error('Stack trace:', embeddingError.stack);
           console.error('Service state:', {
             embeddingService: !!this.embeddingService,
-            transcriptChunkRepo: !!this.transcriptChunkRepo,
-            semanticChunkerAvailable: typeof SemanticChunker !== 'undefined'
+            transcriptChunkRepo: !!this.transcriptChunkRepo
           });
           saveLogger.error('❌', 'Multi-level embedding generation failed', embeddingError.message);
           // Don't throw - video is already saved, embeddings are enhancement
@@ -1711,7 +1775,21 @@ export class YouTubeCollectionsBackground {
           summaryConfidence: summaryResult.summaryConfidence,
           generatedAt: new Date().toISOString(),
           model: this.summarizer.model,
-          modelInfo: availableModels.find(m => m.name === this.summarizer.model)
+          modelInfo: availableModels.find(m => m.name === this.summarizer.model),
+          // 014: persist the faithful RS leaves so post-save regen replays Step 3 from them
+          // (not the lossy SemanticChunker char-cut). Normalize to the shape assemble() reads
+          // (chapterTitle) while keeping the artifact fields (title/text) intact. generateSummary
+          // ALWAYS returns sections when it returns a summary, so this is never empty by content.
+          sections: Array.isArray(summaryResult.sections)
+            ? summaryResult.sections.map((s) => ({
+                chapterTitle: s.chapterTitle ?? s.title ?? null,
+                chapterIndex: s.chapterIndex ?? null,
+                title: s.title ?? s.chapterTitle ?? null,
+                text: s.text ?? '',
+                entities: s.entities ?? [],
+                keyPoints: s.keyPoints ?? []
+              }))
+            : []
         };
       } catch (summaryError) {
         const msg = `Summarization failed: ${summaryError.message}`;
@@ -1753,12 +1831,23 @@ export class YouTubeCollectionsBackground {
           // Get transcript chunks if available
           const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
           
-          // Chunk the summary into sections
-          const sections = await SemanticChunker.chunkSummary(
-            insights.summary,
-            videoEntry.chapters || []
-          );
-          
+          // 014: persist the faithful RS leaves from generateSummary (now threaded into insights at
+          // the summaryResult step). generateSummary ALWAYS returns sections with a summary, so
+          // insights.sections is shape A here. The lossy SemanticChunker char-cut fallback is
+          // deleted — it only ever masked a missing reference, never a genuine content gap.
+          if (!Array.isArray(insights.sections) || insights.sections.length === 0) {
+            console.error('[SAVE] no RS leaves on insights — embeddings will have no sections (summary source dropped before save)');
+          }
+          const sections = insights.sections || [];
+
+          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings) — same rationale
+          // as the save path: regen needs these leaves even if the embedding call below fails.
+          // Must go through update() (top-level entry.sections); updateAIInsights drops sections.
+          await this.videoRepo.update(videoEntry.videoEntryId, { sections: sections.map((s) => ({
+            ...s,
+            embedding: undefined
+          })) });
+
           // Generate multi-level embeddings
           const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
             summary: insights.summary,

@@ -1,0 +1,5 @@
+- **TOPIC:** OpenAI's strategy for utilizing Ultra Fast production GPUs and its impact on non-text creative workflows.
+- **KEY POINTS:**
+  - OpenAI restricts access to all available production GPUs for Ultra Fast, reserving the vast majority of capacity for customers while keeping a portion for internal recursive self-improvement.
+  - The speaker identifies non-text interactions as the most exciting use case unlocked by this speed, specifically highlighting shared canvas environments where users can generate and select images in real time.
+  - This rapid iteration allows engineers to create functional prototypes within minutes using voice or text commands, enabling immediate feedback on design trade-offs rather than lengthy planning phases.

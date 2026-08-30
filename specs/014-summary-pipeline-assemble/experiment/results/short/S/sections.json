@@ -1,0 +1,9 @@
+[
+  {
+    "chapterTitle": null,
+    "chapterIndex": null,
+    "repStart": 0,
+    "prose": "- The excerpt introduces Qwen 3.8 Flash Next, a new open-weight AI model that functions as a mixture of experts (MoE) rather than a dense model like the 27B variant.\n- Dr. Carola Zsolnai Feher from Two Minute Papers explains three specific innovations: Qwen Sparse Attention (QSA), gated residual connections, and ngram embedding for efficient context handling.\n- The speaker notes that while the original hardware was provided by Jensen, Brad, and Mark from Nvidia DGX Spark systems, community members have already optimized the model to run on modest devices.\n- These architectural improvements allow Qwen 3.8 Flash Next to outperform larger closed models like DeepSeek 4 Pro despite being released only a few days ago.\n- The video concludes by promoting Weights and Biases as a toolkit for developers to debug data flow using traces and measure progress with evaluations via wnb.me/papers.",
+    "parsed": null
+  }
+]

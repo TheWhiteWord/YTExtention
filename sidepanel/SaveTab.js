@@ -372,6 +372,11 @@ export class SaveTab {
       const previewInsights = this.videoData?.aiInsights || {};
       const aiInsights = {
         summary: data.summary || previewInsights.summary || '',
+        // 014: carry the RS leaves (faithful extraction artifact) through to the save so they are
+        // persisted to entry.sections and post-save regeneration can replay Step 3 from them. The
+        // preview pipeline sets this.videoData.aiInsights.sections; dropping it here is what made
+        // post-save regen fall back to the full transcript pipeline (leaves never persisted).
+        sections: previewInsights.sections || null,
         suggestedCategory: data.suggestedCategory || previewInsights.suggestedCategory || null,
         generatedTags: data.generatedTags || previewInsights.generatedTags || [],
         confidence: data.confidence || previewInsights.confidence || 0,

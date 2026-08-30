@@ -416,6 +416,65 @@ class DataModelsTestSuite {
 
     console.log('     ✅ All processing status transitions working');
 
+    // Test 9: category/tag references resolve to stored IDs, never raw names.
+    // The regen path (background._generateSingleField) supplies NAMES from
+    // parseCategoryResponse/parseTagsResponse; persisting one unresolved would leave a name
+    // in an ID field and the UI's findById() would return null.
+    const nameRegen = await repo.updateAIInsights(saved.videoEntryId, {
+      suggestedCategory: 'Machine Learning',
+      generatedTags: ['pytorch', 'cuda'],
+      processingStatus: 'complete'
+    });
+
+    const regenCategoryId = nameRegen.aiInsights.suggestedCategoryId;
+    if (regenCategoryId === 'Machine Learning') {
+      throw new Error('updateAIInsights persisted a category NAME in suggestedCategoryId');
+    }
+    const regenCategory = await repo.categoryRepo.findById(regenCategoryId);
+    if (!regenCategory) {
+      throw new Error(`suggestedCategoryId ${regenCategoryId} does not resolve to a stored category`);
+    }
+    if (regenCategory.name !== 'Machine Learning') {
+      throw new Error(`Resolved category name mismatch: ${regenCategory.name}`);
+    }
+
+    const regenTagIds = nameRegen.aiInsights.suggestedTagIds;
+    if (!Array.isArray(regenTagIds) || regenTagIds.length !== 2) {
+      throw new Error('Regenerated tags must persist as suggestedTagIds (2 entries)');
+    }
+    for (const tagId of regenTagIds) {
+      const tag = await repo.tagRepo.findById(tagId);
+      if (!tag) {
+        throw new Error(`suggestedTagIds contains unresolvable id: ${tagId}`);
+      }
+    }
+    if ('generatedTags' in nameRegen.aiInsights) {
+      throw new Error('generatedTags (input-layer name) must not persist beside suggestedTagIds');
+    }
+
+    console.log('     ✅ Names resolved to stored IDs; no stray generatedTags key');
+
+    // Test 10: passing an existing ID back in (edit round-trip) must REUSE it, not create
+    // a junk category named after the UUID.
+    const categoryCountBefore = (await repo.categoryRepo.getAll()).length;
+    const idRoundTrip = await repo.updateAIInsights(saved.videoEntryId, {
+      suggestedCategory: regenCategoryId,   // an ID this time, as the UI hands back
+      generatedTags: regenTagIds
+    });
+    const categoryCountAfter = (await repo.categoryRepo.getAll()).length;
+
+    if (idRoundTrip.aiInsights.suggestedCategoryId !== regenCategoryId) {
+      throw new Error('Round-tripping an existing category ID changed it');
+    }
+    if (categoryCountAfter !== categoryCountBefore) {
+      throw new Error(`Round-tripping an ID created ${categoryCountAfter - categoryCountBefore} junk category record(s)`);
+    }
+    if ((await repo.categoryRepo.getAll()).some(c => c.name === regenCategoryId)) {
+      throw new Error('A category was created NAMED after a UUID');
+    }
+
+    console.log('     ✅ ID round-trip reuses the record, creates no junk');
+
     // Cleanup
     await repo.delete(saved.videoEntryId);
 
@@ -423,6 +482,7 @@ class DataModelsTestSuite {
   }
 
   async testCollectionRepository() {
+    mockIDB.cleanup();
     const repo = new CollectionRepository();
     
     // Test instantiation and initialization
@@ -475,6 +535,7 @@ class DataModelsTestSuite {
   }
 
   async testUserQueryRepository() {
+    mockIDB.cleanup();
     const repo = new UserQueryRepository();
     
     // Test instantiation and initialization
@@ -519,6 +580,7 @@ class DataModelsTestSuite {
   }
 
   async testKnowledgeConnectionRepository() {
+    mockIDB.cleanup();
     const repo = new KnowledgeConnectionRepository();
     
     // Test instantiation and initialization

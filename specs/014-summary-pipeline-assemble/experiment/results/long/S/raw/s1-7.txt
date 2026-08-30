@@ -1,0 +1,8 @@
+- **TOPIC**: The vision for future human-AI interaction focusing on naturalness and multimodal communication.
+- **KEY POINTS**:
+    - Large language models succeed because they utilize natural language, a deeply human concept rooted in how people communicate and decipher nuance.
+    - Future technology aims to be a natural extension of human behavior that avoids misunderstandings caused by missing emotional tone or text context.
+    - Non-verbal cues such as facial expressions and hand gestures will become important inputs for AI through advanced vision capabilities.
+    - The future interface is envisioned as ambient, allowing users to interact naturally via voice commands while writing on physical surfaces like whiteboards.
+    - Voice interaction has grown rapidly following the release of new chat voice features, demonstrating that humans prefer paths of least resistance.
+    - Users will increasingly adopt more natural interaction methods because they offer a better and easier experience compared to traditional typing.

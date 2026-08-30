@@ -2,8 +2,15 @@
 
 **Task**: AI Services Refactoring Checkpoint  
 **Type**: Refactoring | **Priority**: MEDIUM | **Status**: ✅ COMPLETE  
-**Completed**: 2025-10-20  
+**Completed**: 2025-10-20  \
 **Time Spent**: 2h 30m
+
+> **Addendum (retirement):** As of spec 010 + the `014-summary-pipeline-assemble` work, the
+> `AICoordinator` and `AIModelSelector` services described below were **retired**. The live path is
+> `services/PipelineOrchestrator.js` (replaces AICoordinator/ChatService/ToolCallingAgent), and model
+> resolution moved to `resolveTaskModel(taskType)` reading the active `ProviderProfile`. Their source
+> files (`services/archive/AICoordinator.js`, `services/archive/AIModelSelector.js`) and tests were
+> deleted. The narrative below remains accurate as a historical record of the 2025-10-20 checkpoint.
 
 ---
 

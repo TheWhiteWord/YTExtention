@@ -1,0 +1,6 @@
+TOPIC: OpenAI's user-centric reset policy and its impact on community goodwill.
+*   OpenAI initially implemented usage limit resets as a goodwill gesture to compensate users when the product broke or performed suboptimally during early development.
+*   The company maintains the authority to manually reset limits whenever it feels appropriate, without requiring partnership with marketing or finance teams.
+*   This approach has built significant community goodwill by treating users like customers who can return items under Amazon's return policy.
+*   Resets are also used strategically to celebrate new feature launches and encourage exploration of tools like Ultra across the entire community.
+*   The physical reset button mentioned in the discussion is described as a very cool tangible representation of this commitment.

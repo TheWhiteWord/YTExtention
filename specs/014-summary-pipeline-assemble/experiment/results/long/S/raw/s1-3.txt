@@ -1,0 +1,6 @@
+- **Topic**: Evolution of AI coding agents beyond laptop constraints toward proactive, cloud-based systems.
+- The speaker predicts current coding agents like CodeX will appear primitive within two to three months due to upcoming model evolution.
+- Future harnesses must overcome the clunkiness of manual skill file management and broken sub-agent networks by deeply understanding user goals and team context.
+- Advanced models require access to resources beyond a single laptop, as devices are constrained by human typing speeds and application limits while models can handle hundreds of concurrent applications.
+- Ultrafast token speeds (10x to 14x faster than Fast) will shift the bottleneck from CPU processing to network tool call overhead, enabling highly efficient parallel workflows.
+- Current high context switching with 10 to 15 parallel agents causes significant cognitive load and long wait times, suggesting future systems may operate more effectively with only three or four concurrent agents.

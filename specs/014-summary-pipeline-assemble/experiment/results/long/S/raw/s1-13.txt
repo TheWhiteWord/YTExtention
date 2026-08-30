@@ -1,0 +1,8 @@
+- **TOPIC:** Practical use cases and performance characteristics of Ultra Fast mode in OpenAI's LLM infrastructure.
+- **KEY POINTS:**
+    - Ultra Fast is critical for high-stakes scenarios like incident response where every second counts during outages.
+    - Teams working on non-critical but personally cherished projects, such as maintaining a pet image on screen or prototyping new ideas, also frequently request this mode.
+    - Users with ADHD who thrive on constant context switching benefit significantly from Ultra Fast's ability to maintain flow without interruption.
+    - Conversely, users who prefer deep focus on two to three tasks find frequent context switching difficult and appreciate the speed for sustained concentration.
+    - The full 14x speedup is only achieved when generating large amounts of text; it drops to roughly 3x or 4x when the bottleneck involves many tool calls or network overhead.
+    - OpenAI reserves Ultra Fast capacity primarily for external customers, meaning employees cannot simply set their models to max thinking indefinitely even with unlimited tokens.
