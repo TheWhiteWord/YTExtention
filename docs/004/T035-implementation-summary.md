@@ -13,11 +13,14 @@ Created comprehensive integration tests for the complete AI processing workflow,
 
 ## Implementation Details
 
-### Test Suite Created
+### Test Suite (historical)
 
-**File**: `tests/integration/ai-processing.test.js` (950+ lines)
+**File (retired)**: `tests/integration/ai-processing.test.js` — deleted during the AICoordinator
+retirement. The sequential-pipeline coverage it provided is superseded by
+`services/PipelineOrchestrator.js` + the spec 014 assembly pipeline tests. This record describes the
+2025-10-20 integration-test task.
 
-**Test Coverage**: 12 comprehensive integration tests covering all aspects of AI processing workflow
+**Test Coverage (historical)**: 12 comprehensive integration tests covering all aspects of AI processing workflow
 
 ### Test Scenarios
 
@@ -478,6 +481,14 @@ $ node tests/run-all.js --integration
 - Task 030: AICoordinator.processVideo() ✅
 - Task 031: VideoEntryRepository.updateAIInsights() ✅
 - Task 032: VideoEntryRepository.regenerateAIInsights() ✅
+
+> **Addendum (retirement):** `AICoordinator` (`processVideo`/`processVideoEntry`) and the
+> `tests/integration/ai-processing.test.js` suite referenced above were retired under spec 010 /
+> `014-summary-pipeline-assemble`. The live AI pipeline is now `services/PipelineOrchestrator.js`;
+> model resolution is `resolveTaskModel(taskType)` against the active `ProviderProfile`. The
+> `AIProcessingWorkflowTestSuite` (12/12) is gone with its file. This summary remains as the
+> historical record of the 2025-10-20 task.
+
 - Task 033: Integrate AI Processing into Save Workflow ✅
 - Task 034: OllamaAvailabilityService ✅
 - **Task 035: Integration Test - AI Processing Workflow ✅**

@@ -3,7 +3,6 @@
 
 import { Summarizer } from '../../../services/Summarizer.js';
 import { ConnectionDiscoverySystem } from '../../../services/ConnectionDiscovery.js';
-import { AICoordinator } from '../../../services/archive/AICoordinator.js';
 import { EndpointHealthMonitor } from '../../../services/EndpointHealthMonitor.js';
 import { PromptTemplates } from '../../../services/PromptTemplates.js';
 
@@ -185,55 +184,6 @@ class AIServicesTestSuite {
     }
   }
 
-  async testAICoordinator() {
-    const coordinator = new AICoordinator();
-
-    // Test instantiation
-    if (!coordinator || !coordinator.services) {
-      throw new Error('AICoordinator failed to instantiate');
-    }
-
-    // Test service references
-    if (!coordinator.services.summarizer) {
-      throw new Error('DynamicSummarizer service not available');
-    }
-
-    if (!coordinator.services.connectionDiscovery) {
-      throw new Error('ConnectionDiscovery service not available');
-    }
-
-    // Test tier status
-    const tierStatus = await coordinator.getTierStatus();
-    
-    if (!tierStatus || typeof tierStatus.currentTier !== 'number') {
-      throw new Error('Invalid tier status response');
-    }
-
-    if (!Array.isArray(tierStatus.availableTiers)) {
-      throw new Error('Available tiers must be an array');
-    }
-
-    if (!tierStatus.aiStatus || typeof tierStatus.aiStatus.connected !== 'boolean') {
-      throw new Error('AI status missing or invalid');
-    }
-
-    console.log(`     📊 Current tier: ${tierStatus.currentTier}`);
-    console.log(`     📊 AI connected: ${tierStatus.aiStatus.connected}`);
-    console.log(`     📊 Available models: ${tierStatus.aiStatus.models?.length || 0}`);
-
-    // Test AI availability check
-    const isAvailable = await coordinator.isAIAvailable();
-    if (typeof isAvailable !== 'boolean') {
-      throw new Error('isAIAvailable must return boolean');
-    }
-
-    // Test processing ID generation
-    const processingId = coordinator.generateProcessingId();
-    if (!processingId || !processingId.startsWith('ai_')) {
-      throw new Error('Invalid processing ID format');
-    }
-  }
-
   async testAIPromptTemplates() {
     const templates = new PromptTemplates();
     
@@ -264,42 +214,6 @@ class AIServicesTestSuite {
     console.log(`     📊 Template version: ${version}`);
   }
 
-  async testIntegratedWorkflow() {
-    console.log('   🔗 Testing integrated AI workflow...');
-    
-    const coordinator = new AICoordinator();
-    const videoData = this.getTestVideoData();
-
-    try {
-      // Test limited AI insights generation
-      const insights = await coordinator.generateAllInsights(videoData, {
-        directions: ['technical'], // Just one direction for speed
-        maxTokens: 100
-      });
-
-      if (!insights || !insights.directionalSummaries) {
-        throw new Error('AI insights generation failed');
-      }
-
-      if (!insights.directionalSummaries.technical) {
-        throw new Error('Technical summary not generated');
-      }
-
-      if (typeof insights.confidence !== 'number') {
-        throw new Error('Confidence score missing or invalid');
-      }
-
-      console.log(`     📊 Generated insight with ${Math.round(insights.confidence * 100)}% confidence`);
-
-    } catch (error) {
-      if (error.message.includes('unavailable') || error.message.includes('fetch')) {
-        console.log(`     ⚠️  Skipping integrated workflow test (Ollama not available): ${error.message}`);
-      } else {
-        throw error;
-      }
-    }
-  }
-
   async runAllTests() {
     console.log('\n🧪 AI Services Test Suite');
     console.log('='.repeat(50));
@@ -307,9 +221,7 @@ class AIServicesTestSuite {
     await this.runTest('EndpointHealthMonitor Service', () => this.testEndpointMonitor());
     await this.runTest('Summarizer Service', () => this.testDynamicSummarizer());
     await this.runTest('ConnectionDiscovery Service', () => this.testConnectionDiscovery());
-    await this.runTest('AICoordinator Service', () => this.testAICoordinator());
     await this.runTest('PromptTemplates Service', () => this.testAIPromptTemplates());
-    await this.runTest('Integrated AI Workflow', () => this.testIntegratedWorkflow());
 
     return this.getSummary();
   }
