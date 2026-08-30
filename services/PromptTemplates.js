@@ -158,13 +158,6 @@ Tags:`;
     const summary = context.summary || '';
     const category = context.category || '';
     
-    // Parse feedback intent
-    let intentGuidance = '';
-    const validation = this.validateFeedback(feedback);
-    if (validation.valid && validation.intent) {
-      intentGuidance = this._generateIntentGuidance(validation.intent);
-    }
-    
     let prompt = `You are an expert content analyst. The user has requested regeneration of the "${fieldName}" field with specific feedback.
 
 **Title**: ${videoData.title}
@@ -189,13 +182,6 @@ ${typeof currentValue === 'object' ? JSON.stringify(currentValue, null, 2) : cur
 
 ## User Feedback
 ${feedback}`;
-
-    if (intentGuidance) {
-      prompt += `
-
-## Interpretation
-${intentGuidance}`;
-    }
 
     prompt += `
 
@@ -470,90 +456,11 @@ Classification:`;
 
     return {
       valid: true,
-      feedback: trimmed,
-      intent: this.extractFeedbackIntent(trimmed)
+      feedback: trimmed
     };
   }
 
   /**
-   * Extract intent from natural language feedback
-   * Parses feedback to identify user's intent (expand, shorten, refocus, etc.)
-   */
-  extractFeedbackIntent(feedback) {
-    if (!feedback || typeof feedback !== 'string') {
-      return { type: 'unknown', details: null };
-    }
-
-    const lower = feedback.toLowerCase().trim();
-    const scores = {};
-    
-    const patterns = {
-      incorrect: ['wrong', 'incorrect', 'mistake', 'error', 'fix it', 'not about'],
-      missing: ['missing', 'forgot', 'omitted', "didn't mention"],
-      shorten: ['shorter', 'brief', 'concise', 'summarize', 'reduce', 'less', 'too long'],
-      technical: ['technical', 'code', 'implementation', 'programming', 'developer', 'engineering'],
-      simplify: ['simpl', 'easier', 'beginner', 'basic', 'layman', 'explain like', 'eli5'],
-      business: ['business', 'roi', 'value', 'strategic', 'market', 'revenue', 'cost'],
-      academic: ['academic', 'research', 'scholarly', 'evidence', 'study', 'paper'],
-      refocus: ['focus on', 'focus more', 'emphasize', 'highlight', 'prioritize', 'concentrate on'],
-      tone: ['tone', 'style', 'voice', 'formal', 'casual', 'professional'],
-      restructure: ['reorganize', 'restructure', 'reorder', 'different structure'],
-      expand: ['more', 'expand', 'elaborate', 'detail', 'deeper', 'longer', 'comprehensive'],
-      add: ['add', 'include']
-    };
-
-    // Score each intent type
-    for (const [intentType, keywords] of Object.entries(patterns)) {
-      let score = 0;
-      for (const keyword of keywords) {
-        if (lower.includes(keyword)) {
-          score += keyword.length;
-        }
-      }
-      if (score > 0) {
-        scores[intentType] = score;
-      }
-    }
-
-    // Disambiguate "add" based on context
-    if (scores.add) {
-      if (scores.missing) {
-        scores.missing += scores.add / 2;
-      } else if (scores.expand) {
-        scores.expand += scores.add / 2;
-      } else if (scores.technical) {
-        scores.technical += scores.add / 2;
-      } else {
-        delete scores.add;
-      }
-    }
-
-    // Find highest scoring intent
-    let bestIntent = 'refine';
-    let bestScore = 0;
-    
-    for (const [intentType, score] of Object.entries(scores)) {
-      if (intentType !== 'add' && score > bestScore) {
-        bestScore = score;
-        bestIntent = intentType;
-      }
-    }
-
-    if (bestScore === 0) {
-      return {
-        type: 'refine',
-        details: feedback,
-        confidence: 0.5
-      };
-    }
-
-    return {
-      type: bestIntent,
-      details: this._extractIntentDetails(feedback, bestIntent),
-      confidence: Math.min(0.95, 0.6 + (bestScore / 50))
-    };
-  }
-
   /**
    * Get helpful feedback examples for users
    */
@@ -633,28 +540,6 @@ Classification:`;
     return feedback;
   }
 
-  /**
-   * Generate intent-based guidance for AI
-   * @private
-   */
-  _generateIntentGuidance(intent) {
-    const guidance = {
-      expand: 'User wants MORE detail. Increase length by 50-100%, add specific examples, elaborate on concepts.',
-      shorten: 'User wants LESS detail. Reduce length by 30-50%, keep only essential information, remove tangents.',
-      technical: 'User wants TECHNICAL focus. Add technical terms, mention tools/frameworks, include implementation details.',
-      simplify: 'User wants SIMPLER language. Remove jargon, explain concepts clearly, assume beginner audience.',
-      business: 'User wants BUSINESS focus. Emphasize value, ROI, strategic implications, market relevance.',
-      academic: 'User wants ACADEMIC focus. Add research context, cite methodologies, emphasize evidence quality.',
-      refocus: 'User wants DIFFERENT focus. Shift emphasis to topics mentioned in feedback.',
-      missing: 'User identifies MISSING content. Add the mentioned elements explicitly.',
-      incorrect: 'User identifies ERRORS. Fix the specific issues mentioned while keeping rest intact.',
-      tone: 'User wants different TONE/STYLE. Adjust formality, voice, or presentation style.',
-      restructure: 'User wants different STRUCTURE. Reorganize information with different flow/order.',
-      refine: 'User wants GENERAL refinement. Improve quality while addressing specific points in feedback.'
-    };
-
-    return guidance[intent.type] || 'Address the user\'s specific concerns in the feedback.';
-  }
 }
 
 export { PromptTemplates };
