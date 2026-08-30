@@ -13,7 +13,6 @@ import { SaveDataValidator } from './lib/SaveDataValidator.js';
 import { PreviewDataTransformer } from './lib/PreviewDataTransformer.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
 import { EmbeddingStore } from './services/EmbeddingStore.js';
-import { SemanticChunker } from './services/SemanticChunker.js';
 import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js';
 import PipelineOrchestrator from './services/PipelineOrchestrator.js';
 import { Summarizer } from './services/Summarizer.js';
@@ -130,7 +129,6 @@ export class YouTubeCollectionsBackground {
     this.tagRepo = null;
     this.transcriptChunkRepo = null;
     this.embeddingService = null;
-    // Note: SemanticChunker uses only static methods, no instance needed
     this.messaging = null;
     this.aiCoordinator = null;
     this.aiStatusManager = new AIStatusManager({
@@ -373,7 +371,6 @@ export class YouTubeCollectionsBackground {
       
       // Initialize Phase 008 services for multi-level embeddings
       this.embeddingService = EmbeddingService;
-      // Note: SemanticChunker uses only static methods, no instance needed
       
       // Initialize Pipeline Orchestrator (Phase 9)
       this.studyRepo = new StudyRepository();
@@ -810,7 +807,7 @@ export class YouTubeCollectionsBackground {
              const insights = {
                summary: summary,
                // 014: structured RS sections[] artifact (Level-2 embeddings). Replaces the lossy
-               // SemanticChunker.chunkSummary char-cut downstream at the embedding step.
+               // the faithful RS leaves through to entry.sections (embedding-independent).
                sections: summaryResult.sections || null,
                suggestedCategory: null, // ID is unknown, pass name to be handled by UI
                suggestedCategoryName: suggestedCategoryName,
@@ -1400,12 +1397,15 @@ export class YouTubeCollectionsBackground {
           // Get transcript chunks if available
           const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(entry.videoEntryId);
           
-          // 014: prefer the faithful RS sections[] artifact from generateSummary; fall back to the
-          // lossy char-cut only if a summary path produced no structured sections.
-          const sections = (transformed.aiInsights?.sections && transformed.aiInsights.sections.length)
-            ? transformed.aiInsights.sections
-            : await SemanticChunker.chunkSummary(transformed.aiInsights.summary, entry.chapters || []);
-          console.log(`✅ Generated ${sections.length} sections from summary`);
+          // 014: persist the faithful RS leaves from generateSummary. generateSummary ALWAYS returns
+          // sections when it returns a summary (one per transcript chunk), so entry.sections is
+          // shape A here. The lossy SemanticChunker char-cut fallback is deleted — it only ever
+          // masked a save-path reference drop, never a genuine content gap.
+          if (!Array.isArray(transformed.aiInsights.sections) || transformed.aiInsights.sections.length === 0) {
+            console.error('[SAVE] no RS leaves on aiInsights — embeddings will have no sections (summary source dropped before save)');
+          }
+          const sections = transformed.aiInsights.sections || [];
+          console.log(`✅ Persisting ${sections.length} RS leaves (shape A) for regen`);
 
           // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings). Regeneration
           // replays Step 3 from these leaves; it needs them even when embeddings are broken. The
@@ -1458,8 +1458,7 @@ export class YouTubeCollectionsBackground {
           console.error('Stack trace:', embeddingError.stack);
           console.error('Service state:', {
             embeddingService: !!this.embeddingService,
-            transcriptChunkRepo: !!this.transcriptChunkRepo,
-            semanticChunkerAvailable: typeof SemanticChunker !== 'undefined'
+            transcriptChunkRepo: !!this.transcriptChunkRepo
           });
           saveLogger.error('❌', 'Multi-level embedding generation failed', embeddingError.message);
           // Don't throw - video is already saved, embeddings are enhancement
@@ -1770,7 +1769,21 @@ export class YouTubeCollectionsBackground {
           summaryConfidence: summaryResult.summaryConfidence,
           generatedAt: new Date().toISOString(),
           model: this.summarizer.model,
-          modelInfo: availableModels.find(m => m.name === this.summarizer.model)
+          modelInfo: availableModels.find(m => m.name === this.summarizer.model),
+          // 014: persist the faithful RS leaves so post-save regen replays Step 3 from them
+          // (not the lossy SemanticChunker char-cut). Normalize to the shape assemble() reads
+          // (chapterTitle) while keeping the artifact fields (title/text) intact. generateSummary
+          // ALWAYS returns sections when it returns a summary, so this is never empty by content.
+          sections: Array.isArray(summaryResult.sections)
+            ? summaryResult.sections.map((s) => ({
+                chapterTitle: s.chapterTitle ?? s.title ?? null,
+                chapterIndex: s.chapterIndex ?? null,
+                title: s.title ?? s.chapterTitle ?? null,
+                text: s.text ?? '',
+                entities: s.entities ?? [],
+                keyPoints: s.keyPoints ?? []
+              }))
+            : []
         };
       } catch (summaryError) {
         const msg = `Summarization failed: ${summaryError.message}`;
@@ -1812,11 +1825,14 @@ export class YouTubeCollectionsBackground {
           // Get transcript chunks if available
           const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
           
-          // 014: prefer the faithful RS sections[] artifact from generateSummary; fall back to the
-          // lossy char-cut only if a summary path produced no structured sections.
-          const sections = (insights.sections && insights.sections.length)
-            ? insights.sections
-            : await SemanticChunker.chunkSummary(insights.summary, videoEntry.chapters || []);
+          // 014: persist the faithful RS leaves from generateSummary (now threaded into insights at
+          // the summaryResult step). generateSummary ALWAYS returns sections with a summary, so
+          // insights.sections is shape A here. The lossy SemanticChunker char-cut fallback is
+          // deleted — it only ever masked a missing reference, never a genuine content gap.
+          if (!Array.isArray(insights.sections) || insights.sections.length === 0) {
+            console.error('[SAVE] no RS leaves on insights — embeddings will have no sections (summary source dropped before save)');
+          }
+          const sections = insights.sections || [];
 
           // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings) — same rationale
           // as the save path: regen needs these leaves even if the embedding call below fails.

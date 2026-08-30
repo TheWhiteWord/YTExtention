@@ -156,8 +156,8 @@ export function sectionToText(parsed) {
 const ASSEMBLE_BUDGET = 8000; // if combined sections exceed this, recursive map-reduce
 
 // Resolve a section's display label from whichever title field the source happens to carry
-// (RS artifact: chapterTitle|title; SemanticChunker fallback: sectionTitle). Keeps regen tolerant
-// of both the faithful RS-leaf shape and the legacy char-cut shape persisted to entry.sections.
+// (RS artifact: chapterTitle|title; legacy persisted shape: sectionTitle). Keeps regen tolerant
+// of both the faithful RS-leaf shape and older entries that were saved with the sectionTitle shape.
 function sectionLabel(s, i) {
   const title = s.chapterTitle ?? s.title ?? s.sectionTitle ?? null;
   if (title && s.chapterIndex != null) return `Chapter ${s.chapterIndex + 1}: ${title}`;
@@ -248,7 +248,7 @@ export async function assemble(sections, chapters, opts = {}) {
       totPt += r?.promptTokens || 0;
       totCt += r?.completionTokens || 0;
       if (r?.finish === 'length') truncated = true;
-      // Carry the block's chapter label forward (tolerant of chapterTitle|title|sectionTitle).
+      // Carry the block's chapter label forward (tolerant of chapterTitle|title|sectionTitle legacy shape).
       const head = g[0];
       const label = head.chapterTitle ?? head.title ?? head.sectionTitle ?? null;
       merged.push({
