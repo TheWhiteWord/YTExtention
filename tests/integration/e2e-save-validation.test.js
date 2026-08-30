@@ -218,18 +218,19 @@ class E2ESaveValidationTestSuite {
     const transformedData = this.transformer.transform(previewData);
     const savedEntry = await this.videoRepo.create(transformedData);
 
-    // Verify offline structure
+    // Verify offline structure (PERSISTED names: create() stores suggestedCategoryId /
+    // suggestedTagIds, never the input-layer suggestedCategory / generatedTags)
     if (savedEntry.aiInsights.processingStatus !== 'offline') {
       throw new Error('processingStatus should be "offline"');
     }
     if (savedEntry.aiInsights.summary !== null) {
       throw new Error('summary should be null in offline mode');
     }
-    if (savedEntry.aiInsights.suggestedCategory !== null) {
-      throw new Error('suggestedCategory should be null in offline mode');
+    if (savedEntry.aiInsights.suggestedCategoryId !== null) {
+      throw new Error('suggestedCategoryId should be null in offline mode');
     }
-    if (savedEntry.aiInsights.generatedTags.length > 0) {
-      throw new Error('generatedTags should be empty in offline mode');
+    if (savedEntry.aiInsights.suggestedTagIds.length > 0) {
+      throw new Error('suggestedTagIds should be empty in offline mode');
     }
 
     // Verify user tags still saved
@@ -497,11 +498,14 @@ class E2ESaveValidationTestSuite {
       throw new Error('durationSeconds must be number');
     }
 
-    // Verify aiInsights structure
+    // Verify aiInsights structure.
+    // NOTE: these are the PERSISTED names. `suggestedCategory` / `generatedTags` are
+    // INPUT-layer names (repository-input.schema.json: "Category NAME (repository converts
+    // to ID)"); create() stores only the ID-shaped `suggestedCategoryId` / `suggestedTagIds`.
     const aiRequiredFields = [
       'summary',
-      'suggestedCategory',
-      'generatedTags',
+      'suggestedCategoryId',
+      'suggestedTagIds',
       'directionalSummaries',
       'confidence',
       'processingStatus',

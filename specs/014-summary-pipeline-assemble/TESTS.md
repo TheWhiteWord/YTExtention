@@ -9,11 +9,12 @@ change** before they can be resolved.
 
 ## Status snapshot
 
-- Total: **409 tests**, **31 failures (92% pass)** — down from 42 failures (90%) at the start.
-- Suites fully green after this work: **Data Models, AI Client, EndpointHealthMonitor,
-  PreviewModal, Save Video (contract), Category/Tag (contract)**.
-- Remaining red suites: AI Services (4/6), AI Prompt Templates (27/47), Integration (2/6),
-  E2E Save Validation (1/5).
+- Current full run (verified 2026-08-30, `npm run test`): **381 tests, 2 failures (99% pass)**.
+- Remaining red suites: **E2E Save Validation (4/5)** — the one failure is C3;
+  **Save Video Workflow (contract) (40/41)** — "PreviewData Offline Mode: Expected object or null,
+  got null", pre-existing and unrelated to C1/C2 (the `52b1f65` schema `nullable: true` fix below did
+  not clear it, so the validator is not honouring `nullable`).
+- Earlier snapshot for reference: 409 tests / 31 failures (92%) when this document was opened.
 
 ## Already fixed & committed (not architectural)
 
@@ -112,12 +113,47 @@ that the v3 schema (`specs/003-update-the-video/contracts/save-video.schema.json
   they now fail on C2 (`suggestedCategory`), proving C1 is closed. E2E suite remains 1/5 (the 4 residual
   failures are C2 + C3).
 
-**C2. `suggestedCategory` should be null in offline mode (Test 2)**
-- Offline save sends `aiInsights: null`. The test expects `savedEntry.aiInsights.suggestedCategory
-  === null` (line 242) but the product sets it to a non-null value.
-- **Decision:** Is `suggestedCategory: null` the correct offline contract (then fix the
-  save/offline path to null it), or should the test accept the current non-null value? Needs
-  product-intent call on offline `aiInsights` shape.
+**C2. `suggestedCategory` should be null in offline mode (Test 2)** — ✅ RESOLVED 2026-08-30
+- **The original premise was wrong.** It stated "the product sets it to a non-null value". Verified by
+  probing the real `PreviewDataTransformer.transform()` → `VideoEntryRepository.create()` path: the
+  product never writes a `suggestedCategory` key at all. Persisted `aiInsights` keys are `summary,
+  summaryConfidence, summarySources, summaryGeneratedAt, chapterSummaries, suggestedCategoryId,
+  suggestedTagIds, directionalSummaries, confidence, processingStatus, lastProcessed, ollamaModel,
+  promptVersion, errorMessage`. So `savedEntry.aiInsights.suggestedCategory` was `undefined`, and
+  `undefined !== null` threw.
+- **`suggestedCategory: null` IS the correct offline contract, and the product already honours it** —
+  stored under the persisted name as `suggestedCategoryId: null` (`create()` line 254 initialises it
+  null; the `if (input.aiInsights?.suggestedCategory)` guard at line 255 never fires when offline).
+  Offline entries also correctly carry `summary: null`, `suggestedTagIds: []`, `processingStatus:
+  'offline'`.
+- This is deliberate, not an implementation mistake: `suggestedCategory`/`generatedTags` are
+  **input-layer** names (`specs/004-fix-entry-saving/contracts/repository-input.schema.json`:
+  "Category NAME (repository converts to ID)"), while the stored entity is ID-only by design
+  (`docs/004/T052-category-tag-id-name-flow.md` Stage 6: "Database Storage … IDs ONLY"). Adding
+  `suggestedCategory` to the saved entity would re-introduce a field alias, which
+  `docs/FIELD-NAME-STANDARDIZATION.md` forbids ("NEVER create field name aliases again").
+- **Resolution (option A, same precedent as C1):** test-only fix, no product change. In
+  `tests/integration/e2e-save-validation.test.js`: Test 2 now asserts the persisted names
+  (`suggestedCategoryId === null`, `suggestedTagIds.length === 0`), and the shared
+  `assertV3SchemaCompliance` `aiRequiredFields` list swaps `suggestedCategory`/`generatedTags` for
+  `suggestedCategoryId`/`suggestedTagIds` (that list is why Tests 1 & 5 also failed).
+- Verified: E2E suite 1/5 → **4/5** (Tests 1, 2, 3, 5 green). Full `npm run test`: 379/381. The single
+  residual E2E failure is C3, untouched. One unrelated pre-existing failure remains in Save Video
+  Workflow Contract Tests ("PreviewData Offline Mode: Expected object or null, got null") — confirmed
+  present with this change stashed (baseline run on f222858), so it is not caused by C2. Not yet
+  triaged; it is a separate `SaveDataValidator`/contract-shape item.
+
+**Product defects found while diagnosing C2/C3 (not part of either fix, not yet filed):**
+- `VideoEntryRepository.js:636` — `updateAIInsights()` persists regenerated tags under
+  `generatedTags`, but `create()` persists `suggestedTagIds`. The regen path writes a key no reader
+  uses.
+- `VideoEntryRepository.js:635` and `:575` — both assign `partial.suggestedCategory` /
+  `updates.aiInsights.suggestedCategory` **directly** into `suggestedCategoryId` with no name→ID
+  conversion, while `background.js:278` supplies a category **name** from `parseCategoryResponse()`.
+  A regenerated category can therefore land a raw name in an ID field.
+- `lib/SaveDataValidator.js:344-350` — the post-save "category must be ID (UUID) not name" guard reads
+  `entry.aiInsights.suggestedCategory`, which is always `undefined` on a saved entry. Dead guard: it
+  can never fire.
 
 **C3. Category not created (Test 4: "Save with new category/tags")**
 - When `aiInsights.suggestedCategory` is a **name** (e.g. a new category), the E2E save flow does
