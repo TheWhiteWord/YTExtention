@@ -106,12 +106,14 @@ class SaveVideoContractTestSuite {
 
     // Type validation (handle both single type and array of types)
     if (fieldSchema.type) {
-      // A null value is only valid if the schema explicitly allows it.
-      if (value === null) {
-        if (fieldSchema.nullable) return;
-        throw new Error(`${fieldPath}: Expected ${Array.isArray(fieldSchema.type) ? fieldSchema.type.join(' or ') : fieldSchema.type}, got null`);
-      }
       const expectedTypes = Array.isArray(fieldSchema.type) ? fieldSchema.type : [fieldSchema.type];
+
+      // A null value is only valid if the schema allows it — either via `nullable: true`
+      // or by listing "null" in `type` (JSON Schema's own idiom, e.g. ["object", "null"]).
+      if (value === null) {
+        if (fieldSchema.nullable || expectedTypes.includes('null')) return;
+        throw new Error(`${fieldPath}: Expected ${expectedTypes.join(' or ')}, got null`);
+      }
       const actualType = Array.isArray(value) ? 'array' : typeof value;
 
       // Check if actual type matches any of the expected types

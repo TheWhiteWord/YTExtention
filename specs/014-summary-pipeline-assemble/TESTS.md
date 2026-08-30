@@ -9,11 +9,9 @@ change** before they can be resolved.
 
 ## Status snapshot
 
-- Current full run (verified 2026-08-30, `npm run test`): **381 tests, 1 failure (100% rounded)**.
-- Remaining red suite: **Save Video Workflow (contract) (40/41)** — "PreviewData Offline Mode:
-  Expected object or null, got null", pre-existing and unrelated to C1/C2/C3 (the `52b1f65` schema
-  `nullable: true` fix below did not clear it, so the validator is not honouring `nullable`).
-- **E2E Save Validation: 5/5** — C1, C2, C3 all closed.
+- Current full run (verified 2026-08-30, `npm run test`): **381 tests, 0 failures — suite fully green**.
+- All 20 suites at 100%, including **E2E Save Validation 5/5** (C1, C2, C3 closed) and **Save Video
+  Workflow (contract) 41/41** (D closed).
 - Earlier snapshot for reference: 409 tests / 31 failures (92%) when this document was opened.
 
 ## Already fixed & committed (not architectural)
@@ -140,8 +138,8 @@ additionally filed on **false premises** (see each) — the product behaviour wa
 - Verified: E2E suite 1/5 → **4/5** (Tests 1, 2, 3, 5 green). Full `npm run test`: 379/381. The single
   residual E2E failure is C3, untouched. One unrelated pre-existing failure remains in Save Video
   Workflow Contract Tests ("PreviewData Offline Mode: Expected object or null, got null") — confirmed
-  present with this change stashed (baseline run on f222858), so it is not caused by C2. Not yet
-  triaged; it is a separate `SaveDataValidator`/contract-shape item.
+  present with this change stashed (baseline run on f222858), so it is not caused by C2. Triaged and
+  fixed separately as D below.
 
 **Product defects found while diagnosing C2/C3 (not part of either fix, not yet filed):**
 - `VideoEntryRepository.js:636` — `updateAIInsights()` persists regenerated tags under
@@ -185,7 +183,26 @@ additionally filed on **false premises** (see each) — the product behaviour wa
   ("suggestedCategoryId not set on saved entry", "Category not created"). Before this fix that same
   product bug passed silently — proof the checks now bite. Repository restored after the mutation.
 - Result: E2E Save Validation **5/5**. Full `npm run test`: **381 tests, 380 passed**. The single
-  remaining failure is the pre-existing, unrelated "PreviewData Offline Mode" contract item.
+  remaining failure was the unrelated "PreviewData Offline Mode" contract item — now closed as D.
+
+### D. Save Video Workflow contract — "PreviewData Offline Mode" — ✅ RESOLVED 2026-08-30
+
+- Symptom: `PreviewData.aiInsights: Expected object or null, got null` — the validator rejected a
+  legitimate offline payload (`aiInsights: null`) while *naming null as acceptable* in its own error.
+- **Verified root cause:** the schema was never wrong. `specs/004-fix-entry-saving/contracts/
+  preview-data.schema.json` already declares `aiInsights` as `"type": ["object", "null"]` — JSON
+  Schema's own idiom. The in-test validator's null guard (`tests/contract/save-video.test.js:110`)
+  consulted **only** `fieldSchema.nullable`, so a `null` listed in the `type` array still threw.
+- This also explains why the earlier `52b1f65` fix never cleared it: that commit added
+  `nullable: true` to `save-video.schema.json`, but this suite validates `PreviewData` against
+  `preview-data.schema.json` (imported at line 14) — the flag was added to a file this path never reads.
+- **Resolution (test-only, one line):** the guard now accepts a null when the schema allows it via
+  **either** `nullable: true` **or** `"null"` in `type`. Hoisting `expectedTypes` above the guard also
+  removed a duplicated `Array.isArray(...) ? ... : ...` ternary.
+- **Verified the guard was relaxed, not broken** — direct probe of `validateFieldType`:
+  `type:"string"` + null → still throws; `type:"array"` + null → still throws;
+  `["object","null"]` + null → passes; `nullable:true` + null → passes.
+- Result: Save Video Workflow Contract **40/41 → 41/41**; full suite **381/381, 0 failures**.
 
 ---
 
