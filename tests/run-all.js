@@ -43,6 +43,7 @@ const SUITES = [
   { file: 'tests/unit/services/ai-services.test.js', export: 'AIServicesTestSuite', group: 'unit', name: 'AI Services Tests' },
   { file: 'tests/unit/services/provider-profile.test.js', export: 'ProviderProfileTestSuite', group: 'unit', name: 'Provider Profile Tests (010 P1)' },
   { file: 'tests/unit/services/ai-client.test.js', export: 'AIClientTestSuite', group: 'unit', name: 'AI Client Tests (010 P2)' },
+  { file: 'tests/unit/services/embedding-service.test.js', export: 'EmbeddingServiceTestSuite', group: 'unit', name: 'Embedding Service Tests (015)' },
   { file: 'tests/unit/services/ai-prompt-templates.test.js', export: 'AIPromptTemplatesTestSuite', group: 'unit', name: 'AI Prompt Templates Tests' },
   { file: 'tests/unit/services/ai-endpoint-monitor.test.js', export: 'AIEndpointMonitorTestSuite', group: 'unit', name: 'AI Endpoint Monitor Tests' },
   { file: 'tests/unit/models/data-models.test.js', export: 'DataModelsTestSuite', group: 'unit', name: 'Data Models Tests' },

@@ -11,27 +11,35 @@
 import { aiClient } from './AIClient.js';
 import { getActiveProfile } from './ProviderProfile.js';
 
-// Resolve the embeddings model from the active provider profile (spec 010).
-// No hardcoded default — the endpoint is provider-agnostic, so we cannot guess
-// a valid embedding model id. If the user has not configured one, fail loud
-// rather than silently send a model name that may not exist on their endpoint.
+// Resolve the embeddings model from the active provider profile (spec 010/015).
+// Two valid configurations, both supported by the Settings UI and by
+// aiClient.embeddings (which omits `model` when falsy):
+//   - empty embedModel → return '' so the ENDPOINT supplies its default
+//     embedding model (auto-detect; works for cloud/dedicated-embedding
+//     endpoints and local stacks without a named default).
+//   - named embedModel  → return that id.
+// The ONLY loud failure is "no endpoint configured" (baseUrl unset) — a genuine
+// misconfiguration, not a missing-model name.
 async function resolveEmbedModel() {
   const profile = await getActiveProfile();
-  if (!profile.embedModel) {
+  if (!profile.baseUrl) {
     throw new Error(
-      'No embeddings model configured. Open Settings → AI Endpoint and set the Embeddings Model, then save.'
+      'No AI endpoint configured. Open Settings → AI Endpoint and set the base URL, then save.'
     );
   }
-  return profile.embedModel;
+  return profile.embedModel || '';
 }
 const MAX_TEXT_LENGTH = 8000;
-const EMBEDDING_DIMENSIONS = 768;
 
 // Universal AI client handles API calls for all providers (spec 010)
 
 export class EmbeddingService {
   static cache = new Map();
   static maxCacheSize = 100;
+  // Actual embedding dimension, recorded on first successful call. Providers
+  // return 768 / 1536 / 3072 / ... so we accept whatever the endpoint serves
+  // (the auto-detect path can return any of them) instead of a hardcoded gate.
+  static _resolvedDimensions = null;
 
   /**
    * Generate a simple hash for text to use as cache key
@@ -75,6 +83,11 @@ export class EmbeddingService {
       text = text.slice(0, MAX_TEXT_LENGTH);
     }
     
+    // Resolve the embed model BEFORE the generation try/catch so a
+    // configuration error (no endpoint) surfaces loud instead of being
+    // swallowed and returned as a silent null.
+    const model = await resolveEmbedModel();
+
     // Check cache
     const cacheKey = this._hashText(text);
     if (this.cache.has(cacheKey)) {
@@ -86,18 +99,20 @@ export class EmbeddingService {
     }
     
     try {
-      // aiClient.embeddings() handles the API call (OpenAI format)
-      const data = await aiClient.embeddings(await resolveEmbedModel(), text);
+      // aiClient.embeddings() handles the API call (OpenAI format); an empty
+      // model string is omitted by aiClient so the endpoint uses its default.
+      const data = await aiClient.embeddings(model, text);
       
-      // Validate response
-      if (!data.embedding || !Array.isArray(data.embedding)) {
-        throw new Error('Invalid embedding response from Ollama');
+      // Validate response — accept ANY real vector length (providers differ).
+      if (!data.embedding || !Array.isArray(data.embedding) || data.embedding.length === 0) {
+        throw new Error('Invalid embedding response from endpoint');
       }
       
       const embeddingArray = data.embedding;
       
-      if (embeddingArray.length !== EMBEDDING_DIMENSIONS) {
-        throw new Error(`Invalid embedding dimensions: expected ${EMBEDDING_DIMENSIONS}, got ${embeddingArray.length}`);
+      // Record the actual dimension once; do not reject other lengths.
+      if (this._resolvedDimensions === null) {
+        this._resolvedDimensions = embeddingArray.length;
       }
       
       // Convert to Float32Array
@@ -303,7 +318,12 @@ export class EmbeddingService {
     const hasTranscriptChunks = Array.isArray(videoData.transcriptChunks) && videoData.transcriptChunks.length > 0;
     
     const startTime = Date.now();
-    
+
+    // Log the effective embed model once for the whole run so mis-detection is
+    // diagnosable (spec 015): empty embedModel → endpoint default.
+    const profile = await getActiveProfile();
+    console.log(`🔢 Embedding: using embed model ${profile.embedModel || '<endpoint-default>'}`);
+
     try {
       // Level 1: Summary embedding
       console.log('🔢 Level 1: Generating summary embedding...');
@@ -398,8 +418,10 @@ export class EmbeddingService {
       throw new Error('Embedding must be array or Float32Array');
     }
     
-    if (embedding.length !== EMBEDDING_DIMENSIONS) {
-      throw new Error(`Embedding must have ${EMBEDDING_DIMENSIONS} dimensions, got ${embedding.length}`);
+    // Warn (do not throw) on a dimension change — mixing vectors from
+    // different models is a consistency concern handled elsewhere (spec 015).
+    if (this._resolvedDimensions && embedding.length !== this._resolvedDimensions) {
+      console.warn(`🔢 Embedding: dimension mismatch — expected ${this._resolvedDimensions}, got ${embedding.length}`);
     }
     
     // Compute magnitude
