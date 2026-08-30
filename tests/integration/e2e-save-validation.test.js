@@ -147,21 +147,7 @@ class E2ESaveValidationTestSuite {
     // 7. Verify v3 schema compliance
     this.assertV3SchemaCompliance(savedEntry);
 
-    // 8. Verify field aliases populated
-    if (savedEntry.url !== savedEntry.canonicalUrl) {
-      throw new Error('url alias not set correctly');
-    }
-    if (savedEntry.channel !== savedEntry.channelTitle) {
-      throw new Error('channel alias not set correctly');
-    }
-    if (savedEntry.duration !== savedEntry.durationSeconds) {
-      throw new Error('duration alias not set correctly');
-    }
-    if (savedEntry.thumbnail !== savedEntry.thumbnailUrl) {
-      throw new Error('thumbnail alias not set correctly');
-    }
-
-    // 9. Verify category is ID not name
+    // 8. Verify category is ID not name
     if (savedEntry.aiInsights?.suggestedCategory) {
       // Category IDs are UUIDs, verify it's not the original name
       if (savedEntry.aiInsights.suggestedCategory === 'Music') {
@@ -169,7 +155,7 @@ class E2ESaveValidationTestSuite {
       }
     }
 
-    // 10. Verify tags are IDs not names (UUIDs)
+    // 9. Verify tags are IDs not names (UUIDs)
     if (savedEntry.tags && savedEntry.tags.length > 0) {
       for (const tagId of savedEntry.tags) {
         // Tag IDs are UUIDs, verify it's not the original name
@@ -179,13 +165,13 @@ class E2ESaveValidationTestSuite {
       }
     }
 
-    // 11. Verify category usage count incremented
+    // 10. Verify category usage count incremented
     const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategory);
     if (category && category.usageCount < 1) {
       throw new Error('Category usage count not incremented');
     }
 
-    // 12. Verify tag usage counts incremented
+    // 11. Verify tag usage counts incremented
     for (const tagId of savedEntry.tags) {
       const tag = await this.tagRepo.findById(tagId);
       if (tag && tag.usageCount < 1) {
@@ -470,16 +456,11 @@ class E2ESaveValidationTestSuite {
       'videoEntryId',
       'youtubeId',
       'canonicalUrl',
-      'url', // alias
       'title',
       'channelTitle',
-      'channel', // alias
       'publishedAt',
-      'publishDate', // alias
       'durationSeconds',
-      'duration', // alias
       'thumbnailUrl',
-      'thumbnail', // alias
       'collections',
       'tags',
       'notes',

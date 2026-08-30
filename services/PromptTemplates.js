@@ -27,7 +27,7 @@ class PromptTemplates {
     let prompt = `You are an expert content classifier. Analyze this YouTube video and select or suggest ONE most appropriate category.
 
 **Title**: ${videoData.title}
-**Channel**: ${videoData.channelTitle || videoData.channel || 'Unknown'}`;
+**Channel**: ${videoData.channelTitle || 'Unknown'}`;
 
     if (videoData.durationSeconds || videoData.duration) {
       prompt += `
@@ -81,7 +81,7 @@ Category:`;
     let prompt = `You are an expert content tagger. Analyze this YouTube video and generate relevant, specific tags.
 
 **Title**: ${videoData.title}
-**Channel**: ${videoData.channelTitle || videoData.channel || 'Unknown'}`;
+**Channel**: ${videoData.channelTitle || 'Unknown'}`;
 
     if (videoData.durationSeconds || videoData.duration) {
       prompt += `
@@ -161,7 +161,7 @@ Tags:`;
     let prompt = `You are an expert content analyst. The user has requested regeneration of the "${fieldName}" field with specific feedback.
 
 **Title**: ${videoData.title}
-**Channel**: ${videoData.channelTitle || videoData.channel || 'Unknown'}`;
+**Channel**: ${videoData.channelTitle || 'Unknown'}`;
 
     if (summary && fieldName !== 'summary') {
       prompt += `

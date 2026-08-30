@@ -56,17 +56,17 @@ export class DetailView {
    * Render video detail HTML
    */
   async renderVideoDetailHTML(video) {
-    const thumbnail = video.thumbnailUrl || video.thumbnail || '';
+    const thumbnail = video.thumbnailUrl || '';
     const thumbnailHtml = thumbnail 
       ? `<img src="${thumbnail}" alt="${escapeHtml(video.title)}" class="detail-thumbnail">`
       : `<div class="detail-thumbnail" style="display: flex; align-items: center; justify-content: center; font-size: 64px;">📹</div>`;
 
     // Format duration
-    const duration = formatDuration(video.durationSeconds || video.duration);
+    const duration = formatDuration(video.durationSeconds);
 
     // Format dates
-    const publishedDate = video.publishedAt || video.publishDate 
-      ? new Date(video.publishedAt || video.publishDate).toLocaleDateString() 
+    const publishedDate = video.publishedAt
+      ? new Date(video.publishedAt).toLocaleDateString()
       : 'Unknown';
     const savedDate = video.createdAt || video.savedAt
       ? new Date(video.createdAt || video.savedAt).toLocaleString()
@@ -89,11 +89,11 @@ export class DetailView {
       <div class="detail-hero">
         ${thumbnailHtml}
         <div class="detail-title">${escapeHtml(video.title)}</div>
-        <div class="detail-channel">${escapeHtml(video.channelTitle || video.channel || 'Unknown Channel')}</div>
+        <div class="detail-channel">${escapeHtml(video.channelTitle || 'Unknown Channel')}</div>
       </div>
 
       <div class="detail-actions">
-        <button class="yt-shelf-btn yt-shelf-btn--primary" onclick="window.open('${video.canonicalUrl || video.url}', '_blank')">
+        <button class="yt-shelf-btn yt-shelf-btn--primary" onclick="window.open('${video.canonicalUrl}', '_blank')">
           ▶️ Watch on YouTube
         </button>
         <button class="yt-shelf-btn yt-shelf-btn--secondary" id="editVideoBtn">

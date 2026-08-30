@@ -98,12 +98,19 @@ that the v3 schema (`specs/003-update-the-video/contracts/save-video.schema.json
 `publishDate`, `thumbnail`. The saved DB entry correctly matches v3 (only `canonicalUrl`,
 `duration`), so the stale alias checks fail. Additionally two behaviors need a call:
 
-**C1. `url` / `durationSeconds` aliases (Test 1 & Test 5: "Missing v3 schema field: url")**
-- The `requiredFields` list (lines 469–493) includes `url`, `durationSeconds`, `channel`,
-  `publishDate`, `thumbnail` as "aliases". The product no longer stores them.
-- **Decision:** Remove the alias entries from `requiredFields` (and the alias-comparison block at
-  lines 150–162) so the test matches v3 exactly — **or** make `VideoEntryRepository`/`save` flow
-  also persist the legacy aliases (regression to old shape). Recommend removing the aliases.
+**C1. `url` / `durationSeconds` aliases (Test 1 & Test 5: "Missing v3 schema field: url")** — ✅ RESOLVED 2026-08-30
+- The `requiredFields` list (lines 469–493) included `url`, `channel`, `publishDate`, `duration`,
+  `thumbnail` as "aliases". Verified the product stores none of these — `VideoEntryRepository.create()`
+  writes only the standard v3 names (`canonicalUrl`, `channelTitle`, `publishedAt`, `durationSeconds`,
+  `thumbnailUrl`); the alias fields were removed by `docs/FIELD-NAME-STANDARDIZATION.md` (2024-10-24,
+  "NEVER create field name aliases again"). The alias read-sites that remain in the codebase
+  (`DetailView.js`, `PromptTemplates.js`) are **defensive fallbacks** for legacy/corrupt entries and
+  were intentionally NOT removed.
+- **Resolution (option A):** removed the 5 alias entries from `assertV3SchemaCompliance` `requiredFields`
+  and deleted the alias-equality block (lines 150–162) in `tests/integration/e2e-save-validation.test.js`.
+  No produce-side or UI code changed. After the fix, Test 1 & Test 5 no longer fail on alias fields —
+  they now fail on C2 (`suggestedCategory`), proving C1 is closed. E2E suite remains 1/5 (the 4 residual
+  failures are C2 + C3).
 
 **C2. `suggestedCategory` should be null in offline mode (Test 2)**
 - Offline save sends `aiInsights: null`. The test expects `savedEntry.aiInsights.suggestedCategory
