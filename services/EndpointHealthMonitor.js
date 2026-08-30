@@ -3,7 +3,7 @@
 
 import { getAIStatusCache, setAIStatusCache } from './AIStatusCache.js';
 import { aiClient } from './AIClient.js';
-import { AIConfig, calculateRetryDelay, shouldRetry } from './AIConfiguration.js';
+import { AIConfig, shouldRetry } from './AIConfiguration.js';
 
 /**
  * EndpointHealthMonitor - Auto-reconnecting AI endpoint availability monitor
@@ -330,8 +330,12 @@ class EndpointHealthMonitor {
     this.state.isRetrying = true;
     this.state.retryAttempt++;
 
-    // Calculate backoff delay using configuration
-    const delay = calculateRetryDelay(this.state.retryAttempt);
+    // Calculate backoff delay using THIS instance's retry configuration
+    // (not the global AIConfig default — callers legitimately override
+    // initialRetryDelay/maxRetryDelay for fast tests and tight environments).
+    const rawDelay = this.config.initialRetryDelay *
+      Math.pow(AIConfig.retry.backoffMultiplier, this.state.retryAttempt - 1);
+    const delay = Math.min(rawDelay, this.config.maxRetryDelay);
     this.state.currentRetryDelay = delay;
 
     console.log(`[EndpointHealthMonitor] 🔄 Scheduling reconnect attempt #${this.state.retryAttempt} in ${delay}ms`);

@@ -3,6 +3,7 @@
 
 import { EndpointHealthMonitor } from '../../../services/EndpointHealthMonitor.js';
 import { clearAIStatusCache, getAIStatusCache } from '../../../services/AIStatusCache.js';
+import { aiClient } from '../../../services/AIClient.js';
 
 /**
  * EndpointHealthMonitor Test Suite
@@ -217,12 +218,18 @@ class AIEndpointMonitorTestSuite {
   async testAutoReconnect() {
     this.mockOllamaFailure('connection-refused');
 
+    // Make the health check fail INSTANTLY (no nested AIClient retry/backoff),
+    // so the monitor's own reconnect timer is what drives the failure count.
+    const originalListModels = aiClient.listModels;
+    aiClient.listModels = async () => { throw new Error('Failed to fetch'); };
+
     const service = new EndpointHealthMonitor({
       autoStart: false,
       initialRetryDelay: 100,
       maxRetryDelay: 500
     });
 
+    try {
     // Trigger failure
     await service.performHealthCheck();
     
@@ -242,6 +249,9 @@ class AIEndpointMonitorTestSuite {
     this.assert(service.state.currentRetryDelay <= 500, 'Retry delay should not exceed max');
 
     console.log('   ✓ Auto-reconnect with exponential backoff working');
+    } finally {
+      aiClient.listModels = originalListModels;
+    }
 
     // Cleanup
     service.stop();
