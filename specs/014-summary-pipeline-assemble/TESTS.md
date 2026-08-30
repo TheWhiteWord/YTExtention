@@ -9,11 +9,11 @@ change** before they can be resolved.
 
 ## Status snapshot
 
-- Current full run (verified 2026-08-30, `npm run test`): **381 tests, 2 failures (99% pass)**.
-- Remaining red suites: **E2E Save Validation (4/5)** — the one failure is C3;
-  **Save Video Workflow (contract) (40/41)** — "PreviewData Offline Mode: Expected object or null,
-  got null", pre-existing and unrelated to C1/C2 (the `52b1f65` schema `nullable: true` fix below did
-  not clear it, so the validator is not honouring `nullable`).
+- Current full run (verified 2026-08-30, `npm run test`): **381 tests, 1 failure (100% rounded)**.
+- Remaining red suite: **Save Video Workflow (contract) (40/41)** — "PreviewData Offline Mode:
+  Expected object or null, got null", pre-existing and unrelated to C1/C2/C3 (the `52b1f65` schema
+  `nullable: true` fix below did not clear it, so the validator is not honouring `nullable`).
+- **E2E Save Validation: 5/5** — C1, C2, C3 all closed.
 - Earlier snapshot for reference: 409 tests / 31 failures (92%) when this document was opened.
 
 ## Already fixed & committed (not architectural)
@@ -91,13 +91,13 @@ classifier returns as (`expand`, `refine`, `business`, `expand`, `refine`).
 2. **Restore the 4 methods to `PromptTemplates`** (only if the fat contract is still required by
    a live caller — verify first; current code comment says nothing uses them).
 
-### C. E2E Save Validation — 4 tests (v3-schema-vs-entry-shape drift)
+### C. E2E Save Validation — ✅ ALL RESOLVED (was 4 tests; input-name vs persisted-name drift)
 
-**Verified root cause:** the E2E test's `assertV3SchemaCompliance` (line 468) requires **aliases**
-that the v3 schema (`specs/003-update-the-video/contracts/save-video.schema.json`) **removed**:
-`url` (alias of `canonicalUrl`), `durationSeconds` (alias of `duration`), `channel`,
-`publishDate`, `thumbnail`. The saved DB entry correctly matches v3 (only `canonicalUrl`,
-`duration`), so the stale alias checks fail. Additionally two behaviors need a call:
+**Verified root cause (all three items):** the test read **input-layer** field names off a **saved
+entity**. `VideoEntryRepository.create()` persists only the ID-shaped `suggestedCategoryId` /
+`suggestedTagIds` and the standard v3 metadata names; the input-layer `suggestedCategory` /
+`generatedTags` / the removed metadata aliases are `undefined` on a stored entry. C2 and C3 were
+additionally filed on **false premises** (see each) — the product behaviour was correct in both.
 
 **C1. `url` / `durationSeconds` aliases (Test 1 & Test 5: "Missing v3 schema field: url")** — ✅ RESOLVED 2026-08-30
 - The `requiredFields` list (lines 469–493) included `url`, `channel`, `publishDate`, `duration`,
@@ -155,12 +155,37 @@ that the v3 schema (`specs/003-update-the-video/contracts/save-video.schema.json
   `entry.aiInsights.suggestedCategory`, which is always `undefined` on a saved entry. Dead guard: it
   can never fire.
 
-**C3. Category not created (Test 4: "Save with new category/tags")**
-- When `aiInsights.suggestedCategory` is a **name** (e.g. a new category), the E2E save flow does
-  not create the category; the test expects it created (line 348 `categoryRepo.findById(...)`).
-- **Decision:** Is "create category from suggestedCategory name on save" an intended product
-  behavior (then implement it in the save flow), or is the test over-specifying (then relax the
-  assertion)? Needs product-intent call on the save pipeline's category handling.
+**C3. Category not created (Test 4: "Save with new category/tags")** — ✅ RESOLVED 2026-08-30
+- **The original premise was wrong**, same root cause as C2. It claimed "the E2E save flow does not
+  create the category". Probing the real `transform()` → `create()` path with Test 4's own fixture
+  shows the save flow **does** create it: the category is written to the category store with the
+  correct name and `usageCount: 1`, its id is persisted on the entity as `suggestedCategoryId`, and
+  `categoryRepo.findById(suggestedCategoryId)` resolves it. Both generated tags are likewise created,
+  resolvable, and at `usageCount: 1`.
+- Test 4 failed because it read `savedEntry.aiInsights.suggestedCategory` — an **input-layer** name
+  that is `undefined` on a saved entity — so the assertion was really `findById(undefined) → null`.
+- "Create category from suggestedCategory name on save" is therefore **already intended and already
+  implemented** (`VideoEntryRepository.js:262-266`: `categoryRepo.getOrCreate(name)` +
+  `incrementUsage`). No product change required.
+- **Latent second bug that Test 4 was masking:** because the test threw on its *first* check, its tag
+  loop had never executed. `for (const tagId of savedEntry.aiInsights.generatedTags)` would have
+  thrown `TypeError: undefined is not iterable` the moment the category line was fixed. Both halves
+  had to move to the persisted names together.
+- **Vacuous checks found in Test 1 and fixed in the same pass:** Test 1 was *passing without verifying
+  anything*. `if (savedEntry.aiInsights?.suggestedCategory)` (line 151) was `undefined` → the entire
+  "category is ID not name" check was skipped, and line 169's `findById(undefined) → null` combined
+  with `if (category && category.usageCount < 1)` skipped the usage-count check too. Test 1 printed
+  `Category converted: Music → undefined` while reporting success. Both now read
+  `suggestedCategoryId` and **require** it to resolve.
+- **Resolution (test-only, no product change):** in `tests/integration/e2e-save-validation.test.js`,
+  Test 4 asserts `suggestedCategoryId` / `suggestedTagIds`; Test 1's checks 8 and 10 read
+  `suggestedCategoryId` and now throw if it is unset or unresolvable.
+- **Verified by mutation testing**, not just a green run: temporarily patching `create()` to skip the
+  name→ID conversion (`suggestedCategoryId = null`) makes **Tests 1 and 4 fail**
+  ("suggestedCategoryId not set on saved entry", "Category not created"). Before this fix that same
+  product bug passed silently — proof the checks now bite. Repository restored after the mutation.
+- Result: E2E Save Validation **5/5**. Full `npm run test`: **381 tests, 380 passed**. The single
+  remaining failure is the pre-existing, unrelated "PreviewData Offline Mode" contract item.
 
 ---
 

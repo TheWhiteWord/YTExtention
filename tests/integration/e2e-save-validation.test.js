@@ -147,12 +147,14 @@ class E2ESaveValidationTestSuite {
     // 7. Verify v3 schema compliance
     this.assertV3SchemaCompliance(savedEntry);
 
-    // 8. Verify category is ID not name
-    if (savedEntry.aiInsights?.suggestedCategory) {
-      // Category IDs are UUIDs, verify it's not the original name
-      if (savedEntry.aiInsights.suggestedCategory === 'Music') {
-        throw new Error('suggestedCategory should be ID (UUID) not name');
-      }
+    // 8. Verify category is ID not name (PERSISTED name: create() stores suggestedCategoryId).
+    // Read the persisted key, and require it to be set — reading the input-layer
+    // `suggestedCategory` here yielded undefined, making this check vacuous.
+    if (!savedEntry.aiInsights.suggestedCategoryId) {
+      throw new Error('suggestedCategoryId not set on saved entry');
+    }
+    if (savedEntry.aiInsights.suggestedCategoryId === 'Music') {
+      throw new Error('suggestedCategoryId should be ID (UUID) not name');
     }
 
     // 9. Verify tags are IDs not names (UUIDs)
@@ -165,9 +167,12 @@ class E2ESaveValidationTestSuite {
       }
     }
 
-    // 10. Verify category usage count incremented
-    const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategory);
-    if (category && category.usageCount < 1) {
+    // 10. Verify category usage count incremented (must resolve; was findById(undefined) → null → skipped)
+    const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategoryId);
+    if (!category) {
+      throw new Error('Category not found for suggestedCategoryId');
+    }
+    if (category.usageCount < 1) {
       throw new Error('Category usage count not incremented');
     }
 
@@ -180,7 +185,7 @@ class E2ESaveValidationTestSuite {
     }
 
     console.log(`     ✓ Entry saved with videoEntryId: ${savedEntry.videoEntryId}`);
-    console.log(`     ✓ Category converted: Music → ${savedEntry.aiInsights.suggestedCategory}`);
+    console.log(`     ✓ Category converted: Music → ${savedEntry.aiInsights.suggestedCategoryId}`);
     console.log(`     ✓ ${savedEntry.tags.length} tags converted to IDs`);
   }
 
@@ -331,8 +336,8 @@ class E2ESaveValidationTestSuite {
     const transformedData = this.transformer.transform(previewData);
     const savedEntry = await this.videoRepo.create(transformedData);
 
-    // Verify category created
-    const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategory);
+    // Verify category created (PERSISTED name: create() stores suggestedCategoryId)
+    const category = await this.categoryRepo.findById(savedEntry.aiInsights.suggestedCategoryId);
     if (!category) {
       throw new Error('Category not created');
     }
@@ -340,8 +345,8 @@ class E2ESaveValidationTestSuite {
       throw new Error('Category name mismatch');
     }
 
-    // Verify tags created
-    for (const tagId of savedEntry.aiInsights.generatedTags) {
+    // Verify tags created (PERSISTED name: create() stores suggestedTagIds)
+    for (const tagId of savedEntry.aiInsights.suggestedTagIds) {
       const tag = await this.tagRepo.findById(tagId);
       if (!tag) {
         throw new Error(`Tag not created: ${tagId}`);
@@ -352,7 +357,7 @@ class E2ESaveValidationTestSuite {
     }
 
     console.log(`     ✓ Category created: ${uniqueCategory} → ${category.categoryId}`);
-    console.log(`     ✓ ${savedEntry.aiInsights.generatedTags.length} tags created`);
+    console.log(`     ✓ ${savedEntry.aiInsights.suggestedTagIds.length} tags created`);
   }
 
   /**
