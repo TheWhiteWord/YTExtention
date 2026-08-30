@@ -3764,6 +3764,11 @@
   - Contextual disambiguation (e.g., "add" with "missing" vs "add" with "more")
   - Confidence scoring (0.5-0.95 based on keyword match strength)
   - Example: "Make this more technical with code examples" → { type: 'technical', confidence: 0.82 }
+  - ⚠️ **SUPERSEDED (2026-08-30):** `extractFeedbackIntent()` and the `## Interpretation` intent-guidance
+    injection were **removed** from `services/PromptTemplates.js` (commit `3f13a33`,
+    branch `014-summary-pipeline-assemble`). Category/tags regeneration now passes raw feedback to the
+    model for direct interpretation, matching summary regeneration. `validateFeedback()` and
+    `getFeedbackExamples()` remain.
 
 - **Enhanced Feedback Validation**: Improved `validateFeedback()` method
   - Length validation: 10-2000 characters
@@ -3820,7 +3825,7 @@
 
 - **Integration Points**:
   - Existing Task 040 regeneration flow unchanged (backward compatible)
-  - New methods available for other services: extractFeedbackIntent(), getFeedbackExamples(), validateFeedback()
+  - New methods available for other services: extractFeedbackIntent() ⚠️ *removed 2026-08-30*, getFeedbackExamples(), validateFeedback()
   - PreviewModal UI seamlessly integrated (no breaking changes)
 
 - **Known Limitations**:
