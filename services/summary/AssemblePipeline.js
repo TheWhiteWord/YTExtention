@@ -57,21 +57,26 @@ export function buildChunks(segments, chapters) {
 
   const chunks = [];
   for (const g of groups) {
-    const full = g.segs.map((s) => s.text).join(' ');
-    const sentences = splitSentences(full);
     let cur = '';
-    let repStart = g.segs[0]?.start ?? 0;
-    for (const sent of sentences) {
-      if (cur && (cur.length + sent.length) > MAX_CHUNK_CHARS) {
-        chunks.push({
-          text: cur.trim(),
-          chapterTitle: g.chapter?.title || null,
-          chapterIndex: g.chapter ? chapters.indexOf(g.chapter) : null,
-          repStart
-        });
-        cur = '';
+    let repStart = null;
+    for (const seg of g.segs) {
+      const sentences = splitSentences(seg.text);
+      for (const sent of sentences) {
+        if (cur && (cur.length + sent.length) > MAX_CHUNK_CHARS) {
+          chunks.push({
+            text: cur.trim(),
+            chapterTitle: g.chapter?.title || null,
+            chapterIndex: g.chapter ? chapters.indexOf(g.chapter) : null,
+            repStart
+          });
+          cur = '';
+          repStart = null;
+        }
+        if (!cur && repStart === null) {
+          repStart = seg.start ?? 0;
+        }
+        cur += sent + ' ';
       }
-      cur += sent + ' ';
     }
     if (cur.trim()) {
       chunks.push({
@@ -333,11 +338,15 @@ export async function generateRSLeaves(chunks, opts = {}) {
  * (so embeddings never lose a section). Satisfies EmbeddingService.generateMultiLevelEmbeddings
  * (which reads section.text).
  * @param {Array<{chapterTitle?,chapterIndex?,repStart?,parsed?:{ok,value},raw:string}>} leaves
- * @returns {Array<{chapterIndex:?,title:string,text:string,entities:string[],keyPoints:string[]}>}
+ * @param {number} videoEnd — end of the last transcript segment (start + duration); used as repEnd for the last section.
+ * @returns {Array<{chapterIndex:?,title:string,text:string,entities:string[],keyPoints:string[],repStart:number,repEnd:number}>}
  */
-export function buildSectionsArtifact(leaves) {
+export function buildSectionsArtifact(leaves, videoEnd) {
+  const n = (leaves || []).length;
   return (leaves || [])
-    .map((l) => {
+    .map((l, i) => {
+      const repStart = l.repStart ?? 0;
+      const repEnd = i < n - 1 ? (leaves[i + 1].repStart ?? videoEnd) : videoEnd;
       if (l.parsed && l.parsed.ok && l.parsed.value) {
         const v = l.parsed.value;
         return {
@@ -345,7 +354,9 @@ export function buildSectionsArtifact(leaves) {
           title: v.topic,
           text: sectionToText(l.parsed),
           entities: Array.isArray(v.entities) ? v.entities : [],
-          keyPoints: Array.isArray(v.key_points) ? v.key_points : []
+          keyPoints: Array.isArray(v.key_points) ? v.key_points : [],
+          repStart,
+          repEnd
         };
       }
       return {
@@ -353,7 +364,9 @@ export function buildSectionsArtifact(leaves) {
         title: l.chapterTitle || 'Section',
         text: l.raw || '',
         entities: [],
-        keyPoints: []
+        keyPoints: [],
+        repStart,
+        repEnd
       };
     })
     .filter((s) => s.text && s.text.trim().length > 0);

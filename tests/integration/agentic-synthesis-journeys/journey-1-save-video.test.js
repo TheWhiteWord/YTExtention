@@ -105,9 +105,6 @@ async function test_saveVideo_multiLevelEmbeddings() {
     if (!(video.embedding instanceof Float32Array)) {
       throw new Error('Summary embedding missing or wrong type');
     }
-    if (video.embedding.length !== 768) {
-      throw new Error(`Summary embedding wrong dimension: ${video.embedding.length}`);
-    }
     const summaryMag = magnitude(video.embedding);
     if (Math.abs(summaryMag - 1.0) > 0.0001) {
       throw new Error(`Summary embedding not normalized: ${summaryMag}`);
@@ -142,9 +139,6 @@ async function test_saveVideo_multiLevelEmbeddings() {
       if (!(section.embedding instanceof Float32Array)) {
         throw new Error(`Section ${i} embedding missing or wrong type`);
       }
-      if (section.embedding.length !== 768) {
-        throw new Error(`Section ${i} embedding wrong dimension`);
-      }
       const sectionMag = magnitude(section.embedding);
       if (Math.abs(sectionMag - 1.0) > 0.0001) {
         throw new Error(`Section ${i} embedding not normalized: ${sectionMag}`);
@@ -168,9 +162,6 @@ async function test_saveVideo_multiLevelEmbeddings() {
       
       if (!(chunk.embedding instanceof Float32Array)) {
         throw new Error(`Chunk ${i} embedding missing or wrong type`);
-      }
-      if (chunk.embedding.length !== 768) {
-        throw new Error(`Chunk ${i} embedding wrong dimension`);
       }
       const chunkMag = magnitude(chunk.embedding);
       if (Math.abs(chunkMag - 1.0) > 0.0001) {

@@ -78,10 +78,6 @@ class EmbeddingServiceContractTests {
         if (!(embedding instanceof Float32Array)) {
           throw new Error(`Expected Float32Array, got ${typeof embedding}`);
         }
-        
-        if (embedding.length !== 768) {
-          throw new Error(`Expected length 768, got ${embedding.length}`);
-        }
       }
     );
 

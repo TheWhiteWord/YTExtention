@@ -109,7 +109,7 @@ export function clearEmbeddingCache() {
  */
 export function getEmbeddingCacheStats() {
   const size = embeddingCache.size;
-  const memoryEstimateMB = (size * 768 * 4) / (1024 * 1024); // Float32Array is 4 bytes per element
+  const memoryEstimateMB = (size * (EmbeddingService.resolvedDim ?? 768) * 4) / (1024 * 1024); // Float32Array is 4 bytes per element
   return { size, memoryEstimateMB };
 }
 
@@ -1379,98 +1379,37 @@ export class YouTubeCollectionsBackground {
 
       saveLogger.success(`Video saved successfully: ${entry.title}`, { videoEntryId: entry.videoEntryId });
       
-      // 7. Save transcript chunks with embeddings (depth 3 search)
-      if (transformed.transcript) {
-        console.log('📝 Starting transcript chunk processing...');
-        try {
-          await this.saveTranscriptChunks(entry.videoEntryId, transformed.transcript);
-          console.log('✅ Transcript chunk processing complete');
-        } catch (err) {
-          console.error('❌ Transcript chunk saving failed:', err);
-          console.error('Stack trace:', err.stack);
-          saveLogger.error('❌', 'Transcript chunk saving failed', err.message);
-          // Don't throw - video is already saved, chunks are optional for now
-        }
-      } else {
-        console.log('⚠️ No transcript data available for chunk processing');
-      }
-      
-      // 8. Generate multi-level embeddings (Phase 008 - Agentic Knowledge Synthesis)
-      // This runs ALWAYS, regardless of AI insights status
+      // 7. Embed sections (Tier A — the only embedding substrate per D0/D0.1)
       if (transformed.aiInsights?.summary) {
-        console.log('📊 Generating multi-level embeddings (summary → sections → chunks)...');
         try {
-          // Get transcript chunks if available
-          const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(entry.videoEntryId);
-          
-          // 014: persist the faithful RS leaves from generateSummary. generateSummary ALWAYS returns
-          // sections when it returns a summary (one per transcript chunk), so entry.sections is
-          // shape A here. The lossy SemanticChunker char-cut fallback is deleted — it only ever
-          // masked a save-path reference drop, never a genuine content gap.
-          if (!Array.isArray(transformed.aiInsights.sections) || transformed.aiInsights.sections.length === 0) {
-            console.error('[SAVE] no RS leaves on aiInsights — embeddings will have no sections (summary source dropped before save)');
-          }
           const sections = transformed.aiInsights.sections || [];
-          console.log(`✅ Persisting ${sections.length} RS leaves (shape A) for regen`);
 
-          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings). Regeneration
-          // replays Step 3 from these leaves; it needs them even when embeddings are broken. The
-          // embedding block below attaches vectors to a copy for retrieval, but the base leaves must
-          // survive an embedding failure — otherwise post-save regen loses its source.
-          // NOTE: must go through update() (top-level entry.sections), NOT updateAIInsights() —
-          // updateAIInsights merges into aiInsights via a fixed field list that DROPS sections.
+          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings).
+          // Regeneration replays Step 3 from these leaves; it needs them even when
+          // embeddings fail. updateAIInsights drops sections, so we use update().
           await this.videoRepo.update(entry.videoEntryId, { sections: sections.map((s) => ({
             ...s,
-            embedding: undefined // store the raw leaf; vectors are added by the embedding step
+            embedding: undefined // store the raw leaf; vectors added below
           })) });
-          console.log('✅ Raw RS leaves saved (regen source, embedding-independent)');
+          console.log(`✅ Raw RS leaves saved (${sections.length}, regen source)`);
 
-          // Generate multi-level embeddings
-          console.log('🧠 Generating embeddings for all levels...');
-          const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
-            summary: transformed.aiInsights.summary,
-            sections: sections,
-            transcriptChunks: transcriptChunks
-          });
-          console.log(`✅ Generated embeddings: ${embeddings.sectionEmbeddings.length} sections, ${embeddings.chunkEmbeddings.length} chunks`);
-          
-          // Attach embeddings to sections
+          // One embedding pass over sections only (no summary per D0, no chunks per D0.1)
+          const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(sections);
+
+          // Attach embeddings + persist in a single update
           const sectionsWithEmbeddings = sections.map((section, i) => ({
             ...section,
-            embedding: embeddings.sectionEmbeddings[i]
+            embedding: sectionEmbeddings[i]
           }));
-          
-          // Update video entry with sections (including embeddings)
           await this.videoRepo.update(entry.videoEntryId, {
             sections: sectionsWithEmbeddings
           });
-          console.log('✅ Sections saved to video entry');
-          
-          // Update transcript chunks with embeddings (if not already done in saveTranscriptChunks)
-          if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
-            for (let i = 0; i < transcriptChunks.length; i++) {
-              const chunk = transcriptChunks[i];
-              const chunkEmbedding = embeddings.chunkEmbeddings[i];
-              if (chunkEmbedding && !chunk.embedding) { // Only update if not already embedded
-                await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
-              }
-            }
-            console.log('✅ Chunk embeddings updated');
-          }
-
-          console.log('✨ Multi-level embeddings generated and stored successfully');
+          console.log(`✅ ${sectionEmbeddings.length} section embeddings saved`);
         } catch (embeddingError) {
-          console.error('❌ Error generating multi-level embeddings:', embeddingError);
-          console.error('Stack trace:', embeddingError.stack);
-          console.error('Service state:', {
-            embeddingService: !!this.embeddingService,
-            transcriptChunkRepo: !!this.transcriptChunkRepo
-          });
-          saveLogger.error('❌', 'Multi-level embedding generation failed', embeddingError.message);
+          console.error('❌ Error generating section embeddings:', embeddingError);
+          saveLogger.error('❌', 'Section embedding generation failed', embeddingError.message);
           // Don't throw - video is already saved, embeddings are enhancement
         }
-      } else {
-        console.log('⚠️ No AI summary available, skipping multi-level embeddings');
       }
       
       saveLogger.groupEnd();
@@ -1488,131 +1427,7 @@ export class YouTubeCollectionsBackground {
     }
   }
 
-  /**
-   * Save transcript chunks with embeddings for depth 3 semantic search
-   * Chunks the transcript, generates embeddings, and saves to transcriptChunks store
-   * 
-   * @param {string} videoEntryId - Video entry ID
-   * @param {Array|string} transcript - Transcript data (array of segments or text)
-   */
-  async saveTranscriptChunks(videoEntryId, transcript) {
-    try {
-      console.log(`📝 Saving transcript chunks for video ${videoEntryId}...`);
-      
-      // Check if chunks already exist for this video to prevent duplicates
-      const existingChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntryId);
-      if (existingChunks && existingChunks.length > 0) {
-        console.log(`⚠️ Transcript chunks already exist for video ${videoEntryId} (${existingChunks.length} chunks), skipping...`);
-        return;
-      }
-      
-      // Extract transcript segments with timestamps
-      let transcriptSegments = [];
-      if (Array.isArray(transcript)) {
-        transcriptSegments = transcript.map(seg => ({
-          text: seg.text || seg,
-          start: seg.start || 0,
-          duration: seg.duration || 0
-        }));
-      } else if (typeof transcript === 'string') {
-        // Plain string without timestamps
-        transcriptSegments = [{ text: transcript, start: 0, duration: 0 }];
-      } else {
-        console.warn('⚠️ Invalid transcript format, skipping chunk saving');
-        return;
-      }
 
-      const transcriptText = transcriptSegments.map(seg => seg.text).join(' ');
-      
-      if (!transcriptText || transcriptText.length < 100) {
-        console.log('⚠️ Transcript too short, skipping chunk saving');
-        return;
-      }
-
-      // Chunk the transcript (500-1000 chars per chunk for optimal embedding)
-      const chunkSize = 800;
-      const chunks = [];
-      let currentChunk = { text: '', segments: [], chunkNumber: 0 };
-      let chunkNumber = 0;
-      
-      // Group segments into chunks by character count
-      for (const segment of transcriptSegments) {
-        const segmentText = segment.text;
-        
-        // If adding this segment would exceed chunk size, finalize current chunk
-        if (currentChunk.text.length > 0 && currentChunk.text.length + segmentText.length > chunkSize) {
-          chunks.push({
-            chunkNumber: chunkNumber++,
-            text: currentChunk.text.trim(),
-            startTimestamp: currentChunk.segments[0]?.start || 0,
-            endTimestamp: (currentChunk.segments[currentChunk.segments.length - 1]?.start || 0) + 
-                         (currentChunk.segments[currentChunk.segments.length - 1]?.duration || 0.1)
-          });
-          currentChunk = { text: segmentText, segments: [segment], chunkNumber };
-        } else {
-          currentChunk.text += (currentChunk.text ? ' ' : '') + segmentText;
-          currentChunk.segments.push(segment);
-        }
-      }
-      
-      // Add final chunk
-      if (currentChunk.text.trim()) {
-        chunks.push({
-          chunkNumber: chunkNumber++,
-          text: currentChunk.text.trim(),
-          startTimestamp: currentChunk.segments[0]?.start || 0,
-          endTimestamp: (currentChunk.segments[currentChunk.segments.length - 1]?.start || 0) + 
-                       (currentChunk.segments[currentChunk.segments.length - 1]?.duration || 0.1)
-        });
-      }
-
-      // Generate embeddings for each chunk using static method
-      const embeddedChunks = [];
-      
-      for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i];
-        
-        try {
-          // Generate embedding for this chunk using static method
-          const embedding = await EmbeddingService.generateEmbedding(chunk.text);
-          
-          embeddedChunks.push({
-            videoId: videoEntryId,
-            chunkNumber: chunk.chunkNumber,
-            transcriptText: chunk.text,
-            startTimestamp: chunk.startTimestamp,
-            endTimestamp: chunk.endTimestamp,
-            embedding: embedding,
-            extractionDate: Date.now(),
-            language: 'en' // TODO: Detect language
-          });
-        } catch (error) {
-          console.error(`❌ Chunk ${i} embedding failed:`, error.message);
-        }
-      }
-
-      console.log(`✅ Generated ${embeddedChunks.length}/${chunks.length} transcript chunk embeddings`);
-
-      // Save chunks to database
-      let savedCount = 0;
-      for (const chunk of embeddedChunks) {
-        try {
-          await this.transcriptChunkRepo.saveChunk(chunk);
-          savedCount++;
-        } catch (error) {
-          console.error(`❌ Chunk ${chunk.chunkNumber} save failed:`, error.message);
-        }
-      }
-
-      if (savedCount > 0) {
-        console.log(`✅ Saved ${savedCount} transcript chunks`);
-      }
-
-    } catch (error) {
-      console.error('❌ Error saving transcript chunks:', error);
-      throw error;
-    }
-  }
 
   // OLD DATABASE HELPER METHODS REMOVED
   // Removed: getAllFromStore(), getFromStore(), putInStore()
@@ -1828,56 +1643,27 @@ export class YouTubeCollectionsBackground {
             message: 'Generating semantic embeddings...'
           });
 
-          // Get transcript chunks if available
-          const transcriptChunks = await this.transcriptChunkRepo.getChunksByVideoId(videoEntry.videoEntryId);
-          
-          // 014: persist the faithful RS leaves from generateSummary (now threaded into insights at
-          // the summaryResult step). generateSummary ALWAYS returns sections with a summary, so
-          // insights.sections is shape A here. The lossy SemanticChunker char-cut fallback is
-          // deleted — it only ever masked a missing reference, never a genuine content gap.
-          if (!Array.isArray(insights.sections) || insights.sections.length === 0) {
-            console.error('[SAVE] no RS leaves on insights — embeddings will have no sections (summary source dropped before save)');
-          }
-          const sections = insights.sections || [];
-
           // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings) — same rationale
           // as the save path: regen needs these leaves even if the embedding call below fails.
           // Must go through update() (top-level entry.sections); updateAIInsights drops sections.
+          const sections = insights.sections || [];
           await this.videoRepo.update(videoEntry.videoEntryId, { sections: sections.map((s) => ({
             ...s,
             embedding: undefined
           })) });
 
-          // Generate multi-level embeddings
-          const embeddings = await EmbeddingService.generateMultiLevelEmbeddings({
-            summary: insights.summary,
-            sections: sections,
-            transcriptChunks: transcriptChunks
-          });
-          
-          // Attach embeddings to sections
+          // One embedding pass over sections only (no summary per D0, no chunks per D0.1)
+          const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(sections);
+
+          // Attach embeddings + persist in a single update
           const sectionsWithEmbeddings = sections.map((section, i) => ({
             ...section,
-            embedding: embeddings.sectionEmbeddings[i]
+            embedding: sectionEmbeddings[i]
           }));
-          
-          // Update video entry with sections
           await this.videoRepo.update(videoEntry.videoEntryId, {
             sections: sectionsWithEmbeddings
           });
-          
-          // Update transcript chunks with embeddings
-          if (transcriptChunks.length > 0 && embeddings.chunkEmbeddings.length > 0) {
-            for (let i = 0; i < transcriptChunks.length; i++) {
-              const chunk = transcriptChunks[i];
-              const chunkEmbedding = embeddings.chunkEmbeddings[i];
-              if (chunkEmbedding && !chunk.embedding) {
-                await this.transcriptChunkRepo.updateEmbedding(chunk.videoId, chunk.chunkNumber, chunkEmbedding);
-              }
-            }
-          }
-
-          console.log('✨ Multi-level embeddings generated and stored');
+          console.log(`✅ ${sectionEmbeddings.length} section embeddings saved`);
         } catch (embeddingError) {
           console.error('❌ Error generating embeddings:', embeddingError);
           // Don't fail the entire process for embedding errors
@@ -2595,6 +2381,78 @@ export class YouTubeCollectionsBackground {
       console.warn('Transcript fetch failed (no fallback — summaries require a transcript):', error.message);
       return null;
     }
+  }
+
+  // WI2 decision 4 — re-index sweep. Re-embeds every stored section that needs it:
+  //   - no embedding at all (failed/missing from save)
+  //   - embeddingDim !== current resolvedDim (dimension changed)
+  //   - embeddingModel !== current resolvedModel (model changed)
+  // The button is always available in Settings; this runs the repair.
+  // Non-blocking (awaits each video sequentially but yields between them).
+  async reindexEmbeddings(onProgress) {
+    const videos = await this.videoRepo.getAll();
+    const total = videos.length;
+    let processed = 0;
+    const resolvedDim = EmbeddingService.resolvedDim;
+    const resolvedModel = EmbeddingService.resolvedModel;
+
+    for (const video of videos) {
+      if (!video.sections || !Array.isArray(video.sections) || video.sections.length === 0) {
+        processed++;
+        if (onProgress) onProgress({ processed, total });
+        continue;
+      }
+
+      // Identify sections needing re-index
+      const needsReindex = video.sections.map(s => {
+        if (!s.embedding) return true;
+        if (resolvedDim !== null && s.embeddingDim !== resolvedDim) return true;
+        if (resolvedModel !== null && s.embeddingModel !== resolvedModel) return true;
+        return false;
+      });
+
+      if (!needsReindex.some(Boolean)) {
+        processed++;
+        if (onProgress) onProgress({ processed, total });
+        continue;
+      }
+
+      // Re-embed the raw RS leaves (sections without embeddings) via the unified pipeline.
+      // Strip embeddings so generateSectionEmbeddings re-embeds from .text.
+      const sectionsToReembed = video.sections.map((s, i) =>
+        needsReindex[i] ? { ...s, embedding: undefined } : s
+      );
+
+      try {
+        const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(sectionsToReembed);
+        const sectionsWithEmbeddings = video.sections.map((section, i) => {
+          if (!needsReindex[i]) return section;
+          return {
+            ...section,
+            embedding: sectionEmbeddings[i],
+            embeddingModel: EmbeddingService.resolvedModel,
+            embeddingDim: sectionEmbeddings[i].length
+          };
+        });
+        await this.videoRepo.update(video.videoEntryId, { sections: sectionsWithEmbeddings });
+      } catch (embeddingError) {
+        console.error(`❌ Re-index failed for video ${video.videoEntryId}:`, embeddingError);
+        // Don't throw — continue sweeping other videos
+      }
+
+      processed++;
+      if (onProgress) onProgress({ processed, total });
+    }
+
+    // Clear the re-index flag after a successful sweep
+    try {
+      const { clearReindexFlag } = await import('./services/ProviderProfile.js');
+      await clearReindexFlag();
+    } catch (e) {
+      console.warn('Failed to clear re-index flag:', e);
+    }
+
+    return { processed, total };
   }
 
 }

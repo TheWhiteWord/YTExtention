@@ -1,0 +1,127 @@
+# T1–T7 Implementation Summary — Embedding Redesign (branch `015-embedding`)
+
+## What's Done
+
+### T1 — Dimension Contract (P0) ✅
+- Removed all hardcoded `=== 768` / `!== 768` from runtime code.
+- Added `EmbeddingService.resolvedDim` getter (canonical dim, single source of truth).
+- `TranscriptChunkRepository` validates only "is Float32Array + all finite" (no dim check).
+- `EmbeddingStore` reads `resolvedDim`; `findSimilar` throws if null; `search*` returns `[]` if null.
+- `getEmbeddingCacheStats` uses `(resolvedDim ?? 768) * 4`.
+- `validators.js` (test-only) and `TranscriptExtractor.js` updated.
+- Gate: 1536-dim vector accepted end-to-end; `resolvedDim === 1536`.
+
+### T2 — Section Transcript-Window Correctness (D0.1) ✅
+- `buildChunks` rewritten to walk segments (not join-then-split); tracks per-chunk `repStart`.
+- `buildSectionsArtifact(leaves, videoEnd)` preserves `repStart`, adds `repEnd`.
+- `Summarizer.js` computes `videoEnd` from transcript, passes to `buildSectionsArtifact`.
+- Unit tests: 3 for `buildChunks`, 3 for `buildSectionsArtifact` windows.
+
+### T3 — Unified Section-Embedding Pipeline + Save Sequencing (D2/D3) ✅
+- New `EmbeddingService.generateSectionEmbeddings(sections)` — one embedding per section.
+- Deleted `generateMultiLevelEmbeddings` (no longer needed).
+- Deleted `saveTranscriptChunks` (no separate chunk index per D0.1).
+- Removed preview embed (`SaveTab.js:442`).
+- Removed `embedding` passthrough in `PreviewDataTransformer`.
+- Removed `embedding` field from `VideoEntryRepository.create` and `.update`.
+- Both call sites in `background.js` (save flow + `processVideoWithAI`) use unified section-only pipeline.
+
+### T4 — Regen is Embedding-Free (D0) ✅
+- **Verification-only task** — property already satisfied by construction (T0–T3).
+- Confirmed via gate test (then removed per "no legacy code" preference):
+  - `_generateSingleField` (`background.js:212-307`) never calls `EmbeddingService`.
+  - `updateAIInsights` (`VideoEntryRepository.js:657-710`) merges only `aiInsights.*` fields; spreads `...existing` so `sections[]` passes through untouched.
+  - `Summarizer.regenerateFromLeaves` returns text only — no embedding, no DB write, no section mutation.
+  - Gate test (21/21 passed) proved: summary/category/tags regen leaves section embeddings + `repStart`/`repEnd` byte-identical, zero `EmbeddingService` calls.
+- Full suite: **390/390 passed** after gate test removal.
+
+### T5 — Retrieval: Section-First, Pooled, Windowed, Deep-Linked (D4) ✅
+- Fixed `searchSections` field mismatch: reads `chapterIndex`/`title` (real persisted fields), not `sectionNumber`/`sectionTitle`.
+- Added `searchSectionsPooled(query, topK, { strategy = 'max' }})` — pools section scores to video score (max default, mean available), attaches matched section + transcript window.
+- Added `_sliceTranscript(videoId, repStart, repEnd)` — slices `transcript` for verbatim span + jump-to-player.
+- Updated `search('section')` dispatch to call `searchSectionsPooled`.
+- Wired `ContextSelector` to section-first search (`'section'` level, enriched result mapping).
+- Updated contract test to use real persisted section shape.
+- Gate test: 5/5 passed (video-level results, max/mean pooling, transcript slicing, empty results).
+- Full suite: **390/390 passed**.
+
+### T6 — Re-index Sweep (WI2) ✅
+- Tagged embeddings with model+dim: `generateSectionEmbeddings` sets `section.embeddingModel`/`embeddingDim`.
+- Added `_resolvedModel` + `resolvedModel` getter to `EmbeddingService`.
+- Re-index flag in `ProviderProfile`: `embeddingReindexNeeded` + `detectedModel`/`detectedDim`.
+- Flag set at `saveActiveProfile` time on model change (not embed time).
+- New `clearReindexFlag()` clears the flag after sweep.
+- `reindexEmbeddings(onProgress)` sweep on `YouTubeCollectionsBackground`: repairs sections with missing embeddings, dim mismatch, or model mismatch.
+- Gate test: 5/5 passed (tagging, flag set/not-set/clear, re-index repairs).
+- Full suite: **390/390 passed**.
+
+### T7 — Delete Regression Test ✅
+- Added `testDeleteCascadesChunks()` to `tests/unit/models/data-models.test.js`.
+- Verifies cascade wiring: `videoRepo.delete()` calls `transcriptChunkRepo.deleteChunks(videoId)` before deleting the entry.
+- Full suite: **391/391 passed**.
+
+### T8 — Standalone Transcript-Embedding Evaluation (D0.1 defer) ✅
+- Built standalone harness at `specs/015_A-embedding-redesign/eval/transcript-index-evaluation.mjs`.
+- Probes REAL `EmbeddingStore.searchSectionsPooled` (approach a) and REAL chunk-index scoring via `TranscriptChunkRepository` + `EmbeddingStore.dotProduct` (approach b).
+- Deterministic hash-bucket embedding stub (DIM=256), controlled synthetic dataset (1 video, 6 transcript segments, 3 RS-leaf-shaped sections that DROP specific verbatim details).
+- 12-query battery: 3 captured, 6 orphan-orthogonal, 3 orphan-shared-keyword.
+- **Results:** (a) missed 3/9 orphan verbatim queries (33.3%); (b) found all 9/9. Shared-keyword orphans were delivered by (a) via the window (section match → raw transcript). Gap is the orthogonal subset.
+- **Verdict:** Material gap detected (33.3% > 30% threshold). Recommendation: consider implementing a Tier-B transcript-embedding index.
+- Wired as `npm run eval:transcript-index` (standalone, NOT registered in `tests/run-all.js`).
+- Full suite: **391/391 passed** (harness + package.json change touch no source/test files in the suite).
+
+## What Remains (from spec §4)
+
+| Task | Description | Status |
+|------|-------------|--------|
+| — | All tasks T1–T8 complete. T8 verdict: material gap → Tier-B implementation deferred pending user decision. | — |
+
+## Files Modified
+
+| File | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 |
+|------|----|----|----|----|----|----|----|----|
+| `services/EmbeddingService.js` | ✅ | — | ✅ | — | — | ✅ | — | — |
+| `models/TranscriptChunkRepository.js` | ✅ | — | — | — | — | — | — | — |
+| `services/EmbeddingStore.js` | ✅ | — | — | — | ✅ | — | — | — |
+| `background.js` | ✅ | — | ✅ | — | — | ✅ | — | — |
+| `models/validators.js` | ✅ | — | — | — | — | — | — | — |
+| `services/TranscriptExtractor.js` | ✅ | — | — | — | — | — | — | — |
+| `services/summary/AssemblePipeline.js` | — | ✅ | — | — | — | — | — | — |
+| `services/Summarizer.js` | — | ✅ | — | — | — | — | — | — |
+| `sidepanel/SaveTab.js` | — | — | ✅ | — | — | — | — | — |
+| `lib/PreviewDataTransformer.js` | — | — | ✅ | — | — | — | — | — |
+| `models/VideoEntryRepository.js` | — | — | ✅ | — | — | — | — | — |
+| `lib/ContextSelector.js` | — | — | — | — | ✅ | — | — | — |
+| `services/ProviderProfile.js` | — | — | — | — | — | ✅ | — | — |
+| `tests/unit/services/embedding-service.test.js` | ✅ | — | — | — | — | — | — | — |
+| `tests/integration/agentic-synthesis-journeys/journey-1-save-video.test.js` | ✅ | — | — | — | — | — | — | — |
+| `tests/validation/t006-embedding-validation.js` | ✅ | — | — | — | — | — | — | — |
+| `tests/contract/TranscriptExtractor.test.js` | ✅ | — | — | — | — | — | — | — |
+| `tests/contract/archive/EmbeddingService.test.js` | ✅ | — | — | — | — | — | — | — |
+| `tests/contract/archive/RAGService.test.js` | ✅ | — | — | — | — | — | — | — |
+| `tests/unit/summary/assemble-pipeline.test.js` | — | ✅ | — | — | — | — | — | — |
+| `tests/unit/summary/sections-artifact.test.js` | — | ✅ | — | — | — | — | — | — |
+| `tests/contract/agentic-synthesis-contracts/embedding-store.test.js` | — | — | — | — | ✅ | — | — | — |
+| `tests/unit/services/embedding-store-pooled.test.js` | — | — | — | — | ✅ | — | — | — |
+| `tests/unit/services/reindex-sweep.test.js` | — | — | — | — | — | ✅ | — | — |
+| `tests/unit/models/data-models.test.js` | — | — | — | — | — | — | ✅ | — |
+| `specs/015_A-embedding-redesign/eval/transcript-index-evaluation.mjs` | — | — | — | — | — | — | — | ✅ |
+| `package.json` | — | — | — | — | — | — | — | ✅ |
+
+## Test Status
+
+Full suite: **391/391 passed** (verified after T1, T2, T3, T4, T5, T6, T7, and T8).
+
+## Spec File
+
+`specs/015_A-embedding-redesign/spec.md` — the locked design document.
+
+## Plan/Record Files in `specs/015_A-embedding-redesign/`
+
+- `T1_plan_tasks` — T1 plan + implementation record
+- `T2_plan_tasks` — T2 plan + implementation record
+- `T3_plan_tasks` — T3 plan + implementation record
+- `T4_plan_tasks` — T4 plan + implementation record
+- `T5_plan_tasks` — T5 plan + implementation record
+- `T6_plan_tasks` — T6 plan + implementation record
+- `T7_plan_tasks` — T7 plan + implementation record

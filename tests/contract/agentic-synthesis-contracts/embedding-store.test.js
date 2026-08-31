@@ -159,18 +159,18 @@ async function test_searchSections_context() {
     summary: 'This video discusses power',
     sections: [
       { 
-        sectionNumber: 0, 
-        sectionTitle: 'Intro', 
+        chapterIndex: 0, 
+        title: 'Intro', 
         text: 'This video discusses power structures in society...',
-        startChar: 0,
-        endChar: 100
+        repStart: 0,
+        repEnd: 100
       },
       { 
-        sectionNumber: 1, 
-        sectionTitle: 'Gerontocracy Definition', 
+        chapterIndex: 1, 
+        title: 'Gerontocracy Definition', 
         text: 'Gerontocracy means rule by elderly people who control economic and political systems...',
-        startChar: 100,
-        endChar: 200
+        repStart: 100,
+        repEnd: 200
       }
     ]
   });

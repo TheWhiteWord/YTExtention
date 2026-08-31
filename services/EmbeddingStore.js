@@ -57,9 +57,13 @@ export class EmbeddingStore {
    * }
    */
   async findSimilar(queryEmbedding, topK, minSimilarity) {
-    // Validate queryEmbedding
-    if (!(queryEmbedding instanceof Float32Array) || queryEmbedding.length !== 768) {
-      throw new Error('Query embedding must be Float32Array of length 768');
+    // Validate queryEmbedding against the canonical dim
+    const dim = EmbeddingService.resolvedDim;
+    if (dim === null) {
+      throw new Error('No embedding dimension resolved — generate at least one embedding first.');
+    }
+    if (!(queryEmbedding instanceof Float32Array) || queryEmbedding.length !== dim) {
+      throw new Error(`Query embedding must be Float32Array of length ${dim}`);
     }
     
     // Apply defaults AFTER checking for explicitly invalid values
@@ -98,7 +102,7 @@ export class EmbeddingStore {
       // Check for video-level embedding (T007 implementation - stored at TOP LEVEL, not in aiInsights)
       const hasVideoEmbedding = v.embedding && 
         (v.embedding instanceof Float32Array || Array.isArray(v.embedding)) &&
-        v.embedding.length === 768;
+        (EmbeddingService.resolvedDim !== null && v.embedding.length === EmbeddingService.resolvedDim);
       
       if (hasChunkEmbeddings || hasVideoEmbedding) {
         console.log(`[EmbeddingStore] ✅ Video "${v.title}" has embedding (chunks: ${hasChunkEmbeddings}, video: ${hasVideoEmbedding})`);
@@ -173,7 +177,7 @@ export class EmbeddingStore {
           embedding = new Float32Array(embedding);
         }
         
-        if (embedding instanceof Float32Array && embedding.length === 768) {
+        if (embedding instanceof Float32Array && embedding.length === EmbeddingService.resolvedDim) {
           bestSimilarity = this.computeSimilarity(queryEmbedding, embedding, true);
           matchedChunk = video.aiInsights?.summary?.substring(0, 200) || '';
         }
@@ -343,9 +347,11 @@ export class EmbeddingStore {
     const repository = new VideoEntryRepository();
     const allVideos = await repository.getAll();
     
-    // Filter videos with summary embeddings
+    // Filter videos with summary embeddings matching the canonical dim
+    const dim = EmbeddingService.resolvedDim;
+    if (dim === null) return [];
     const videosWithEmbeddings = allVideos.filter(v => 
-      v.embedding && (v.embedding instanceof Float32Array || Array.isArray(v.embedding)) && v.embedding.length === 768
+      v.embedding && (v.embedding instanceof Float32Array || Array.isArray(v.embedding)) && v.embedding.length === dim
     );
     
     if (videosWithEmbeddings.length === 0) {
@@ -423,18 +429,25 @@ export class EmbeddingStore {
     const repository = new VideoEntryRepository();
     const allVideos = await repository.getAll();
     
-    // Flatten all sections from all videos
+    // Flatten all sections from all videos matching the canonical dim
+    const dim = EmbeddingService.resolvedDim;
+    if (dim === null) return [];
     const allSections = [];
     for (const video of allVideos) {
       if (video.sections && Array.isArray(video.sections)) {
         for (const section of video.sections) {
-          if (section.embedding && (section.embedding instanceof Float32Array || Array.isArray(section.embedding)) && section.embedding.length === 768) {
+          if (section.embedding && (section.embedding instanceof Float32Array || Array.isArray(section.embedding)) && section.embedding.length === dim) {
+            // NOTE: The persisted section shape (from buildSectionsArtifact) uses
+            // `chapterIndex` and `title`, NOT `sectionNumber`/`sectionTitle`.
+            // Adapt here so searchSections reads what's actually persisted.
             allSections.push({
               videoId: video.videoEntryId,  // Use videoEntryId (internal UUID) not youtubeId
               videoTitle: video.title,
-              sectionNumber: section.sectionNumber,
-              sectionTitle: section.sectionTitle,
+              sectionNumber: section.chapterIndex,
+              sectionTitle: section.title,
               sectionText: section.text,
+              repStart: section.repStart,
+              repEnd: section.repEnd,
               embedding: Array.isArray(section.embedding) ? new Float32Array(section.embedding) : section.embedding
             });
           }
@@ -457,6 +470,8 @@ export class EmbeddingStore {
         sectionNumber: section.sectionNumber,
         sectionTitle: section.sectionTitle,
         sectionText: section.sectionText,
+        repStart: section.repStart,
+        repEnd: section.repEnd,
         score
       };
     });
@@ -469,6 +484,107 @@ export class EmbeddingStore {
     console.log(`[EmbeddingStore] searchSections: ${results.length} results from ${allSections.length} sections in ${duration.toFixed(1)}ms`);
     
     return results;
+  }
+
+  /**
+   * T018 (redesigned): Search sections by semantic similarity, pool section scores
+   * to a video score (max-pool default, mean-pool available), surface the matched
+   * section + its transcript window for deep-link / jump-to-player (D4).
+   *
+   * Pooling strategies:
+   * - 'max':  video score = max section score (precision — matches the specific section)
+   * - 'mean': video score = mean section score (broader thematic recall)
+   *
+   * @param {string|Float32Array} query - User query string or pre-computed embedding
+   * @param {number} topK - Number of video results to return (default: 10)
+   * @param {{ strategy?: 'max' |'mean' }} [options] - Pooling strategy (default: 'max')
+   * @returns {Promise<Array<{videoId: string, videoTitle: string, score: number, matchedSection: {sectionIndex: number, sectionTitle: string, sectionText: string, repStart: number, repEnd: number, score: number}, transcript: Array<{start: number, end: number, text: string}>}>>}
+   */
+  async searchSectionsPooled(query, topK = 10, { strategy = 'max' } = {}) {
+    const startTime = performance.now();
+
+    // Reuse searchSections for scoring (already reads the right persisted fields)
+    const sectionHits = await this.searchSections(query, Infinity); // get all scored sections
+
+    if (sectionHits.length === 0) {
+      return [];
+    }
+
+    // Group sections by videoId
+    const byVideo = new Map();
+    for (const hit of sectionHits) {
+      if (!byVideo.has(hit.videoId)) {
+        byVideo.set(hit.videoId, { videoTitle: hit.videoTitle, sections: [] });
+      }
+      byVideo.get(hit.videoId).sections.push(hit);
+    }
+
+    // Pool per video
+    const pooled = [];
+    for (const [videoId, { videoTitle, sections }] of byVideo) {
+      const scores = sections.map(s => s.score);
+      let score;
+      if (strategy === 'mean') {
+        score = scores.reduce((a, b) => a + b, 0) / scores.length;
+      } else {
+        // 'max' default
+        score = Math.max(...scores);
+      }
+
+      // Best-scoring section is the matched section
+      const matchedSection = sections.reduce((best, s) => (s.score > best.score ? s : best), sections[0]);
+
+      // Slice transcript for the matched section's [repStart, repEnd) window
+      const transcript = await this._sliceTranscript(videoId, matchedSection.repStart, matchedSection.repEnd);
+
+      pooled.push({
+        videoId,
+        videoTitle,
+        score,
+        matchedSection: {
+          sectionIndex: matchedSection.sectionNumber,
+          sectionTitle: matchedSection.sectionTitle,
+          sectionText: matchedSection.sectionText,
+          repStart: matchedSection.repStart,
+          repEnd: matchedSection.repEnd,
+          score: matchedSection.score
+        },
+        transcript
+      });
+    }
+
+    // Sort by pooled score descending and take top K
+    pooled.sort((a, b) => b.score - a.score);
+    const results = pooled.slice(0, topK);
+
+    const duration = performance.now() - startTime;
+    console.log(`[EmbeddingStore] searchSectionsPooled: ${results.length} results from ${sectionHits.length} sections (${strategy} pool) in ${duration.toFixed(1)}ms`);
+
+    return results;
+  }
+
+  /**
+   * Slice a video's transcript for segments whose start falls in [repStart, repEnd).
+   * Used to deliver the verbatim span + timestamp for jump-to-player (D4 depth step).
+   * @private
+   * @param {string} videoId
+   * @param {number} repStart
+   * @param {number} repEnd
+   * @returns {Promise<Array<{start: number, end: number, text: string}>>}
+   */
+  async _sliceTranscript(videoId, repStart, repEnd) {
+    try {
+      const repository = new VideoEntryRepository();
+      const video = await repository.findById(videoId);
+      if (!video || !video.transcript || !Array.isArray(video.transcript)) {
+        return [];
+      }
+      return video.transcript
+        .filter(seg => seg.start >= repStart && seg.start < repEnd)
+        .map(seg => ({ start: seg.start, end: seg.end ?? (seg.start + (seg.duration || 0)), text: seg.text }));
+    } catch (e) {
+      return [];
+    }
   }
   
   /**
@@ -519,9 +635,11 @@ export class EmbeddingStore {
       request.onerror = () => reject(request.error);
     });
     
-    // Filter chunks with embeddings
+    // Filter chunks with embeddings matching the canonical dim
+    const dim = EmbeddingService.resolvedDim;
+    if (dim === null) return [];
     const chunksWithEmbeddings = allChunks.filter(chunk =>
-      chunk.embedding && (chunk.embedding instanceof Float32Array || Array.isArray(chunk.embedding)) && chunk.embedding.length === 768
+      chunk.embedding && (chunk.embedding instanceof Float32Array || Array.isArray(chunk.embedding)) && chunk.embedding.length === dim
     );
     
     if (chunksWithEmbeddings.length === 0) {
@@ -581,7 +699,8 @@ export class EmbeddingStore {
       case 'summary':
         return this.searchSummaries(query, topK);
       case 'section':
-        return this.searchSections(query, topK);
+        // D4: section-first search, pooled to video score (max default), with matched section + transcript window.
+        return this.searchSectionsPooled(query, topK);
       case 'chunk':
         return this.searchChunks(query, topK);
       default:

@@ -436,18 +436,6 @@ export class SaveTab {
         savedAt: new Date().toISOString()
       };
 
-      // Generate embedding if summary exists
-      if (saveData.aiInsights?.summary) {
-        try {
-          const embedding = await EmbeddingService.generateEmbedding(saveData.aiInsights.summary);
-          if (embedding) {
-            saveData.aiInsights.embedding = Array.from(embedding);
-          }
-        } catch (error) {
-          console.warn('Embedding generation failed:', error);
-        }
-      }
-
       // Send to background
       const response = await this.sidePanel.sendMessage({
         kind: 'save-video',

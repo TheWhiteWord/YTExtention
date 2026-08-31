@@ -468,8 +468,8 @@ function testQueryContextSchema() {
       throw new Error('queryText must be string');
     }
     
-    if (!(queryContext.queryEmbedding instanceof Float32Array) || queryContext.queryEmbedding.length !== 768) {
-      throw new Error('queryEmbedding must be Float32Array[768]');
+    if (!(queryContext.queryEmbedding instanceof Float32Array)) {
+      throw new Error('queryEmbedding must be Float32Array');
     }
     
     if (!Array.isArray(queryContext.detectedTopics)) {

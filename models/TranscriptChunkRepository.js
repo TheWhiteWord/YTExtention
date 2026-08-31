@@ -277,8 +277,13 @@ export class TranscriptChunkRepository extends BaseRepository {
    * @returns {Promise<TranscriptChunk>} Updated chunk
    */
   async updateEmbedding(videoId, chunkNumber, embedding) {
-    if (!(embedding instanceof Float32Array) || embedding.length !== 768) {
-      throw this._createError('updateEmbedding', 'embedding must be Float32Array[768]');
+    if (!(embedding instanceof Float32Array)) {
+      throw this._createError('updateEmbedding', 'embedding must be Float32Array');
+    }
+    for (let i = 0; i < embedding.length; i++) {
+      if (!isFinite(embedding[i])) {
+        throw this._createError('updateEmbedding', `embedding has non-finite value at index ${i}`);
+      }
     }
 
     return this._executeWithRetry('updateEmbedding', async () => {
@@ -373,14 +378,10 @@ export class TranscriptChunkRepository extends BaseRepository {
       throw new Error('extractionDate must be timestamp');
     }
     
-    // T031: Embedding validation (must be Float32Array[768] if present)
+    // T031: Embedding validation (must be Float32Array if present)
     if (chunk.embedding !== null && chunk.embedding !== undefined) {
       if (!(chunk.embedding instanceof Float32Array)) {
         throw new Error('embedding must be Float32Array or null');
-      }
-      
-      if (chunk.embedding.length !== 768) {
-        throw new Error(`embedding must be 768 dimensions, got ${chunk.embedding.length}`);
       }
       
       // T031: Validate values (no NaN or Infinity)

@@ -124,6 +124,33 @@ class EmbeddingServiceTestSuite {
     this.assert('error is actionable (base URL message)', /base URL/i.test(msg), msg);
   }
 
+  // Build a Float32Array of `dim` elements that is already normalized.
+  static makeNormalizedVector(dim) {
+    const v = new Float32Array(dim);
+    for (let i = 0; i < dim; i++) v[i] = Math.random() - 0.5;
+    let sum = 0;
+    for (let i = 0; i < dim; i++) sum += v[i] * v[i];
+    const mag = Math.sqrt(sum);
+    for (let i = 0; i < dim; i++) v[i] /= mag;
+    return v;
+  }
+
+  async test_non768DimAccepted() {
+    // Gate T1: a 1536-dim model must be accepted end-to-end.
+    const dim = 1536;
+    this.responses.set('embeddings', () => ({
+      status: 200,
+      json: { data: [{ embedding: Array.from(EmbeddingServiceTestSuite.makeNormalizedVector(dim)) }] }
+    }));
+    this.resetService();
+    this.requests = [];
+    await this.setProfile({ baseUrl: '', embedModel: 'nomic-embed-text' });
+
+    const result = await EmbeddingService.generateEmbedding('some text');
+    this.assert('1536-dim embedding accepted', result instanceof Float32Array && result.length === dim);
+    this.assert('resolvedDim records 1536', EmbeddingService.resolvedDim === dim);
+  }
+
   async test_emptyEmbeddingResponseDegradesToNull() {
     // Empty embedding from endpoint is caught by generateEmbedding → returns null
     // (graceful degradation; loud path is reserve for no-endpoint misconfig).
@@ -147,6 +174,7 @@ class EmbeddingServiceTestSuite {
         () => this.test_emptyModelThrowsLoud(),
         () => this.test_namedModelForwarded(),
         () => this.test_noEndpointThrowsLoud(),
+        () => this.test_non768DimAccepted(),
         () => this.test_emptyEmbeddingResponseDegradesToNull()
       ];
       for (const test of tests) {

@@ -238,8 +238,6 @@ export function validateTranscriptChunk(chunk) {
   if (chunk.embedding !== null && chunk.embedding !== undefined) {
     if (!(chunk.embedding instanceof Float32Array)) {
       errors.push('embedding must be Float32Array or null');
-    } else if (chunk.embedding.length !== 768) {
-      errors.push(`embedding must be 768 dimensions, got ${chunk.embedding.length}`);
     } else {
       // Validate values (no NaN or Infinity)
       for (let i = 0; i < chunk.embedding.length; i++) {
@@ -248,8 +246,7 @@ export function validateTranscriptChunk(chunk) {
           break; // Only report first invalid value
         }
       }
-      
-      // Optional: Validate normalization (L2 norm should be ~1.0)
+            // Optional: Validate normalization (L2 norm should be ~1.0)
       const norm = Math.sqrt(
         chunk.embedding.reduce((sum, val) => sum + val * val, 0)
       );
@@ -364,8 +361,8 @@ export function validateQueryContext(context) {
   }
   
   if (context.queryEmbedding !== undefined && context.queryEmbedding !== null) {
-    if (!(context.queryEmbedding instanceof Float32Array) || context.queryEmbedding.length !== 768) {
-      errors.push('queryEmbedding must be Float32Array[768]');
+    if (!(context.queryEmbedding instanceof Float32Array)) {
+      errors.push('queryEmbedding must be Float32Array');
     }
   }
   
@@ -484,8 +481,6 @@ export function validateVideoEntry(entry) {
   // Summary embedding validation
   if (!(entry.embedding instanceof Float32Array)) {
     errors.push('embedding must be Float32Array');
-  } else if (entry.embedding.length !== 768) {
-    errors.push(`embedding must be 768 dimensions, got ${entry.embedding.length}`);
   } else {
     // Validate normalization (L2 norm should be ~1.0)
     const norm = Math.sqrt(
@@ -516,8 +511,6 @@ export function validateVideoEntry(entry) {
       }
       if (!(section.embedding instanceof Float32Array)) {
         errors.push(`sections[${i}].embedding must be Float32Array`);
-      } else if (section.embedding.length !== 768) {
-        errors.push(`sections[${i}].embedding must be 768 dimensions`);
       }
       if (typeof section.startChar !== 'number' || typeof section.endChar !== 'number') {
         errors.push(`sections[${i}] must have startChar and endChar numbers`);

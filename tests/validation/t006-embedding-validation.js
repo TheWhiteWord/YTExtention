@@ -19,11 +19,6 @@ function validateEmbedding(embedding) {
     throw new Error('Embedding must be Float32Array or null');
   }
   
-  // Validate dimensions
-  if (embedding.length !== 768) {
-    throw new Error(`Embedding must be 768 dimensions, got ${embedding.length}`);
-  }
-  
   // Validate values (no NaN or Infinity)
   for (let i = 0; i < embedding.length; i++) {
     if (!isFinite(embedding[i])) {
@@ -70,7 +65,6 @@ test('Test 3: Valid 768-dimensional embedding', () => {
   }
   const result = validateEmbedding(embedding);
   if (!(result instanceof Float32Array)) throw new Error('Expected Float32Array');
-  if (result.length !== 768) throw new Error('Expected 768 dimensions');
 });
 
 // Test 4: Invalid type (Array instead of Float32Array)

@@ -6,11 +6,14 @@
 //
 // Profile shape:
 //   {
-//     preset:    string   – which preset seeded these values ('ollama'|'lmstudio'|'custom',
+//     preset:    string   – which preset seeded these values ('ollama'|'lmstudio'|'custom'),
 //     baseUrl:   string   – origin root WITHOUT /v1 (client appends /v1/<route>)
 //     apiKey:    string   – optional Bearer token ('' when none)
 //     model:     string   – chat/generation model name
 //     embedModel:string   – embeddings model name (required; the Settings UI rejects an empty value)
+//     embeddingReindexNeeded: boolean – true when the embed model/dim changed and a re-index sweep is needed (WI2)
+//     detectedModel: string – the new model that triggered the re-index flag (for UI display)
+//     detectedDim: number – the new dim that triggered the re-index flag (for UI display)
 //   }
 
 const KEY_PROVIDER_PROFILE = 'aiProviderProfile';
@@ -184,7 +187,8 @@ export async function saveActiveProfile(partial) {
     apiKey: current.apiKey,
     model: current.model,
     embedModel: current.embedModel,
-    activeEndpointId: current.activeEndpointId || null
+    activeEndpointId: current.activeEndpointId || null,
+    embeddingReindexNeeded: false
   };
   for (const key of Object.keys(next)) {
     if (partial[key] !== undefined) {
@@ -198,6 +202,28 @@ export async function saveActiveProfile(partial) {
   next.baseUrl = next.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
   if (!PRESETS[next.preset]) next.preset = 'custom';
 
+  // WI2: detect embed model change at save time → flag re-index.
+  // The user changed the embed model name; existing embeddings were made with
+  // the old model and need re-embedding at the new model+dim.
+  if (partial.embedModel !== undefined && partial.embedModel !== current.embedModel) {
+    next.embeddingReindexNeeded = true;
+    next.detectedModel = partial.embedModel;
+    // detectedDim is unknown until first embed at the new model; set at embed time.
+  }
+
+  await storage().set({ [KEY_PROVIDER_PROFILE]: next });
+  return next;
+}
+
+/**
+ * Clear the re-index flag after a successful sweep (WI2 decision 4).
+ * @returns {Promise<Object>} the stored profile
+ */
+export async function clearReindexFlag() {
+  const current = await getActiveProfile();
+  const next = { ...current, embeddingReindexNeeded: false };
+  delete next.detectedModel;
+  delete next.detectedDim;
   await storage().set({ [KEY_PROVIDER_PROFILE]: next });
   return next;
 }

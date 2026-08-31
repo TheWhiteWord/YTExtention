@@ -139,7 +139,7 @@ export class TranscriptExtractor {
         // Generate embedding for chunk text
         const embedding = await EmbeddingService.generateEmbedding(chunk.transcriptText);
         
-        if (embedding && embedding instanceof Float32Array && embedding.length === 768) {
+        if (embedding && embedding instanceof Float32Array) {
           chunksWithEmbeddings.push({
             ...chunk,
             embedding

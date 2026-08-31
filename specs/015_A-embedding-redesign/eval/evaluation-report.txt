@@ -1,0 +1,50 @@
+========================================================================
+T8 HARNESS — Standalone Transcript-Embedding Evaluation (D0.1 defer)
+========================================================================
+Dataset: 1 video, 6 transcript segments, 3 sections
+Embedding: deterministic hash-bucket, DIM=256
+Queries: 12 total (3 captured, 6 orphan-orthogonal, 3 orphan-shared
+
+Running approach (a): section-pooled + window lookup...
+Running approach (b): chunk-index...
+
+------------------------------------------------------------------------
+PER-QUERY RESULTS
+------------------------------------------------------------------------
+Query                                | Type             | (a) | (b) | Gap?
+------------------------------------------------------------------------
+what is the deepest ocean point      | captured         |  ✅ |  ✅ | no
+what plates are involved in subducti | captured         |  ❌ |  ✅ | YES <<< GAP
+did humans reach the bottom          | captured         |  ✅ |  ❌ | no
+10,994 meters                        | orphan-orthogonal |  ✅ |  ✅ | no
+1,086 bars                           | orphan-orthogonal |  ✅ |  ✅ | no
+Mariana snailfish                    | orphan-orthogonal |  ❌ |  ✅ | YES <<< GAP
+8,000 meters                         | orphan-orthogonal |  ❌ |  ✅ | YES <<< GAP
+180 million years                    | orphan-orthogonal |  ✅ |  ✅ | no
+gasoline                             | orphan-orthogonal |  ❌ |  ✅ | YES <<< GAP
+when did humans reach the bottom     | orphan-shared    |  ✅ |  ✅ | no
+who descended to the bottom          | orphan-shared    |  ✅ |  ✅ | no
+what vessel was used for the dive    | orphan-shared    |  ✅ |  ✅ | no
+
+------------------------------------------------------------------------
+AGGREGATE STATISTICS
+------------------------------------------------------------------------
+Captured queries:     (a) 2/3 found | (b) 2/3 found
+Orphan queries:       (a) 6/9 found | (b) 9/9 found
+  - Orthogonal:        (a) 6/9 found (all missed = max gap)
+  - Shared keyword:    (a) finds via window (section match → raw transcript delivered)
+Gaps ((a) misses, (b) finds): 4/12 total
+
+------------------------------------------------------------------------
+VERDICT
+------------------------------------------------------------------------
+Approach (a) missed 3/9 orphan verbatim queries (33.3%)
+Threshold for "material gap": >30%
+
+>>> MATERIAL GAP detected (33.3% > 30%).
+>>> Recommendation: Consider implementing a Tier-B transcript-embedding index.
+>>> Note: (a) is more robust than "section text doesn't contain D" suggests —
+>>> the window returns the FULL raw transcript of the best-matching section,
+>>> so shared-keyword orphans ARE delivered. The gap is the orthogonal subset.
+
+========================================================================

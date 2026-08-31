@@ -230,8 +230,8 @@ async function testGenerateEmbeddings() {
   }
   
   const chunk = chunksWithEmbeddings[0];
-  if (!(chunk.embedding instanceof Float32Array) || chunk.embedding.length !== 768) {
-    throw new Error('Each chunk must have embedding as Float32Array[768]');
+  if (!(chunk.embedding instanceof Float32Array)) {
+    throw new Error('Each chunk must have embedding as Float32Array');
   }
   
   console.log('✓ generateEmbeddings() signature valid');

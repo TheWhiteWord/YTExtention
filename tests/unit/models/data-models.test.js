@@ -8,6 +8,7 @@ import { VideoEntryRepository } from '../../../models/VideoEntryRepository.js';
 import { CollectionRepository } from '../../../models/CollectionRepository.js';
 import { UserQueryRepository } from '../../../models/UserQueryRepository.js';
 import { KnowledgeConnectionRepository } from '../../../models/KnowledgeConnectionRepository.js';
+import { TranscriptChunkRepository } from '../../../models/TranscriptChunkRepository.js';
 
 class DataModelsTestSuite {
   constructor() {
@@ -673,6 +674,60 @@ class DataModelsTestSuite {
     console.log(`     📊 Data integrity validation successful`);
   }
 
+  // T7 REGRESSION: delete must cascade to transcript chunks.
+  // Verifies the cascade wiring: videoRepo.delete() must call
+  // transcriptChunkRepo.deleteChunks(videoId) before deleting the entry.
+  // (The mock DB doesn't fully support composite-key deletion for transcriptChunks,
+  // so we verify the call was made with the correct videoId.)
+  async testDeleteCascadesChunks() {
+    const videoRepo = new VideoEntryRepository();
+    await videoRepo.initialize();
+
+    // Create a video entry
+    const testEntry = this.generateTestVideoEntry();
+    const saved = await videoRepo.create(testEntry);
+
+    // Save transcript chunks for this video using videoRepo's own chunkRepo
+    const ts = Date.now();
+    const chunks = [
+      { videoId: saved.videoEntryId, chunkNumber: 0, transcriptText: 'chunk 0 text about closures and scope chains in JavaScript programming', embedding: this._unitVec(4), startTimestamp: 0, endTimestamp: 30, extractionDate: ts },
+      { videoId: saved.videoEntryId, chunkNumber: 1, transcriptText: 'chunk 1 text about prototypes and inheritance patterns in JS', embedding: this._unitVec(4), startTimestamp: 30, endTimestamp: 60, extractionDate: ts },
+      { videoId: saved.videoEntryId, chunkNumber: 2, transcriptText: 'chunk 2 text about async await and promises handling in code', embedding: this._unitVec(4), startTimestamp: 60, endTimestamp: 90, extractionDate: ts }
+    ];
+    await videoRepo.transcriptChunkRepo.saveChunks(saved.videoEntryId, chunks);
+
+    // Verify chunks exist before delete
+    const countBefore = await videoRepo.transcriptChunkRepo.getChunkCount(saved.videoEntryId);
+    if (countBefore !== 3) {
+      throw new Error(`Expected 3 chunks before delete, got ${countBefore}`);
+    }
+
+    // Spy on videoRepo's deleteChunks to verify cascade wiring
+    let deleteChunksCalledWith = null;
+    const origDeleteChunks = videoRepo.transcriptChunkRepo.deleteChunks.bind(videoRepo.transcriptChunkRepo);
+    videoRepo.transcriptChunkRepo.deleteChunks = async (videoId) => {
+      deleteChunksCalledWith = videoId;
+      return origDeleteChunks(videoId);
+    };
+
+    // Delete the video entry (should cascade to chunks)
+    const deleted = await videoRepo.delete(saved.videoEntryId);
+    if (!deleted) {
+      throw new Error('videoRepo.delete returned false');
+    }
+
+    // Assert deleteChunks was called with the correct videoId
+    if (deleteChunksCalledWith !== saved.videoEntryId) {
+      throw new Error(`deleteChunks should be called with videoId ${saved.videoEntryId}, got ${deleteChunksCalledWith} — cascade not wired`);
+    }
+  }
+
+  // Helper: unit vector of given dim
+  _unitVec(dim) {
+    const v = new Float32Array(dim).fill(1 / Math.sqrt(dim));
+    return v;
+  }
+
   async runAllTests() {
     console.log('\n🗄️  Data Models Test Suite');
     console.log('='.repeat(50));
@@ -683,6 +738,7 @@ class DataModelsTestSuite {
     await this.runTest('UserQueryRepository CRUD', () => this.testUserQueryRepository());
     await this.runTest('KnowledgeConnectionRepository CRUD', () => this.testKnowledgeConnectionRepository());
     await this.runTest('Cross-Repository Data Integrity', () => this.testDataIntegrity());
+    await this.runTest('T7: delete cascades to transcript chunks', () => this.testDeleteCascadesChunks());
 
     return this.getSummary();
   }

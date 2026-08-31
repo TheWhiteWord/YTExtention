@@ -43,6 +43,16 @@ export class EmbeddingService {
   // call returning a different length can be flagged (model/dimension changed
   // for the configured embed model — see Work Item 2 re-index flow in spec 015).
   static _resolvedDimensions = null;
+  // The embed model that produced _resolvedDimensions. Tracked alongside dim so
+  // a same-name silent swap (dim change) or a model change both trigger re-index.
+  static _resolvedModel = null;
+
+  /** Canonical dimension of the currently-resolved embed model, or null if no
+   *  embedding has been generated yet. Single source of truth for dim checks. */
+  static get resolvedDim() { return this._resolvedDimensions; }
+
+  /** The model that produced resolvedDim, or null if no embedding yet. */
+  static get resolvedModel() { return this._resolvedModel; }
 
   /**
    * Generate a simple hash for text to use as cache key
@@ -116,6 +126,7 @@ export class EmbeddingService {
       // Record the actual dimension once; do not reject other lengths.
       if (this._resolvedDimensions === null) {
         this._resolvedDimensions = embeddingArray.length;
+        this._resolvedModel = model;
       }
       
       // Convert to Float32Array
@@ -273,131 +284,38 @@ export class EmbeddingService {
   }
   
   /**
-   * Generate embeddings at all three levels for a video
-   * 
-   * Phase 8 multi-level embedding strategy:
-   * - Level 1 (Summary): Full video summary embedding for fast lookup
-   * - Level 2 (Sections): Semantic sections for conceptual queries
-   * - Level 3 (Chunks): Precise transcript chunks for deep synthesis
-   * 
-   * @param {Object} videoData - Video content to embed
-   * @param {string} videoData.summary - 5000-15000 char AI-generated summary
-   * @param {Array<{text: string}>} videoData.sections - Pre-chunked semantic sections (3-15 items)
-   * @param {Array<{transcriptText: string}>} videoData.transcriptChunks - Pre-chunked transcripts (30-sec segments)
-   * @returns {Promise<{summaryEmbedding: Float32Array, sectionEmbeddings: Float32Array[], chunkEmbeddings: Float32Array[]}>}
-   * @throws {Error} If videoData is invalid, Ollama unavailable, or embedding generation fails
-   * 
-   * @example
-   * const videoData = {
-   *   summary: "Long summary about gerontocracy...",
-   *   sections: [
-   *     { text: "Introduction to gerontocracy..." },
-   *     { text: "Economic mechanisms..." }
-   *   ],
-   *   transcriptChunks: [
-   *     { transcriptText: "Welcome to this exploration..." },
-   *     { transcriptText: "The term gerontocracy..." }
-   *   ]
-   * };
-   * 
-   * const embeddings = await EmbeddingService.generateMultiLevelEmbeddings(videoData);
-   * // Returns: { summaryEmbedding: Float32Array[768], sectionEmbeddings: [...], chunkEmbeddings: [...] }
+   * Generate normalized embeddings for an array of sections (Tier A — the only
+   * embedding substrate per DECISION D0/D0.1). One embedding per section, in order.
+   *
+   * @param {Array<{text: string}>} sections — sections carrying `.text` (e.g. RS leaves)
+   * @returns {Promise<Float32Array[]>} normalized section embeddings
+   * @throws {Error} If sections is not a non-empty array or any section lacks `.text`
    */
-  static async generateMultiLevelEmbeddings(videoData) {
-    // Validate input
-    if (!videoData || typeof videoData !== 'object') {
-      throw new Error('videoData must be an object');
+  static async generateSectionEmbeddings(sections) {
+    if (!Array.isArray(sections) || sections.length < 1) {
+      throw new Error('sections must be a non-empty array');
     }
-    
-    if (!videoData.summary || typeof videoData.summary !== 'string') {
-      throw new Error('videoData.summary must be non-empty string');
-    }
-    
-    if (!Array.isArray(videoData.sections) || videoData.sections.length < 1) {
-      throw new Error('videoData.sections must have at least 1 item');
-    }
-    
-    // Optional: transcriptChunks (may be empty if no transcript available)
-    const hasTranscriptChunks = Array.isArray(videoData.transcriptChunks) && videoData.transcriptChunks.length > 0;
-    
-    const startTime = Date.now();
 
-    // Log the effective embed model once for the whole run (spec 015):
-    // the configured name, which is now required at save time.
     const profile = await getActiveProfile();
-    console.log(`🔢 Embedding: using embed model ${profile.embedModel}`);
+    console.log(`🔢 Embedding: using embed model ${profile.embedModel} for ${sections.length} sections`);
 
-    try {
-      // Level 1: Summary embedding
-      console.log('🔢 Level 1: Generating summary embedding...');
-      const summaryEmbedding = await this.generateEmbedding(videoData.summary);
-      if (!summaryEmbedding) {
-        throw new Error('Failed to generate summary embedding');
+    const embeddings = [];
+    for (let i = 0; i < sections.length; i++) {
+      const section = sections[i];
+      if (!section.text || typeof section.text !== 'string') {
+        throw new Error(`Section ${i} has invalid text field`);
       }
-      
-      // Normalize summary embedding
-      const normalizedSummary = this.normalize(summaryEmbedding);
-      
-      // Level 2: Section embeddings
-      console.log(`🔢 Level 2: Generating ${videoData.sections.length} section embeddings...`);
-      const sectionEmbeddings = [];
-      for (let i = 0; i < videoData.sections.length; i++) {
-        const section = videoData.sections[i];
-        if (!section.text || typeof section.text !== 'string') {
-          throw new Error(`Section ${i} has invalid text field`);
-        }
-        
-        const embedding = await this.generateEmbedding(section.text);
-        if (!embedding) {
-          throw new Error(`Failed to generate embedding for section ${i}`);
-        }
-        
-        sectionEmbeddings.push(this.normalize(embedding));
+      const embedding = await this.generateEmbedding(section.text);
+      if (!embedding) {
+        throw new Error(`Failed to generate embedding for section ${i}`);
       }
-      
-      // Level 3: Chunk embeddings (only if transcript chunks exist)
-      const chunkEmbeddings = [];
-      if (hasTranscriptChunks) {
-        console.log(`🔢 Level 3: Generating ${videoData.transcriptChunks.length} chunk embeddings...`);
-        for (let i = 0; i < videoData.transcriptChunks.length; i++) {
-          const chunk = videoData.transcriptChunks[i];
-          if (!chunk.transcriptText || typeof chunk.transcriptText !== 'string') {
-            throw new Error(`Chunk ${i} has invalid transcriptText field`);
-          }
-          
-          const embedding = await this.generateEmbedding(chunk.transcriptText);
-          if (!embedding) {
-            throw new Error(`Failed to generate embedding for chunk ${i}`);
-          }
-          
-          chunkEmbeddings.push(this.normalize(embedding));
-        }
-      } else {
-        console.log('🔢 Level 3: Skipping chunk embeddings (no transcript chunks provided)');
-      }
-      
-      const elapsed = Date.now() - startTime;
-      
-      return {
-        summaryEmbedding: normalizedSummary,
-        sectionEmbeddings,
-        chunkEmbeddings
-      };
-      
-    } catch (error) {
-      console.error(`❌ Multi-level embedding: Generation failed - ${error.message}`);
-      
-      // Re-throw with context
-      if (error.message.includes('ECONNREFUSED') || error.message.includes('fetch failed')) {
-        throw new Error('Ollama server not reachable - ensure Ollama is running at http://127.0.0.1:11434');
-      }
-      
-      if (error.message.includes('model') || error.message.includes('embeddinggemma')) {
-        throw new Error('Embeddings model not found on the configured endpoint — verify the Embeddings Model name in Settings → AI Endpoint.');
-      }
-      
-      throw error;
+      // Tag the section with model+dim so future re-index can detect mismatches (WI2).
+      // The save flow's `...section` spread persists these tags.
+      section.embeddingModel = profile.embedModel;
+      section.embeddingDim = embedding.length;
+      embeddings.push(this.normalize(embedding));
     }
+    return embeddings;
   }
   
   /**
