@@ -7,6 +7,7 @@
 // VideoEntryRepository.updateAIInsights in isolation, never the regenerate handler wiring.
 
 import { YouTubeCollectionsBackground } from '../../../background.js';
+import { EmbeddingService } from '../../../services/EmbeddingService.js';
 import assert from 'node:assert';
 
 class RegenerateAIFieldTestSuite {
@@ -241,6 +242,78 @@ class RegenerateAIFieldTestSuite {
     assert.deepStrictEqual(partial.generatedTags, ['js', 'web']);
   }
 
+  // Content-hash staleness (spec 015 D5): when summary regen changes the text,
+  // the L1 embedding must be re-generated and contentHash updated.
+  async testSummaryRegenReembedsWhenContentChanged() {
+    const calls = [];
+    const bg = this.makeInstance({
+      videoRepo: {
+        findById: async () => ({
+          videoEntryId: 'v1', transcript: [{ text: 'x' }],
+          aiInsights: { summary: 'old summary' },
+          contentHash: 'stale-hash' // different from what regen produces
+        }),
+        updateAIInsights: async (id, p) => { calls.push(p); return { videoEntryId: id, aiInsights: p, uiMetadata: {} }; },
+        update: async (id, updates) => { calls.push(updates); return { videoEntryId: id, ...updates }; }
+      },
+      summarizer: {
+        model: null,
+        generateSummary: async () => ({ summary: 'new summary', summaryConfidence: 0.9 })
+      }
+    });
+    // Stub embedding generation so the test runs without an endpoint.
+    const origGenerate = EmbeddingService.generateEmbedding;
+    const origNormalize = EmbeddingService.normalize;
+    EmbeddingService.generateEmbedding = async () => new Float32Array([0.5, 0.5, 0.5, 0.5]);
+    EmbeddingService.normalize = (v) => v;
+    try {
+      const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
+      assert.strictEqual(res.success, true);
+      // Should have called updateAIInsights AND update (for embedding)
+      const hasEmbeddingUpdate = calls.some(u => u && u.contentHash !== undefined);
+      assert.ok(hasEmbeddingUpdate, 'should update contentHash when summary content changes');
+    } finally {
+      EmbeddingService.generateEmbedding = origGenerate;
+      EmbeddingService.normalize = origNormalize;
+    }
+  }
+
+  // Content-hash staleness (spec 015 D5): when summary regen produces the same text,
+  // the L1 embedding must NOT be re-generated.
+  async testSummaryRegenSkipsReembedWhenContentUnchanged() {
+    const calls = [];
+    const bg = this.makeInstance({
+      videoRepo: {
+        findById: async () => ({
+          videoEntryId: 'v1', transcript: [{ text: 'x' }],
+          aiInsights: { summary: 'same summary' },
+          contentHash: EmbeddingService.hashText('same summary') // matches regen output
+        }),
+        updateAIInsights: async (id, p) => { calls.push(p); return { videoEntryId: id, aiInsights: p, uiMetadata: {} }; },
+        update: async (id, updates) => { calls.push(updates); return { videoEntryId: id, ...updates }; }
+      },
+      summarizer: {
+        model: null,
+        generateSummary: async () => ({ summary: 'same summary', summaryConfidence: 0.9 })
+      }
+    });
+    // Stub embedding generation so the test runs without an endpoint.
+    const origGenerate = EmbeddingService.generateEmbedding;
+    const origNormalize = EmbeddingService.normalize;
+    EmbeddingService.generateEmbedding = async () => new Float32Array([0.5, 0.5, 0.5, 0.5]);
+    EmbeddingService.normalize = (v) => v;
+    try {
+      const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
+      assert.strictEqual(res.success, true);
+      // Should only have updateAIInsights call, no embedding update
+      const embeddingUpdates = calls.filter(u => u && u.contentHash !== undefined);
+      assert.strictEqual(embeddingUpdates.length, 0, 'should NOT re-embed when content unchanged');
+    } finally {
+      EmbeddingService.generateEmbedding = origGenerate;
+      EmbeddingService.normalize = origNormalize;
+    }
+  }
+
   async testFeedbackReachesCategoryPrompt() {
     const bg = this.makeInstance();
     let captured = null;
@@ -349,6 +422,8 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('shared core: summary generation', () => this.testSharedCoreSummary());
     await this.runTest('shared core: category generation', () => this.testSharedCoreCategory());
     await this.runTest('shared core: tags generation', () => this.testSharedCoreTags());
+    await this.runTest('summary regen re-embeds L1 when content changed (D5)', () => this.testSummaryRegenReembedsWhenContentChanged());
+    await this.runTest('summary regen skips L1 re-embed when content unchanged (D5)', () => this.testSummaryRegenSkipsReembedWhenContentUnchanged());
     await this.runTest('feedback reaches category regeneration prompt', () => this.testFeedbackReachesCategoryPrompt());
     await this.runTest('feedback reaches tags regeneration prompt', () => this.testFeedbackReachesTagsPrompt());
     await this.runTest('feedback reaches summary refinement', () => this.testFeedbackReachesSummaryRefinement());

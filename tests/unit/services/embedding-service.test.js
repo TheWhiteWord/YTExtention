@@ -163,6 +163,18 @@ class EmbeddingServiceTestSuite {
     this.assert('empty embedding response → null (not throw)', result === null);
   }
 
+  async test_hashTextIsPublicAndStable() {
+    // hashText is public (renamed from _hashText) and returns stable 32-bit hash.
+    const hash1 = EmbeddingService.hashText('hello world');
+    const hash2 = EmbeddingService.hashText('hello world');
+    const hash3 = EmbeddingService.hashText('different text');
+
+    this.assert('hashText is a function', typeof EmbeddingService.hashText === 'function');
+    this.assert('hashText returns same hash for same text', hash1 === hash2, `${hash1} !== ${hash2}`);
+    this.assert('hashText returns different hash for different text', hash1 !== hash3, `${hash1} === ${hash3}`);
+    this.assert('hashText returns string', typeof hash1 === 'string');
+  }
+
   async runAll() {
     console.log('\n' + '='.repeat(70));
     console.log('EmbeddingService Test Suite (015)');
@@ -175,7 +187,8 @@ class EmbeddingServiceTestSuite {
         () => this.test_namedModelForwarded(),
         () => this.test_noEndpointThrowsLoud(),
         () => this.test_non768DimAccepted(),
-        () => this.test_emptyEmbeddingResponseDegradesToNull()
+        () => this.test_emptyEmbeddingResponseDegradesToNull(),
+        () => this.test_hashTextIsPublicAndStable()
       ];
       for (const test of tests) {
         try { await test(); }

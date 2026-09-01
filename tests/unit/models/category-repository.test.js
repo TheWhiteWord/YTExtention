@@ -5,6 +5,39 @@
 import mockIDB from '../../mocks/idb-mock.js';
 import { CategoryRepository } from '../../../models/CategoryRepository.js';
 import { Category } from '../../../models/Category.js';
+import { EmbeddingService } from '../../../services/EmbeddingService.js';
+
+// Deterministic embedding mock for dedup tests
+const EMBEDDING_OVERRIDES = {
+  'ML': new Float32Array([1, 0, 0, 0]),
+  'Machine Learning': new Float32Array([0.99, 0.01, 0, 0]),
+  'Cooking': new Float32Array([0, 1, 0, 0]),
+  'Baking': new Float32Array([0, 0.99, 0.01, 0]),
+};
+function mockGenerate(text) {
+  if (EMBEDDING_OVERRIDES[text]) return EMBEDDING_OVERRIDES[text];
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = ((hash << 5) - hash) + text.charCodeAt(i);
+    hash = hash & hash;
+  }
+  const seed = Math.abs(hash);
+  const v = new Float32Array([
+    Math.sin(seed * 1.1),
+    Math.sin(seed * 2.3),
+    Math.sin(seed * 3.7),
+    Math.sin(seed * 5.3),
+  ]);
+  return v;
+}
+function mockNormalize(v) {
+  let mag = 0;
+  for (let i = 0; i < v.length; i++) mag += v[i] * v[i];
+  mag = Math.sqrt(mag);
+  const out = new Float32Array(v.length);
+  for (let i = 0; i < v.length; i++) out[i] = v[i] / mag;
+  return out;
+}
 
 class CategoryRepositoryTestSuite {
   constructor() {
@@ -51,6 +84,12 @@ class CategoryRepositoryTestSuite {
     }
   }
 
+  assertNotEqual(actual, expected, message) {
+    if (actual === expected) {
+      throw new Error(message || `Expected ${expected} !== ${actual}`);
+    }
+  }
+
   async assertThrows(fn, expectedError, message) {
     let thrown = false;
     try {
@@ -70,9 +109,20 @@ class CategoryRepositoryTestSuite {
   async setup() {
     this.repo = new CategoryRepository();
     await this.repo.initialize();
+    // Install deterministic embedding mock
+    this._origGenerate = EmbeddingService.generateEmbedding;
+    this._origNormalize = EmbeddingService.normalize;
+    this._origResolvedModel = EmbeddingService.resolvedModel;
+    EmbeddingService.generateEmbedding = mockGenerate;
+    EmbeddingService.normalize = mockNormalize;
+    EmbeddingService.resolvedModel = 'test-model';
   }
 
   async teardown() {
+    // Restore original EmbeddingService
+    EmbeddingService.generateEmbedding = this._origGenerate;
+    EmbeddingService.normalize = this._origNormalize;
+    EmbeddingService.resolvedModel = this._origResolvedModel;
     // Clear all categories
     const categories = await this.repo.getAll();
     for (const category of categories) {
@@ -419,6 +469,61 @@ class CategoryRepositoryTestSuite {
     );
   }
 
+  // Test: Category is created with embedding when embedding service succeeds
+  async testCreateCategoryWithEmbedding() {
+    const category = await this.repo.create('ML');
+    this.assert(category, 'Category should be created');
+    this.assert(category.embedding instanceof Float32Array, 'Category should have embedding as Float32Array');
+    this.assertEqual(category.embeddingModel, 'test-model', 'Category should have embeddingModel set');
+  }
+
+  // Test: Semantic dedup — near-duplicate name reuses existing category
+  async testSemanticDedupReuse() {
+    const cat1 = await this.repo.create('ML');
+    this.assert(cat1.embedding, 'First category should have embedding');
+
+    // "Machine Learning" is near-identical to "ML" in our mock (dot ≈ 0.99)
+    const cat2 = await this.repo.create('Machine Learning');
+    this.assertEqual(cat1.categoryId, cat2.categoryId, 'Near-duplicate should return existing category');
+  }
+
+  // Test: Semantic dedup — unrelated name creates new category
+  async testSemanticDedupCreateNew() {
+    const cat1 = await this.repo.create('ML');
+    // "Cooking" is orthogonal to "ML" in our mock (dot ≈ 0.0)
+    const cat2 = await this.repo.create('Cooking');
+    this.assertNotEqual(cat1.categoryId, cat2.categoryId, 'Unrelated category should be created');
+  }
+
+  // Test: getAllWithEmbeddings returns only categories with embeddings
+  async testGetAllWithEmbeddings() {
+    await this.repo.create('ML');
+    await this.repo.create('Cooking');
+
+    const withEmbeddings = await this.repo.getAllWithEmbeddings();
+    this.assertEqual(withEmbeddings.length, 2, 'Both categories have embeddings');
+
+    // Category without embedding (created via Category.create directly, then stored)
+    const bareCategory = Category.create({ name: 'BareCategory', usageCount: 0 });
+    const db = await this.repo.getDatabase();
+    await db.add('categories', bareCategory.toObject());
+
+    const withEmbeddings2 = await this.repo.getAllWithEmbeddings();
+    this.assertEqual(withEmbeddings2.length, 2, 'Bare category without embedding should be filtered out');
+  }
+
+  // Test: Category.create accepts optional embedding/embeddingModel
+  async testCategoryCreateWithEmbeddingField() {
+    const embedding = new Float32Array([0.1, 0.2, 0.3, 0.4]);
+    const category = Category.create({
+      name: 'Embedded',
+      embedding,
+      embeddingModel: 'test-model'
+    });
+    this.assert(category.embedding instanceof Float32Array, 'Category should store embedding');
+    this.assertEqual(category.embeddingModel, 'test-model', 'Category should store embeddingModel');
+  }
+
   // Summary report
   printSummary() {
     const duration = Date.now() - this.startTime;
@@ -534,6 +639,26 @@ class CategoryRepositoryTestSuite {
     // Error handling
     await this.setup();
     await this.runTest('Error handling - invalid operations', () => this.testErrorHandling());
+    await this.teardown();
+
+    await this.setup();
+    await this.runTest('Create category with embedding', () => this.testCreateCategoryWithEmbedding());
+    await this.teardown();
+
+    await this.setup();
+    await this.runTest('Semantic dedup reuses near-duplicate', () => this.testSemanticDedupReuse());
+    await this.teardown();
+
+    await this.setup();
+    await this.runTest('Semantic dedup creates new for unrelated', () => this.testSemanticDedupCreateNew());
+    await this.teardown();
+
+    await this.setup();
+    await this.runTest('getAllWithEmbeddings filters bare categories', () => this.testGetAllWithEmbeddings());
+    await this.teardown();
+
+    await this.setup();
+    await this.runTest('Category.create accepts embedding fields', () => this.testCategoryCreateWithEmbeddingField());
     await this.teardown();
 
     return this.printSummary();

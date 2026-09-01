@@ -4,6 +4,13 @@
 
 import { VideoEntryRepository } from '../models/VideoEntryRepository.js';
 import { EmbeddingService } from './EmbeddingService.js';
+import { TranscriptChunkRepository } from '../models/TranscriptChunkRepository.js';
+
+/**
+ * In-flight embedding cache keyed by videoId.
+ * Prevents duplicate embedding work on concurrent searchChunks() calls.
+ */
+const pendingEmbeddings = new Map(); // videoId -> Promise<Float32Array[]>
 
 /**
  * Cache utilities from background.js Service Worker
@@ -92,20 +99,15 @@ export class EmbeddingStore {
     
     console.log(`[EmbeddingStore] Total videos in library: ${allVideos.length}`);
     
-    // Filter videos with embeddings (support both chunk and video-level embeddings)
+    // Filter videos with embeddings (video-level embeddings only)
     let videosWithEmbeddings = allVideos.filter(v => {
-      // Check for chunk embeddings (Phase 7 multi-chunk strategy)
-      const hasChunkEmbeddings = v.chunkEmbeddings && 
-        Array.isArray(v.chunkEmbeddings) && 
-        v.chunkEmbeddings.length > 0;
-      
       // Check for video-level embedding (T007 implementation - stored at TOP LEVEL, not in aiInsights)
       const hasVideoEmbedding = v.embedding && 
         (v.embedding instanceof Float32Array || Array.isArray(v.embedding)) &&
         (EmbeddingService.resolvedDim !== null && v.embedding.length === EmbeddingService.resolvedDim);
       
-      if (hasChunkEmbeddings || hasVideoEmbedding) {
-        console.log(`[EmbeddingStore] ✅ Video "${v.title}" has embedding (chunks: ${hasChunkEmbeddings}, video: ${hasVideoEmbedding})`);
+      if (hasVideoEmbedding) {
+        console.log(`[EmbeddingStore] ✅ Video "${v.title}" has embedding`);
         return true;
       } else {
         const embeddingType = v.embedding ? typeof v.embedding : 'undefined';
@@ -128,8 +130,8 @@ export class EmbeddingStore {
           // Use cached embeddings (faster than re-reading from IndexedDB)
           videosWithEmbeddings = videosWithEmbeddings.map(video => {
             const cached = cachedEmbeddings.get(video.videoEntryId);
-            if (cached && cached.chunkEmbeddings) {
-              return { ...video, chunkEmbeddings: cached.chunkEmbeddings };
+            if (cached && cached.embedding) {
+              return { ...video, embedding: cached.embedding };
             }
             return video;
           });
@@ -143,32 +145,15 @@ export class EmbeddingStore {
       return []; // No embeddings to search
     }
     
-    // Compute similarities: Handle both chunk embeddings and video-level embeddings
+    // Compute similarities: video-level embeddings only
     const results = videosWithEmbeddings.map(video => {
       let bestSimilarity = -1;
       let bestChunkIndex = 0;
       let matchedChunk = '';
       let totalChunks = 0;
       
-      // Strategy 1: Multi-chunk embeddings (Phase 7 design)
-      if (video.chunkEmbeddings && Array.isArray(video.chunkEmbeddings) && video.chunkEmbeddings.length > 0) {
-        totalChunks = video.chunkEmbeddings.length;
-        
-        for (let i = 0; i < video.chunkEmbeddings.length; i++) {
-          const chunkEmbedding = video.chunkEmbeddings[i];
-          if (!(chunkEmbedding instanceof Float32Array)) continue;
-          
-          const similarity = this.computeSimilarity(queryEmbedding, chunkEmbedding, true);
-          if (similarity > bestSimilarity) {
-            bestSimilarity = similarity;
-            bestChunkIndex = i;
-          }
-        }
-        
-        matchedChunk = video.chunkTexts?.[bestChunkIndex] || '';
-      }
-      // Strategy 2: Single video-level embedding (T007 implementation - stored at top level)
-      else if (video.embedding) {
+      // Strategy: Single video-level embedding (T007 implementation - stored at top level)
+      if (video.embedding) {
         totalChunks = 1;
         let embedding = video.embedding;
         
@@ -197,12 +182,7 @@ export class EmbeddingStore {
     const topResults = results.slice(0, topK);
     
     const duration = performance.now() - startTime;
-    const totalChunks = videosWithEmbeddings.reduce((sum, v) => {
-      if (v.chunkEmbeddings && Array.isArray(v.chunkEmbeddings)) {
-        return sum + v.chunkEmbeddings.length;
-      }
-      return sum + 1; // Video-level embedding counts as 1 chunk
-    }, 0);
+    const totalChunks = videosWithEmbeddings.length; // One embedding per video
     
     if (duration > 100) {
       console.warn(`🔢 Embedding search: ${duration.toFixed(0)}ms for ${totalChunks} chunks across ${videosWithEmbeddings.length} videos (slow - target <100ms)`);
@@ -635,6 +615,40 @@ export class EmbeddingStore {
       request.onerror = () => reject(request.error);
     });
     
+    // Group chunks by videoId
+    const chunksByVideo = new Map();
+    for (const chunk of allChunks) {
+      if (!chunksByVideo.has(chunk.videoId)) {
+        chunksByVideo.set(chunk.videoId, []);
+      }
+      chunksByVideo.get(chunk.videoId).push(chunk);
+    }
+    
+    // Identify videos needing embedding
+    const videosNeedingEmbed = [];
+    for (const [videoId, chunks] of chunksByVideo) {
+      const hasEmbeddings = chunks.some(c => c.embedding && (c.embedding instanceof Float32Array || Array.isArray(c.embedding)));
+      if (!hasEmbeddings) {
+        videosNeedingEmbed.push(videoId);
+      }
+    }
+    
+    // Embed missing videos (with in-flight cache)
+    if (videosNeedingEmbed.length > 0) {
+      const embedPromises = videosNeedingEmbed.map(videoId => this._ensureChunksEmbedded(videoId));
+      await Promise.all(embedPromises);
+      
+      // Reload chunks after embedding
+      const tx2 = db.transaction(['transcriptChunks'], 'readonly');
+      const store2 = tx2.objectStore('transcriptChunks');
+      const allChunksReloaded = await new Promise((resolve, reject) => {
+        const request = store2.getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      allChunks.splice(0, allChunks.length, ...allChunksReloaded);
+    }
+    
     // Filter chunks with embeddings matching the canonical dim
     const dim = EmbeddingService.resolvedDim;
     if (dim === null) return [];
@@ -674,6 +688,60 @@ export class EmbeddingStore {
     console.log(`[EmbeddingStore] searchChunks: ${results.length} results from ${chunksWithEmbeddings.length} chunks in ${duration.toFixed(1)}ms`);
     
     return results;
+  }
+  
+  /**
+   * Ensure all chunks for a video have embeddings.
+   * Uses in-flight cache to avoid duplicate work on concurrent calls.
+   * @private
+   * @param {string} videoId
+   */
+  async _ensureChunksEmbedded(videoId) {
+    // Check in-flight cache
+    if (pendingEmbeddings.has(videoId)) {
+      return pendingEmbeddings.get(videoId);
+    }
+    
+    // Create embedding promise
+    const embedPromise = (async () => {
+      try {
+        const repo = new TranscriptChunkRepository();
+        const chunks = await repo.getChunksByVideoId(videoId);
+        
+        if (chunks.length === 0) return [];
+        
+        // Check if already embedded (race condition: another call may have done it)
+        const needsEmbed = chunks.filter(c => !c.embedding);
+        if (needsEmbed.length === 0) return chunks.map(c => c.embedding);
+        
+        // Generate embeddings
+        if (!this.embeddingService) {
+          this.embeddingService = EmbeddingService;
+        }
+        const texts = needsEmbed.map(c => c.transcriptText);
+        const embeddings = await this.embeddingService.generateEmbeddingsForChunks(texts);
+        
+        // Attach embeddings and persist
+        const chunksWithEmbeddings = needsEmbed.map((chunk, i) => ({
+          ...chunk,
+          embedding: embeddings[i],
+          embeddingModel: EmbeddingService.resolvedModel,
+          embeddingDim: embeddings[i]?.length || EmbeddingService.resolvedDim
+        }));
+        
+        // Save back to store
+        await repo.saveChunks(videoId, chunksWithEmbeddings);
+        
+        console.log(`✅ Lazy L3: embedded ${chunksWithEmbeddings.length} chunks for video ${videoId}`);
+        return embeddings;
+      } finally {
+        // Remove from in-flight cache
+        pendingEmbeddings.delete(videoId);
+      }
+    })();
+    
+    pendingEmbeddings.set(videoId, embedPromise);
+    return embedPromise;
   }
   
   /**

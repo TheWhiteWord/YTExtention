@@ -3,6 +3,12 @@
 
 import { BaseRepository } from './BaseRepository.js';
 import { Tag } from './Tag.js';
+import { EmbeddingService } from '../services/EmbeddingService.js';
+
+// Cosine similarity threshold for tag/category dedup. High — only force-reuse
+// for near-duplicates. Below this, a new entry is created.
+const TAG_DEDUP_THRESHOLD = 0.85;
+const CATEGORY_DEDUP_THRESHOLD = 0.85;
 
 /**
  * Repository for managing tag entities in IndexedDB
@@ -62,49 +68,127 @@ export class TagRepository extends BaseRepository {
 
   /**
    * Create a new tag with deduplication check
-   * Returns existing tag if name already exists (case-insensitive)
-   * 
-   * @param {string} name - Tag name (required)
-   * @param {Object} [options] - Optional tag properties
+   * Returns existing tag if name already exists (case-insensitive) or if a
+   * semantically similar tag exists (embedding cosine similarity > threshold).
+   *
+   * @param {string|Object} nameOrData - Tag name (string) or data object ({ name, ... })
+   * @param {Object} [options] - Optional tag properties (used only if creating)
    * @param {string[]} [options.relatedTags] - Related tag names
    * @param {string[]} [options.synonyms] - Alternative names
    * @param {'user'|'ai'|'platform'} [options.createdBy] - Source of tag
    * @returns {Promise<Tag>} Created or existing tag
    * @throws {Error} If validation fails
    */
-  async create(name, options = {}) {
+  async create({ name, ...opts } = {}) {
     return this._executeWithRetry('create', async () => {
-      // Check for existing tag (deduplication)
+      // 1. Exact normalized match (existing behavior)
       const existing = await this.findByName(name);
       if (existing) {
-        console.log(`📌 Tag "${name}" already exists, returning existing`);
+        console.log(`📌 Tag "${name}" already exists (exact match), returning existing`);
         return existing;
       }
 
-      // Create and validate tag entity
-      const tag = Tag.create({
-        name,
-        relatedTags: options.relatedTags,
-        synonyms: options.synonyms,
-        createdBy: options.createdBy,
-        usageCount: 0
-      });
-
-      // Store in database
-      const db = await this.getDatabase();
+      // 2. Compute embedding for proposed name (graceful degradation on failure)
+      let proposedEmbedding;
       try {
-        await db.add('tags', tag.toObject());
-        console.log(`✅ Tag created: "${tag.name}" (${tag.tagId})`);
-        return tag;
-      } catch (error) {
-        // Handle unique constraint violation (race condition)
-        if (error.name === 'ConstraintError') {
-          console.log(`⚠️ Race condition detected, returning existing tag`);
-          return await this.findByName(name);
-        }
-        throw error;
+        proposedEmbedding = await EmbeddingService.generateEmbedding(name);
+      } catch (e) {
+        console.warn(`⚠️ Embedding failed for tag "${name}": ${e.message}`);
+        proposedEmbedding = null;
       }
-    }, { name, options });
+      if (proposedEmbedding) {
+        const normalizedProposed = EmbeddingService.normalize(proposedEmbedding);
+
+        // 3. Check semantic similarity against existing vocabulary
+        const tagsWithEmbeddings = await this.getAllWithEmbeddings();
+
+        let bestMatch = null;
+        let bestScore = 0;
+
+        for (const tag of tagsWithEmbeddings) {
+          const score = this._dotProduct(normalizedProposed, tag.embedding);
+          if (score > bestScore) {
+            bestScore = score;
+            bestMatch = tag;
+          }
+        }
+
+        // 4. If above threshold, force reuse
+        if (bestMatch && bestScore >= TAG_DEDUP_THRESHOLD) {
+          console.log(`📌 Tag "${name}" semantically matches "${bestMatch.name}" (score: ${bestScore.toFixed(3)}), reusing existing`);
+          return bestMatch;
+        }
+
+        // 5. No match — create new tag with embedding
+        const tag = Tag.create({
+          name,
+          relatedTags: opts.relatedTags,
+          synonyms: opts.synonyms,
+          createdBy: opts.createdBy,
+          usageCount: 0,
+          embedding: normalizedProposed,
+          embeddingModel: EmbeddingService.resolvedModel
+        });
+
+        const db = await this.getDatabase();
+        try {
+          await db.add('tags', tag.toObject());
+          console.log(`✅ Tag created: "${tag.name}" (${tag.tagId}) with embedding`);
+          return tag;
+        } catch (error) {
+          // Handle unique constraint violation (race condition)
+          if (error.name === 'ConstraintError') {
+            console.log(`⚠️ Race condition detected, returning existing tag`);
+            return await this.findByName(name);
+          }
+          throw error;
+        }
+      } else {
+        // Embedding failed — create without embedding (graceful degradation)
+        console.warn(`⚠️ Embedding failed for tag "${name}", creating without embedding`);
+        const tag = Tag.create({
+          name,
+          relatedTags: opts.relatedTags,
+          synonyms: opts.synonyms,
+          createdBy: opts.createdBy,
+          usageCount: 0
+        });
+
+        const db = await this.getDatabase();
+        try {
+          await db.add('tags', tag.toObject());
+          return tag;
+        } catch (error) {
+          if (error.name === 'ConstraintError') {
+            console.log(`⚠️ Race condition detected, returning existing tag`);
+            return await this.findByName(name);
+          }
+          throw error;
+        }
+      }
+    }, { name, opts });
+  }
+
+  /**
+   * Compute dot product between two normalized vectors (cosine similarity).
+   * @private
+   */
+  _dotProduct(a, b) {
+    let sum = 0;
+    const len = Math.min(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      sum += a[i] * b[i];
+    }
+    return sum;
+  }
+
+  /**
+   * Get all tags that have embeddings
+   * @returns {Promise<Tag[]>}
+   */
+  async getAllWithEmbeddings() {
+    const allTags = await this.getAll();
+    return allTags.filter(t => t.embedding && t.embedding instanceof Float32Array);
   }
 
   /**
@@ -155,7 +239,7 @@ export class TagRepository extends BaseRepository {
     if (existing) {
       return existing;
     }
-    return await this.create(name, options);
+    return await this.create({ name, ...options });
   }
 
   /**
@@ -455,7 +539,7 @@ export class TagRepository extends BaseRepository {
         results.tags.push(existing);
         results.existing++;
       } else {
-        const newTag = await this.create(name, options);
+        const newTag = await this.create({ name, ...options });
         results.tags.push(newTag);
         results.created++;
       }

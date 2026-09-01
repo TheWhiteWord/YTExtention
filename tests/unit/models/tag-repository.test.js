@@ -5,6 +5,38 @@
 import mockIDB from '../../mocks/idb-mock.js';
 import { TagRepository } from '../../../models/TagRepository.js';
 import { Tag } from '../../../models/Tag.js';
+import { EmbeddingService } from '../../../services/EmbeddingService.js';
+
+// Deterministic embedding mock for dedup tests
+const EMBEDDING_OVERRIDES = {
+  'ML': new Float32Array([1, 0, 0, 0]),
+  'Machine Learning': new Float32Array([0.99, 0.01, 0, 0]),
+  'Cooking': new Float32Array([0, 1, 0, 0]),
+  'Baking': new Float32Array([0, 0.99, 0.01, 0]),
+};
+function mockGenerate(text) {
+  if (EMBEDDING_OVERRIDES[text]) return EMBEDDING_OVERRIDES[text];
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = ((hash << 5) - hash) + text.charCodeAt(i);
+    hash = hash & hash;
+  }
+  const seed = Math.abs(hash);
+  return new Float32Array([
+    Math.sin(seed * 1.1),
+    Math.sin(seed * 2.3),
+    Math.sin(seed * 3.7),
+    Math.sin(seed * 5.3),
+  ]);
+}
+function mockNormalize(v) {
+  let mag = 0;
+  for (let i = 0; i < v.length; i++) mag += v[i] * v[i];
+  mag = Math.sqrt(mag);
+  const out = new Float32Array(v.length);
+  for (let i = 0; i < v.length; i++) out[i] = v[i] / mag;
+  return out;
+}
 
 class TagRepositoryTestSuite {
   constructor() {
@@ -57,6 +89,12 @@ class TagRepositoryTestSuite {
     }
   }
 
+  assertNotEqual(actual, expected, message) {
+    if (actual === expected) {
+      throw new Error(message || `Expected ${expected} !== ${actual}`);
+    }
+  }
+
   async assertThrows(fn, expectedError, message) {
     let thrown = false;
     try {
@@ -76,14 +114,21 @@ class TagRepositoryTestSuite {
   async setup() {
     this.repo = new TagRepository();
     await this.repo.initialize();
+    this._origGenerate = EmbeddingService.generateEmbedding;
+    this._origNormalize = EmbeddingService.normalize;
+    this._origResolvedModel = EmbeddingService.resolvedModel;
+    EmbeddingService.generateEmbedding = mockGenerate;
+    EmbeddingService.normalize = mockNormalize;
+    EmbeddingService.resolvedModel = 'test-model';
   }
 
   async teardown() {
-    // Clear all tags
+    EmbeddingService.generateEmbedding = this._origGenerate;
+    EmbeddingService.normalize = this._origNormalize;
+    EmbeddingService.resolvedModel = this._origResolvedModel;
     const tags = await this.repo.getAll();
     for (const tag of tags) {
       try {
-        // Reset usage count to allow deletion
         if (tag.usageCount > 0) {
           await this.repo.update(tag.tagId, { usageCount: 0 });
         }
@@ -96,11 +141,7 @@ class TagRepositoryTestSuite {
 
   // Test: Create tag
   async testCreateTag() {
-    const tag = await this.repo.create('JavaScript', {
-      relatedTags: ['TypeScript', 'Node.js'],
-      synonyms: ['JS'],
-      createdBy: 'user'
-    });
+    const tag = await this.repo.create({ name: 'JavaScript', relatedTags: ['TypeScript', 'Node.js'], synonyms: ['JS'], createdBy: 'user' });
 
     this.assert(tag, 'Tag should be created');
     this.assert(tag.tagId, 'Tag should have an ID');
@@ -114,7 +155,7 @@ class TagRepositoryTestSuite {
 
   // Test: Create tag with minimal fields
   async testCreateTagMinimal() {
-    const tag = await this.repo.create('Python');
+    const tag = await this.repo.create({ name: 'Python' });
 
     this.assert(tag, 'Tag should be created');
     this.assertEqual(tag.name, 'Python', 'Name should match');
@@ -125,10 +166,10 @@ class TagRepositoryTestSuite {
 
   // Test: Deduplication - case insensitive
   async testDeduplicationCaseInsensitive() {
-    const tag1 = await this.repo.create('JavaScript');
-    const tag2 = await this.repo.create('javascript');
-    const tag3 = await this.repo.create('JAVASCRIPT');
-    const tag4 = await this.repo.create('  JavaScript  ');
+    const tag1 = await this.repo.create({ name: 'JavaScript' });
+    const tag2 = await this.repo.create({ name: 'javascript' });
+    const tag3 = await this.repo.create({ name: 'JAVASCRIPT' });
+    const tag4 = await this.repo.create({ name: '  JavaScript  ' });
 
     this.assertEqual(tag1.tagId, tag2.tagId, 'Should return same tag for "javascript"');
     this.assertEqual(tag1.tagId, tag3.tagId, 'Should return same tag for "JAVASCRIPT"');
@@ -141,7 +182,7 @@ class TagRepositoryTestSuite {
 
   // Test: Find by ID
   async testFindById() {
-    const created = await this.repo.create('React');
+    const created = await this.repo.create({ name: 'React' });
     const found = await this.repo.findById(created.tagId);
 
     this.assert(found, 'Tag should be found');
@@ -154,7 +195,7 @@ class TagRepositoryTestSuite {
 
   // Test: Find by name
   async testFindByName() {
-    await this.repo.create('Vue');
+    await this.repo.create({ name: 'Vue' });
     
     const found = await this.repo.findByName('Vue');
     this.assert(found, 'Tag should be found by exact name');
@@ -183,9 +224,9 @@ class TagRepositoryTestSuite {
 
   // Test: Get all tags
   async testGetAll() {
-    await this.repo.create('Tag1');
-    await this.repo.create('Tag2');
-    await this.repo.create('Tag3');
+    await this.repo.create({ name: 'Tag1' });
+    await this.repo.create({ name: 'Tag2' });
+    await this.repo.create({ name: 'Tag3' });
 
     const all = await this.repo.getAll();
     this.assert(all.length >= 3, 'Should have at least 3 tags');
@@ -198,9 +239,9 @@ class TagRepositoryTestSuite {
 
   // Test: Get most used tags
   async testGetMostUsed() {
-    const tag1 = await this.repo.create('Popular1');
-    const tag2 = await this.repo.create('Popular2');
-    const tag3 = await this.repo.create('Popular3');
+    const tag1 = await this.repo.create({ name: 'Popular1' });
+    const tag2 = await this.repo.create({ name: 'Popular2' });
+    const tag3 = await this.repo.create({ name: 'Popular3' });
 
     // Set different usage counts
     await this.repo.update(tag1.tagId, { usageCount: 10 });
@@ -215,7 +256,7 @@ class TagRepositoryTestSuite {
 
   // Test: Update tag
   async testUpdateTag() {
-    const tag = await this.repo.create('Original');
+    const tag = await this.repo.create({ name: 'Original' });
     
     const updated = await this.repo.update(tag.tagId, {
       name: 'Updated',
@@ -231,8 +272,8 @@ class TagRepositoryTestSuite {
 
   // Test: Update prevents duplicate names
   async testUpdatePreventsDuplicates() {
-    await this.repo.create('Existing');
-    const tag = await this.repo.create('ToUpdate');
+    await this.repo.create({ name: 'Existing' });
+    const tag = await this.repo.create({ name: 'ToUpdate' });
 
     await this.assertThrows(
       () => this.repo.update(tag.tagId, { name: 'Existing' }),
@@ -243,7 +284,7 @@ class TagRepositoryTestSuite {
 
   // Test: Increment usage
   async testIncrementUsage() {
-    const tag = await this.repo.create('Counter');
+    const tag = await this.repo.create({ name: 'Counter' });
     this.assertEqual(tag.usageCount, 0, 'Initial count should be 0');
 
     await this.repo.incrementUsage(tag.tagId);
@@ -258,7 +299,7 @@ class TagRepositoryTestSuite {
 
   // Test: Decrement usage
   async testDecrementUsage() {
-    const tag = await this.repo.create('Counter');
+    const tag = await this.repo.create({ name: 'Counter' });
     await this.repo.update(tag.tagId, { usageCount: 5 });
 
     await this.repo.decrementUsage(tag.tagId);
@@ -279,7 +320,7 @@ class TagRepositoryTestSuite {
 
   // Test: Delete unused tag
   async testDeleteUnusedTag() {
-    const tag = await this.repo.create('Deletable');
+    const tag = await this.repo.create({ name: 'Deletable' });
     this.assertEqual(tag.usageCount, 0, 'Usage count should be 0');
 
     const deleted = await this.repo.delete(tag.tagId);
@@ -291,7 +332,7 @@ class TagRepositoryTestSuite {
 
   // Test: Cannot delete tag in use
   async testCannotDeleteTagInUse() {
-    const tag = await this.repo.create('InUse');
+    const tag = await this.repo.create({ name: 'InUse' });
     await this.repo.update(tag.tagId, { usageCount: 5 });
 
     await this.assertThrows(
@@ -306,9 +347,9 @@ class TagRepositoryTestSuite {
 
   // Test: Search tags
   async testSearchTags() {
-    await this.repo.create('JavaScript');
-    await this.repo.create('Java');
-    await this.repo.create('Python');
+    await this.repo.create({ name: 'JavaScript' });
+    await this.repo.create({ name: 'Java' });
+    await this.repo.create({ name: 'Python' });
 
     const results = await this.repo.search('java');
     this.assert(results.length >= 2, 'Should find at least 2 tags');
@@ -321,7 +362,7 @@ class TagRepositoryTestSuite {
 
   // Test: Search by synonym
   async testSearchBySynonym() {
-    await this.repo.create('JavaScript', { synonyms: ['JS', 'ECMAScript'] });
+    await this.repo.create({ name: 'JavaScript', synonyms: ['JS', 'ECMAScript'] });
 
     const results = await this.repo.search('ECMAScript');
     this.assert(results.length > 0, 'Should find tag by synonym');
@@ -330,9 +371,9 @@ class TagRepositoryTestSuite {
 
   // Test: Get related tags
   async testGetRelatedTags() {
-    await this.repo.create('TypeScript', { relatedTags: ['JavaScript', 'Node.js'] });
-    await this.repo.create('JavaScript');
-    await this.repo.create('Node.js');
+    await this.repo.create({ name: 'TypeScript', relatedTags: ['JavaScript', 'Node.js'] });
+    await this.repo.create({ name: 'JavaScript' });
+    await this.repo.create({ name: 'Node.js' });
 
     const related = await this.repo.getRelatedTags('TypeScript');
     this.assertEqual(related.length, 2, 'Should have 2 related tags');
@@ -344,14 +385,8 @@ class TagRepositoryTestSuite {
 
   // Test: Merge tags
   async testMergeTags() {
-    const source = await this.repo.create('OldName', {
-      relatedTags: ['Related1'],
-      synonyms: ['Syn1']
-    });
-    const target = await this.repo.create('NewName', {
-      relatedTags: ['Related2'],
-      synonyms: ['Syn2']
-    });
+    const source = await this.repo.create({ name: 'OldName', relatedTags: ['Related1'], synonyms: ['Syn1'] });
+    const target = await this.repo.create({ name: 'NewName', relatedTags: ['Related2'], synonyms: ['Syn2'] });
 
     await this.repo.update(source.tagId, { usageCount: 10 });
     await this.repo.update(target.tagId, { usageCount: 5 });
@@ -368,9 +403,9 @@ class TagRepositoryTestSuite {
 
   // Test: Delete unused tags
   async testDeleteUnused() {
-    await this.repo.create('Unused1');
-    await this.repo.create('Unused2');
-    const used = await this.repo.create('Used');
+    await this.repo.create({ name: 'Unused1' });
+    await this.repo.create({ name: 'Unused2' });
+    const used = await this.repo.create({ name: 'Used' });
     await this.repo.update(used.tagId, { usageCount: 5 });
 
     const deleted = await this.repo.deleteUnused();
@@ -396,7 +431,7 @@ class TagRepositoryTestSuite {
 
   // Test: Get all with usage
   async testGetAllWithUsage() {
-    const tag1 = await this.repo.create('Tag1');
+    const tag1 = await this.repo.create({ name: 'Tag1' });
     await this.repo.update(tag1.tagId, { usageCount: 10 });
 
     const withUsage = await this.repo.getAllWithUsage();
@@ -411,6 +446,50 @@ class TagRepositoryTestSuite {
   async testGetByCategory() {
     const tags = await this.repo.getByCategory('some-category-id');
     this.assertArrayEqual(tags, [], 'Should return empty array (not implemented yet)');
+  }
+
+  // Test: Tag is created with embedding when embedding service succeeds
+  async testCreateTagWithEmbedding() {
+    const tag = await this.repo.create({ name: 'ML' });
+    this.assert(tag, 'Tag should be created');
+    this.assert(tag.embedding instanceof Float32Array, 'Tag should have embedding as Float32Array');
+    this.assertEqual(tag.embeddingModel, 'test-model', 'Tag should have embeddingModel set');
+  }
+
+  // Test: Semantic dedup — near-duplicate name reuses existing tag
+  async testSemanticDedupReuse() {
+    const tag1 = await this.repo.create({ name: 'ML' });
+    this.assert(tag1.embedding, 'First tag should have embedding');
+    const tag2 = await this.repo.create({ name: 'Machine Learning' });
+    this.assertEqual(tag1.tagId, tag2.tagId, 'Near-duplicate should return existing tag');
+  }
+
+  // Test: Semantic dedup — unrelated name creates new tag
+  async testSemanticDedupCreateNew() {
+    const tag1 = await this.repo.create({ name: 'ML' });
+    const tag2 = await this.repo.create({ name: 'Cooking' });
+    this.assertNotEqual(tag1.tagId, tag2.tagId, 'Unrelated tag should be created');
+  }
+
+  // Test: getAllWithEmbeddings returns only tags with embeddings
+  async testGetAllWithEmbeddings() {
+    await this.repo.create({ name: 'ML' });
+    await this.repo.create({ name: 'Cooking' });
+    const withEmbeddings = await this.repo.getAllWithEmbeddings();
+    this.assertEqual(withEmbeddings.length, 2, 'Both tags have embeddings');
+    const bareTag = Tag.create({ name: 'BareTag', usageCount: 0 });
+    const db = await this.repo.getDatabase();
+    await db.add('tags', bareTag.toObject());
+    const withEmbeddings2 = await this.repo.getAllWithEmbeddings();
+    this.assertEqual(withEmbeddings2.length, 2, 'Bare tag without embedding should be filtered out');
+  }
+
+  // Test: Tag.create accepts optional embedding/embeddingModel
+  async testTagCreateWithEmbeddingField() {
+    const embedding = new Float32Array([0.1, 0.2, 0.3, 0.4]);
+    const tag = Tag.create({ name: 'Embedded', embedding, embeddingModel: 'test-model' });
+    this.assert(tag.embedding instanceof Float32Array, 'Tag should store embedding');
+    this.assertEqual(tag.embeddingModel, 'test-model', 'Tag should store embeddingModel');
   }
 
   // Run all tests
@@ -481,6 +560,21 @@ class TagRepositoryTestSuite {
     await this.teardown(); await this.setup();
     
     await this.runTest('Get by category (placeholder)', () => this.testGetByCategory());
+    await this.teardown(); await this.setup();
+
+    await this.runTest('Create tag with embedding', () => this.testCreateTagWithEmbedding());
+    await this.teardown(); await this.setup();
+
+    await this.runTest('Semantic dedup reuses near-duplicate', () => this.testSemanticDedupReuse());
+    await this.teardown(); await this.setup();
+
+    await this.runTest('Semantic dedup creates new for unrelated', () => this.testSemanticDedupCreateNew());
+    await this.teardown(); await this.setup();
+
+    await this.runTest('getAllWithEmbeddings filters bare tags', () => this.testGetAllWithEmbeddings());
+    await this.teardown(); await this.setup();
+
+    await this.runTest('Tag.create accepts embedding fields', () => this.testTagCreateWithEmbeddingField());
     await this.teardown();
 
     this.printSummary();

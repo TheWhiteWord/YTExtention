@@ -70,18 +70,6 @@ export async function getEmbeddingsWithCache(videoIds) {
       const repository = new VideoEntryRepository();
       const videos = await repository.getAll();
       
-      for (const video of videos) {
-        if (toLoad.includes(video.videoEntryId) && video.chunkEmbeddings) {
-          // Populate cache with chunk embeddings
-          const cacheData = {
-            chunkEmbeddings: video.chunkEmbeddings,
-            chunkTexts: video.chunkTexts
-          };
-          embeddingCache.set(video.videoEntryId, cacheData);
-          result.set(video.videoEntryId, cacheData);
-        }
-      }
-      
       if (toLoad.length > 0) {
         console.log(`📦 Cached ${result.size - (videoIds.length - toLoad.length)} embeddings from database (cache size: ${embeddingCache.size})`);
       }
@@ -340,6 +328,32 @@ export class YouTubeCollectionsBackground {
     const { partial, value } = await this._generateSingleField(entry, { field, feedback, model: selectedModel });
 
     const updatedEntry = await this.videoRepo.updateAIInsights(videoEntryId, partial);
+
+    // Re-embed L1 summary if content changed (spec 015 D5).
+    if (field === 'summary' && partial.summary) {
+      try {
+        const newHash = EmbeddingService.hashText(partial.summary);
+        const oldHash = entry.contentHash;
+
+        if (newHash !== oldHash) {
+          console.log(`🔄 Summary content changed (hash mismatch), re-embedding L1`);
+          const newEmbedding = await EmbeddingService.generateEmbedding(partial.summary);
+          const normalized = EmbeddingService.normalize(newEmbedding);
+          await this.videoRepo.update(videoEntryId, {
+            embedding: normalized,
+            embeddingModel: EmbeddingService.resolvedModel,
+            embeddingDim: normalized.length,
+            contentHash: newHash
+          });
+          console.log(`✅ L1 embedding regenerated (${normalized.length} dims)`);
+        } else {
+          console.log(`⏭️ Summary content unchanged (hash match), skipping L1 re-embed`);
+        }
+      } catch (embedErr) {
+        console.warn(`⚠️ L1 re-embed failed after regen:`, embedErr.message);
+        // Don't fail the regeneration — embedding is enhancement
+      }
+    }
 
     console.log(`✅ ${field} regenerated successfully:`, value);
 
@@ -1379,9 +1393,10 @@ export class YouTubeCollectionsBackground {
 
       saveLogger.success(`Video saved successfully: ${entry.title}`, { videoEntryId: entry.videoEntryId });
       
-      // 7. Embed sections (Tier A — the only embedding substrate per D0/D0.1)
+      // 7. Embed summary (L1) and sections (L2)
       if (transformed.aiInsights?.summary) {
         try {
+          const summary = transformed.aiInsights.summary;
           const sections = transformed.aiInsights.sections || [];
 
           // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings).
@@ -1393,7 +1408,13 @@ export class YouTubeCollectionsBackground {
           })) });
           console.log(`✅ Raw RS leaves saved (${sections.length}, regen source)`);
 
-          // One embedding pass over sections only (no summary per D0, no chunks per D0.1)
+          // Generate L1 summary embedding
+          const summaryEmbedding = await EmbeddingService.generateEmbedding(summary);
+          const normalizedSummaryEmbedding = EmbeddingService.normalize(summaryEmbedding);
+          const summaryHash = EmbeddingService.hashText(summary);
+          console.log(`✅ L1 summary embedding generated (${normalizedSummaryEmbedding.length} dims)`);
+
+          // Generate L2 section embeddings (includes contentHash per section)
           const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(sections);
 
           // Attach embeddings + persist in a single update
@@ -1402,12 +1423,16 @@ export class YouTubeCollectionsBackground {
             embedding: sectionEmbeddings[i]
           }));
           await this.videoRepo.update(entry.videoEntryId, {
+            embedding: normalizedSummaryEmbedding,
+            embeddingModel: EmbeddingService.resolvedModel,
+            embeddingDim: normalizedSummaryEmbedding.length,
+            contentHash: summaryHash,
             sections: sectionsWithEmbeddings
           });
-          console.log(`✅ ${sectionEmbeddings.length} section embeddings saved`);
+          console.log(`✅ L1 + L2 embeddings saved (${sectionEmbeddings.length} sections)`);
         } catch (embeddingError) {
-          console.error('❌ Error generating section embeddings:', embeddingError);
-          saveLogger.error('❌', 'Section embedding generation failed', embeddingError.message);
+          console.error('❌ Error generating embeddings:', embeddingError);
+          saveLogger.error('❌', 'Embedding generation failed', embeddingError.message);
           // Don't throw - video is already saved, embeddings are enhancement
         }
       }
@@ -2408,8 +2433,33 @@ export class YouTubeCollectionsBackground {
         if (!s.embedding) return true;
         if (resolvedDim !== null && s.embeddingDim !== resolvedDim) return true;
         if (resolvedModel !== null && s.embeddingModel !== resolvedModel) return true;
+        // Content changed since last embed — re-embed even if model matches.
+        if (s.contentHash && s.text) {
+          const currentHash = EmbeddingService.hashText(s.text);
+          if (currentHash !== s.contentHash) return true;
+        }
         return false;
       });
+
+      // Check L1 summary embedding — re-embed if summary text changed.
+      if (video.embedding && video.aiInsights?.summary) {
+        const currentSummaryHash = EmbeddingService.hashText(video.aiInsights.summary);
+        if (currentSummaryHash !== video.contentHash) {
+          try {
+            const newEmbedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
+            const normalized = EmbeddingService.normalize(newEmbedding);
+            await this.videoRepo.update(video.videoEntryId, {
+              embedding: normalized,
+              embeddingModel: EmbeddingService.resolvedModel,
+              embeddingDim: normalized.length,
+              contentHash: currentSummaryHash
+            });
+            console.log(`✅ L1 re-embedded for video ${video.videoEntryId} (content changed)`);
+          } catch (e) {
+            console.warn(`⚠️ L1 re-embed failed for ${video.videoEntryId}:`, e.message);
+          }
+        }
+      }
 
       if (!needsReindex.some(Boolean)) {
         processed++;
@@ -2431,7 +2481,8 @@ export class YouTubeCollectionsBackground {
             ...section,
             embedding: sectionEmbeddings[i],
             embeddingModel: EmbeddingService.resolvedModel,
-            embeddingDim: sectionEmbeddings[i].length
+            embeddingDim: sectionEmbeddings[i].length,
+            contentHash: EmbeddingService.hashText(section.text)
           };
         });
         await this.videoRepo.update(video.videoEntryId, { sections: sectionsWithEmbeddings });

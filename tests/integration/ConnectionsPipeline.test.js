@@ -6,11 +6,12 @@ const mockVideoEntryRepo = {
     id,
     title: id === 'v2' ? 'Neural Networks Part 2' : 'Neural Networks Part 1',
     channelTitle: 'AI Channel',
-    description: 'Description'
+    description: 'Description',
+    embedding: new Float32Array(768).map(() => Math.random() * 0.1)
   }),
   findAll: async () => [
-    { id: 'v1', title: 'Neural Networks Part 1', channelTitle: 'AI Channel' },
-    { id: 'v2', title: 'Neural Networks Part 2', channelTitle: 'AI Channel' },
+    { id: 'v1', title: 'Neural Networks Part 1', channelTitle: 'AI Channel', embedding: new Float32Array(768).map(() => Math.random() * 0.1) },
+    { id: 'v2', title: 'Neural Networks Part 2', channelTitle: 'AI Channel', embedding: new Float32Array(768).map(() => Math.random() * 0.1) },
     { id: 'v3', title: 'Other Video', channelTitle: 'Other Channel' }
   ]
 };
@@ -25,7 +26,23 @@ const mockConnectionDiscovery = {
   },
   findAuthorConnections: async () => [{ targetVideoId: 'v1', connectionType: 'same-author', confidence: 0.8, strength: 6, rationale: 'Same author' }],
   findComplementaryConnections: async () => [],
-  findUserPatternConnections: async () => []
+  findUserPatternConnections: async () => [],
+  findEmbeddingSimilarityConnections: async (source, candidates) => {
+    // Only produce embedding connections when source has an embedding
+    if (!source.embedding) return [];
+    return candidates
+      .filter(c => c.embedding && c.id !== source.id)
+      .map(c => ({
+        targetVideoId: c.id,
+        connectionType: 'thematic-embedding',
+        confidence: 0.85,
+        strength: 8,
+        rationale: 'Embedding similarity: 85%',
+        evidence: ['L1 embedding dot product: 0.850'],
+        recommendedAction: 'view-next',
+        metadata: { discoveryStrategy: 'embedding-similarity', similarityScore: 0.85 }
+      }));
+  }
 };
 
 // Test Suite
@@ -74,6 +91,22 @@ async function runTests() {
     
     // Check content
     if (!result.result.content.includes('Neural Networks Part 1')) throw new Error('Content missing title');
+  });
+
+  // Test 2: Embedding connections appear in results
+  await test('Connections: Embedding Similarity', async () => {
+    const result = await pipeline.execute('v2');
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+
+    // v2 has embedding, v1 has embedding, v3 does not → embedding strategy should find v1
+    const embeddingConnections = result.result.connectionMap.similar.filter(
+      c => c.connectionType === 'thematic-embedding'
+    );
+
+    if (embeddingConnections.length === 0) throw new Error('Missing thematic-embedding connections');
+    if (embeddingConnections[0].targetVideoId !== 'v1') throw new Error('Wrong embedding target');
+    if (embeddingConnections[0].metadata.discoveryStrategy !== 'embedding-similarity') throw new Error('Wrong strategy');
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);

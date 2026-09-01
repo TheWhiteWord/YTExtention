@@ -478,16 +478,25 @@ export function validateVideoEntry(entry) {
     errors.push('title is required and must be string');
   }
   
-  // Summary embedding validation
-  if (!(entry.embedding instanceof Float32Array)) {
-    errors.push('embedding must be Float32Array');
-  } else {
-    // Validate normalization (L2 norm should be ~1.0)
-    const norm = Math.sqrt(
-      entry.embedding.reduce((sum, val) => sum + val * val, 0)
-    );
-    if (Math.abs(norm - 1.0) > 0.01) {
-      errors.push(`embedding should be normalized (L2 norm = 1.0), got ${norm.toFixed(4)}`);
+  // Summary embedding validation — optional (may not be present if embedding generation failed)
+  if (entry.embedding !== null && entry.embedding !== undefined) {
+    if (!(entry.embedding instanceof Float32Array)) {
+      errors.push('embedding must be Float32Array or null');
+    } else {
+      // Validate normalization (L2 norm should be ~1.0)
+      const norm = Math.sqrt(
+        entry.embedding.reduce((sum, val) => sum + val * val, 0)
+      );
+      if (Math.abs(norm - 1.0) > 0.01) {
+        errors.push(`embedding should be normalized (L2 norm = 1.0), got ${norm.toFixed(4)}`);
+      }
+    }
+  }
+
+  // Content hash validation — optional (may be null for older entries)
+  if (entry.contentHash !== null && entry.contentHash !== undefined) {
+    if (typeof entry.contentHash !== 'string') {
+      errors.push('contentHash must be string or null');
     }
   }
   
@@ -638,6 +647,32 @@ export function validateStudy(study) {
       }
     });
   }
+
+  // Embedding validation (optional — placeholder for future)
+  if (study.embedding !== null && study.embedding !== undefined) {
+    if (!(study.embedding instanceof Float32Array)) {
+      errors.push('embedding must be Float32Array or null');
+    } else {
+      const norm = Math.sqrt(
+        study.embedding.reduce((sum, val) => sum + val * val, 0)
+      );
+      if (Math.abs(norm - 1.0) > 0.01) {
+        errors.push(`embedding should be normalized (L2 norm = 1.0), got ${norm.toFixed(4)}`);
+      }
+    }
+  }
+
+  if (study.embeddingModel !== null && study.embeddingModel !== undefined) {
+    if (typeof study.embeddingModel !== 'string') {
+      errors.push('embeddingModel must be string or null');
+    }
+  }
+
+  if (study.embeddingDim !== null && study.embeddingDim !== undefined) {
+    if (typeof study.embeddingDim !== 'number' || study.embeddingDim < 1) {
+      errors.push('embeddingDim must be positive number or null');
+    }
+  }
   
   return {
     valid: errors.length === 0,
@@ -706,3 +741,69 @@ export function batchValidate(entities) {
       results
     };
   }
+
+  /**
+   * Validate Tag object (optional embedding fields for dedup)
+   *
+   * @param {Object} tag - Tag object to validate
+   * @returns {Object} { valid: boolean, errors: string[] }
+   */
+export function validateTag(tag) {
+  const errors = [];
+
+  if (!tag || typeof tag !== 'object') {
+    errors.push('tag must be an object');
+    return { valid: false, errors };
+  }
+
+  if (!tag.name || typeof tag.name !== 'string') {
+    errors.push('name is required and must be string');
+  }
+
+  if (tag.embedding !== null && tag.embedding !== undefined) {
+    if (!(tag.embedding instanceof Float32Array)) {
+      errors.push('embedding must be Float32Array or null');
+    }
+  }
+
+  if (tag.embeddingModel !== null && tag.embeddingModel !== undefined) {
+    if (typeof tag.embeddingModel !== 'string') {
+      errors.push('embeddingModel must be string or null');
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Validate Category object (optional embedding fields for dedup)
+ *
+ * @param {Object} category - Category object to validate
+ * @returns {Object} { valid: boolean, errors: string[] }
+ */
+export function validateCategory(category) {
+  const errors = [];
+
+  if (!category || typeof category !== 'object') {
+    errors.push('category must be an object');
+    return { valid: false, errors };
+  }
+
+  if (!category.name || typeof category.name !== 'string') {
+    errors.push('name is required and must be string');
+  }
+
+  if (category.embedding !== null && category.embedding !== undefined) {
+    if (!(category.embedding instanceof Float32Array)) {
+      errors.push('embedding must be Float32Array or null');
+    }
+  }
+
+  if (category.embeddingModel !== null && category.embeddingModel !== undefined) {
+    if (typeof category.embeddingModel !== 'string') {
+      errors.push('embeddingModel must be string or null');
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}

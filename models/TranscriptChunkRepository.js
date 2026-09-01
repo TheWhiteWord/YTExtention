@@ -129,6 +129,26 @@ export class TranscriptChunkRepository extends BaseRepository {
   }
 
   /**
+   * Get chunks that have embeddings for a video
+   * @param {string} videoId
+   * @returns {Promise<Array<TranscriptChunk>>}
+   */
+  async getChunksWithEmbeddings(videoId) {
+    const allChunks = await this.getChunksByVideoId(videoId);
+    return allChunks.filter(c => c.embedding && (c.embedding instanceof Float32Array || Array.isArray(c.embedding)));
+  }
+
+  /**
+   * Get chunks that need embeddings for a video
+   * @param {string} videoId
+   * @returns {Promise<Array<TranscriptChunk>>}
+   */
+  async getChunksNeedingEmbeddings(videoId) {
+    const allChunks = await this.getChunksByVideoId(videoId);
+    return allChunks.filter(c => !c.embedding);
+  }
+
+  /**
    * Get all transcript chunks for a video
    * 
    * @param {string} videoId - YouTube video ID

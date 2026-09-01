@@ -3,6 +3,12 @@
 
 import { BaseRepository } from './BaseRepository.js';
 import { Category } from './Category.js';
+import { EmbeddingService } from '../services/EmbeddingService.js';
+
+// Cosine similarity threshold for tag/category dedup. High — only force-reuse
+// for near-duplicates. Below this, a new entry is created.
+const TAG_DEDUP_THRESHOLD = 0.85;
+const CATEGORY_DEDUP_THRESHOLD = 0.85;
 
 /**
  * Repository for managing category entities in IndexedDB
@@ -60,10 +66,11 @@ export class CategoryRepository extends BaseRepository {
 
   /**
    * Create a new category with deduplication check
-   * Returns existing category if name already exists (case-insensitive)
-   * 
-   * @param {string} name - Category name (required)
-   * @param {Object} [options] - Optional category properties
+   * Returns existing category if name already exists (case-insensitive) or if a
+   * semantically similar category exists (embedding cosine similarity > threshold).
+   *
+   * @param {string|Object} nameOrData - Category name (string) or data object ({ name, ... })
+   * @param {Object} [options] - Optional category properties (used only if creating)
    * @param {string} [options.description] - Category description
    * @param {string} [options.color] - Hex color code
    * @param {string} [options.icon] - Emoji icon
@@ -71,40 +78,118 @@ export class CategoryRepository extends BaseRepository {
    * @returns {Promise<Category>} Created or existing category
    * @throws {Error} If validation fails
    */
-  async create(name, options = {}) {
+  async create({ name, ...opts } = {}) {
+
     return this._executeWithRetry('create', async () => {
-      // Check for existing category (deduplication)
+      // 1. Exact normalized match (existing behavior)
       const existing = await this.findByName(name);
       if (existing) {
-        console.log(`📌 Category "${name}" already exists, returning existing`);
+        console.log(`📌 Category "${name}" already exists (exact match), returning existing`);
         return existing;
       }
 
-      // Create and validate category entity
-      const category = Category.create({
-        name,
-        description: options.description,
-        color: options.color,
-        icon: options.icon,
-        createdBy: options.createdBy,
-        usageCount: 0
-      });
-
-      // Store in database
-      const db = await this.getDatabase();
+      // 2. Compute embedding for proposed name (graceful degradation on failure)
+      let proposedEmbedding;
       try {
-        await db.add('categories', category.toObject());
-        console.log(`✅ Category created: "${category.name}" (${category.categoryId})`);
-        return category;
-      } catch (error) {
-        // Handle unique constraint violation (race condition)
-        if (error.name === 'ConstraintError') {
-          console.log(`⚠️ Race condition detected, returning existing category`);
-          return await this.findByName(name);
-        }
-        throw error;
+        proposedEmbedding = await EmbeddingService.generateEmbedding(name);
+      } catch (e) {
+        console.warn(`⚠️ Embedding failed for category "${name}": ${e.message}`);
+        proposedEmbedding = null;
       }
-    }, { name, options });
+      if (proposedEmbedding) {
+        const normalizedProposed = EmbeddingService.normalize(proposedEmbedding);
+
+        // 3. Check semantic similarity against existing vocabulary
+        const categoriesWithEmbeddings = await this.getAllWithEmbeddings();
+
+        let bestMatch = null;
+        let bestScore = 0;
+
+        for (const category of categoriesWithEmbeddings) {
+          const score = this._dotProduct(normalizedProposed, category.embedding);
+          if (score > bestScore) {
+            bestScore = score;
+            bestMatch = category;
+          }
+        }
+
+        // 4. If above threshold, force reuse
+        if (bestMatch && bestScore >= CATEGORY_DEDUP_THRESHOLD) {
+          console.log(`📌 Category "${name}" semantically matches "${bestMatch.name}" (score: ${bestScore.toFixed(3)}), reusing existing`);
+          return bestMatch;
+        }
+
+        // 5. No match — create new category with embedding
+        const category = Category.create({
+          name,
+          description: opts.description,
+          color: opts.color,
+          icon: opts.icon,
+          createdBy: opts.createdBy,
+          usageCount: 0,
+          embedding: normalizedProposed,
+          embeddingModel: EmbeddingService.resolvedModel
+        });
+
+        const db = await this.getDatabase();
+        try {
+          await db.add('categories', category.toObject());
+          console.log(`✅ Category created: "${category.name}" (${category.categoryId}) with embedding`);
+          return category;
+        } catch (error) {
+          if (error.name === 'ConstraintError') {
+            console.log(`⚠️ Race condition detected, returning existing category`);
+            return await this.findByName(name);
+          }
+          throw error;
+        }
+      } else {
+        // Embedding failed — create without embedding (graceful degradation)
+        console.warn(`⚠️ Embedding failed for category "${name}", creating without embedding`);
+        const category = Category.create({
+          name,
+          description: opts.description,
+          color: opts.color,
+          icon: opts.icon,
+          createdBy: opts.createdBy,
+          usageCount: 0
+        });
+
+        const db = await this.getDatabase();
+        try {
+          await db.add('categories', category.toObject());
+          return category;
+        } catch (error) {
+          if (error.name === 'ConstraintError') {
+            console.log(`⚠️ Race condition detected, returning existing category`);
+            return await this.findByName(name);
+          }
+          throw error;
+        }
+      }
+    }, { name, opts });
+  }
+
+  /**
+   * Compute dot product between two normalized vectors (cosine similarity).
+   * @private
+   */
+  _dotProduct(a, b) {
+    let sum = 0;
+    const len = Math.min(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      sum += a[i] * b[i];
+    }
+    return sum;
+  }
+
+  /**
+   * Get all categories that have embeddings
+   * @returns {Promise<Category[]>}
+   */
+  async getAllWithEmbeddings() {
+    const allCategories = await this.getAll();
+    return allCategories.filter(c => c.embedding && c.embedding instanceof Float32Array);
   }
 
   /**
@@ -155,7 +240,7 @@ export class CategoryRepository extends BaseRepository {
     if (existing) {
       return existing;
     }
-    return await this.create(name, options);
+    return await this.create({ name, ...options });
   }
 
   /**

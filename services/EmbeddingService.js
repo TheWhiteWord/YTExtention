@@ -55,11 +55,12 @@ export class EmbeddingService {
   static get resolvedModel() { return this._resolvedModel; }
 
   /**
-   * Generate a simple hash for text to use as cache key
-   * @param {string} text 
+   * Generate a simple hash for text. Used for cache keys and content-hash
+   * staleness detection (spec 015 D5).
+   * @param {string} text
    * @returns {string}
    */
-  static _hashText(text) {
+  static hashText(text) {
     let hash = 0;
     for (let i = 0; i < text.length; i++) {
       const char = text.charCodeAt(i);
@@ -102,7 +103,7 @@ export class EmbeddingService {
     const model = await resolveEmbedModel();
 
     // Check cache
-    const cacheKey = this._hashText(text);
+    const cacheKey = this.hashText(text);
     if (this.cache.has(cacheKey)) {
       // LRU: Move to end
       const cached = this.cache.get(cacheKey);
@@ -309,10 +310,11 @@ export class EmbeddingService {
       if (!embedding) {
         throw new Error(`Failed to generate embedding for section ${i}`);
       }
-      // Tag the section with model+dim so future re-index can detect mismatches (WI2).
+      // Tag the section with model+dim+hash so future re-index can detect mismatches.
       // The save flow's `...section` spread persists these tags.
       section.embeddingModel = profile.embedModel;
       section.embeddingDim = embedding.length;
+      section.contentHash = EmbeddingService.hashText(section.text);
       embeddings.push(this.normalize(embedding));
     }
     return embeddings;

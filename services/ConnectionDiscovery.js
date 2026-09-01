@@ -14,6 +14,7 @@ class ConnectionDiscovery {
     this.algorithmVersion = '1.0.0';
     this.defaultMaxSuggestions = 10;
     this.defaultMinConfidence = 0.6;
+    this.embeddingSimilarityThreshold = 0.7;
     this.similarityMatcher = new SimilarityMatcher();
   }
 
@@ -70,6 +71,11 @@ class ConnectionDiscovery {
       const complementaryConnections = await this.findComplementaryConnections(sourceVideo, candidates);
       allConnections.push(...complementaryConnections);
       if (complementaryConnections.length > 0) strategiesUsed.push('complementary');
+
+      // Strategy 6: Embedding Similarity (L1-to-L1, cheap pre-filter)
+      const embeddingConnections = await this.findEmbeddingSimilarityConnections(sourceVideo, candidates);
+      allConnections.push(...embeddingConnections);
+      if (embeddingConnections.length > 0) strategiesUsed.push('embedding-similarity');
 
       // Filter and rank connections (original algorithm)
       const filteredConnections = this.filterConnections(
@@ -132,6 +138,62 @@ class ConnectionDiscovery {
         }
       } catch (error) {
         console.error(`Error analyzing thematic connection with ${candidate.videoEntryId}:`, error);
+      }
+    }
+
+    return connections;
+  }
+
+  /**
+   * Find connections via L1 embedding similarity (dot product).
+   * Uses existing video-level embeddings — no new embedding generation needed.
+   * Cheap pre-filter before expensive LLM-based analysis.
+   *
+   * @param {Object} sourceVideo - Source video with `embedding` field
+   * @param {Array<Object>} candidates - Candidate videos with `embedding` field
+   * @param {number} [threshold] - Minimum similarity score
+   * @returns {Promise<Array<Connection>>}
+   */
+  async findEmbeddingSimilarityConnections(sourceVideo, candidates, threshold = this.embeddingSimilarityThreshold) {
+    const connections = [];
+
+    if (!sourceVideo.embedding || !(sourceVideo.embedding instanceof Float32Array)) {
+      return connections;
+    }
+
+    for (const candidate of candidates) {
+      try {
+        if (!candidate.embedding || !(candidate.embedding instanceof Float32Array)) {
+          continue;
+        }
+
+        // Compute dot product (both vectors are normalized, so dot = cosine similarity)
+        let dotProduct = 0;
+        const minLen = Math.min(sourceVideo.embedding.length, candidate.embedding.length);
+        for (let i = 0; i < minLen; i++) {
+          dotProduct += sourceVideo.embedding[i] * candidate.embedding[i];
+        }
+
+        if (dotProduct >= threshold) {
+          connections.push({
+            targetVideoId: candidate.videoEntryId,
+            connectionType: 'thematic-embedding',
+            strength: Math.round(dotProduct * 10),
+            confidence: Math.min(0.95, dotProduct),
+            rationale: `Embedding similarity: ${Math.round(dotProduct * 100)}%`,
+            evidence: [`L1 embedding dot product: ${dotProduct.toFixed(3)}`],
+            recommendedAction: 'view-next',
+            metadata: {
+              discoveryStrategy: 'embedding-similarity',
+              discoveredAt: new Date().toISOString(),
+              algorithmVersion: this.algorithmVersion,
+              similarityScore: dotProduct,
+              threshold
+            }
+          });
+        }
+      } catch (error) {
+        console.error(`Error analyzing embedding connection with ${candidate.videoEntryId}:`, error);
       }
     }
 

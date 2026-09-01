@@ -249,15 +249,74 @@ export default class AnalysisPipeline {
   }
 
   async _deepRetrieval(videoSections, topic) {
-    // Flatten all sections and chunks and verify relevance with LLM
-    
+    // Flatten all sections and chunks
     const allItems = videoSections.flatMap(v => {
-        const sections = v.sections.map(s => ({ text: s.text, type: 'section', videoTitle: v.video.title }));
-        const chunks = v.chunks ? v.chunks.map(c => ({ text: c.transcriptText, type: 'chunk', videoTitle: v.video.title })) : [];
-        return [...sections, ...chunks];
+      const sections = v.sections.map(s => ({
+        text: s.text,
+        type: 'section',
+        videoTitle: v.video.title,
+        videoId: v.videoId,
+        embedding: s.embedding
+      }));
+      const chunks = v.chunks ? v.chunks.map(c => ({
+        text: c.transcriptText,
+        type: 'chunk',
+        videoTitle: v.video.title,
+        videoId: v.videoId,
+        embedding: c.embedding
+      })) : [];
+      return [...sections, ...chunks];
     });
-    
-    // Sequential verification to avoid timeouts
+
+    // Generate topic embedding for pre-filter
+    const topicEmbedding = await this.embeddingService.generateEmbedding(topic);
+    if (!topicEmbedding) {
+      // Fallback: LLM-only path if embedding generation fails
+      return this._deepRetrievalLLMOnly(allItems, topic);
+    }
+    const normalizedTopic = this.embeddingService.normalize(topicEmbedding);
+
+    // Score items by embedding similarity (sections have embeddings; chunks may not)
+    const itemsWithScore = [];
+    for (const item of allItems) {
+      let score = 0;
+      if (item.embedding) {
+        const itemEmbedding = Array.isArray(item.embedding)
+          ? new Float32Array(item.embedding)
+          : item.embedding;
+        score = this.embeddingStore.computeSimilarity(normalizedTopic, itemEmbedding, true);
+      }
+      itemsWithScore.push({ ...item, score });
+    }
+
+    // Sort by score, take top-K for LLM verification
+    itemsWithScore.sort((a, b) => b.score - a.score);
+    const topItems = itemsWithScore.slice(0, 10);
+
+    // LLM verification on top items
+    const verifiedItems = [];
+    for (const item of topItems) {
+      const prompt = `
+      Topic: "${topic}"
+      Content (${item.type}): "${item.text}"
+      
+      Is this content highly relevant to the topic? Answer YES or NO.
+      `;
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+      const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+      if (response.content.toLowerCase().includes('yes')) {
+        verifiedItems.push(item);
+      }
+    }
+
+    return verifiedItems;
+  }
+
+  /**
+   * Fallback: LLM-only deep retrieval when embedding generation fails.
+   * @private
+   */
+  async _deepRetrievalLLMOnly(allItems, topic) {
     const verifiedItems = [];
     for (const item of allItems) {
       const prompt = `
@@ -267,12 +326,11 @@ export default class AnalysisPipeline {
       Is this content highly relevant to the topic? Answer YES or NO.
       `;
       const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+      const response = await this.aiClient.generate(model, prompt, { thinkingMode });
       if (response.content.toLowerCase().includes('yes')) {
         verifiedItems.push(item);
       }
     }
-
     return verifiedItems;
   }
 

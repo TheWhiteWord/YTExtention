@@ -20,7 +20,6 @@ function makeStubRepo({ existingByYoutube = null, existingById = null } = {}) {
   inst.tagRepo = { getOrCreate: async (name) => ({ tagId: 1 }), incrementUsage: async () => {} };
   inst.categoryRepo = { getOrCreate: async (name) => ({ categoryId: 1 }), incrementUsage: async () => {} };
   inst._validateEmbedding = (e) => e || null;
-  inst._validateChunkEmbeddings = (e) => e || null;
   inst._normalizeSections = (s) => s || [];
   inst.generateId = () => 'generated-id';
   inst._validateSections = () => {};

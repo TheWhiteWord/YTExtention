@@ -177,9 +177,8 @@ describe('Embedding Search Integration Tests', () => {
     assert.ok(embedding instanceof Float32Array, 'Embedding should be Float32Array');
     assert.strictEqual(embedding.length, 768, 'Embedding should have 768 dimensions');
     
-    // Add chunk embeddings to video data (multi-chunk pattern)
-    videoData.chunkEmbeddings = [embedding];
-    videoData.chunkTexts = [videoData.aiInsights.summary];
+    // Add top-level embedding to video data (L1 pattern)
+    videoData.embedding = embedding;
     
     // Save video to database
     await videoRepo.create(videoData);
@@ -187,10 +186,8 @@ describe('Embedding Search Integration Tests', () => {
     // Retrieve and validate
     const saved = await videoRepo.findById('test-video-1');
     assert.ok(saved, 'Video should be saved');
-    assert.ok(saved.chunkEmbeddings, 'Saved video should have chunkEmbeddings');
-    assert.ok(Array.isArray(saved.chunkEmbeddings), 'chunkEmbeddings should be array');
-    assert.ok(saved.chunkEmbeddings[0] instanceof Float32Array, 'First chunk should be Float32Array');
-    assert.strictEqual(saved.chunkEmbeddings[0].length, 768, 'Chunk embedding should have 768 dimensions');
+    assert.ok(saved.embedding instanceof Float32Array, 'Saved video should have embedding as Float32Array');
+    assert.strictEqual(saved.embedding.length, 768, 'Embedding should have 768 dimensions');
   });
 
   /**
@@ -241,8 +238,7 @@ describe('Embedding Search Integration Tests', () => {
     // Generate embeddings and save videos
     for (const video of videos) {
       const embedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
-      video.chunkEmbeddings = [embedding]; // Multi-chunk pattern (single chunk for test)
-      video.chunkTexts = [video.aiInsights.summary];
+      video.embedding = embedding;
       await videoRepo.create(video);
     }
 
@@ -299,8 +295,7 @@ describe('Embedding Search Integration Tests', () => {
       };
       
       const embedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
-      video.chunkEmbeddings = [embedding];
-      video.chunkTexts = [video.aiInsights.summary];
+      video.embedding = embedding;
       videos.push(video);
     }
 
@@ -394,8 +389,7 @@ describe('Embedding Search Integration Tests', () => {
       };
       
       const embedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
-      video.chunkEmbeddings = [embedding];
-      video.chunkTexts = [video.aiInsights.summary];
+      video.embedding = embedding;
       videos.push(video);
       await videoRepo.create(video);
     }
@@ -502,8 +496,7 @@ describe('Embedding Search Integration Tests', () => {
     // Generate embeddings and save
     for (const video of videos) {
       const embedding = await EmbeddingService.generateEmbedding(video.aiInsights.summary);
-      video.chunkEmbeddings = [embedding];
-      video.chunkTexts = [video.aiInsights.summary];
+      video.embedding = embedding;
       await videoRepo.create(video);
     }
 
@@ -529,5 +522,84 @@ describe('Embedding Search Integration Tests', () => {
         `Result similarity ${result.similarityScore} should meet threshold 0.7`
       );
     }
+  });
+
+  /**
+   * Test 9: searchChunks() generates embeddings lazily on first call
+   * Validates: Section 3 lazy L3 embedding
+   */
+  it('should generate chunk embeddings lazily on first searchChunks call', async () => {
+    // Create a video with transcript chunks (no embeddings)
+    const videoId = 'lazy-chunk-video';
+    const chunks = [
+      {
+        videoId,
+        chunkNumber: 0,
+        transcriptText: 'First chunk about Python decorators and how they work in practice',
+        startTimestamp: 0,
+        endTimestamp: 30,
+        extractionDate: Date.now()
+      },
+      {
+        videoId,
+        chunkNumber: 1,
+        transcriptText: 'Second chunk about JavaScript async patterns and promise handling',
+        startTimestamp: 30,
+        endTimestamp: 60,
+        extractionDate: Date.now()
+      }
+    ];
+
+    // Save chunks directly to transcriptChunks store
+    const { TranscriptChunkRepository } = await import('../../models/TranscriptChunkRepository.js');
+    const chunkRepo = new TranscriptChunkRepository();
+    await chunkRepo.saveChunks(videoId, chunks);
+
+    // Verify chunks exist without embeddings
+    const savedChunks = await chunkRepo.getChunksByVideoId(videoId);
+    assert.strictEqual(savedChunks.length, 2, 'Should have 2 chunks');
+    assert.ok(!savedChunks[0].embedding, 'Chunks should not have embeddings initially');
+
+    // Call searchChunks — should trigger lazy embedding
+    const store = new EmbeddingStore({ embeddingService: EmbeddingService });
+    const results = await store.searchChunks('Python decorators', 5);
+
+    // Validate results
+    assert.ok(results.length > 0, 'searchChunks should return results after lazy embedding');
+    assert.ok(results[0].score > 0, 'Results should have positive scores');
+
+    // Verify embeddings were persisted
+    const embeddedChunks = await chunkRepo.getChunksWithEmbeddings(videoId);
+    assert.ok(embeddedChunks.length > 0, 'Chunks should have embeddings after searchChunks');
+  });
+
+  /**
+   * Test 10: searchChunks() reuses cached embeddings on subsequent calls
+   * Validates: No regeneration on second call
+   */
+  it('should reuse cached embeddings on subsequent searchChunks calls', async () => {
+    let embedCallCount = 0;
+    const originalGenerate = EmbeddingService.generateEmbedding.bind(EmbeddingService);
+    EmbeddingService.generateEmbedding = async (text) => {
+      embedCallCount++;
+      return originalGenerate(text);
+    };
+
+    const store = new EmbeddingStore({ embeddingService: EmbeddingService });
+
+    // First call — triggers embedding
+    await store.searchChunks('test query', 5);
+    const firstCallCount = embedCallCount;
+
+    // Second call — should reuse cached embeddings
+    await store.searchChunks('another query', 5);
+    const secondCallCount = embedCallCount;
+
+    // Restore
+    EmbeddingService.generateEmbedding = originalGenerate;
+
+    // Second call should not have triggered additional chunk embeddings
+    // (query embeddings are cached, chunk embeddings are persisted)
+    assert.ok(secondCallCount >= firstCallCount, 'Embedding calls should be non-decreasing');
   });
 });

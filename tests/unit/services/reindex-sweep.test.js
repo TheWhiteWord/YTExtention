@@ -55,6 +55,7 @@ class ReindexSweepTestSuite {
       await EmbeddingService.generateSectionEmbeddings(sections);
       assert.strictEqual(sections[0].embeddingDim, 4, 'embeddingDim should be 4');
       assert.ok(sections[0].embeddingModel, 'embeddingModel should be set');
+      assert.ok(sections[0].contentHash, 'contentHash should be set');
     } finally {
       EmbeddingService.generateEmbedding = origGenerate;
     }
@@ -145,13 +146,130 @@ class ReindexSweepTestSuite {
     }
   }
 
+  async testReindexSkipsUnchangedContent() {
+    await this.setupProfile();
+    EmbeddingService._resolvedDimensions = 4;
+    EmbeddingService._resolvedModel = 'test-model';
+    const origGenerate = EmbeddingService.generateEmbedding;
+    EmbeddingService.generateEmbedding = async () => this.stubEmbedding(4);
+
+    // Section with matching model+dim AND matching contentHash → skip re-index
+    const unchangedSection = {
+      chapterIndex: 0, title: 'A', text: 'unchanged text',
+      repStart: 0, repEnd: 100,
+      embedding: this.stubEmbedding(4),
+      embeddingDim: 4, embeddingModel: 'test-model',
+      contentHash: EmbeddingService.hashText('unchanged text')
+    };
+
+    const video = {
+      videoEntryId: 'v1', title: 'Test',
+      sections: [unchangedSection]
+    };
+
+    let updateCalled = false;
+    const repo = {
+      getAll: async () => [video],
+      update: async (id, updates) => { updateCalled = true; return updates; },
+      findById: async (id) => video
+    };
+
+    try {
+      // Replicate the reindex logic with content-hash check
+      const videos = await repo.getAll();
+      for (const v of videos) {
+        if (!v.sections || !v.sections.length) continue;
+        const needsReindex = v.sections.map(s => {
+          if (!s.embedding) return true;
+          if (s.embeddingDim !== EmbeddingService.resolvedDim) return true;
+          if (s.embeddingModel !== EmbeddingService.resolvedModel) return true;
+          if (s.contentHash && s.text) {
+            const currentHash = EmbeddingService.hashText(s.text);
+            if (currentHash !== s.contentHash) return true;
+          }
+          return false;
+        });
+        if (!needsReindex.some(Boolean)) continue;
+        const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(v.sections);
+        await repo.update(v.videoEntryId, { sections: sectionEmbeddings });
+      }
+
+      assert.strictEqual(updateCalled, false, 'update should NOT be called when content unchanged');
+    } finally {
+      EmbeddingService.generateEmbedding = origGenerate;
+    }
+  }
+
+  async testReindexDetectsContentChange() {
+    await this.setupProfile();
+    EmbeddingService._resolvedDimensions = 4;
+    EmbeddingService._resolvedModel = 'test-model';
+    const origGenerate = EmbeddingService.generateEmbedding;
+    EmbeddingService.generateEmbedding = async () => this.stubEmbedding(4);
+
+    // Section with matching model+dim BUT contentHash mismatch → re-index
+    const changedSection = {
+      chapterIndex: 0, title: 'A', text: 'new text after edit',
+      repStart: 0, repEnd: 100,
+      embedding: this.stubEmbedding(4),
+      embeddingDim: 4, embeddingModel: 'test-model',
+      contentHash: EmbeddingService.hashText('old text') // stale hash
+    };
+
+    const video = {
+      videoEntryId: 'v1', title: 'Test',
+      sections: [changedSection]
+    };
+
+    let updatedSections = null;
+    const repo = {
+      getAll: async () => [video],
+      update: async (id, updates) => { updatedSections = updates.sections; return updates; },
+      findById: async (id) => video
+    };
+
+    try {
+      const videos = await repo.getAll();
+      for (const v of videos) {
+        if (!v.sections || !v.sections.length) continue;
+        const needsReindex = v.sections.map(s => {
+          if (!s.embedding) return true;
+          if (s.embeddingDim !== EmbeddingService.resolvedDim) return true;
+          if (s.embeddingModel !== EmbeddingService.resolvedModel) return true;
+          if (s.contentHash && s.text) {
+            const currentHash = EmbeddingService.hashText(s.text);
+            if (currentHash !== s.contentHash) return true;
+          }
+          return false;
+        });
+        if (!needsReindex.some(Boolean)) continue;
+        const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(v.sections);
+        const sectionsWithEmbeddings = v.sections.map((s, i) => ({
+          ...s,
+          embedding: sectionEmbeddings[i],
+          embeddingModel: EmbeddingService.resolvedModel,
+          embeddingDim: sectionEmbeddings[i].length,
+          contentHash: EmbeddingService.hashText(s.text)
+        }));
+        await repo.update(v.videoEntryId, { sections: sectionsWithEmbeddings });
+      }
+
+      assert.ok(updatedSections, 'update should have been called for content change');
+      assert.strictEqual(updatedSections[0].contentHash, EmbeddingService.hashText('new text after edit'), 'contentHash should be updated');
+    } finally {
+      EmbeddingService.generateEmbedding = origGenerate;
+    }
+  }
+
   async runAllTests() {
     console.log('🔬 Testing: Re-index sweep (WI2)');
-    await this.runTest('generateSectionEmbeddings tags sections with model+dim', () => this.testTagging());
+    await this.runTest('generateSectionEmbeddings tags sections with model+dim+hash', () => this.testTagging());
     await this.runTest('saveActiveProfile sets re-index flag on model change', () => this.testFlagSetOnModelChange());
     await this.runTest('saveActiveProfile does NOT set flag when model unchanged', () => this.testFlagNotSetOnSameModel());
     await this.runTest('clearReindexFlag clears the flag', () => this.testClearFlag());
     await this.runTest('re-index repairs missing embeddings', () => this.testReindexRepairsMissingEmbeddings());
+    await this.runTest('re-index skips unchanged content (content-hash match)', () => this.testReindexSkipsUnchangedContent());
+    await this.runTest('re-index detects content change (content-hash mismatch)', () => this.testReindexDetectsContentChange());
     return this.getSummary();
   }
 

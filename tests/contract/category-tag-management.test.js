@@ -134,14 +134,12 @@ class CategoryTagContractTestSuite {
     this.validateSchema(createRequest, schema, 'CreateCategoryRequest');
 
     // Validate with repository
-    const category = await this.categoryRepo.create(
-      createRequest.name,
-      {
-        description: createRequest.description,
-        color: createRequest.color,
-        icon: createRequest.icon
-      }
-    );
+    const category = await this.categoryRepo.create({
+      name: createRequest.name,
+      description: createRequest.description,
+      color: createRequest.color,
+      icon: createRequest.icon
+    });
 
     if (!category || !category.categoryId) {
       throw new Error('Category creation must return category with ID');
@@ -151,7 +149,7 @@ class CategoryTagContractTestSuite {
   }
 
   async testCreateCategoryResponse() {
-    const category = await this.categoryRepo.create('Education', { color: '#10B981' });
+    const category = await this.categoryRepo.create({ name: 'Education', color: '#10B981' });
     
     const response = {
       success: true,
@@ -172,7 +170,7 @@ class CategoryTagContractTestSuite {
     this.validateSchema(response, schema, 'CreateCategoryResponse');
 
     // Test duplicate detection
-    const duplicate = await this.categoryRepo.create('EDUCATION'); // Case-insensitive match
+    const duplicate = await this.categoryRepo.create({ name: 'EDUCATION' }); // Case-insensitive match
     const duplicateResponse = {
       success: true,
       category: {
@@ -219,8 +217,8 @@ class CategoryTagContractTestSuite {
 
   async testGetCategoriesResponse() {
     // Create test categories
-    await this.categoryRepo.create('Science', { color: '#8B5CF6' });
-    await this.categoryRepo.create('History', { color: '#F59E0B' });
+    await this.categoryRepo.create({ name: 'Science', color: '#8B5CF6' });
+    await this.categoryRepo.create({ name: 'History', color: '#F59E0B' });
     
     const categories = await this.categoryRepo.getAll();
     
@@ -273,7 +271,7 @@ class CategoryTagContractTestSuite {
   }
 
   async testCreateTagResponse() {
-    const tag = await this.tagRepo.create('TypeScript');
+    const tag = await this.tagRepo.create({ name: 'TypeScript' });
     
     const response = {
       success: true,
@@ -291,7 +289,7 @@ class CategoryTagContractTestSuite {
     this.validateSchema(response, schema, 'CreateTagResponse');
 
     // Test duplicate detection
-    const duplicate = await this.tagRepo.create('typescript'); // Case-insensitive
+    const duplicate = await this.tagRepo.create({ name: 'typescript' }); // Case-insensitive
     const duplicateResponse = {
       success: true,
       tag: {
@@ -342,9 +340,9 @@ class CategoryTagContractTestSuite {
 
   async testSearchTagsResponse() {
     // Create test tags
-    await this.tagRepo.create('JavaScript');
-    await this.tagRepo.create('Java');
-    await this.tagRepo.create('Python');
+    await this.tagRepo.create({ name: 'JavaScript' });
+    await this.tagRepo.create({ name: 'Java' });
+    await this.tagRepo.create({ name: 'Python' });
     
     const tags = await this.tagRepo.search('java');
     
@@ -445,16 +443,16 @@ class CategoryTagContractTestSuite {
 
   async testCategoryDeduplication() {
     // Test case-insensitive deduplication
-    const cat1 = await this.categoryRepo.create('Machine Learning');
-    const cat2 = await this.categoryRepo.create('machine learning');
-    const cat3 = await this.categoryRepo.create('MACHINE LEARNING');
+    const cat1 = await this.categoryRepo.create({ name: 'Machine Learning' });
+    const cat2 = await this.categoryRepo.create({ name: 'machine learning' });
+    const cat3 = await this.categoryRepo.create({ name: 'MACHINE LEARNING' });
     
     if (cat1.categoryId !== cat2.categoryId || cat2.categoryId !== cat3.categoryId) {
       throw new Error('Case-insensitive deduplication failed for categories');
     }
 
     // Test with leading/trailing spaces
-    const cat4 = await this.categoryRepo.create('  Machine Learning  ');
+    const cat4 = await this.categoryRepo.create({ name: '  Machine Learning  ' });
     if (cat1.categoryId !== cat4.categoryId) {
       throw new Error('Whitespace trimming failed for categories');
     }
@@ -464,16 +462,16 @@ class CategoryTagContractTestSuite {
 
   async testTagDeduplication() {
     // Test case-insensitive deduplication
-    const tag1 = await this.tagRepo.create('Async/Await');
-    const tag2 = await this.tagRepo.create('async/await');
-    const tag3 = await this.tagRepo.create('ASYNC/AWAIT');
+    const tag1 = await this.tagRepo.create({ name: 'Async/Await' });
+    const tag2 = await this.tagRepo.create({ name: 'async/await' });
+    const tag3 = await this.tagRepo.create({ name: 'ASYNC/AWAIT' });
     
     if (tag1.tagId !== tag2.tagId || tag2.tagId !== tag3.tagId) {
       throw new Error('Case-insensitive deduplication failed for tags');
     }
 
     // Test with leading/trailing spaces
-    const tag4 = await this.tagRepo.create('  Async/Await  ');
+    const tag4 = await this.tagRepo.create({ name: '  Async/Await  ' });
     if (tag1.tagId !== tag4.tagId) {
       throw new Error('Whitespace trimming failed for tags');
     }
@@ -484,8 +482,8 @@ class CategoryTagContractTestSuite {
   // Merge Operations Tests
 
   async testCategoryMerge() {
-    const source = await this.categoryRepo.create('Web Dev', { color: '#EF4444' });
-    const target = await this.categoryRepo.create('Web Development', { color: '#10B981' });
+    const source = await this.categoryRepo.create({ name: 'Web Dev', color: '#EF4444' });
+    const target = await this.categoryRepo.create({ name: 'Web Development', color: '#10B981' });
 
     // Simulate usage
     await this.categoryRepo.incrementUsage(source.categoryId);
@@ -509,14 +507,8 @@ class CategoryTagContractTestSuite {
 
   async testTagMerge() {
     // Use unique tag names to avoid conflicts with previous tests
-    const source = await this.tagRepo.create('JSMergeSource', { 
-      relatedTags: ['Node.js', 'React'],
-      synonyms: ['Javascript']
-    });
-    const target = await this.tagRepo.create('JSMergeTarget', {
-      relatedTags: ['TypeScript'],
-      synonyms: ['ECMAScript']
-    });
+    const source = await this.tagRepo.create({ name: 'JSMergeSource', relatedTags: ['Node.js', 'React'], synonyms: ['Javascript'] });
+    const target = await this.tagRepo.create({ name: 'JSMergeTarget', relatedTags: ['TypeScript'], synonyms: ['ECMAScript'] });
 
     // Simulate usage
     await this.tagRepo.incrementUsage(source.tagId);
@@ -555,7 +547,7 @@ class CategoryTagContractTestSuite {
   async testInvalidCategoryData() {
     // Test missing required field
     try {
-      await this.categoryRepo.create('');
+      await this.categoryRepo.create({ name: '' });
       throw new Error('Should have failed with empty name');
     } catch (error) {
       if (!error.message.includes('cannot be empty')) {
@@ -565,7 +557,7 @@ class CategoryTagContractTestSuite {
 
     // Test invalid color format
     try {
-      await this.categoryRepo.create('Test', { color: 'invalid' });
+      await this.categoryRepo.create({ name: 'Test', color: 'invalid' });
       throw new Error('Should have failed with invalid color');
     } catch (error) {
       if (!error.message.includes('valid hex code')) {
@@ -576,7 +568,7 @@ class CategoryTagContractTestSuite {
     // Test name too long
     try {
       const longName = 'A'.repeat(101);
-      await this.categoryRepo.create(longName);
+      await this.categoryRepo.create({ name: longName });
       throw new Error('Should have failed with name too long');
     } catch (error) {
       if (!error.message.includes('cannot exceed 100 characters')) {
@@ -590,7 +582,7 @@ class CategoryTagContractTestSuite {
   async testInvalidTagData() {
     // Test missing required field
     try {
-      await this.tagRepo.create('');
+      await this.tagRepo.create({ name: '' });
       throw new Error('Should have failed with empty name');
     } catch (error) {
       if (!error.message.includes('cannot be empty')) {
@@ -601,7 +593,7 @@ class CategoryTagContractTestSuite {
     // Test name too long
     try {
       const longName = 'A'.repeat(51);
-      await this.tagRepo.create(longName);
+      await this.tagRepo.create({ name: longName });
       throw new Error('Should have failed with name too long');
     } catch (error) {
       if (!error.message.includes('cannot exceed 50 characters')) {
@@ -612,7 +604,7 @@ class CategoryTagContractTestSuite {
     // Test invalid related tags
     try {
       const tooManyRelated = Array.from({ length: 11 }, (_, i) => `Tag${i}`);
-      await this.tagRepo.create('Test', { relatedTags: tooManyRelated });
+      await this.tagRepo.create({ name: 'Test', relatedTags: tooManyRelated });
       throw new Error('Should have failed with too many related tags');
     } catch (error) {
       if (!error.message.includes('cannot have more than 10 related tags')) {
@@ -625,7 +617,7 @@ class CategoryTagContractTestSuite {
 
   async testDeleteWithUsage() {
     // Create category with usage
-    const category = await this.categoryRepo.create('Used Category');
+    const category = await this.categoryRepo.create({ name: 'Used Category' });
     await this.categoryRepo.incrementUsage(category.categoryId);
 
     // Try to delete (should fail)
@@ -639,7 +631,7 @@ class CategoryTagContractTestSuite {
     }
 
     // Create tag with usage
-    const tag = await this.tagRepo.create('Used Tag');
+    const tag = await this.tagRepo.create({ name: 'Used Tag' });
     await this.tagRepo.incrementUsage(tag.tagId);
 
     // Try to delete (should fail)

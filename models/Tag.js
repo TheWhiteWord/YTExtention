@@ -30,6 +30,8 @@ export class Tag {
    * @param {'user'|'ai'|'platform'} [data.createdBy] - Source (default: 'user')
    * @param {string} [data.createdAt] - ISO timestamp (auto-generated if not provided)
    * @param {string} [data.lastUsed] - ISO timestamp of last use
+   * @param {Float32Array} [data.embedding] - Embedding vector for dedup (set at creation)
+   * @param {string} [data.embeddingModel] - Model that produced the embedding
    * @returns {Tag} Validated tag instance
    * @throws {Error} If validation fails
    */
@@ -118,6 +120,19 @@ export class Tag {
       }
     }
 
+    // Validate embedding (optional — set at creation time for dedup)
+    if (data.embedding !== undefined && data.embedding !== null) {
+      if (!(data.embedding instanceof Float32Array)) {
+        throw new Error('Tag embedding must be a Float32Array');
+      }
+    }
+
+    if (data.embeddingModel !== undefined && data.embeddingModel !== null) {
+      if (typeof data.embeddingModel !== 'string') {
+        throw new Error('Tag embeddingModel must be a string');
+      }
+    }
+
     // Create validated tag instance
     const tag = new Tag();
     tag.tagId = data.tagId || Tag.generateId();
@@ -129,6 +144,8 @@ export class Tag {
     tag.createdBy = createdBy;
     tag.createdAt = data.createdAt || new Date().toISOString();
     tag.lastUsed = data.lastUsed || null;
+    tag.embedding = data.embedding || null;
+    tag.embeddingModel = data.embeddingModel || null;
 
     return tag;
   }
@@ -257,7 +274,9 @@ export class Tag {
       usageCount: this.usageCount,
       createdBy: this.createdBy,
       createdAt: this.createdAt,
-      lastUsed: this.lastUsed
+      lastUsed: this.lastUsed,
+      embedding: this.embedding,
+      embeddingModel: this.embeddingModel
     };
   }
 

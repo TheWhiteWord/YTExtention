@@ -31,6 +31,8 @@ export class Category {
    * @param {'user'|'ai'|'platform'} [data.createdBy] - Source (default: 'user')
    * @param {string} [data.createdAt] - ISO timestamp (auto-generated if not provided)
    * @param {string} [data.parentCategoryId] - For hierarchical categories (future feature)
+   * @param {Float32Array} [data.embedding] - Embedding vector for dedup (set at creation)
+   * @param {string} [data.embeddingModel] - Model that produced the embedding
    * @returns {Category} Validated category instance
    * @throws {Error} If validation fails
    */
@@ -97,6 +99,19 @@ export class Category {
       throw new Error('Category createdBy must be one of: user, ai, platform');
     }
 
+    // Validate embedding (optional — set at creation time for dedup)
+    if (data.embedding !== undefined && data.embedding !== null) {
+      if (!(data.embedding instanceof Float32Array)) {
+        throw new Error('Category embedding must be a Float32Array');
+      }
+    }
+
+    if (data.embeddingModel !== undefined && data.embeddingModel !== null) {
+      if (typeof data.embeddingModel !== 'string') {
+        throw new Error('Category embeddingModel must be a string');
+      }
+    }
+
     // Create validated category instance
     const category = new Category();
     category.categoryId = data.categoryId || Category.generateId();
@@ -109,6 +124,8 @@ export class Category {
     category.createdBy = createdBy;
     category.createdAt = data.createdAt || new Date().toISOString();
     category.parentCategoryId = data.parentCategoryId || null;
+    category.embedding = data.embedding || null;
+    category.embeddingModel = data.embeddingModel || null;
 
     return category;
   }
@@ -231,7 +248,9 @@ export class Category {
       usageCount: this.usageCount,
       createdBy: this.createdBy,
       createdAt: this.createdAt,
-      parentCategoryId: this.parentCategoryId
+      parentCategoryId: this.parentCategoryId,
+      embedding: this.embedding,
+      embeddingModel: this.embeddingModel
     };
   }
 

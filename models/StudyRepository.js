@@ -129,7 +129,10 @@ export class StudyRepository extends BaseRepository {
             contentLength: content.length,
             videosAdded: sourceVideoIds
           }
-        ]
+        ],
+        embedding: null,
+        embeddingModel: null,
+        embeddingDim: null
       };
 
       // Validate full study object
