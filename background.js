@@ -1385,6 +1385,11 @@ export class YouTubeCollectionsBackground {
           const summary = transformed.aiInsights.summary;
           const sections = transformed.aiInsights.sections || [];
 
+          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings).
+          // Regeneration replays Step 3 from these leaves; it needs them even when
+          // embeddings fail. They are persisted as part of the atomic create() below.
+          console.log(`✅ Raw RS leaves saved (${sections.length}, regen source)`);
+
           // Generate L1 summary embedding
           const summaryEmbedding = await EmbeddingService.generateEmbedding(summary);
           const normalizedSummaryEmbedding = EmbeddingService.normalize(summaryEmbedding);
