@@ -249,8 +249,12 @@ export class SaveTab {
       return;
     }
 
-    // Prepare data for preview modal
-    const formData = {
+    // Open preview modal IMMEDIATELY with loading wheel so the user sees feedback.
+    // Then populate it with complete data once AI processing finishes.
+    if (!this.previewModal) {
+      await this.initPreviewModal();
+    }
+    await this.previewModal.populate({
       metadata: {
         youtubeId: this.videoData.youtubeId,
         title: this.videoData.title,
@@ -270,7 +274,6 @@ export class SaveTab {
         findConnections: this.elements.saveAiConnections?.checked || false
       },
       aiInsights: {
-        // These will be populated if AI processing ran
         summary: '',
         suggestedCategory: null,
         generatedTags: [],
@@ -282,81 +285,98 @@ export class SaveTab {
         errors: [],
         isDuplicate: !!this.currentVideoEntryId
       }
-    };
-
-    // Open preview modal
-    if (!this.previewModal) {
-      await this.initPreviewModal();
-    }
-    
-    await this.previewModal.populate(formData);
+    });
+    // Fix: Open modal first, then set loading state so the wheel appears on top of the modal.
+    // The loading overlay is inside the modal element, so it's only visible when the modal is visible.
     this.previewModal.open();
+    this.previewModal.setLoading(true, 'Generating AI insights...');
 
-    // Trigger AI generation if connected
+    // Fix: Await AI processing, then populate the modal with complete data.
+    // Opening the modal in loading state first gives the user immediate feedback (loading wheel).
+    // Awaiting insights before populating eliminates the race condition where sections=null
+    // caused L2 embedding failure and transcript loss.
     if (this.sidePanel.ollamaStatus.connected) {
-      this.generatePreviewInsights(this.videoData);
+      try {
+        const insights = await this.generateInsightsForPreview(this.videoData);
+        if (insights) {
+          // Re-populate modal with complete data (this also hides the loading wheel)
+          await this.previewModal.populate({
+            metadata: {
+              youtubeId: this.videoData.youtubeId,
+              title: this.videoData.title,
+              channelTitle: this.videoData.channelTitle,
+              publishedAt: this.videoData.publishedAt,
+              durationSeconds: this.videoData.durationSeconds,
+              thumbnailUrl: this.videoData.thumbnailUrl,
+              canonicalUrl: this.videoData.canonicalUrl,
+              transcript: insights._transcript || this.videoData.transcript || null,
+              chapters: this.videoData.chapters || null
+            },
+            userInputs: {
+              collections: [this.elements.saveCollection.value],
+              tags: this.elements.saveTags.value.split(',').map(t => t.trim()).filter(Boolean),
+              notes: this.elements.saveNotes.value,
+              naturalLanguageInput: this.elements.saveNaturalLanguageInput.value,
+              findConnections: this.elements.saveAiConnections?.checked || false
+            },
+            aiInsights: insights,
+            validation: {
+              isValid: true,
+              errors: [],
+              isDuplicate: !!this.currentVideoEntryId
+            }
+          });
+          // Render category/tags chips (populate() only fills form fields, not chips)
+          if (insights.suggestedCategoryName) {
+            this.previewModal.setAISuggestedCategory(insights.suggestedCategoryName);
+          }
+          if (insights.suggestedTagNames) {
+            this.previewModal.setAISuggestedTags(insights.suggestedTagNames);
+          }
+        }
+      } catch (err) {
+        console.warn('⚠️ AI insights generation failed, showing preview without them:', err.message);
+        this.previewModal.showBanner('warning', 'AI unavailable — preview shows without summary');
+      } finally {
+        this.previewModal.setLoading(false);
+      }
+    } else {
+      this.previewModal.setLoading(false);
     }
   }
 
-  async generatePreviewInsights(videoData) {
-    if (!this.previewModal || !this.previewModal.isOpenState()) return;
-
-    // Don't block the UI, just show loading in the AI sections if possible
-    // But PreviewModal.setLoading covers the whole modal. 
-    // Maybe we just let it run in background and update fields?
-    // The user said "missing generated elements", so they probably want to see them appear.
-    
-    // Let's show a non-blocking loading state if possible, or just the banner
-    this.previewModal.showBanner('info', 'Generating AI insights...');
-
-    try {
-      const response = await this.sidePanel.sendMessage({
-        kind: 'generate-preview-insights',
-        payload: {
-          videoMetadata: videoData,
-          userContext: {
-            naturalInput: this.elements.saveNaturalLanguageInput?.value || ''
-          }
+  /**
+   * Generate AI insights for preview WITHOUT requiring the modal to be open.
+   * Returns the complete aiInsights object (with sections) or null on failure.
+   * Extracted from generatePreviewInsights so it can be awaited.
+   * @private
+   */
+  async generateInsightsForPreview(videoData) {
+    const response = await this.sidePanel.sendMessage({
+      kind: 'generate-preview-insights',
+      payload: {
+        videoMetadata: videoData,
+        userContext: {
+          naturalInput: this.elements.saveNaturalLanguageInput?.value || ''
         }
-      });
-
-      if (response.success && response.insights) {
-        this.previewModal.hideBanner();
-        
-        // Update local video data with transcript if returned
-        if (response.transcript && this.videoData) {
-          console.log(`📝 Updating local video data with fetched transcript (${response.transcript.length} segments)`);
-          this.videoData.transcript = response.transcript;
-        }
-
-        // Persist the completed preview insights (summary + processingStatus) on videoData so the
-        // save path carries them through. Previously only the modal display was updated, which left
-        // processingStatus as the hardcoded 'pending' and let the post-save auto-call re-run.
-        if (response.insights && this.videoData) {
-          this.videoData.aiInsights = response.insights;
-        }
-        
-        if (response.insights.summary) {
-          this.previewModal.setSummary(response.insights.summary);
-        }
-        
-        if (response.insights.suggestedCategoryName) {
-          this.previewModal.setAISuggestedCategory(response.insights.suggestedCategoryName);
-        }
-        
-        if (response.insights.suggestedTagNames) {
-          this.previewModal.setAISuggestedTags(response.insights.suggestedTagNames);
-        }
-        
-        this.previewModal.showBanner('success', 'AI insights generated!');
-        setTimeout(() => this.previewModal.hideBanner(), 3000);
       }
-    } catch (error) {
-      console.error('Error generating preview insights:', error);
-      this.previewModal.showBanner('error', 'Failed to generate AI insights');
-    } finally {
-      this.previewModal.setLoading(false);
+    });
+
+    if (response.success && response.insights) {
+      // Update videoData so handlePreviewSave sees the same data
+      if (response.transcript && videoData) {
+        videoData.transcript = response.transcript;
+      }
+      if (response.insights && videoData) {
+        videoData.aiInsights = response.insights;
+      }
+      // Return insights with transcript attached (for metadata)
+      return {
+        ...response.insights,
+        _transcript: response.transcript || null
+      };
     }
+    return null;
   }
 
   async handlePreviewSave(data) {
@@ -370,11 +390,11 @@ export class SaveTab {
       
       // Construct aiInsights from flat data (fall back to videoData.aiInsights set by preview)
       const previewInsights = this.videoData?.aiInsights || {};
-      const aiInsights = {
+      let aiInsights = {
         summary: data.summary || previewInsights.summary || '',
         // 014: carry the RS leaves (faithful extraction artifact) through to the save so they are
         // persisted to entry.sections and post-save regeneration can replay Step 3 from them. The
-        // preview pipeline sets this.videoData.aiInsights.sections; dropping it here is what made
+        // preview pipeline sets this.videoData.aiInsights.sections; dropping it is what made
         // post-save regen fall back to the full transcript pipeline (leaves never persisted).
         sections: previewInsights.sections || null,
         suggestedCategory: data.suggestedCategory || previewInsights.suggestedCategory || null,
