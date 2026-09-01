@@ -1376,12 +1376,57 @@ export class YouTubeCollectionsBackground {
         transformed.videoEntryId = existingEntry.videoEntryId;
       }
 
-      // 5. Save using repository (this handles category/tag name → ID conversion)
+      // 5. Generate embeddings BEFORE create (Fix C: atomic save with embeddings).
+      // If embedding generation fails, the save fails — the user sees the error and can retry.
+      // This prevents orphaned entries without embeddings if the process dies mid-save.
+      let embeddingData = null;
+      if (transformed.aiInsights?.summary) {
+        try {
+          const summary = transformed.aiInsights.summary;
+          const sections = transformed.aiInsights.sections || [];
+
+          // Generate L1 summary embedding
+          const summaryEmbedding = await EmbeddingService.generateEmbedding(summary);
+          const normalizedSummaryEmbedding = EmbeddingService.normalize(summaryEmbedding);
+          const summaryHash = EmbeddingService.hashText(summary);
+          console.log(`✅ L1 summary embedding generated (${normalizedSummaryEmbedding.length} dims)`);
+
+          // Generate L2 section embeddings (includes contentHash per section)
+          const sectionEmbeddings = sections.length > 0
+            ? await EmbeddingService.generateSectionEmbeddings(sections)
+            : [];
+
+          // Attach embeddings to sections
+          const sectionsWithEmbeddings = sections.map((section, i) => ({
+            ...section,
+            embedding: sectionEmbeddings[i] || undefined,
+            embeddingModel: sectionEmbeddings[i] ? EmbeddingService.resolvedModel : undefined,
+            embeddingDim: sectionEmbeddings[i] ? sectionEmbeddings[i].length : undefined,
+            contentHash: sectionEmbeddings[i] ? EmbeddingService.hashText(section.text) : undefined
+          }));
+
+          embeddingData = {
+            embedding: normalizedSummaryEmbedding,
+            embeddingModel: EmbeddingService.resolvedModel,
+            embeddingDim: normalizedSummaryEmbedding.length,
+            contentHash: summaryHash,
+            sections: sectionsWithEmbeddings,
+          };
+          console.log(`✅ L1 + L2 embeddings generated (${sectionEmbeddings.length} sections)`);
+        } catch (embeddingError) {
+          console.error('❌ Error generating embeddings:', embeddingError);
+          saveLogger.error('❌', 'Embedding generation failed', embeddingError.message);
+          throw new Error(`Embedding generation failed: ${embeddingError.message}`);
+        }
+      }
+
+      // 6. Save using repository with embeddings (atomic — entry has embeddings from the start)
       saveLogger.info('💾', 'Saving to database via repository...');
-      const entry = await this.videoRepo.create(transformed);
+      const entryInput = embeddingData ? { ...transformed, ...embeddingData } : transformed;
+      const entry = await this.videoRepo.create(entryInput);
       saveLogger.debug('📊', 'Saved entry', entry);
 
-      // 6. Validate post-save
+      // 7. Validate post-save
       saveLogger.info('🔍', 'Validating saved entry...');
       const saveValidation = saveValidator.validatePostSave(entry);
       if (!saveValidation.valid) {
@@ -1392,51 +1437,6 @@ export class YouTubeCollectionsBackground {
       }
 
       saveLogger.success(`Video saved successfully: ${entry.title}`, { videoEntryId: entry.videoEntryId });
-      
-      // 7. Embed summary (L1) and sections (L2)
-      if (transformed.aiInsights?.summary) {
-        try {
-          const summary = transformed.aiInsights.summary;
-          const sections = transformed.aiInsights.sections || [];
-
-          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings).
-          // Regeneration replays Step 3 from these leaves; it needs them even when
-          // embeddings fail. updateAIInsights drops sections, so we use update().
-          await this.videoRepo.update(entry.videoEntryId, { sections: sections.map((s) => ({
-            ...s,
-            embedding: undefined // store the raw leaf; vectors added below
-          })) });
-          console.log(`✅ Raw RS leaves saved (${sections.length}, regen source)`);
-
-          // Generate L1 summary embedding
-          const summaryEmbedding = await EmbeddingService.generateEmbedding(summary);
-          const normalizedSummaryEmbedding = EmbeddingService.normalize(summaryEmbedding);
-          const summaryHash = EmbeddingService.hashText(summary);
-          console.log(`✅ L1 summary embedding generated (${normalizedSummaryEmbedding.length} dims)`);
-
-          // Generate L2 section embeddings (includes contentHash per section)
-          const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(sections);
-
-          // Attach embeddings + persist in a single update
-          const sectionsWithEmbeddings = sections.map((section, i) => ({
-            ...section,
-            embedding: sectionEmbeddings[i]
-          }));
-          await this.videoRepo.update(entry.videoEntryId, {
-            embedding: normalizedSummaryEmbedding,
-            embeddingModel: EmbeddingService.resolvedModel,
-            embeddingDim: normalizedSummaryEmbedding.length,
-            contentHash: summaryHash,
-            sections: sectionsWithEmbeddings
-          });
-          console.log(`✅ L1 + L2 embeddings saved (${sectionEmbeddings.length} sections)`);
-        } catch (embeddingError) {
-          console.error('❌ Error generating embeddings:', embeddingError);
-          saveLogger.error('❌', 'Embedding generation failed', embeddingError.message);
-          // Don't throw - video is already saved, embeddings are enhancement
-        }
-      }
-      
       saveLogger.groupEnd();
 
       // No silent post-save AI re-run. The preview already produced (or failed to produce) the
