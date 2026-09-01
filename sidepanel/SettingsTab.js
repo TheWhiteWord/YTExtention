@@ -323,7 +323,7 @@ export class SettingsTab {
           model,
           embedModel
         });
-        await this.activateProfile({ preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, activeEndpointId: id });
+        await this.activateProfile({ preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, embedModel, activeEndpointId: id });
         return;
       } catch (error) {
         this.setStatus(`Save failed: ${error.message}`, false);
@@ -342,7 +342,7 @@ export class SettingsTab {
           embedModel
         });
         await this.activateProfile(
-          { preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, activeEndpointId: savedEntry.id }
+          { preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, embedModel, activeEndpointId: savedEntry.id }
         );
       } catch (error) {
         this.setStatus(`Save failed: ${error.message}`, false);

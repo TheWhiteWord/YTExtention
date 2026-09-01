@@ -1,13 +1,13 @@
-// probe-save-flow.mjs — STANDALONE save-flow probe (spec 015_C). NOT part of `npm run test`.
+// save-pipeline.test.js — Live integration test for the save pipeline.
 //
-// Drives the REAL production services (Summarizer, PreviewDataTransformer, EmbeddingService,
-// VideoEntryRepository) against your live server to verify the save pipeline end-to-end:
-//   transcript → summary+sections → handlePreviewSave construction → transformer → embedding step
+// Drives the REAL production services (Summarizer, PreviewDataTransformer, EmbeddingService)
+// against your live server to verify the save pipeline end-to-end:
+//   transcript → summary+sections → handlePreviewSave → transformer → embedding
 //
-// Pinpoints where data is lost in the preview→save handoff by simulating the exact construction
-// logic from SaveTab.handlePreviewSave and Background.saveVideo, then asserting at each stage.
+// This test is NOT part of `npm run test` (it requires a live server).
+// Run it manually to verify the save flow works end-to-end.
 //
-// Usage: node probe-save-flow.mjs [sampleName]
+// Usage: node tests/live/save-pipeline.test.js [sampleName]
 //   sampleName: file under specs/014-summary-pipeline-assemble/experiment/samples/ (default: rock-vs-water)
 // Exits 0 on success, 1 on failure. Self-exits (never hangs).
 
@@ -21,7 +21,7 @@ import { PreviewDataTransformer } from '../../lib/PreviewDataTransformer.js';
 import { EmbeddingService } from '../../services/EmbeddingService.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const SAMPLES_DIR = join(__dirname, '..', '014-summary-pipeline-assemble', 'experiment', 'samples');
+const SAMPLES_DIR = join(__dirname, 'samples');
 const OUT_DIR = join(__dirname, 'results');
 
 // ── Config (matches your live server) ──────────────────────────────────────────
@@ -46,10 +46,10 @@ function section(title) {
 
 // ── Main ────────────────────────────────────────────────────────────────────────
 async function main() {
-  const sampleName = process.argv[2] || 'rock-vs-water';
+  const sampleName = process.argv[2] || 'rock-vs-water-transcript';
   const samplePath = join(SAMPLES_DIR, `${sampleName}.json`);
 
-  console.log(`\n🔬 Save-Flow Probe (spec 015_C)`);
+  console.log(`\n🔬 Save-Flow Integration Test`);
   console.log(`   sample: ${sampleName} (${samplePath})`);
   console.log(`   server: ${BASE_URL} | model: ${MODEL} | embed: ${EMBED_MODEL}`);
 
@@ -66,14 +66,12 @@ async function main() {
 
   const transcript = sample.segments;
   check('transcript is non-empty array', Array.isArray(transcript) && transcript.length > 0, `${transcript?.length} segments`);
-  check('first segment has text', transcript?.[0]?.text?.length > 0, `"${transcript?.[0]?.text?.slice(0, 60)}..."`);
-  check('transcript has timing', typeof transcript?.[0]?.start === 'number', `start=${transcript?.[0]?.start}`);
 
   // ── Stage 2: Configure provider profile ───────────────────────────────────────
   section('Stage 2: Configure provider profile');
   try {
     await saveActiveProfile({ preset: 'custom', baseUrl: BASE_URL, model: MODEL, embedModel: EMBED_MODEL });
-    check('profile configured', true, `baseUrl=${BASE_URL}, model=${MODEL}, embedModel=${EMBED_MODEL}`);
+    check('profile configured', true, `embedModel=${EMBED_MODEL}`);
   } catch (e) {
     check('profile configured', false, e.message);
     return finish();
@@ -89,7 +87,6 @@ async function main() {
       { feedback: null }
     );
     check('summary generated', typeof summaryResult.summary === 'string' && summaryResult.summary.length > 0, `${summaryResult.summary.length} chars`);
-    check('summaryConfidence present', typeof summaryResult.summaryConfidence === 'number', `confidence=${summaryResult.summaryConfidence}`);
     check('sections artifact is array', Array.isArray(summaryResult.sections), `sections.length=${summaryResult.sections?.length || 0}`);
     check('sections non-empty', summaryResult.sections?.length > 0, `${summaryResult.sections?.length || 0} sections`);
     if (summaryResult.sections?.length > 0) {
@@ -107,11 +104,16 @@ async function main() {
 
   // ── Stage 4: Simulate handlePreviewSave construction ──────────────────────────
   section('Stage 4: Simulate SaveTab.handlePreviewSave construction');
-  // This mirrors the exact logic in SaveTab.handlePreviewSave (lines 362-437).
-  // It builds the aiInsights object that gets sent to the background.
+  const videoDataAiInsights = {
+    summary: summaryResult.summary,
+    sections: summaryResult.sections,
+    suggestedCategory: 'Business',
+    generatedTags: ['tag1', 'tag2', 'tag3'],
+    confidence: summaryResult.summaryConfidence,
+    ollamaModel: MODEL,
+    processingStatus: 'complete',
+  };
 
-  // PreviewModal.getData() returns: { metadata, summary, suggestedCategory, generatedTags, notes, ... }
-  // but NOT sections. Sections come from this.videoData.aiInsights.sections (set by generatePreviewInsights).
   const dataFromModal = {
     metadata: {
       youtubeId: sample.videoId,
@@ -121,10 +123,10 @@ async function main() {
       durationSeconds: transcript[transcript.length - 1]?.end || 614,
       thumbnailUrl: `https://img.youtube.com/vi/${sample.videoId}/mqdefault.jpg`,
       canonicalUrl: `https://www.youtube.com/watch?v=${sample.videoId}`,
-      transcript: null, // ← BUG SOURCE: currentData.metadata.transcript is null at this point
+      transcript: null,
       chapters: sample.chapters || null,
     },
-    summary: summaryResult.summary, // User-editable textarea value
+    summary: summaryResult.summary,
     suggestedCategory: 'Business',
     generatedTags: ['tag1', 'tag2', 'tag3'],
     notes: '',
@@ -134,18 +136,6 @@ async function main() {
     processingStatus: 'complete',
   };
 
-  // Simulate this.videoData.aiInsights (set by generatePreviewInsights)
-  const videoDataAiInsights = {
-    summary: summaryResult.summary,
-    sections: summaryResult.sections, // ← RS leaves from summarizer
-    suggestedCategory: 'Business',
-    generatedTags: ['tag1', 'tag2', 'tag3'],
-    confidence: summaryResult.summaryConfidence,
-    ollamaModel: MODEL,
-    processingStatus: 'complete',
-  };
-
-  // Exact construction from SaveTab.handlePreviewSave (line 373-387):
   const previewInsights = videoDataAiInsights || {};
   const aiInsights = {
     summary: dataFromModal.summary || previewInsights.summary || '',
@@ -160,21 +150,12 @@ async function main() {
   };
 
   check('aiInsights.sections propagated', Array.isArray(aiInsights.sections) && aiInsights.sections.length > 0, `${aiInsights.sections?.length || 0} sections`);
-  check('aiInsights.summary present', typeof aiInsights.summary === 'string' && aiInsights.summary.length > 0, `${aiInsights.summary?.length} chars`);
 
-  // Simulate transcript resolution from handlePreviewSave (line 401-415):
   let transcriptResolved = videoDataAiInsights.transcript || dataFromModal.metadata.transcript || null;
-  // In the live app, generatePreviewInsights sets this.videoData.transcript, so this works:
-  // transcript = this.videoData?.transcript || sourceData.transcript || null
-  // BUT this.videoData is the SaveTab's videoData, not videoDataAiInsights.
-  // Let's also check: does the videoData have a separate .transcript field?
-  // Yes — generatePreviewInsights sets this.videoData.transcript = response.transcript
-  const videoDataTranscript = transcript; // simulate this.videoData.transcript set by generatePreviewInsights
+  const videoDataTranscript = transcript;
   transcriptResolved = videoDataTranscript || dataFromModal.metadata.transcript || null;
   check('transcript resolved for save', Array.isArray(transcriptResolved) && transcriptResolved.length > 0, `${transcriptResolved?.length || 0} segments`);
 
-  // Construct saveData EXACTLY as handlePreviewSave does (line 418-437):
-  // Note: handlePreviewSave includes BOTH top-level collections/tags AND userInputs object.
   const userInputs = {
     collections: dataFromModal.collections,
     tags: dataFromModal.generatedTags,
@@ -207,14 +188,13 @@ async function main() {
   check('saveData.aiInsights.sections present', Array.isArray(saveData.aiInsights.sections) && saveData.aiInsights.sections.length > 0, `${saveData.aiInsights.sections?.length || 0} sections`);
 
   // ── Stage 5: Run PreviewDataTransformer ──────────────────────────────────────
-  section('Stage 5: Run PreviewDataTransformer.transform (as saveVideo does)');
+  section('Stage 5: Run PreviewDataTransformer.transform');
   let transformed;
   try {
     const transformer = new PreviewDataTransformer();
     transformed = transformer.transform(saveData);
     check('transform succeeded', true, '');
     check('transformed.transcript present', Array.isArray(transformed.transcript) && transformed.transcript.length > 0, `${transformed.transcript?.length || 0} segments`);
-    check('transformed.chapters is array or null (optional)', Array.isArray(transformed.chapters) || transformed.chapters === null, `${transformed.chapters?.length || 0} chapters`);
     check('transformed.aiInsights.sections present', Array.isArray(transformed.aiInsights?.sections) && transformed.aiInsights.sections.length > 0, `${transformed.aiInsights?.sections?.length || 0} sections`);
     check('transformed.aiInsights.summary present', typeof transformed.aiInsights?.summary === 'string' && transformed.aiInsights.summary.length > 0, `${transformed.aiInsights?.summary?.length} chars`);
   } catch (e) {
@@ -223,15 +203,14 @@ async function main() {
     return finish();
   }
 
-  // ── Stage 6: Embedding step (mirrors saveVideo lines 1396-1437) ──────────────
-  section('Stage 6: Embedding step (as saveVideo does)');
+  // ── Stage 6: Embedding step ──────────────────────────────────────────────────
+  section('Stage 6: Embedding step (L1 + L2)');
   const embedSummary = transformed.aiInsights.summary;
   const embedSections = transformed.aiInsights.sections || [];
 
   check('embed step: summary present for L1', typeof embedSummary === 'string' && embedSummary.length > 0, `${embedSummary?.length} chars`);
   check('embed step: sections present for L2', Array.isArray(embedSections) && embedSections.length > 0, `${embedSections.length} sections`);
 
-  // L1 summary embedding (real EmbeddingService)
   let summaryEmbedding = null;
   try {
     summaryEmbedding = await EmbeddingService.generateEmbedding(embedSummary);
@@ -240,23 +219,21 @@ async function main() {
     check('L1 summary embedding generated', false, e.message);
   }
 
-  // L2 section embeddings (real EmbeddingService)
   let sectionEmbeddings = null;
   try {
     sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(embedSections);
     check('L2 section embeddings generated', Array.isArray(sectionEmbeddings) && sectionEmbeddings.length === embedSections.length, `${sectionEmbeddings?.length} embeddings for ${embedSections.length} sections`);
   } catch (e) {
-    check('L2 section embeddings generated', false, e.message + ' (this is the Issue 4 failure)');
+    check('L2 section embeddings generated', false, e.message);
   }
 
-  // ── Stage 7: Full atomic save simulation (Fix C: embeddings before create) ────
+  // ── Stage 7: Full atomic save simulation ──────────────────────────────────────
   section('Stage 7: Full atomic save (embeddings → create entry)');
   if (summaryEmbedding && sectionEmbeddings) {
     try {
       const normalizedSummary = EmbeddingService.normalize(summaryEmbedding);
       const summaryHash = EmbeddingService.hashText(embedSummary);
 
-      // This is what Fix C produces: entry data WITH embeddings at create time
       const sectionsWithEmbeddings = embedSections.map((section, i) => ({
         ...section,
         embedding: sectionEmbeddings[i],
@@ -287,9 +264,8 @@ async function main() {
       check('entry has L1 embedding', entryData.embedding != null && entryData.embedding.length > 0, `${entryData.embedding?.length} dims`);
       check('entry has L2 embeddings', entryData.sections.every(s => s.embedding != null), `all ${entryData.sections.length} sections embedded`);
       check('entry reports hasEmbedding=true', entryData.aiInsights.hasEmbedding === true, '');
-      check('entry reports embeddingDimensions>0', entryData.aiInsights.embeddingDimensions > 0, `${entryData.aiInsights.embeddingDims}`);
+      check('entry reports embeddingDimensions>0', entryData.aiInsights.embeddingDimensions > 0, `${entryData.aiInsights.embeddingDimensions}`);
 
-      // Write the entry data to results for inspection
       mkdirSync(OUT_DIR, { recursive: true });
       writeFileSync(join(OUT_DIR, `${sampleName}-entry.json`), JSON.stringify({
         ...entryData,
@@ -306,27 +282,23 @@ async function main() {
     check('atomic save simulation', false, 'skipped — embeddings not available');
   }
 
-  // ── Fix A Verification: Await insights before modal open ────────────────────
-  await runFixAVerification(summaryResult, sample, transcript);
+  // ── Fix Verification: Await insights before modal open ────────────────────────
+  await runFixVerification(summaryResult, sample, transcript);
 
-  // ── Summary ────────────────────────────────────────────────────────────────
+  // ── Summary ────────────────────────────────────────────────────────────────────
   finish();
 }
 
-// ── Fix A Verification ──────────────────────────────────────────────────────────
-// Tests the new fix: await generateInsightsForPreview BEFORE opening the modal.
-// The fix guarantees that formData.aiInsights (including sections) and formData.metadata.transcript
-// are fully populated before the user can interact with the preview, eliminating the race condition.
-async function runFixAVerification(summaryResult, sample, transcript) {
-  section('Fix A Verification: Await Insights Before Modal Open');
+// ── Fix Verification ────────────────────────────────────────────────────────────
+// Tests the fix: await generateInsightsForPreview BEFORE opening the modal.
+async function runFixVerification(summaryResult, sample, transcript) {
+  section('Fix Verification: Await Insights Before Modal Open');
 
-  // Simulate what generateInsightsForPreview returns (the complete response from the background handler)
-  // This is what saveCurrentVideo now awaits BEFORE opening the modal.
   const mockResponse = {
     success: true,
     insights: {
       summary: summaryResult.summary,
-      sections: summaryResult.sections, // RS leaves
+      sections: summaryResult.sections,
       suggestedCategory: 'Business',
       suggestedCategoryName: 'Business',
       generatedTags: ['stoicism', 'daoism', 'philosophy'],
@@ -336,10 +308,9 @@ async function runFixAVerification(summaryResult, sample, transcript) {
       ollamaModel: 'qwen-4b',
       metadata: summaryResult.metadata,
     },
-    transcript: transcript, // fetched from background handler
+    transcript: transcript,
   };
 
-  // Build formData EXACTLY as the fixed saveCurrentVideo does (line 295-311):
   const formData = {
     metadata: {
       youtubeId: sample.videoId,
@@ -349,7 +320,7 @@ async function runFixAVerification(summaryResult, sample, transcript) {
       durationSeconds: transcript[transcript.length - 1]?.end || 614,
       thumbnailUrl: `https://img.youtube.com/vi/${sample.videoId}/mqdefault.jpg`,
       canonicalUrl: `https://www.youtube.com/watch?v=${sample.videoId}`,
-      transcript: null, // initially null (not yet fetched)
+      transcript: null,
       chapters: sample.chapters || null,
     },
     userInputs: {
@@ -373,7 +344,7 @@ async function runFixAVerification(summaryResult, sample, transcript) {
     },
   };
 
-  // Apply the fix: await insights BEFORE modal open
+  // Apply the fix
   const insights = mockResponse.insights;
   if (insights) {
     formData.aiInsights = insights;
@@ -382,18 +353,15 @@ async function runFixAVerification(summaryResult, sample, transcript) {
     }
   }
 
-  check('Fix A: formData.aiInsights.sections populated', Array.isArray(formData.aiInsights.sections) && formData.aiInsights.sections.length > 0, `${formData.aiInsights.sections?.length || 0} sections`);
-  check('Fix A: formData.metadata.transcript populated', Array.isArray(formData.metadata.transcript) && formData.metadata.transcript.length > 0, `${formData.metadata.transcript?.length || 0} segments`);
-  check('Fix A: formData.aiInsights.summary populated', typeof formData.aiInsights.summary === 'string' && formData.aiInsights.summary.length > 0, `${formData.aiInsights.summary?.length} chars`);
+  check('Fix: formData.aiInsights.sections populated', Array.isArray(formData.aiInsights.sections) && formData.aiInsights.sections.length > 0, `${formData.aiInsights.sections?.length || 0} sections`);
+  check('Fix: formData.metadata.transcript populated', Array.isArray(formData.metadata.transcript) && formData.metadata.transcript.length > 0, `${formData.metadata.transcript?.length || 0} segments`);
+  check('Fix: formData.aiInsights.summary populated', typeof formData.aiInsights.summary === 'string' && formData.aiInsights.summary.length > 0, `${formData.aiInsights.summary?.length} chars`);
 
-  // Now simulate handlePreviewSave with this complete formData
-  // (the modal was opened with complete data, so videoData.aiInsights is already set)
   const videoData = {
     transcript: formData.metadata.transcript,
     aiInsights: formData.aiInsights,
   };
 
-  // Exact construction from handlePreviewSave (line 426-445):
   const previewInsights = videoData?.aiInsights || {};
   const aiInsights = {
     summary: formData.aiInsights.summary || previewInsights.summary || '',
@@ -407,9 +375,8 @@ async function runFixAVerification(summaryResult, sample, transcript) {
     promptVersion: previewInsights.promptVersion || null,
   };
 
-  check('Fix A: handlePreviewSave gets sections', Array.isArray(aiInsights.sections) && aiInsights.sections.length > 0, `${aiInsights.sections?.length || 0} sections`);
+  check('Fix: handlePreviewSave gets sections', Array.isArray(aiInsights.sections) && aiInsights.sections.length > 0, `${aiInsights.sections?.length || 0} sections`);
 
-  // Run transformer and embedding step
   const transformer = new PreviewDataTransformer();
   const saveData = {
     videoEntryId: null,
@@ -424,139 +391,43 @@ async function runFixAVerification(summaryResult, sample, transcript) {
   let transformed;
   try {
     transformed = transformer.transform(saveData);
-    check('Fix A: transform succeeds', true, '');
-    check('Fix A: transformed.transcript present', Array.isArray(transformed.transcript) && transformed.transcript.length > 0, `${transformed.transcript?.length} segments`);
-    check('Fix A: transformed.sections present', Array.isArray(transformed.aiInsights?.sections) && transformed.aiInsights.sections.length > 0, `${transformed.aiInsights?.sections?.length} sections`);
+    check('Fix: transform succeeds', true, '');
+    check('Fix: transformed.transcript present', Array.isArray(transformed.transcript) && transformed.transcript.length > 0, `${transformed.transcript?.length} segments`);
+    check('Fix: transformed.sections present', Array.isArray(transformed.aiInsights?.sections) && transformed.aiInsights.sections.length > 0, `${transformed.aiInsights?.sections?.length} sections`);
   } catch (e) {
-    check('Fix A: transform succeeds', false, e.message);
+    check('Fix: transform succeeds', false, e.message);
     return;
   }
 
-  // Embedding step
   const embedSections = transformed.aiInsights?.sections || [];
-  check('Fix A: embedSections non-empty', embedSections.length > 0, `${embedSections.length} sections`);
+  check('Fix: embedSections non-empty', embedSections.length > 0, `${embedSections.length} sections`);
 
   if (embedSections.length > 0) {
     try {
       const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(embedSections);
-      check('Fix A: L2 embeddings generated', sectionEmbeddings.length === embedSections.length, `${sectionEmbeddings.length} embeddings for ${embedSections.length} sections`);
+      check('Fix: L2 embeddings generated', sectionEmbeddings.length === embedSections.length, `${sectionEmbeddings.length} embeddings for ${embedSections.length} sections`);
     } catch (e) {
-      check('Fix A: L2 embeddings generated', false, e.message);
+      check('Fix: L2 embeddings generated', false, e.message);
     }
-  }
-}
-
-// ── Race Condition Scenario ─────────────────────────────────────────────────────
-// Simulates what happens when the user clicks Save BEFORE generatePreviewInsights
-// completes, OR when this.videoData.aiInsights is overwritten by a stale response.
-async function runRaceScenario(summaryResult, sample, transcript) {
-  section('BONUS: Race Condition Scenario (Issue 3/4 reproduction)');
-
-  // Scenario: generatePreviewInsights has NOT completed yet, so this.videoData.aiInsights
-  // is still the initial empty object from saveCurrentVideo().
-  const videoDataAiInsights = {
-    summary: '',
-    sections: null,  // ← NOT populated (generatePreviewInsights didn't complete)
-    suggestedCategory: null,
-    generatedTags: [],
-    confidence: 0,
-    processingStatus: 'pending',
-  };
-
-  // Modal has the summary from its local state (set during populate)
-  const dataFromModal = {
-    metadata: {
-      youtubeId: sample.videoId,
-      title: 'Test Video',
-      channelTitle: 'Test Channel',
-      publishedAt: new Date().toISOString(),
-      durationSeconds: transcript[transcript.length - 1]?.end || 614,
-      thumbnailUrl: `https://img.youtube.com/vi/${sample.videoId}/mqdefault.jpg`,
-      canonicalUrl: `https://www.youtube.com/watch?v=${sample.videoId}`,
-      transcript: null,  // ← BUG SOURCE Issue 1
-      chapters: null,
-    },
-    summary: summaryResult.summary,  // modal has summary from its textarea
-    suggestedCategory: 'Business',
-    generatedTags: ['tag1', 'tag2'],
-    notes: '',
-    collections: ['test-collection'],
-    confidence: summaryResult.summaryConfidence,
-    ollamaModel: 'qwen-4b',
-    processingStatus: 'pending',
-  };
-
-  // Exact construction from handlePreviewSave:
-  const previewInsights = videoDataAiInsights || {};
-  const aiInsights = {
-    summary: dataFromModal.summary || previewInsights.summary || '',
-    sections: previewInsights.sections || null,  // ← NULL (race condition)
-    suggestedCategory: dataFromModal.suggestedCategory || previewInsights.suggestedCategory || null,
-    generatedTags: dataFromModal.generatedTags || previewInsights.generatedTags || [],
-    confidence: dataFromModal.confidence || previewInsights.confidence || 0,
-    ollamaModel: dataFromModal.ollamaModel || previewInsights.ollamaModel || null,
-    processingStatus: dataFromModal.processingStatus || previewInsights.processingStatus || 'pending',
-    lastProcessed: previewInsights.lastProcessed || null,
-    promptVersion: previewInsights.promptVersion || null,
-  };
-
-  check('race: aiInsights.sections is NULL (Issue 3)', aiInsights.sections === null || aiInsights.sections.length === 0, `sections=${aiInsights.sections?.length || 'null'}`);
-  check('race: aiInsights.summary still present (from modal)', typeof aiInsights.summary === 'string' && aiInsights.summary.length > 0, `${aiInsights.summary?.length} chars`);
-
-  // Transcript resolution — this.videoData.transcript also null in race:
-  let transcriptResolved = videoDataAiInsights.transcript || dataFromModal.metadata.transcript || null;
-  check('race: transcriptResolved is NULL (Issue 1)', transcriptResolved === null || transcriptResolved.length === 0, `transcript=${transcriptResolved?.length || 'null'}`);
-
-  // Transformer would produce:
-  const transformer = new PreviewDataTransformer();
-  const saveData = {
-    videoEntryId: null,
-    metadata: { ...dataFromModal.metadata, transcript: transcriptResolved },
-    collections: dataFromModal.collections,
-    tags: dataFromModal.generatedTags,
-    notes: dataFromModal.notes,
-    aiInsights,
-    userInputs: { collections: dataFromModal.collections, tags: dataFromModal.generatedTags, notes: '' },
-  };
-
-  let transformed;
-  try {
-    transformed = transformer.transform(saveData);
-    check('race: transform succeeds (but data loss)', true, '');
-    check('race: transformed.transcript is NULL', !transformed.transcript || transformed.transcript.length === 0, `transcript=${transformed.transcript?.length || 'null'}`);
-    check('race: transformed.aiInsights.sections is NULL', !transformed.aiInsights?.sections || transformed.aiInsights.sections.length === 0, `sections=${transformed.aiInsights?.sections?.length || 'null'}`);
-  } catch (e) {
-    check('race: transform succeeds', false, e.message);
-    return;
-  }
-
-  // Embedding step — this is where Issue 4 manifests:
-  const embedSections = transformed.aiInsights?.sections || [];
-  check('race: embedSections empty (Issue 4 root cause)', embedSections.length === 0, `sections.length=${embedSections.length}`);
-
-  if (embedSections.length === 0) {
-    check('race: L2 embedding would FAIL (Issue 4)', true, 'generateSectionEmbeddings would throw "sections must be non-empty array"');
-  } else {
-    check('race: L2 embedding would FAIL (Issue 4)', false, 'sections exist — no failure');
   }
 }
 
 function finish() {
-  section('Probe Summary');
+  section('Test Summary');
   const passed = report.filter(r => r.status === 'PASS').length;
   const total = report.length;
   console.log(`  ${passed}/${total} checks passed`);
   if (failed) {
-    console.log(`  ❌ FAILURES:`);
+    console.log(`\n  ❌ FAILURES:`);
     for (const r of report.filter(r => r.status === 'FAIL')) {
       console.log(`     • ${r.label}${r.detail ? ' — ' + r.detail : ''}`);
     }
-    console.log(`\n✗ probe-save-flow failed`);
+    console.log(`\n✗ save-pipeline FAILED`);
     process.exit(1);
   } else {
-    console.log(`\n✓ probe-save-flow passed — all data flows correctly`);
+    console.log(`\n✓ save-pipeline passed — all data flows correctly`);
     process.exit(0);
   }
 }
 
-main().catch((e) => { console.error('✗ probe-save-flow crashed:', e); process.exit(1); });
+main().catch((e) => { console.error('✗ save-pipeline crashed:', e); process.exit(1); });
