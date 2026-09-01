@@ -266,10 +266,8 @@ export class DetailView {
       html += this.renderAIInsightsSection(video.aiInsights);
     }
 
-    // Knowledge Connections (when available)
-    if (video.connections) {
-      html += this.renderConnectionsSection(video.connections);
-    }
+    // Knowledge Connections (read from store)
+    html += await this.renderConnectionsSection(video.videoEntryId || video.id);
 
     // UI Metadata (view count, bookmarks, etc.)
     if (video.uiMetadata) {
@@ -416,73 +414,95 @@ export class DetailView {
     return html;
   }
 
-  renderConnectionsSection(connections) {
-    if (!connections) return '';
-
+  async renderConnectionsSection(videoId) {
     let html = `
       <div class="detail-section">
         <div class="detail-section-title">🔗 Knowledge Connections</div>
     `;
 
-    const hasConnections = connections.relatedVideos && connections.relatedVideos.length > 0;
-    const hasPrereqs = connections.learningPath?.prerequisites?.length > 0;
-    const hasNextSteps = connections.learningPath?.nextSteps?.length > 0;
+    // Fetch connections from store
+    const connections = await this.sidePanel.knowledgeConnectionRepo.getConnectionsForVideo(videoId);
+    const allConnections = connections.all || [];
 
-    if (!hasConnections && !hasPrereqs && !hasNextSteps) {
+    if (allConnections.length === 0) {
       html += '<div class="detail-empty">No connections discovered yet.</div>';
     } else {
-      // Related videos
-      if (hasConnections) {
-        html += `
-          <div style="margin-bottom: var(--yt-shelf-space-3);">
-            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Related Videos</div>
-            <div class="detail-connections">
-        `;
-        connections.relatedVideos.slice(0, 5).forEach(relatedId => {
-          html += `
-            <div class="detail-connection-item" data-video-id="${escapeHtml(relatedId)}">
-              📹 ${escapeHtml(relatedId)}
-            </div>
-          `;
-        });
-        html += '</div></div>';
+      // Group by display category
+      const groups = {
+        'Similar Themes': [],
+        'Same Creator': [],
+        'Follow-ups': [],
+        'Prerequisites': [],
+        'Complementary': [],
+        'Related Interest': []
+      };
+
+      for (const conn of allConnections) {
+        const targetId = conn.sourceVideoId === videoId ? conn.targetVideoId : conn.sourceVideoId;
+        const targetVideo = await this.sidePanel.videoRepo.findById(targetId);
+        const title = targetVideo ? targetVideo.title : targetId;
+        
+        const item = {
+          ...conn,
+          title,
+          targetId
+        };
+
+        switch (conn.connectionType) {
+          case 'thematic-similarity':
+          case 'thematic-embedding':
+            groups['Similar Themes'].push(item);
+            break;
+          case 'same-author':
+            groups['Same Creator'].push(item);
+            break;
+          case 'follows-from':
+            groups['Follow-ups'].push(item);
+            break;
+          case 'leads-to':
+            groups['Prerequisites'].push(item);
+            break;
+          case 'complementary':
+            groups['Complementary'].push(item);
+            break;
+          case 'user-pattern':
+            groups['Related Interest'].push(item);
+            break;
+          default:
+            groups['Similar Themes'].push(item);
+        }
       }
 
-      // Learning path
-      if (hasPrereqs || hasNextSteps) {
-        html += '<div style="margin-top: var(--yt-shelf-space-3);">';
+      // Render each group
+      for (const [groupName, items] of Object.entries(groups)) {
+        if (items.length === 0) continue;
         
-        if (hasPrereqs) {
-          html += `
-            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Prerequisites</div>
-            <div class="detail-connections" style="margin-bottom: var(--yt-shelf-space-3);">
-          `;
-          connections.learningPath.prerequisites.forEach(prereqId => {
-            html += `
-              <div class="detail-connection-item" data-video-id="${escapeHtml(prereqId)}">
-                ⬅️ ${escapeHtml(prereqId)}
-              </div>
-            `;
-          });
-          html += '</div>';
-        }
-
-        if (hasNextSteps) {
-          html += `
-            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">Next Steps</div>
+        html += `
+          <div style="margin-bottom: var(--yt-shelf-space-3);">
+            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">${groupName} (${items.length})</div>
             <div class="detail-connections">
+        `;
+        
+        for (const item of items.slice(0, 5)) {
+          const confidence = Math.round((item.analysis?.confidence || item.similarityScore || 0) * 100);
+          const badgeClass = confidence >= 80 ? 'confidence-high' : confidence >= 60 ? 'confidence-medium' : 'confidence-low';
+          const evidence = JSON.stringify(item.analysis?.reasoning ? [item.analysis.reasoning] : []);
+          
+          html += `
+            <div class="detail-connection-item" 
+                 data-video-id="${escapeHtml(item.targetId)}"
+                 data-rationale="${escapeHtml(item.analysis?.reasoning || '')}"
+                 data-evidence="${escapeHtml(evidence)}"
+                 data-strategy="${escapeHtml(item.connectionType)}"
+                 data-similarity="${(item.similarityScore || 0).toFixed(2)}"
+                 data-connection-id="${escapeHtml(item.connectionId)}">
+              📹 ${escapeHtml(item.title)}
+              <span class="confidence-badge ${badgeClass}">${confidence}%</span>
+            </div>
           `;
-          connections.learningPath.nextSteps.forEach(nextId => {
-            html += `
-              <div class="detail-connection-item" data-video-id="${escapeHtml(nextId)}">
-                ➡️ ${escapeHtml(nextId)}
-              </div>
-            `;
-          });
-          html += '</div>';
         }
         
-        html += '</div>';
+        html += '</div></div>';
       }
     }
 

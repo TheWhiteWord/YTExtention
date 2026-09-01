@@ -1,7 +1,7 @@
 # Task File: Phase 3 — New UI (Connections Section)
 
 **Spec:** `specs/016-connections-pipeline/spec.md`
-**Status:** Ready for implementation
+**Status:** ✅ Complete
 **Goal:** `DetailView.renderConnectionsSection()` reads from `knowledgeConnections` store, shows compact list with confidence badges and invisible data layer.
 
 ---
@@ -357,17 +357,17 @@ html += await this.renderConnectionsSection(video.videoEntryId || video.id);
 
 After all changes:
 
-- [ ] `sidePanel.knowledgeConnectionRepo` initialized
-- [ ] `renderConnectionsSection(videoId)` is async
-- [ ] Fetches from `knowledgeConnectionRepo.getConnectionsForVideo()`
-- [ ] Groups by connectionType into display categories
-- [ ] Shows confidence badges with color coding
-- [ ] Invisible data layer via `data-*` attributes
-- [ ] Click handler still works (preserves `data-video-id`)
-- [ ] CSS for confidence badges added
-- [ ] Old `video.connections` check removed
-- [ ] Tests updated for new UI
-- [ ] All tests pass: `timeout 180 npm run test`
+- [x] `sidePanel.knowledgeConnectionRepo` initialized
+- [x] `renderConnectionsSection(videoId)` is async
+- [x] Fetches from `knowledgeConnectionRepo.getConnectionsForVideo()`
+- [x] Groups by connectionType into display categories
+- [x] Shows confidence badges with color coding
+- [x] Invisible data layer via `data-*` attributes
+- [x] Click handler still works (preserves `data-video-id`)
+- [x] CSS for confidence badges added
+- [x] Old `video.connections` check removed
+- [x] Tests updated for new UI
+- [x] All tests pass: `timeout 180 npm run test`
 
 ---
 

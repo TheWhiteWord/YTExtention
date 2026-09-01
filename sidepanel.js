@@ -41,6 +41,8 @@ import { PreviewModal } from './lib/PreviewModal.js';
 import { CategoryRepository } from './models/CategoryRepository.js';
 import { TagRepository } from './models/TagRepository.js';
 import { CollectionRepository } from './models/CollectionRepository.js';
+import { KnowledgeConnectionRepository } from './models/KnowledgeConnectionRepository.js';
+import { VideoEntryRepository } from './models/VideoEntryRepository.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
 import { Summarizer } from './services/Summarizer.js';
 import PerformanceLogger from './lib/PerformanceLogger.js';
@@ -72,6 +74,8 @@ class SidePanelInterface {
     this.tagRepository = new TagRepository();
     this.collectionRepository = new CollectionRepository();
     this.studyRepository = new StudyRepository();
+    this.knowledgeConnectionRepo = new KnowledgeConnectionRepository();
+    this.videoRepo = new VideoEntryRepository();
     
     // Preview modal instance for Detail View editing
     this.previewModal = null;

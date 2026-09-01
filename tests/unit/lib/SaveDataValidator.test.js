@@ -276,7 +276,6 @@ export class SaveDataValidatorTestSuite {
       collections: ['col1'],
       tags: ['tag_1'],
       aiInsights: {},
-      connections: {},
       uiMetadata: {},
       createdAt: '2023-01-01T00:00:00Z',
       updatedAt: '2023-01-01T00:00:00Z',
@@ -309,7 +308,6 @@ export class SaveDataValidatorTestSuite {
       thumbnail: 'thumb',
       collections: ['col1'],
       tags: [],
-      connections: {},
       uiMetadata: {},
       aiInsights: {
         suggestedCategory: 'Technology' // Should be cat_xxx
@@ -349,7 +347,6 @@ export class SaveDataValidatorTestSuite {
       thumbnail: 'thumb',
       collections: ['col1'],
       tags: ['javascript', 'testing'], // Should be tag_xxx
-      connections: {},
       uiMetadata: {},
       aiInsights: {},
       createdAt: '2023-01-01',

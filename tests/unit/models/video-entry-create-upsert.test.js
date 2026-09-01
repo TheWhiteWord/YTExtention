@@ -32,7 +32,7 @@ const tests = [
     // Explicit videoEntryId -> upsert same key, preserve watchStatus/createdAt.
     const existing = { videoEntryId: 'existing-1', youtubeId: 'vid1', watchStatus: 'watched',
       watchPercent: 80, lastWatchedAt: '2026', createdAt: '2025', uiMetadata: { editHistory: ['a'] },
-      connections: { relatedVideos: [] }, insightBundleId: null, bookmarked: true };
+      insightBundleId: null, bookmarked: true };
     const { inst, puts } = makeStubRepo({ existingById: existing, existingByYoutube: existing });
     const res = await inst.create({
       videoEntryId: 'existing-1',

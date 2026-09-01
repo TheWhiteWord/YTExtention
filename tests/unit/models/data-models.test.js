@@ -76,14 +76,6 @@ class DataModelsTestSuite {
         promptVersion: '1.0.0',
         errorMessage: null
       },
-      connections: {
-        relatedVideos: [],
-        similarityScores: {},
-        learningPath: {
-          prerequisites: [],
-          nextSteps: []
-        }
-      },
       uiMetadata: {
         lastViewed: new Date().toISOString(),
         viewCount: 0,
@@ -213,7 +205,7 @@ class DataModelsTestSuite {
     }
 
     // Test v3 schema fields
-    if (!saved.aiInsights || !saved.connections || !saved.uiMetadata) {
+    if (!saved.aiInsights || !saved.uiMetadata) {
       throw new Error('Enhanced schema fields missing');
     }
     

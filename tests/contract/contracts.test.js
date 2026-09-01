@@ -357,13 +357,6 @@ class ContractTestSuite {
         processingStatus: 'complete',
         ollamaModel: 'qwen3:4B'
       },
-      connections: {
-        relatedVideos: ['video_124', 'video_125'],
-        similarityScores: {
-          'video_124': 0.87,
-          'video_125': 0.92
-        }
-      },
       uiMetadata: {
         bookmarked: true,
         viewCount: 5,
@@ -383,11 +376,6 @@ class ContractTestSuite {
     const validStatuses = ['pending', 'processing', 'complete', 'offline', 'error'];
     if (!validStatuses.includes(videoEntrySchema.aiInsights.processingStatus)) {
       throw new Error('Invalid processing status');
-    }
-
-    // Validate connections structure
-    if (!Array.isArray(videoEntrySchema.connections.relatedVideos)) {
-      throw new Error('Related videos must be an array');
     }
 
     console.log(`     📊 Data schema contracts validated`);
