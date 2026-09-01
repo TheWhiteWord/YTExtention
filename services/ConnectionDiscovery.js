@@ -10,11 +10,11 @@ const DB_NAME = 'YouTubeCollections';
 const DB_VERSION = 9;
 
 class ConnectionDiscovery {
-  constructor() {
+  constructor(options = {}) {
     this.algorithmVersion = '1.0.0';
     this.defaultMaxSuggestions = 10;
     this.defaultMinConfidence = 0.6;
-    this.embeddingSimilarityThreshold = 0.7;
+    this.embeddingSimilarityThreshold = options.embeddingSimilarityThreshold || 0.7;
     this.similarityMatcher = new SimilarityMatcher();
   }
 
@@ -41,41 +41,44 @@ class ConnectionDiscovery {
       
       console.log(`🔍 Analyzing ${candidates.length} candidate videos for connections...`);
 
-      // Apply all connection discovery strategies (preserved from TypeScript)
+      // Apply cascade discovery strategies
       const allConnections = [];
       const strategiesUsed = [];
 
-      // Strategy 1: Thematic Similarity
+      // Stage 1: L1 embedding similarity (cheap pre-filter)
+      const embeddingConnections = await this.findEmbeddingSimilarityConnections(sourceVideo, candidates);
+      allConnections.push(...embeddingConnections);
+      if (embeddingConnections.length > 0) strategiesUsed.push('embedding-similarity');
+
+      // Get candidate IDs that passed embedding threshold for expensive LLM strategies
+      const embeddingCandidateIds = new Set(
+        embeddingConnections.map(c => c.targetVideoId)
+      );
+      const embeddingCandidates = candidates.filter(c => embeddingCandidateIds.has(c.videoEntryId));
+
+      // Stage 2: Expensive LLM strategies on embedding-filtered candidates only
+      const sequentialConnections = await this.findSequentialConnections(sourceVideo, embeddingCandidates);
+      allConnections.push(...sequentialConnections);
+      if (sequentialConnections.length > 0) strategiesUsed.push('sequential');
+
+      const complementaryConnections = await this.findComplementaryConnections(sourceVideo, embeddingCandidates);
+      allConnections.push(...complementaryConnections);
+      if (complementaryConnections.length > 0) strategiesUsed.push('complementary');
+
+      // Stage 3: Cheap strategies on ALL candidates
       const thematicConnections = await this.findThematicConnections(sourceVideo, candidates);
       allConnections.push(...thematicConnections);
       if (thematicConnections.length > 0) strategiesUsed.push('thematic');
 
-      // Strategy 2: Sequential Relationships  
-      const sequentialConnections = await this.findSequentialConnections(sourceVideo, candidates);
-      allConnections.push(...sequentialConnections);
-      if (sequentialConnections.length > 0) strategiesUsed.push('sequential');
-
-      // Strategy 3: Author/Channel Connections
       const authorConnections = await this.findAuthorConnections(sourceVideo, candidates);
       allConnections.push(...authorConnections);
       if (authorConnections.length > 0) strategiesUsed.push('author');
 
-      // Strategy 4: User Pattern Connections (if enabled)
       if (request.includeUserPatterns !== false) {
         const patternConnections = await this.findUserPatternConnections(sourceVideo, candidates);
         allConnections.push(...patternConnections);
         if (patternConnections.length > 0) strategiesUsed.push('user-patterns');
       }
-
-      // Strategy 5: Complementary Content
-      const complementaryConnections = await this.findComplementaryConnections(sourceVideo, candidates);
-      allConnections.push(...complementaryConnections);
-      if (complementaryConnections.length > 0) strategiesUsed.push('complementary');
-
-      // Strategy 6: Embedding Similarity (L1-to-L1, cheap pre-filter)
-      const embeddingConnections = await this.findEmbeddingSimilarityConnections(sourceVideo, candidates);
-      allConnections.push(...embeddingConnections);
-      if (embeddingConnections.length > 0) strategiesUsed.push('embedding-similarity');
 
       // Filter and rank connections (original algorithm)
       const filteredConnections = this.filterConnections(
@@ -112,27 +115,36 @@ class ConnectionDiscovery {
 
     for (const candidate of candidates) {
       try {
-        // Use similarity matcher with original algorithms
         const similarity = await this.similarityMatcher.calculateThematicSimilarity(
-          sourceVideo, 
+          sourceVideo,
           candidate
         );
 
-        if (similarity.score > 0.7) {
+        // Category bonus: small additive boost for same-category pairs
+        const sameCategory = sourceVideo.aiInsights?.suggestedCategoryId &&
+                             sourceVideo.aiInsights.suggestedCategoryId === candidate.aiInsights?.suggestedCategoryId;
+        const categoryBonus = sameCategory ? 0.1 : 0;
+
+        const finalScore = Math.min(1.0, similarity.score + categoryBonus);
+
+        if (finalScore > 0.7) {
           connections.push({
             targetVideoId: candidate.videoEntryId,
             connectionType: 'thematic-similarity',
-            strength: Math.round(similarity.score * 10),
+            strength: Math.round(finalScore * 10),
             confidence: similarity.confidence,
-            rationale: `Similar themes: ${similarity.commonThemes.join(', ')}`,
+            rationale: sameCategory
+              ? `Same category: ${sourceVideo.aiInsights.suggestedCategoryId}. Similar themes: ${similarity.commonThemes.join(', ')}`
+              : `Similar themes: ${similarity.commonThemes.join(', ')}`,
             evidence: similarity.evidence,
             recommendedAction: 'view-next',
             metadata: {
               discoveryStrategy: 'thematic-similarity',
               discoveredAt: new Date().toISOString(),
               algorithmVersion: this.algorithmVersion,
-              similarityScore: similarity.score,
-              commonThemes: similarity.commonThemes
+              similarityScore: finalScore,
+              commonThemes: similarity.commonThemes,
+              sameCategory
             }
           });
         }
@@ -198,6 +210,44 @@ class ConnectionDiscovery {
     }
 
     return connections;
+  }
+
+  /**
+   * Spot-check utility: returns embedding candidates above threshold for manual review.
+   * Use this to eyeball false-positive rate before committing to a threshold.
+   *
+   * @param {Object} sourceVideo - Source video with embedding
+   * @param {Array<Object>} candidates - All candidate videos
+   * @param {number} [threshold] - Override default threshold
+   * @returns {Promise<Array<{targetVideoId: string, score: number, title: string}>>}
+   */
+  async spotCheckEmbeddingCandidates(sourceVideo, candidates, threshold = this.embeddingSimilarityThreshold) {
+    if (!sourceVideo.embedding || !(sourceVideo.embedding instanceof Float32Array)) {
+      return [];
+    }
+
+    const results = [];
+    for (const candidate of candidates) {
+      if (!candidate.embedding || !(candidate.embedding instanceof Float32Array)) {
+        continue;
+      }
+
+      let dotProduct = 0;
+      const minLen = Math.min(sourceVideo.embedding.length, candidate.embedding.length);
+      for (let i = 0; i < minLen; i++) {
+        dotProduct += sourceVideo.embedding[i] * candidate.embedding[i];
+      }
+
+      if (dotProduct >= threshold) {
+        results.push({
+          targetVideoId: candidate.videoEntryId,
+          score: dotProduct,
+          title: candidate.title
+        });
+      }
+    }
+
+    return results.sort((a, b) => b.score - a.score);
   }
 
   /**
@@ -384,6 +434,9 @@ class ConnectionDiscovery {
   }
 
   async getDatabase() {
+    if (typeof globalThis !== 'undefined' && globalThis.mockIDB) {
+      return await globalThis.mockIDB.openDB(DB_NAME, DB_VERSION);
+    }
     return await openDB(DB_NAME, DB_VERSION);
   }
 
@@ -408,6 +461,7 @@ class ConnectionDiscovery {
       
       // Secondary: connection type preference
       const typeScores = {
+        'thematic-embedding': 9,   // Backed by embedding similarity
         'thematic-similarity': 10,
         'follows-from': 9,
         'leads-to': 8,

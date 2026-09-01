@@ -335,19 +335,19 @@ console.log('Candidates above 0.7:', spotCheck);
 
 After all changes:
 
-- [ ] `discoverConnections()` runs cascade: L1 → LLM on candidates → cheap on all
-- [ ] `findSequentialConnections()` receives filtered candidates
-- [ ] `findComplementaryConnections()` receives filtered candidates
-- [ ] `findThematicConnections()` still receives ALL candidates
-- [ ] `findThematicConnections()` includes category bonus
-- [ ] `findAuthorConnections()` still receives ALL candidates
-- [ ] `findUserPatternConnections()` still receives ALL candidates
-- [ ] `rankConnections()` includes `thematic-embedding` in type scores
-- [ ] Constructor accepts `embeddingSimilarityThreshold` option
-- [ ] `TimelinePipeline` still works (direct strategy calls unaffected)
-- [ ] `ConnectionsPipeline` still works (direct strategy calls unaffected)
-- [ ] Spot-check utility available for threshold tuning
-- [ ] All tests pass: `timeout 180 npm run test`
+- [x] `discoverConnections()` runs cascade: L1 → LLM on candidates → cheap on all
+- [x] `findSequentialConnections()` receives filtered candidates
+- [x] `findComplementaryConnections()` receives filtered candidates
+- [x] `findThematicConnections()` still receives ALL candidates
+- [x] `findThematicConnections()` includes category bonus
+- [x] `findAuthorConnections()` still receives ALL candidates
+- [x] `findUserPatternConnections()` still receives ALL candidates
+- [x] `rankConnections()` includes `thematic-embedding` in type scores
+- [x] Constructor accepts `embeddingSimilarityThreshold` option
+- [x] `TimelinePipeline` still works (direct strategy calls unaffected)
+- [x] `ConnectionsPipeline` still works (direct strategy calls unaffected)
+- [x] Spot-check utility available for threshold tuning
+- [x] All tests pass: `timeout 180 npm run test`
 
 ---
 
