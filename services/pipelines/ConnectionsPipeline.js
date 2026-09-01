@@ -126,8 +126,8 @@ export default class ConnectionsPipeline {
   }
 
   async _getCandidates(sourceVideoId) {
-    const allVideos = await this.videoEntryRepo.findAll(); // Assuming findAll exists
-    return allVideos.filter(v => v.id !== sourceVideoId);
+    const allVideos = await this.videoEntryRepo.getAll();
+    return allVideos.filter(v => v.videoEntryId !== sourceVideoId);
   }
 
   _filterAndRank(connections) {

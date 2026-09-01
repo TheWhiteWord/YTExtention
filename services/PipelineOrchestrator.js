@@ -19,6 +19,7 @@ class PipelineOrchestrator {
    * @param {Object} dependencies.studyRepo - For study creation/retrieval
    * @param {Object} dependencies.collectionRepo - For collection operations
    * @param {Object} dependencies.connectionDiscovery - For recommendations
+   * @param {Object} dependencies.knowledgeConnectionRepo - For connection persistence
    * @param {Object} dependencies.aiClient - For LLM calls
    * @param {Object} dependencies.ragService - For prompt building (simplified)
    * @param {Object} dependencies.embeddingService - For embedding generation (needed for pipelines)
@@ -30,6 +31,7 @@ class PipelineOrchestrator {
     this.studyRepo = dependencies.studyRepo;
     this.collectionRepo = dependencies.collectionRepo;
     this.connectionDiscovery = dependencies.connectionDiscovery;
+    this.knowledgeConnectionRepo = dependencies.knowledgeConnectionRepo;
     this.aiClient = dependencies.aiClient;
     this.ragService = dependencies.ragService;
     this.embeddingService = dependencies.embeddingService;

@@ -39,8 +39,13 @@ class PipelineOrchestratorTestSuite {
       embeddingStore: {},
       videoEntryRepo: {},
       studyRepo: {},
+      collectionRepo: {},
+      connectionDiscovery: {},
+      knowledgeConnectionRepo: {},
       aiClient: new MockOllamaClient(),
-      ragService: {}
+      ragService: {},
+      embeddingService: {},
+      transcriptChunkRepo: {}
     };
   }
 

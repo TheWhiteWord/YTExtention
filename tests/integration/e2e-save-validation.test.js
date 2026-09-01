@@ -405,19 +405,6 @@ class E2ESaveValidationTestSuite {
     this.assertV3SchemaCompliance(savedEntry);
 
     // Verify required structures initialized
-    if (!savedEntry.connections) {
-      throw new Error('connections object not initialized');
-    }
-    if (!savedEntry.connections.relatedVideos) {
-      throw new Error('connections.relatedVideos not initialized');
-    }
-    if (!savedEntry.connections.similarityScores) {
-      throw new Error('connections.similarityScores not initialized');
-    }
-    if (!savedEntry.connections.learningPath) {
-      throw new Error('connections.learningPath not initialized');
-    }
-
     if (!savedEntry.uiMetadata) {
       throw new Error('uiMetadata object not initialized');
     }
@@ -473,7 +460,6 @@ class E2ESaveValidationTestSuite {
       'watchStatus',
       'watchPercent',
       'aiInsights',
-      'connections',
       'uiMetadata',
       'createdAt',
       'updatedAt'

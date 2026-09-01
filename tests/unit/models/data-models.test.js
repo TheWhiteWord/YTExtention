@@ -158,7 +158,7 @@ class DataModelsTestSuite {
     return {
       sourceVideoId: 'test_video_1',
       targetVideoId: 'test_video_2',
-      connectionType: 'topical',
+      connectionType: 'thematic-similarity',
       similarityScore: 0.75,
       matchingStrategy: 'content',
       relationship: {

@@ -52,8 +52,8 @@ class KnowledgeConnectionRepository extends BaseRepository {
         throw new Error('Source and target video IDs cannot be the same (no self-references)');
       }
       
-      if (!input.connectionType || !['topical', 'sequential', 'complementary', 'contrasting'].includes(input.connectionType)) {
-        throw new Error('Valid connection type is required (topical, sequential, complementary, contrasting)');
+      if (!input.connectionType || !['thematic-similarity', 'thematic-embedding', 'follows-from', 'leads-to', 'same-author', 'complementary', 'user-pattern'].includes(input.connectionType)) {
+        throw new Error('Valid connection type is required (thematic-similarity, thematic-embedding, follows-from, leads-to, same-author, complementary, user-pattern)');
       }
       
       if (typeof input.similarityScore !== 'number' || input.similarityScore < 0 || input.similarityScore > 1) {

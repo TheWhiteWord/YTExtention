@@ -146,10 +146,6 @@ class UIInterfaceContractTests {
         lastProcessed: '2023-12-01T10:30:00Z',
         ollamaModel: 'llama2'
       },
-      connections: {
-        relatedVideos: ['entry-124', 'entry-125'],
-        similarityScores: { 'entry-124': 0.8 }
-      },
       createdAt: '2023-12-01T09:00:00Z',
       updatedAt: '2023-12-01T10:30:00Z'
     };
@@ -169,10 +165,6 @@ class UIInterfaceContractTests {
       TestAssert.inRange(validatedEntry.aiInsights.confidence, 0, 1, 'confidence must be 0-1');
       TestAssert.includes(['pending', 'processing', 'complete', 'offline', 'error'], 
         validatedEntry.aiInsights.processingStatus, 'processingStatus must be valid enum');
-      
-      // Validate connections structure
-      TestAssert.isObject(validatedEntry.connections, 'connections must be object');
-      TestAssert.true(Array.isArray(validatedEntry.connections.relatedVideos), 'relatedVideos must be array');
       
     } catch (error) {
       throw new Error('Enhanced VideoEntry schema validation not implemented');

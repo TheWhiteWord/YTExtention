@@ -14,6 +14,7 @@ import { PreviewDataTransformer } from './lib/PreviewDataTransformer.js';
 import { EmbeddingService } from './services/EmbeddingService.js';
 import { EmbeddingStore } from './services/EmbeddingStore.js';
 import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js';
+import { KnowledgeConnectionRepository } from './models/KnowledgeConnectionRepository.js';
 import PipelineOrchestrator from './services/PipelineOrchestrator.js';
 import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
@@ -384,6 +385,7 @@ export class YouTubeCollectionsBackground {
       this.categoryRepo = new CategoryRepository();
       this.tagRepo = new TagRepository();
       this.transcriptChunkRepo = new TranscriptChunkRepository();
+      this.knowledgeConnectionRepo = new KnowledgeConnectionRepository();
       
       // Initialize Phase 008 services for multi-level embeddings
       this.embeddingService = EmbeddingService;
@@ -405,6 +407,7 @@ export class YouTubeCollectionsBackground {
         studyRepo: this.studyRepo,
         collectionRepo: this.collectionRepo,
         connectionDiscovery: this.connectionDiscovery,
+        knowledgeConnectionRepo: this.knowledgeConnectionRepo,
         aiClient: this.aiClient,
         ragService: this.ragService,
         embeddingService: this.embeddingService,
@@ -1431,7 +1434,14 @@ export class YouTubeCollectionsBackground {
       const entry = await this.videoRepo.create(entryInput);
       saveLogger.debug('📊', 'Saved entry', entry);
 
-      // 7. Validate post-save
+      // 7. Connection discovery (if requested)
+      if (transformed.findConnections) {
+        saveLogger.info('🔗', 'Running connection discovery...');
+        // Fire-and-forget: don't block save response
+        this._runConnectionsDiscovery(entry.videoEntryId);
+      }
+
+      // 8. Validate post-save
       saveLogger.info('🔍', 'Validating saved entry...');
       const saveValidation = saveValidator.validatePostSave(entry);
       if (!saveValidation.valid) {
@@ -1454,6 +1464,56 @@ export class YouTubeCollectionsBackground {
       saveLogger.error('❌', 'Save workflow failed', error.message);
       saveLogger.groupEnd();
       return { success: false, errors: [error.message] };
+    }
+  }
+
+  /**
+   * Run connection discovery for a video and persist results to knowledgeConnections store.
+   * Fire-and-forget: doesn't block the save response.
+   * @param {string} videoId - The videoEntryId to discover connections for
+   */
+  async _runConnectionsDiscovery(videoId) {
+    try {
+      const sourceVideo = await this.videoRepo.findById(videoId);
+      if (!sourceVideo) return;
+
+      const candidates = (await this.videoRepo.getAll())
+        .filter(v => v.videoEntryId !== videoId);
+
+      // Invalidate old connections
+      await this.knowledgeConnectionRepo.deleteConnectionsForVideo(videoId);
+
+      // Run discovery
+      const result = await this.connectionDiscovery.discoverConnections({
+        sourceVideoId: videoId,
+        maxSuggestions: 10,
+        minConfidence: 0.5
+      });
+
+      // Persist
+      for (const suggestion of result.suggestions) {
+        await this.knowledgeConnectionRepo.create({
+          sourceVideoId: videoId,
+          targetVideoId: suggestion.targetVideoId,
+          connectionType: suggestion.connectionType,
+          similarityScore: suggestion.confidence,
+          matchingStrategy: suggestion.metadata?.discoveryStrategy || 'unknown',
+          relationship: {
+            strength: suggestion.strength,
+            direction: 'bidirectional',
+            topicOverlap: suggestion.metadata?.commonThemes || []
+          },
+          analysis: {
+            confidence: suggestion.confidence,
+            reasoning: suggestion.rationale
+          }
+        });
+      }
+
+      console.log(`🔗 Persisted ${result.suggestions.length} connections for ${videoId}`);
+    } catch (error) {
+      console.error('❌ Connection discovery failed:', error);
+      // Non-fatal: entry is already saved, discovery can be retried later
     }
   }
 

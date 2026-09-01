@@ -4,15 +4,16 @@ import ConnectionsPipeline from '../../services/pipelines/ConnectionsPipeline.js
 const mockVideoEntryRepo = {
   findById: async (id) => ({
     id,
+    videoEntryId: id,
     title: id === 'v2' ? 'Neural Networks Part 2' : 'Neural Networks Part 1',
     channelTitle: 'AI Channel',
     description: 'Description',
     embedding: new Float32Array(768).map(() => Math.random() * 0.1)
   }),
-  findAll: async () => [
-    { id: 'v1', title: 'Neural Networks Part 1', channelTitle: 'AI Channel', embedding: new Float32Array(768).map(() => Math.random() * 0.1) },
-    { id: 'v2', title: 'Neural Networks Part 2', channelTitle: 'AI Channel', embedding: new Float32Array(768).map(() => Math.random() * 0.1) },
-    { id: 'v3', title: 'Other Video', channelTitle: 'Other Channel' }
+  getAll: async () => [
+    { id: 'v1', videoEntryId: 'v1', title: 'Neural Networks Part 1', channelTitle: 'AI Channel', embedding: new Float32Array(768).map(() => Math.random() * 0.1) },
+    { id: 'v2', videoEntryId: 'v2', title: 'Neural Networks Part 2', channelTitle: 'AI Channel', embedding: new Float32Array(768).map(() => Math.random() * 0.1) },
+    { id: 'v3', videoEntryId: 'v3', title: 'Other Video', channelTitle: 'Other Channel' }
   ]
 };
 
@@ -107,6 +108,97 @@ async function runTests() {
     if (embeddingConnections.length === 0) throw new Error('Missing thematic-embedding connections');
     if (embeddingConnections[0].targetVideoId !== 'v1') throw new Error('Wrong embedding target');
     if (embeddingConnections[0].metadata.discoveryStrategy !== 'embedding-similarity') throw new Error('Wrong strategy');
+  });
+
+  // Test 3: Save-time persistence — discovery results persisted to store
+  await test('Connections: Save-time persistence', async () => {
+    const { KnowledgeConnectionRepository } = await import('../../models/KnowledgeConnectionRepository.js');
+    const { ConnectionDiscovery } = await import('../../services/ConnectionDiscovery.js');
+    const mockIDB = (await import('../mocks/idb-mock.js')).default;
+    mockIDB.cleanup();
+
+    const videoRepo = {
+      findById: async (id) => ({
+        id,
+        videoEntryId: id,
+        title: 'Test Video',
+        channelTitle: 'Test Channel',
+        embedding: new Float32Array(768).fill(0.1)
+      }),
+      getAll: async () => [
+        { id: 'v1', videoEntryId: 'v1', title: 'Test Video', channelTitle: 'Test Channel', embedding: new Float32Array(768).fill(0.1) },
+        { id: 'v2', videoEntryId: 'v2', title: 'Test Video 2', channelTitle: 'Test Channel', embedding: new Float32Array(768).fill(0.1) }
+      ]
+    };
+
+    const knowledgeConnRepo = new KnowledgeConnectionRepository();
+    await knowledgeConnRepo.initialize();
+    const connectionDiscovery = new ConnectionDiscovery();
+
+    // Simulate _runConnectionsDiscovery
+    const sourceVideo = await videoRepo.findById('v1');
+    if (!sourceVideo) throw new Error('Source video not found');
+
+    const candidates = (await videoRepo.getAll()).filter(v => v.videoEntryId !== 'v1');
+    await knowledgeConnRepo.deleteConnectionsForVideo('v1');
+
+    const result = await connectionDiscovery.discoverConnections({
+      sourceVideoId: 'v1',
+      maxSuggestions: 10,
+      minConfidence: 0.5
+    });
+
+    for (const suggestion of result.suggestions) {
+      await knowledgeConnRepo.create({
+        sourceVideoId: 'v1',
+        targetVideoId: suggestion.targetVideoId,
+        connectionType: suggestion.connectionType,
+        similarityScore: suggestion.confidence,
+        matchingStrategy: suggestion.metadata?.discoveryStrategy || 'unknown',
+        relationship: {
+          strength: suggestion.strength,
+          direction: 'bidirectional',
+          topicOverlap: suggestion.metadata?.commonThemes || []
+        },
+        analysis: {
+          confidence: suggestion.confidence,
+          reasoning: suggestion.rationale
+        }
+      });
+    }
+
+    const connections = await knowledgeConnRepo.getConnectionsForVideo('v1');
+    if (connections.all.length === 0) throw new Error('No connections persisted');
+    console.log(`     📊 Persisted ${connections.all.length} connections`);
+  });
+
+  // Test 4: Invalidation on re-save — old connections deleted before re-discovery
+  await test('Connections: Invalidation on re-save', async () => {
+    const { KnowledgeConnectionRepository } = await import('../../models/KnowledgeConnectionRepository.js');
+    const mockIDB = (await import('../mocks/idb-mock.js')).default;
+    mockIDB.cleanup();
+
+    const knowledgeConnRepo = new KnowledgeConnectionRepository();
+    await knowledgeConnRepo.initialize();
+
+    // Create initial connection
+    await knowledgeConnRepo.create({
+      sourceVideoId: 'v1',
+      targetVideoId: 'v2',
+      connectionType: 'thematic-similarity',
+      similarityScore: 0.8,
+      matchingStrategy: 'content',
+      relationship: { strength: 7, direction: 'bidirectional', topicOverlap: [] },
+      analysis: { confidence: 0.8, reasoning: 'test' }
+    });
+
+    let connections = await knowledgeConnRepo.getConnectionsForVideo('v1');
+    if (connections.all.length !== 1) throw new Error('Expected 1 connection before invalidation');
+
+    // Invalidate
+    await knowledgeConnRepo.deleteConnectionsForVideo('v1');
+    connections = await knowledgeConnRepo.getConnectionsForVideo('v1');
+    if (connections.all.length !== 0) throw new Error('Expected 0 connections after invalidation');
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
