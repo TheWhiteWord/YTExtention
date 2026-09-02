@@ -595,6 +595,8 @@ export function validateStudy(study) {
   // Content validation
   if (typeof study.content !== 'string') {
     errors.push('content must be string');
+  } else if (study.content.length === 0) {
+    errors.push('content cannot be empty');
   } else if (study.content.length > 100000) {
     errors.push('content cannot exceed 100KB');
   }
@@ -604,6 +606,22 @@ export function validateStudy(study) {
     errors.push('sourceVideoIds must be array');
   } else if (study.sourceVideoIds.length === 0) {
     errors.push('Study must reference at least one video');
+  } else {
+    const ytIdRegex = /^[\w-]{11}$/;
+    study.sourceVideoIds.forEach((id, i) => {
+      if (typeof id !== 'string' || !ytIdRegex.test(id)) {
+        errors.push(`sourceVideoIds[${i}] must be 11-char YouTube ID, got: ${id}`);
+      }
+    });
+  }
+
+  // Category validation (optional)
+  if (study.category !== null && study.category !== undefined) {
+    if (typeof study.category !== 'string') {
+      errors.push('category must be string or null');
+    } else if (study.category.length > 50) {
+      errors.push('category cannot exceed 50 characters');
+    }
   }
   
   // Tags validation
@@ -636,8 +654,8 @@ export function validateStudy(study) {
       if (typeof change.timestamp !== 'number') {
         errors.push(`changeHistory[${i}].timestamp must be number`);
       }
-      if (!['create', 'append', 'edit'].includes(change.operation)) {
-        errors.push(`changeHistory[${i}].operation must be create/append/edit`);
+      if (!['create', 'update', 'edit'].includes(change.operation)) {
+        errors.push(`changeHistory[${i}].operation must be create/update/edit`);
       }
       if (typeof change.contentLength !== 'number') {
         errors.push(`changeHistory[${i}].contentLength must be number`);
@@ -646,6 +664,13 @@ export function validateStudy(study) {
         errors.push(`changeHistory[${i}].videosAdded must be array`);
       }
     });
+  }
+
+  // Timestamp ordering: lastModified must be >= createdDate
+  if (study.createdDate && study.lastModified) {
+    if (study.lastModified < study.createdDate) {
+      errors.push('lastModified must be >= createdDate');
+    }
   }
 
   // Embedding validation (optional — placeholder for future)
@@ -673,7 +698,14 @@ export function validateStudy(study) {
       errors.push('embeddingDim must be positive number or null');
     }
   }
-  
+
+  // Metadata validation (optional)
+  if (study.metadata !== null && study.metadata !== undefined) {
+    if (typeof study.metadata !== 'object' || Array.isArray(study.metadata)) {
+      errors.push('metadata must be object or null');
+    }
+  }
+
   return {
     valid: errors.length === 0,
     errors

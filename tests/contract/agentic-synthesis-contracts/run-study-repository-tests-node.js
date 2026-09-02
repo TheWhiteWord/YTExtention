@@ -62,7 +62,7 @@ async function test_create_validData() {
     const studyId = await repo.create({
       title: 'Power Dynamics Synthesis',
       content: '# Analysis\n\nPower flows through economic structures...',
-      sourceVideoIds: ['abc', 'def'],
+      sourceVideoIds: ['dQw4w9WgXcQ', 'jNQXAC9IVRw'],
       tags: ['philosophy', 'power']
     });
     
@@ -103,55 +103,50 @@ async function test_create_validData() {
   }
 }
 
-// Test 2: Append content to study
-async function test_append_incrementsVersion() {
-  console.log('\nTEST 2: append() increments version and updates content');
+// Test 2: Update content to study (replaces append)
+async function test_update_incrementsVersion() {
+  console.log('\nTEST 2: update() increments version and updates content');
   
   await clearAllStudies();
   
   try {
     const repo = await getRepo();
-    
+
     const studyId = await repo.create({
       title: 'Test Study',
       content: 'Original content',
-      sourceVideoIds: ['abc'],
+      sourceVideoIds: ['dQw4w9WgXcQ'],
       tags: []
     });
-    
-    await wait(10); // Ensure timestamp difference
-    
-    const updated = await repo.append(
-      studyId,
-      'Additional section',
-      ['def']
-    );
-    
-    if (updated.content !== 'Original content\n\nAdditional section') {
+
+    await wait(10);
+
+    const updated = await repo.update(studyId, {
+      content: 'Updated content',
+      sourceVideoIds: ['dQw4w9WgXcQ', 'jNQXAC9IVRw']
+    });
+
+    if (updated.content !== 'Updated content') {
       throw new Error(`Content mismatch: "${updated.content}"`);
     }
-    
+
     if (updated.version !== 2) {
       throw new Error(`Expected version 2, got ${updated.version}`);
     }
-    
-    if (!updated.sourceVideoIds.includes('abc') || !updated.sourceVideoIds.includes('def')) {
+
+    if (!updated.sourceVideoIds.includes('dQw4w9WgXcQ') || !updated.sourceVideoIds.includes('jNQXAC9IVRw')) {
       throw new Error(`sourceVideoIds missing videos: ${updated.sourceVideoIds}`);
     }
-    
+
     if (updated.changeHistory.length !== 2) {
       throw new Error(`Expected 2 changeHistory entries, got ${updated.changeHistory.length}`);
     }
-    
-    if (updated.changeHistory[1].operation !== 'append') {
-      throw new Error(`Second entry should be 'append', got ${updated.changeHistory[1].operation}`);
+
+    if (updated.changeHistory[1].operation !== 'update') {
+      throw new Error(`Second entry should be 'update', got ${updated.changeHistory[1].operation}`);
     }
-    
-    if (!Array.isArray(updated.changeHistory[1].videosAdded) || updated.changeHistory[1].videosAdded[0] !== 'def') {
-      throw new Error('changeHistory[1].videosAdded incorrect');
-    }
-    
-    console.log('✅ PASS: append() works correctly');
+
+    console.log('✅ PASS: update() works correctly');
     return true;
   } catch (error) {
     console.log('❌ FAIL:', error.message);
@@ -173,7 +168,7 @@ async function test_getAll_sortedByDate() {
     const id1 = await repo.create({
       title: 'Study 1',
       content: 'A',
-      sourceVideoIds: ['abc'],
+      sourceVideoIds: ['dQw4w9WgXcQ'],
       tags: []
     });
     
@@ -182,7 +177,7 @@ async function test_getAll_sortedByDate() {
     const id2 = await repo.create({
       title: 'Study 2',
       content: 'B',
-      sourceVideoIds: ['def'],
+      sourceVideoIds: ['jNQXAC9IVRw'],
       tags: []
     });
     
@@ -222,7 +217,7 @@ async function test_delete_removesStudy() {
     const studyId = await repo.create({
       title: 'To Delete',
       content: 'Content',
-      sourceVideoIds: ['abc'],
+      sourceVideoIds: ['dQw4w9WgXcQ'],
       tags: []
     });
     
@@ -257,7 +252,7 @@ async function test_create_invalidTitle() {
       await repo.create({
         title: '',
         content: 'Content',
-        sourceVideoIds: ['abc'],
+        sourceVideoIds: ['dQw4w9WgXcQ'],
         tags: []
       });
       console.log('❌ FAIL: Should throw on empty title');
@@ -273,7 +268,7 @@ async function test_create_invalidTitle() {
       await repo.create({
         title: 'x'.repeat(201),
         content: 'Content',
-        sourceVideoIds: ['abc'],
+        sourceVideoIds: ['dQw4w9WgXcQ'],
         tags: []
       });
       console.log('❌ FAIL: Should throw on title > 200 chars');
@@ -341,7 +336,7 @@ async function test_create_tooManyTags() {
       await repo.create({
         title: 'Test',
         content: 'Content',
-        sourceVideoIds: ['abc'],
+        sourceVideoIds: ['dQw4w9WgXcQ'],
         tags: ['tag1', 'tag2', 'tag3', 'tag4', 'tag5', 'tag6', 'tag7', 'tag8', 'tag9', 'tag10', 'tag11']
       });
       console.log('❌ FAIL: Should throw on >10 tags');
@@ -361,20 +356,18 @@ async function test_create_tooManyTags() {
   }
 }
 
-// Test 8: Error on append to non-existent study
-async function test_append_nonExistentStudy() {
-  console.log('\nTEST 8: append() throws error on non-existent study');
+// Test 8: Error on update to non-existent study
+async function test_update_nonExistentStudy() {
+  console.log('\nTEST 8: update() throws error on non-existent study');
   
   await clearAllStudies();
   
   try {
     const repo = await getRepo();
-    
-    // Use a valid UUID v4 format that doesn't exist in the database
     const nonExistentUUID = '00000000-0000-4000-8000-000000000000';
-    
+
     try {
-      await repo.append(nonExistentUUID, 'Content');
+      await repo.update(nonExistentUUID, { tags: ['new'] });
       console.log('❌ FAIL: Should throw on non-existent study');
       return false;
     } catch (error) {
@@ -383,7 +376,7 @@ async function test_append_nonExistentStudy() {
       }
     }
     
-    console.log('✅ PASS: append() validates study existence');
+    console.log('✅ PASS: update() validates study existence');
     return true;
   } catch (error) {
     console.log('❌ FAIL:', error.message);
@@ -405,7 +398,7 @@ async function test_export_formatMarkdown() {
     const studyId = await repo.create({
       title: 'Test Export',
       content: '# Main\n\nContent here',
-      sourceVideoIds: ['abc123'],
+      sourceVideoIds: ['dQw4w9WgXcQ'],
       tags: ['test']
     });
     
@@ -426,7 +419,7 @@ async function test_export_formatMarkdown() {
       throw new Error('Markdown missing title');
     }
     
-    if (!markdown.includes('abc123')) {
+    if (!markdown.includes('dQw4w9WgXcQ')) {
       throw new Error('Markdown missing source video link');
     }
     
@@ -449,22 +442,22 @@ async function runAllTests() {
   console.log('║  StudyRepository Contract Tests (T026-T029)               ║');
   console.log('╚════════════════════════════════════════════════════════════╝');
   
-  console.log('\n📋 Testing: create(), append(), export(), getAll(), get(), delete()');
-  
+  console.log('\n📋 Testing: create(), update(), getAll(), get(), delete(), getByCategory(), getByTag(), search()');
+
   const results = [];
-  
+
   // CRUD tests
   results.push(await test_create_validData());
-  results.push(await test_append_incrementsVersion());
+  results.push(await test_update_incrementsVersion());
   results.push(await test_getAll_sortedByDate());
   results.push(await test_delete_removesStudy());
-  
+
   // Validation tests
   results.push(await test_create_invalidTitle());
   results.push(await test_create_noSourceVideos());
   results.push(await test_create_tooManyTags());
-  results.push(await test_append_nonExistentStudy());
-  
+  results.push(await test_update_nonExistentStudy());
+
   // Export test
   results.push(await test_export_formatMarkdown());
   

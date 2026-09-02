@@ -715,20 +715,25 @@ export class ToolCallingAgent {
   
   /**
    * Tool: append_to_study
-   * Add content to existing study
-   * 
+   * Add content to existing study (now routes through update())
+   *
    * @param {Object} params - { studyId, additionalContent, newVideoIds? }
    * @returns {Promise<Object>} Updated study metadata
    * @private
    */
   async _toolAppendToStudy(params) {
     const { studyId, additionalContent, newVideoIds = [] } = params;
-    
+
     if (!studyId || !additionalContent) {
       throw new Error('append_to_study requires "studyId" and "additionalContent" parameters');
     }
 
-    const updatedStudy = await this.studyRepo.append(studyId, additionalContent, newVideoIds);    return {
+    const updatedStudy = await this.studyRepo.update(studyId, {
+      content: additionalContent,
+      sourceVideoIds: newVideoIds
+    });
+
+    return {
       studyId: updatedStudy.studyId,
       title: updatedStudy.title,
       version: updatedStudy.version,

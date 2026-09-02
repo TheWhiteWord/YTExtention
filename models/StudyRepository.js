@@ -1,27 +1,23 @@
 /**
- * StudyRepository.js - Phase 8 Agentic Knowledge Synthesis
- * =========================================================
- * 
- * CRUD operations for study documents created by the tool-calling agent.
- * Studies are markdown-formatted knowledge synthesis documents that:
- * - Combine insights from multiple videos
- * - Track source videos with traceability
- * - Support iterative content building (append mode)
- * - Maintain version history for transparency
- * 
- * Database: YouTubeCollections v8
+ * StudyRepository.js - Study Knowledge Store
+ * ==========================================
+ *
+ * CRUD operations for study documents. Studies are markdown-formatted
+ * knowledge synthesis documents that combine insights from multiple videos,
+ * track sources via YouTube IDs, and maintain version history.
+ *
+ * Database: YouTubeCollections
  * Store: studies (keyPath: studyId)
- * 
+ *
  * Key Methods:
- * - create({ title, content, sourceVideoIds, tags }) → studyId
- * - append(studyId, additionalContent, newVideoIds) → updatedStudy
- * - export(studyId) → void (triggers markdown download)
+ * - create({ title, content, sourceVideoIds, category, tags, metadata }) → studyId
+ * - update(studyId, { content, sourceVideoIds, category, tags, metadata }) → Study
+ * - getByCategory(category) → Study[]
+ * - getByTag(tag) → Study[]
+ * - search(query, options) → Study[]
  * - getAll() → Study[] (sorted by lastModified DESC)
  * - get(studyId) → Study
  * - delete(studyId) → void
- * 
- * Version: 1.0.0 - Phase 8 Implementation (T026-T027)
- * Target: Chrome Extension MV3, Vanilla JavaScript, IndexedDB v8
  */
 
 import { BaseRepository } from './BaseRepository.js';
@@ -29,95 +25,71 @@ import { validateStudy, isValidUUID } from './validators.js';
 
 /**
  * Repository for managing study documents
- * 
+ *
  * @class StudyRepository
  * @extends BaseRepository
- * @description
- * Handles all database operations for study documents in the agentic
- * knowledge synthesis system. Studies are created by the tool-calling
- * agent or by users, and represent synthesized knowledge from multiple
- * video sources.
- * 
- * Features:
- * - UUID-based primary keys for studies
- * - Version tracking with change history
- * - Markdown content with source traceability
- * - Tag-based organization
- * - Export to .md files
- * 
- * @example
- * const repo = new StudyRepository();
- * const studyId = await repo.create({
- *   title: 'Power Dynamics Synthesis',
- *   content: '# Analysis\n\nPower flows through...',
- *   sourceVideoIds: ['abc123', 'def456'],
- *   tags: ['philosophy', 'power']
- * });
  */
 export class StudyRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 9); // Phase 8: Added optimization indexes (v9)
+    super('YouTubeCollections', 9);
   }
 
   /**
    * Setup database schema for studies store
-   * 
+   *
    * @private
    * @param {IDBDatabase} db - Database instance
    * @param {number} oldVersion - Previous schema version
    * @param {number} newVersion - New schema version
    */
   _setupStores(db, oldVersion, newVersion) {
-    // Create studies store if it doesn't exist
     if (!db.objectStoreNames.contains('studies')) {
       const studyStore = db.createObjectStore('studies', { keyPath: 'studyId' });
-      
-      // Indexes for efficient queries
       studyStore.createIndex('title', 'title', { unique: false });
       studyStore.createIndex('createdDate', 'createdDate', { unique: false });
       studyStore.createIndex('lastModified', 'lastModified', { unique: false });
-      
       console.log('✅ Studies store created with indexes');
     }
   }
 
   /**
    * Create new study document
-   * 
+   *
    * @param {Object} params - Study creation parameters
    * @param {string} params.title - Study title (1-200 chars)
-   * @param {string} params.content - Markdown content (0-100KB)
-   * @param {string[]} params.sourceVideoIds - Referenced video IDs (min 1)
+   * @param {string} params.content - Markdown content (1-100KB)
+   * @param {string[]} params.sourceVideoIds - Referenced YouTube IDs (min 1)
+   * @param {string} [params.category] - Domain classification (≤50 chars, optional)
    * @param {string[]} params.tags - Category tags (max 10, each ≤30 chars)
+   * @param {Object} [params.metadata] - Pipeline context (optional)
    * @returns {Promise<string>} Created study UUID
    * @throws {Error} If validation fails or database operation fails
-   * 
+   *
    * @example
    * const studyId = await repo.create({
    *   title: 'Power Dynamics Synthesis',
    *   content: '# Analysis\n\nPower flows...',
    *   sourceVideoIds: ['abc123', 'def456'],
-   *   tags: ['philosophy', 'power']
+   *   category: 'philosophy',
+   *   tags: ['philosophy', 'power'],
+   *   metadata: { pipelineType: 'analysis', depth: 'deep' }
    * });
-   * console.log('Created study:', studyId);
    */
-  async create({ title, content, sourceVideoIds, tags }) {
-    this._log('create', 'Creating new study', { title, sourceCount: sourceVideoIds.length });
+  async create({ title, content, sourceVideoIds, category, tags, metadata }) {
+    this._log('create', 'Creating new study', { title, sourceCount: sourceVideoIds?.length });
 
     return this._executeWithRetry('create', async () => {
-      // Validate input parameters
-      this._validateCreateParams({ title, content, sourceVideoIds, tags });
+      this._validateCreateParams({ title, content, sourceVideoIds, category, tags, metadata });
 
-      // Generate UUID for study
       const studyId = crypto.randomUUID();
       const now = Date.now();
 
-      // Construct study object
       const study = {
         studyId,
         title,
         content,
-        sourceVideoIds: [...new Set(sourceVideoIds)], // Deduplicate
+        sourceVideoIds: [...new Set(sourceVideoIds)],
+        category: category || null,
         tags: tags || [],
         createdDate: now,
         lastModified: now,
@@ -132,101 +104,27 @@ export class StudyRepository extends BaseRepository {
         ],
         embedding: null,
         embeddingModel: null,
-        embeddingDim: null
+        embeddingDim: null,
+        metadata: metadata || null
       };
 
-      // Validate full study object
       const validation = validateStudy(study);
       if (!validation.valid) {
         throw new Error(`Study validation failed: ${validation.errors.join(', ')}`);
       }
 
-      // Save to database
-      console.log('[StudyRepository] Saving study to database...', study);
       const db = await this.getDatabase();
-      console.log('[StudyRepository] Database connection obtained');
       await db.add('studies', study);
-      console.log('[StudyRepository] Study added to database');
 
       this._log('create', `Study created successfully: ${studyId}`);
       return studyId;
-    }, { title, content, sourceVideoIds, tags });
-  }
-
-  /**
-   * Append content to existing study
-   * 
-   * @param {string} studyId - UUID of study to update
-   * @param {string} additionalContent - Markdown content to append
-   * @param {string[]} newVideoIds - New video IDs referenced (optional)
-   * @returns {Promise<Object>} Updated study object
-   * @throws {Error} If study not found or validation fails
-   * 
-   * @example
-   * const updated = await repo.append(
-   *   studyId,
-   *   '## New Section\n\nAdditional insights...',
-   *   ['ghi789']
-   * );
-   * console.log('Study now at version:', updated.version);
-   */
-  async append(studyId, additionalContent, newVideoIds = []) {
-    this._log('append', 'Appending content to study', { studyId, newVideos: newVideoIds.length });
-
-    return this._executeWithRetry('append', async () => {
-      // Validate parameters
-      if (!studyId || !isValidUUID(studyId)) {
-        throw new Error('Invalid studyId (must be UUID v4)');
-      }
-      if (!additionalContent || typeof additionalContent !== 'string') {
-        throw new Error('additionalContent is required and must be string');
-      }
-      if (additionalContent.trim().length === 0) {
-        throw new Error('additionalContent cannot be empty');
-      }
-
-      // Get existing study
-      const db = await this.getDatabase();
-      const study = await db.get('studies', studyId);
-      if (!study) {
-        throw new Error(`Study not found: ${studyId}`);
-      }
-
-      // Update study
-      const now = Date.now();
-      study.content += '\n\n' + additionalContent;
-      study.sourceVideoIds = [...new Set([...study.sourceVideoIds, ...newVideoIds])];
-      study.lastModified = now;
-      study.version++;
-      study.changeHistory.push({
-        timestamp: now,
-        operation: 'append',
-        contentLength: additionalContent.length,
-        videosAdded: newVideoIds
-      });
-
-      // Validate updated study
-      const validation = validateStudy(study);
-      if (!validation.valid) {
-        throw new Error(`Updated study validation failed: ${validation.errors.join(', ')}`);
-      }
-
-      // Save updates
-      await db.put('studies', study);
-
-      this._log('append', `Study updated to version ${study.version}`);
-      return study;
-    }, { studyId, additionalContent, newVideoIds });
+    }, { title, content, sourceVideoIds, category, tags, metadata });
   }
 
   /**
    * Get all studies sorted by last modified (newest first)
-   * 
+   *
    * @returns {Promise<Object[]>} Array of study objects
-   * 
-   * @example
-   * const studies = await repo.getAll();
-   * studies.forEach(s => console.log(s.title, s.version));
    */
   async getAll() {
     this._log('getAll', 'Retrieving all studies');
@@ -234,13 +132,9 @@ export class StudyRepository extends BaseRepository {
     try {
       const db = await this.getDatabase();
       const allStudies = await db.getAll('studies');
-      
-      // Sort by lastModified descending (newest first)
       allStudies.sort((a, b) => b.lastModified - a.lastModified);
-
       this._log('getAll', `Retrieved ${allStudies.length} studies`);
       return allStudies;
-
     } catch (error) {
       this._handleError('getAll', error);
     }
@@ -248,15 +142,9 @@ export class StudyRepository extends BaseRepository {
 
   /**
    * Get single study by ID
-   * 
+   *
    * @param {string} studyId - Study UUID
    * @returns {Promise<Object|null>} Study object or null if not found
-   * 
-   * @example
-   * const study = await repo.get(studyId);
-   * if (study) {
-   *   console.log(study.title, study.content);
-   * }
    */
   async get(studyId) {
     this._log('get', 'Retrieving study', { studyId });
@@ -265,33 +153,212 @@ export class StudyRepository extends BaseRepository {
       if (!studyId || !isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
-
       const db = await this.getDatabase();
       const study = await db.get('studies', studyId);
-
-      if (study) {
-        this._log('get', 'Study found');
-      } else {
-        this._log('get', 'Study not found');
-      }
-
       return study || null;
-
     } catch (error) {
       this._handleError('get', error, { studyId });
     }
   }
 
   /**
+   * Update study — generic replace-append for any field
+   *
+   * Only overwrites fields that are explicitly provided in `updates`.
+   * Preserves all other fields. If `content` changes, the embedding is
+   * invalidated (set to null) — Task 3 will regenerate it.
+   *
+   * @param {string} studyId - Study UUID
+   * @param {Object} updates - Fields to update
+   * @param {string} [updates.content] - New content (replaces existing)
+   * @param {string[]} [updates.sourceVideoIds] - New source video IDs (replaces existing)
+   * @param {string} [updates.category] - New category
+   * @param {string[]} [updates.tags] - New tags
+   * @param {Object} [updates.metadata] - New metadata
+   * @returns {Promise<Object>} Updated study object
+   * @throws {Error} If study not found or validation fails
+   *
+   * @example
+   * // Update tags only
+   * await repo.update(studyId, { tags: ['new-tag'] });
+   *
+   * // Replace content (invalidates embedding)
+   * await repo.update(studyId, { content: '# Updated\n\nNew content...' });
+   *
+   * // Update multiple fields
+   * await repo.update(studyId, { category: 'science', tags: ['physics'] });
+   */
+  async update(studyId, updates) {
+    this._log('update', 'Updating study', { studyId, fields: Object.keys(updates || {}) });
+
+    return this._executeWithRetry('update', async () => {
+      if (!studyId || !isValidUUID(studyId)) {
+        throw new Error('Invalid studyId (must be UUID v4)');
+      }
+      if (!updates || typeof updates !== 'object') {
+        throw new Error('updates must be a non-null object');
+      }
+
+      const db = await this.getDatabase();
+      const study = await db.get('studies', studyId);
+      if (!study) {
+        throw new Error(`Study not found: ${studyId}`);
+      }
+
+      const now = Date.now();
+      let contentChanged = false;
+
+      // Apply each field only if explicitly provided (not undefined)
+      if (updates.content !== undefined) {
+        study.content = updates.content;
+        contentChanged = true;
+      }
+      if (updates.sourceVideoIds !== undefined) {
+        study.sourceVideoIds = [...new Set(updates.sourceVideoIds)];
+      }
+      if (updates.category !== undefined) {
+        study.category = updates.category;
+      }
+      if (updates.tags !== undefined) {
+        study.tags = updates.tags;
+      }
+      if (updates.metadata !== undefined) {
+        study.metadata = updates.metadata;
+      }
+
+      // Invalidate embedding if content changed — Task 3 regenerates
+      if (contentChanged) {
+        study.embedding = null;
+        study.embeddingModel = null;
+        study.embeddingDim = null;
+      }
+
+      study.lastModified = now;
+      study.version++;
+      study.changeHistory.push({
+        timestamp: now,
+        operation: 'update',
+        contentLength: study.content.length,
+        videosAdded: updates.sourceVideoIds || []
+      });
+
+      const validation = validateStudy(study);
+      if (!validation.valid) {
+        throw new Error(`Updated study validation failed: ${validation.errors.join(', ')}`);
+      }
+
+      await db.put('studies', study);
+
+      this._log('update', `Study updated to version ${study.version}`);
+      return study;
+    }, { studyId, updates });
+  }
+
+  /**
+   * Get studies by category
+   *
+   * @param {string} category - Category to filter by
+   * @returns {Promise<Object[]>} Studies in category, sorted by lastModified DESC
+   */
+  async getByCategory(category) {
+    this._log('getByCategory', 'Filtering by category', { category });
+
+    try {
+      const all = await this.getAll();
+      const filtered = all.filter(s =>
+        s.category && s.category.toLowerCase() === category.toLowerCase()
+      );
+      this._log('getByCategory', `Found ${filtered.length} studies in category "${category}"`);
+      return filtered;
+    } catch (error) {
+      this._handleError('getByCategory', error, { category });
+    }
+  }
+
+  /**
+   * Get studies by tag
+   *
+   * @param {string} tag - Tag to filter by (case-insensitive)
+   * @returns {Promise<Object[]>} Studies with matching tag, sorted by lastModified DESC
+   */
+  async getByTag(tag) {
+    this._log('getByTag', 'Filtering by tag', { tag });
+
+    try {
+      const all = await this.getAll();
+      const filtered = all.filter(s =>
+        Array.isArray(s.tags) && s.tags.some(t => t.toLowerCase() === tag.toLowerCase())
+      );
+      this._log('getByTag', `Found ${filtered.length} studies with tag "${tag}"`);
+      return filtered;
+    } catch (error) {
+      this._handleError('getByTag', error, { tag });
+    }
+  }
+
+  /**
+   * Search studies
+   *
+   * @param {string} query - Search query
+   * @param {Object} [options]
+   * @param {boolean} [options.semantic=false] — Use embedding-based scoring (falls back to text for now)
+   * @param {string} [options.category] — Filter by category
+   * @param {string} [options.tag] — Filter by tag
+   * @returns {Promise<Object[]>} Studies with { study, score }, sorted by score DESC
+   */
+  async search(query, { semantic = false, category = null, tag = null } = {}) {
+    this._log('search', 'Searching studies', { query, semantic, category, tag });
+
+    try {
+      if (!query || typeof query !== 'string') {
+        throw new Error('query is required and must be string');
+      }
+
+      // 1. Get candidates (optionally filtered by category/tag)
+      let candidates = await this.getAll();
+      if (category) {
+        candidates = candidates.filter(s =>
+          s.category && s.category.toLowerCase() === category.toLowerCase()
+        );
+      }
+      if (tag) {
+        candidates = candidates.filter(s =>
+          Array.isArray(s.tags) && s.tags.some(t => t.toLowerCase() === tag.toLowerCase())
+        );
+      }
+
+      // 2. Semantic search not yet wired — fall back to text
+      if (semantic) {
+        console.warn('[StudyRepository] semantic search not yet implemented — falling back to text');
+      }
+
+      // 3. Text match on title + content (case-insensitive substring)
+      const lowerQuery = query.toLowerCase();
+      const results = candidates
+        .map(study => {
+          const titleMatch = study.title.toLowerCase().includes(lowerQuery);
+          const contentMatch = study.content.toLowerCase().includes(lowerQuery);
+          if (!titleMatch && !contentMatch) return null;
+          // Score: title match weighted higher
+          const score = (titleMatch ? 2 : 0) + (contentMatch ? 1 : 0);
+          return { study, score };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.score - a.score);
+
+      this._log('search', `Found ${results.length} results for "${query}"`);
+      return results;
+    } catch (error) {
+      this._handleError('search', error, { query, semantic, category, tag });
+    }
+  }
+
+  /**
    * Delete study by ID
-   * 
+   *
    * @param {string} studyId - Study UUID
    * @returns {Promise<void>}
    * @throws {Error} If study not found
-   * 
-   * @example
-   * await repo.delete(studyId);
-   * console.log('Study deleted');
    */
   async delete(studyId) {
     this._log('delete', 'Deleting study', { studyId });
@@ -300,109 +367,47 @@ export class StudyRepository extends BaseRepository {
       if (!studyId || !isValidUUID(studyId)) {
         throw new Error('Invalid studyId (must be UUID v4)');
       }
-
       const db = await this.getDatabase();
-      
-      // Check if study exists
       const existing = await db.get('studies', studyId);
       if (!existing) {
         throw new Error(`Study not found: ${studyId}`);
       }
-
       await db.delete('studies', studyId);
-
       this._log('delete', 'Study deleted successfully');
     }, { studyId });
   }
 
   /**
-   * Update study metadata (e.g., tags)
-   * 
-   * @param {string} studyId - Study UUID
-   * @param {Object} updates - Fields to update (currently only tags supported)
-   * @returns {Promise<void>}
-   */
-  async update(studyId, updates) {
-    this._log('update', 'Updating study', { studyId, updates });
-
-    return this._executeWithRetry('update', async () => {
-      if (!studyId || !isValidUUID(studyId)) {
-        throw new Error('Invalid studyId (must be UUID v4)');
-      }
-
-      const db = await this.getDatabase();
-      const study = await db.get('studies', studyId);
-      
-      if (!study) {
-        throw new Error(`Study not found: ${studyId}`);
-      }
-
-      // Apply updates
-      if (updates.tags) {
-        if (!Array.isArray(updates.tags)) {
-          throw new Error('tags must be array');
-        }
-        study.tags = updates.tags;
-      }
-      
-      // Update modification time
-      study.lastModified = Date.now();
-      study.version++;
-      
-      // Save
-      await db.put('studies', study);
-      
-      this._log('update', `Study updated successfully: ${studyId}`);
-    }, { studyId, updates });
-  }
-
-  /**
    * Export study as markdown file (triggers browser download)
-   * 
+   *
    * @param {string} studyId - Study UUID
    * @returns {Promise<void>}
-   * @throws {Error} If study not found or browser download fails
-   * 
-   * @example
-   * await repo.export(studyId);
-   * // Browser download initiated for "Study-Title.md"
    */
   async export(studyId) {
     this._log('export', 'Exporting study as markdown', { studyId });
 
     try {
-      // Get study
       const study = await this.get(studyId);
-      if (!study) {
-        throw new Error(`Study not found: ${studyId}`);
-      }
+      if (!study) throw new Error(`Study not found: ${studyId}`);
 
-      // Format markdown with metadata header
       const markdown = await this._formatForExport(study);
-
-      // Create blob and trigger download
       const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      
-      // Slugify title for filename
       const filename = this._slugify(study.title) + '.md';
-      
-      // Create download link and trigger
+
       const a = document.createElement('a');
       a.href = url;
       a.download = filename;
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
-      
-      // Cleanup
+
       setTimeout(() => {
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
       }, 100);
 
       this._log('export', `Study exported as ${filename}`);
-
     } catch (error) {
       this._handleError('export', error, { studyId });
     }
@@ -410,52 +415,42 @@ export class StudyRepository extends BaseRepository {
 
   /**
    * Format study for markdown export
-   * 
+   *
    * @private
    * @param {Object} study - Study object
    * @returns {string} Formatted markdown string
    */
-  async _formatForExport(study) {
+  _formatForExport(study) {
     const createdDate = new Date(study.createdDate).toLocaleDateString();
     const modifiedDate = new Date(study.lastModified).toLocaleDateString();
 
-    // Get video titles and YouTube IDs for sources
-    const videoEntryRepo = new (await import('./VideoEntryRepository.js')).VideoEntryRepository();
-    const sourceLinks = await Promise.all(
-      study.sourceVideoIds.map(async (uuid) => {
-        try {
-          const video = await videoEntryRepo.findById(uuid);
-          if (video && video.youtubeId) {
-            return `- [${video.title}](https://youtube.com/watch?v=${video.youtubeId})`;
-          }
-          return `- Video (ID not found)`;
-        } catch (err) {
-          console.warn(`Failed to fetch video ${uuid}:`, err);
-          return `- Video (ID not found)`;
-        }
-      })
-    );
+    // Source video links (YouTube IDs, not entry UUIDs — per audit D7)
+    const sourceLinks = study.sourceVideoIds.map(id =>
+      `- https://youtube.com/watch?v=${id}`
+    ).join('\n');
 
     const header = `# ${study.title}
 
-*Created*: ${createdDate}  
-*Last Modified*: ${modifiedDate}  
+*Created*: ${createdDate}
+*Last Modified*: ${modifiedDate}
 *Version*: ${study.version}
+*Category*: ${study.category || 'Uncategorized'}
 
 ## Sources
 
-${sourceLinks.join('\n')}
+${sourceLinks}
 
 ${study.tags.length > 0 ? `## Tags\n\n${study.tags.map(tag => `\`${tag}\``).join(', ')}\n` : ''}
 ---
 
 `;
+
     return header + study.content;
   }
 
   /**
    * Convert title to filename-safe slug
-   * 
+   *
    * @private
    * @param {string} title - Study title
    * @returns {string} Slugified filename
@@ -470,12 +465,12 @@ ${study.tags.length > 0 ? `## Tags\n\n${study.tags.map(tag => `\`${tag}\``).join
 
   /**
    * Validate create() parameters
-   * 
+   *
    * @private
    * @param {Object} params - Creation parameters
    * @throws {Error} If validation fails
    */
-  _validateCreateParams({ title, content, sourceVideoIds, tags }) {
+  _validateCreateParams({ title, content, sourceVideoIds, category, tags, metadata }) {
     const errors = [];
 
     if (!title || typeof title !== 'string') {
@@ -492,8 +487,13 @@ ${study.tags.length > 0 ? `## Tags\n\n${study.tags.map(tag => `\`${tag}\``).join
 
     if (!Array.isArray(sourceVideoIds)) {
       errors.push('sourceVideoIds must be array');
-    } else if (sourceVideoIds.length === 0) {
-      errors.push('Study must reference at least one video');
+    }
+
+    // category is optional — only validate if provided
+    if (category !== undefined && category !== null) {
+      if (typeof category !== 'string' || category.length > 50) {
+        errors.push('category must be string ≤50 chars');
+      }
     }
 
     if (tags !== undefined && tags !== null) {
@@ -507,6 +507,13 @@ ${study.tags.length > 0 ? `## Tags\n\n${study.tags.map(tag => `\`${tag}\``).join
             errors.push(`tags[${i}] must be string ≤30 chars`);
           }
         });
+      }
+    }
+
+    // metadata is optional — only validate if provided
+    if (metadata !== undefined && metadata !== null) {
+      if (typeof metadata !== 'object' || Array.isArray(metadata)) {
+        errors.push('metadata must be object or null');
       }
     }
 
