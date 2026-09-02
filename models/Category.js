@@ -229,6 +229,20 @@ export class Category {
       validated.usageCount = updates.usageCount;
     }
 
+    if (updates.embedding !== undefined) {
+      if (updates.embedding !== null && !(updates.embedding instanceof Float32Array)) {
+        throw new Error('Category embedding must be a Float32Array or null');
+      }
+      validated.embedding = updates.embedding;
+    }
+
+    if (updates.embeddingModel !== undefined) {
+      if (updates.embeddingModel !== null && typeof updates.embeddingModel !== 'string') {
+        throw new Error('Category embeddingModel must be a string or null');
+      }
+      validated.embeddingModel = updates.embeddingModel;
+    }
+
     return validated;
   }
 

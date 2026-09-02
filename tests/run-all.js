@@ -62,7 +62,8 @@ const SUITES = [
   { file: 'tests/integration/video-metadata-extraction.test.js', export: 'VideoMetadataExtractionTestSuite', group: 'integration', name: 'Video Metadata Extraction Tests' },
   { file: 'tests/integration/save-workflow.test.js', export: 'SaveWorkflowTestSuite', group: 'integration', name: 'Save Workflow Integration Tests' },
   { file: 'tests/integration/e2e-save-validation.test.js', export: 'E2ESaveValidationTestSuite', group: 'integration', name: 'E2E Save Validation Tests' },
-  { file: 'tests/integration/library-view.test.js', export: 'LibraryViewTestSuite', group: 'integration', name: 'Library View Integration Tests' }
+  { file: 'tests/integration/library-view.test.js', export: 'LibraryViewTestSuite', group: 'integration', name: 'Library View Integration Tests' },
+  { file: 'tests/integration/CategoryScoping.test.js', export: 'CategoryScopingTestSuite', group: 'integration', name: 'Category Scoping Tests (017 Task 5)' }
 ];
 
 class MasterTestRunner {

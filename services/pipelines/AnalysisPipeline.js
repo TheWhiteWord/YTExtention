@@ -1,4 +1,5 @@
 import { resolveTaskCall } from '../AIConfiguration.js';
+import { CategoryRepository } from '../../models/CategoryRepository.js';
 
 export default class AnalysisPipeline {
   constructor({ embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, aiClient }) {
@@ -7,6 +8,7 @@ export default class AnalysisPipeline {
     this.videoEntryRepo = videoEntryRepo;
     this.transcriptChunkRepo = transcriptChunkRepo;
     this.aiClient = aiClient;
+    this.categoryRepo = new CategoryRepository();
   }
 
   /**
@@ -65,18 +67,18 @@ export default class AnalysisPipeline {
   }
 
   async _executeAnalyze(params, depth, onProgress, pipelineId, startTime) {
-    const { topic, videoIds } = params;
+    const { topic, videoIds, categoryId, fuzzyMatch } = params;
     
     if (depth === 'quick') {
-      return this._executeQuickDepth(topic, videoIds, onProgress, pipelineId, startTime);
+      return this._executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime);
     } else if (depth === 'deep') {
-      return this._executeDeepDepth(topic, videoIds, onProgress, pipelineId, startTime);
+      return this._executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime);
     } else {
-      return this._executeStandardDepth(topic, videoIds, onProgress, pipelineId, startTime);
+      return this._executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime);
     }
   }
 
-  async _executeStandardDepth(topic, videoIds, onProgress, pipelineId, startTime) {
+  async _executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime) {
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
       { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
@@ -86,7 +88,7 @@ export default class AnalysisPipeline {
 
     // Stage 1: Broad Retrieval
     this._updateStage(stages, 'retrieval', 'in-progress', 0, 'Searching for relevant videos...', onProgress, pipelineId, 'analyze', 'standard', startTime);
-    const candidates = await this._broadRetrieval(topic, videoIds);
+    const candidates = await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
     this._updateStage(stages, 'retrieval', 'completed', 100, `Found ${candidates.length} candidates`, onProgress, pipelineId, 'analyze', 'standard', startTime);
 
     if (candidates.length === 0) {
@@ -128,7 +130,7 @@ export default class AnalysisPipeline {
     };
   }
 
-  async _executeQuickDepth(topic, videoIds, onProgress, pipelineId, startTime) {
+  async _executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime) {
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
       { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 },
@@ -137,7 +139,7 @@ export default class AnalysisPipeline {
 
     // Stage 1: Broad Retrieval
     this._updateStage(stages, 'retrieval', 'in-progress', 0, 'Searching for relevant videos...', onProgress, pipelineId, 'analyze', 'quick', startTime);
-    const candidates = await this._broadRetrieval(topic, videoIds);
+    const candidates = await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
     this._updateStage(stages, 'retrieval', 'completed', 100, `Found ${candidates.length} candidates`, onProgress, pipelineId, 'analyze', 'quick', startTime);
 
     if (candidates.length === 0) {
@@ -183,7 +185,7 @@ export default class AnalysisPipeline {
     };
   }
 
-  async _executeDeepDepth(topic, videoIds, onProgress, pipelineId, startTime) {
+  async _executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime) {
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
       { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
@@ -195,7 +197,7 @@ export default class AnalysisPipeline {
 
     // Stage 1: Broad Retrieval
     this._updateStage(stages, 'retrieval', 'in-progress', 0, 'Searching...', onProgress, pipelineId, 'analyze', 'deep', startTime);
-    const candidates = await this._broadRetrieval(topic, videoIds);
+    const candidates = await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
     this._updateStage(stages, 'retrieval', 'completed', 100, `Found ${candidates.length} candidates`, onProgress, pipelineId, 'analyze', 'deep', startTime);
 
     if (candidates.length === 0) throw new Error('NO_VIDEOS_FOUND');
@@ -573,11 +575,39 @@ Respond ONLY with JSON: { "verified": [1, 3] }
 
   // --- Helper Methods ---
 
-  async _broadRetrieval(topic, videoIds) {
+  async _broadRetrieval(topic, videoIds, categoryId = null, fuzzyMatch = false) {
+    // If categoryId is provided and no explicit videoIds, resolve category → videoIds
+    if (categoryId && (!videoIds || videoIds.length === 0)) {
+      let categoryIds = [categoryId];
+
+      // Expand to semantically similar categories if fuzzy matching is enabled
+      if (fuzzyMatch) {
+        try {
+          const similar = await this.categoryRepo.findSimilarCategories(categoryId);
+          categoryIds = categoryIds.concat(similar.map(s => s.categoryId));
+        } catch (e) {
+          console.warn(`[AnalysisPipeline] Fuzzy category expansion failed, using exact match only:`, e);
+        }
+      }
+
+      videoIds = [];
+      for (const catId of categoryIds) {
+        const ids = await this.videoEntryRepo.getVideoIdsByCategoryId(catId);
+        videoIds = videoIds.concat(ids);
+      }
+
+      // Dedupe
+      videoIds = [...new Set(videoIds)];
+
+      if (videoIds.length === 0) {
+        return [];
+      }
+    }
+
     if (videoIds && videoIds.length > 0) {
       // If explicit videoIds provided, fetch them
       const videos = await Promise.all(videoIds.map(id => this.videoEntryRepo.findById(id)));
-      return videos.filter(v => v).map(v => ({ videoId: v.id, relevance: 1.0, video: v }));
+      return videos.filter(v => v).map(v => ({ videoId: v.videoEntryId, relevance: 1.0, video: v }));
     }
 
     // Semantic search
@@ -757,7 +787,7 @@ Return ONLY the query string.
   }
 
   async _executeGaps(params, depth, onProgress, pipelineId, startTime) {
-    const { domain } = params;
+    const { domain, categoryId, fuzzyMatch } = params;
     
     const stages = [
       { id: 'find', label: 'Domain Discovery', status: 'pending', progress: 0 },
@@ -767,7 +797,7 @@ Return ONLY the query string.
 
     // Stage 1: Find Domain Videos
     this._updateStage(stages, 'find', 'in-progress', 0, 'Finding videos in domain...', onProgress, pipelineId, 'gaps', depth, startTime);
-    const domainVideos = await this._findDomainVideos(domain);
+    const domainVideos = await this._findDomainVideos(domain, categoryId, fuzzyMatch);
     this._updateStage(stages, 'find', 'completed', 100, `Found ${domainVideos.length} videos`, onProgress, pipelineId, 'gaps', depth, startTime);
 
     if (domainVideos.length === 0) throw new Error('NO_VIDEOS_FOUND');
@@ -820,9 +850,29 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     };
   }
 
-  async _findDomainVideos(domain) {
+  async _findDomainVideos(domain, categoryId = null, fuzzyMatch = false) {
     const embedding = await this.embeddingService.generateEmbedding(domain);
-    const results = await this.embeddingStore.searchSummaries(embedding, 50);
+    let eligibleIds = null;
+    if (categoryId) {
+      const categoryRepo = this.categoryRepo;
+      const categoryIds = [categoryId];
+      if (fuzzyMatch) {
+        try {
+          const similar = await categoryRepo.findSimilarCategories(categoryId);
+          categoryIds.push(...similar.map(s => s.categoryId));
+        } catch (e) {
+          console.warn(`[AnalysisPipeline] Fuzzy category expansion failed in _findDomainVideos:`, e);
+        }
+      }
+      eligibleIds = [];
+      for (const catId of categoryIds) {
+        const ids = await this.videoEntryRepo.getVideoIdsByCategoryId(catId);
+        eligibleIds.push(...ids);
+      }
+      eligibleIds = [...new Set(eligibleIds)];
+      if (eligibleIds.length === 0) return [];
+    }
+    const results = await this.embeddingStore.searchSummaries(embedding, 50, { allowedIds: eligibleIds });
     
     // Filter by relevance > 0.6
     const relevantResults = results.filter(r => r.score > 0.6);

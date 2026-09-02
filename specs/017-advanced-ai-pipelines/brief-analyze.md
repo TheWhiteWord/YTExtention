@@ -120,7 +120,7 @@ Return { title, content, tags, sources, metadata }
 ### NOT Currently Used (Available but Untapped)
 - **Watch status / view count**: Could prioritize well-watched or unwatched videos.
 - **User notes**: Could incorporate user's own annotations.
-- **Collection membership**: Could scope analysis to a specific collection.
+- **Category membership**: Could scope analysis to a specific domain.
 
 ---
 
@@ -140,7 +140,7 @@ Return { title, content, tags, sources, metadata }
 
 7. **Tag generation is disconnected**: Tags are generated from the final content, not from the source material. They may not align with existing tags in the library (no dedup against existing tags).
 
-8. **No collection scoping**: The user can't say `/analyze "topic" --collection="Favorites"`. The search is always global.
+8. **No category scoping**: The user can't say `/analyze "topic" --category="Machine Learning"`. The search is always global.
 
 ---
 
@@ -196,19 +196,19 @@ Final:      [theme_summaries + intro/conclusion prompt] → final_content (1 cal
 
 **Impact**: Wall-clock time drops from `N × latency` to `max(latency)`. Enables streaming partial results.
 
-### E. Collection and Tag Scoping
+### E. Category and Tag Scoping
 
 **Current**: Search is always global.  
-**Proposed**: Pre-filter eligible videoIds by collection/tag before `searchSummaries`. The `byCollection` index exists.
+**Proposed**: Pre-filter eligible videoIds by category/tag before `searchSummaries`. The `suggestedCategoryId` index exists.
 
 ```javascript
-const eligibleIds = collectionId 
-  ? await CollectionRepo.getVideoIds(collectionId)
+const eligibleIds = categoryId 
+  ? await VideoEntryRepo.findByCategoryId(categoryId)
   : null;
 EmbeddingStore.searchSummaries(embedding, 10, { allowedIds: eligibleIds })
 ```
 
-**Impact**: Low effort, high value for personal library organization.
+**Impact**: Low effort, high value. `--category="Machine Learning"` scopes the analysis to a domain, which is more analytically useful than collection scoping (collections are organizational folders, categories are semantic domains aligned with topic analysis).
 
 ### F. Streaming Partial Results (Deep)
 
@@ -262,7 +262,7 @@ Deep depth: ~70–80% latency reduction, likely quality improvement (cleaner syn
 2. **Batch refined query generation** — 1 hour, eliminates most serial LLM calls.
 3. **Replace LLM filter with embedding threshold** — 1 hour, removes fragile component.
 4. **Fix the filter fallback bug** — 15 min.
-5. **Collection/tag scoping** — 2–3 hours, useful feature.
+5. **Category/tag scoping** — 2–3 hours, useful feature.
 6. **Streaming progress** — half day, UX polish.
 7. **Result cache** — half day, nice-to-have.
 

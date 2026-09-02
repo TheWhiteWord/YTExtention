@@ -301,7 +301,7 @@ export class EmbeddingStore {
    * const results = await store.searchSummaries('gerontocracy', 5);
    * // Returns: [{ videoId: 'abc', videoTitle: 'Power Systems', score: 0.87 }, ...]
    */
-  async searchSummaries(query, topK = 5) {
+  async searchSummaries(query, topK = 5, { allowedIds = null } = {}) {
     const startTime = performance.now();
     
     // Generate query embedding if string provided
@@ -325,7 +325,13 @@ export class EmbeddingStore {
     
     // Load all videos from database
     const repository = new VideoEntryRepository();
-    const allVideos = await repository.getAll();
+    let allVideos = await repository.getAll();
+
+    // Pre-filter by allowedIds if provided (category/collection/tag scoping)
+    if (allowedIds !== null) {
+      const allowedSet = new Set(allowedIds);
+      allVideos = allVideos.filter(v => allowedSet.has(v.videoEntryId));
+    }
     
     // Filter videos with summary embeddings matching the canonical dim
     const dim = EmbeddingService.resolvedDim;

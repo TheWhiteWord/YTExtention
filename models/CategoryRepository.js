@@ -193,6 +193,45 @@ export class CategoryRepository extends BaseRepository {
   }
 
   /**
+   * Find categories semantically similar to the input category.
+   * Uses embedding cosine similarity against all categories with embeddings.
+   * @param {string} categoryId - Source category UUID
+   * @param {number} [threshold=0.85] - Minimum similarity score (0-1)
+   * @returns {Promise<Array<{categoryId: string, name: string, score: number}>>}
+   */
+  async findSimilarCategories(categoryId, threshold = 0.85) {
+    const sourceCategory = await this.findById(categoryId);
+    if (!sourceCategory || !sourceCategory.embedding) return [];
+
+    try {
+      const allCategories = await this.getAll();
+      const sourceEmbed = Array.isArray(sourceCategory.embedding)
+        ? new Float32Array(sourceCategory.embedding)
+        : sourceCategory.embedding;
+
+      const similar = [];
+      for (const cat of allCategories) {
+        if (cat.categoryId === categoryId) continue;
+        if (!cat.embedding) continue;
+
+        const catEmbed = Array.isArray(cat.embedding)
+          ? new Float32Array(cat.embedding)
+          : cat.embedding;
+
+        const score = this._dotProduct(sourceEmbed, catEmbed);
+        if (score >= threshold) {
+          similar.push({ categoryId: cat.categoryId, name: cat.name, score });
+        }
+      }
+
+      return similar.sort((a, b) => b.score - a.score);
+    } catch (error) {
+      console.warn(`[CategoryRepository] Failed to find similar categories for ${categoryId}:`, error);
+      return [];
+    }
+  }
+
+  /**
    * Find category by ID
    * 
    * @param {string} categoryId - Category UUID

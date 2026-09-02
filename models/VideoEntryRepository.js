@@ -9,7 +9,7 @@ import { PromptTemplates } from '../services/PromptTemplates.js';
 
 class VideoEntryRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 10); // Phase 8: Added optimization indexes (v9) → v10 (studies migration)
+    super('YouTubeCollections', 11); // v11: added byCategory index for category scoping in /analyze
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.transcriptChunkRepo = new TranscriptChunkRepository();
@@ -37,6 +37,9 @@ class VideoEntryRepository extends BaseRepository {
       store.createIndex('byProcessingStatus', 'aiInsights.processingStatus');
       store.createIndex('byBookmark', 'uiMetadata.bookmarked');
       store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
+
+      // v11: Category scoping index (for /analyze --category=...)
+      store.createIndex('byCategory', 'aiInsights.suggestedCategoryId');
     }
     
     // Create categories store (v3)
@@ -476,6 +479,26 @@ class VideoEntryRepository extends BaseRepository {
       return await db.getFromIndex('videoEntries', 'byYoutubeId', youtubeId);
     } catch (error) {
       return null; // Not found
+    }
+  }
+
+  /**
+   * Get all video IDs in a category.
+   * Scans videoEntries for aiInsights.suggestedCategoryId === categoryId.
+   * @param {string} categoryId - Category UUID
+   * @returns {Promise<string[]>} Array of videoEntryId UUIDs
+   */
+  async getVideoIdsByCategoryId(categoryId) {
+    if (!categoryId) return [];
+    const db = await this.getDatabase();
+    try {
+      const all = await db.getAll('videoEntries');
+      return all
+        .filter(v => v.aiInsights?.suggestedCategoryId === categoryId)
+        .map(v => v.videoEntryId);
+    } catch (error) {
+      console.warn(`[VideoEntryRepository] Failed to get video IDs for category ${categoryId}:`, error);
+      return [];
     }
   }
 
