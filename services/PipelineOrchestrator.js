@@ -2,7 +2,6 @@ import { PromptTemplates } from './PromptTemplates.js';
 import ChatPipeline from './pipelines/ChatPipeline.js';
 import AnalysisPipeline from './pipelines/AnalysisPipeline.js';
 import ConnectionsPipeline from './pipelines/ConnectionsPipeline.js';
-import TimelinePipeline from './pipelines/TimelinePipeline.js';
 import { resolveTaskModel, resolveTaskCall } from './AIConfiguration.js';
 
 /**
@@ -55,13 +54,6 @@ class PipelineOrchestrator {
     this.connectionsPipeline = new ConnectionsPipeline({
       connectionDiscovery: this.connectionDiscovery,
       videoEntryRepo: this.videoEntryRepo
-    });
-
-    this.timelinePipeline = new TimelinePipeline({
-      embeddingStore: this.embeddingStore,
-      connectionDiscovery: this.connectionDiscovery,
-      videoEntryRepo: this.videoEntryRepo,
-      aiClient: this.aiClient
     });
 
     if (!this.embeddingStore || !this.videoEntryRepo || !this.studyRepo || !this.aiClient || !this.ragService) {
@@ -932,8 +924,6 @@ TAGS: tag1, tag2, tag3`;
           return await this.analysisPipeline.execute('gaps', { domain: parameters.topic, depth }, onProgress);
         case 'connections':
           return await this.connectionsPipeline.execute(parameters.videoId, onProgress);
-        case 'timeline':
-          return await this.timelinePipeline.execute(parameters.topic, onProgress);
         default:
           return {
             status: 'failed',
@@ -1070,7 +1060,6 @@ TAGS: tag1, tag2, tag3`;
         }
         break;
 
-      case 'timeline':
       case 'gaps':
         // Format: [topic/domain]
         parameters.topic = rawParams.replace(/["']/g, '');

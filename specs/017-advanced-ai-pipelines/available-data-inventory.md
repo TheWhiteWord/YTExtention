@@ -209,7 +209,6 @@ Persisted via `StudyRepository.create()`. Studies are **independent artifacts** 
 | `/compare` | — | ✅ focusedRetrieval | ✅ chunks | ✅ findById | — | — |
 | `/gaps` | ✅ searchSummaries | — | ✅ scanTerminology | ✅ findById | ✅ tag counts | — |
 | `/connections` | ✅ embedding strategy | — | — | ✅ findById, getAll | — | — |
-| `/timeline` | ✅ searchSummaries | — | — | ✅ findById | — | — |
 | Chat (retrieval) | ✅ searchSummaries | — | — | — | — | ✅ `search()` (text + semantic) |
 | Chat (exploration) | — | — | — | ✅ getAll | ✅ tag counts | — |
 

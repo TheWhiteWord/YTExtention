@@ -18,7 +18,6 @@ dispatched through `AgentTab.handleAgentExecute()` → `background.js` `case 'ex
 | `/compare` | `/compare video1,video2 [topic] [--depth=quick\|standard\|deep]` | `AnalysisPipeline` (mode `compare`) | Compare 2+ videos on a topic. Produces a comparative Markdown report. |
 | `/gaps` | `/gaps [domain] [--depth=...]` | `AnalysisPipeline` (mode `gaps`) | Identify knowledge gaps in a domain relative to a typical curriculum. |
 | `/connections` | `/connections [video-id]` | `ConnectionsPipeline` | Generate a connection map (prerequisites, follow-ups, similar, same-author, complementary) for a video. |
-| `/timeline` | `/timeline [topic]` | `TimelinePipeline` | Generate a staged learning path (foundational → core → advanced) for a topic. |
 
 ### Depth Flag
 
@@ -77,7 +76,6 @@ PipelineOrchestrator.executeAgent()
       'compare'     → AnalysisPipeline.execute('compare', ...)
       'gaps'        → AnalysisPipeline.execute('gaps', { domain: parameters.topic })
       'connections' → ConnectionsPipeline.execute(parameters.videoId)
-      'timeline'    → TimelinePipeline.execute(parameters.topic)
        │
        ▼
 Pipeline executes stages, calling:
@@ -117,11 +115,6 @@ PipelineOrchestrator
 │   │   ├── findComplementaryConnections
 │   │   └── findEmbeddingSimilarityConnections
 │   └── VideoEntryRepo
-└── TimelinePipeline
-    ├── EmbeddingStore (L1 search)
-    ├── ConnectionDiscovery (sequential only)
-    ├── VideoEntryRepo
-    └── aiClient.generate() [refinement — currently a no-op stub]
 ```
 
 ---

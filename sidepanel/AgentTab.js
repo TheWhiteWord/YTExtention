@@ -199,7 +199,6 @@ export class AgentTab {
       Available Commands:
       /analyze "topic" - Analyze a topic across videos
       /compare video1,video2 "topic" - Compare videos
-      /timeline "topic" - Generate a learning path
       /gaps "domain" - Find missing knowledge
       
       Use the dropdown selector to choose analysis depth:

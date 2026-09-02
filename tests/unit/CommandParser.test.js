@@ -61,10 +61,6 @@ class CommandParserTestSuite {
           expected: { command: "connections", parameters: { videoId: "video-123" }, depth: "standard" }
         },
         {
-          command: "/timeline 'web development'",
-          expected: { command: "timeline", parameters: { topic: "web development" }, depth: "standard" }
-        },
-        {
           command: "/gaps 'data science'",
           expected: { command: "gaps", parameters: { topic: "data science" }, depth: "standard" }
         }
