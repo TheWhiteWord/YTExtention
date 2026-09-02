@@ -160,8 +160,7 @@ async function main() {
     collections: dataFromModal.collections,
     tags: dataFromModal.generatedTags,
     notes: dataFromModal.notes,
-    naturalLanguageInput: '',
-    findConnections: false,
+    naturalLanguageInput: ''
   };
 
   const saveData = {
@@ -327,8 +326,7 @@ async function runFixVerification(summaryResult, sample, transcript) {
       collections: ['test-collection'],
       tags: [],
       notes: '',
-      naturalLanguageInput: '',
-      findConnections: false,
+      naturalLanguageInput: ''
     },
     aiInsights: {
       summary: '',

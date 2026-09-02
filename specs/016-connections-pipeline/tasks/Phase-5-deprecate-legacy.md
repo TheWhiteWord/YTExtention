@@ -302,3 +302,36 @@ The `get-video-details` handler (background.js line 707) uses `JSON.parse(JSON.s
 | `tests/integration/e2e-save-validation.test.js` | `connections` validation | 408-419, 476 |
 | `tests/contract/ui-interfaces.test.js` | `connections` validation | 173-175 |
 | `tests/contract/contracts.test.js` | `connections.relatedVideos` check | 389 |
+
+---
+
+## Completion Brief
+
+**Phase 5 — Deprecate Legacy: COMPLETE**
+
+All legacy `videoEntry.connections` references removed from the codebase. The `knowledgeConnections` store (via `KnowledgeConnectionRepository`) is now the single source of truth for connections data.
+
+### Files Modified
+
+| File | Change |
+|------|--------|
+| `models/VideoEntryRepository.js` | Removed `connections` from `create()` and `update()` preservation; updated comment |
+| `background.js` | Removed `discoverConnections()` stub method, `discover-connections` message handler, `transformed.findConnections` check from `saveVideo()` |
+| `sidepanel.html` | Removed `#save-ai-connections` checkbox from Advanced AI Features section |
+| `sidepanel.js` | Removed `saveAiConnections` element reference |
+| `sidepanel/SaveTab.js` | Removed `findConnections` from all form state objects, form field listeners, and form state restore (6 locations) |
+| `lib/PreviewDataTransformer.js` | Removed `findConnections` from `userInputs` mapping |
+| `lib/PreviewModal.js` | Removed `_populateConnections()` method, `showConnections` config option, and connections HTML section from template |
+| `lib/SaveDataValidator.js` | Removed `connections` validation from `validatePostSave()` |
+| `lib/messaging.js` | Removed `MessageBuilder.discoverConnections()` factory method and `PopupMessaging.discoverConnections()` |
+| `tests/integration/e2e-save-validation.test.js` | Removed `findConnections` from test preview data (3 locations) |
+| `tests/contract/save-video.test.js` | Removed `discoverConnections` from test request schema; removed `findConnections` from test preview data |
+| `tests/live/save-pipeline.test.js` | Removed `findConnections` from test preview data (2 locations) |
+| `tests/contract/messaging.test.js` | Removed `discover-connections` from expected message types |
+| `tests/unit/lib/preview-modal.test.js` | Removed `showConnections` assertions from configuration tests |
+
+### Verification
+
+- Full test suite: **399/399 passed (100%)**
+- No references to `findConnections`, `saveAiConnections`, `videoEntry.connections`, or the legacy `discoverConnections` message type remain in source code.
+- Connection discovery now runs unconditionally when `aiDiscovery` setting is enabled (default: true), controlled by Phase 4 settings toggle.

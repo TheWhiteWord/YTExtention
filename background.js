@@ -733,11 +733,6 @@ export class YouTubeCollectionsBackground {
           sendResponse({ success: true, results: searchResults });
           break;
 
-        case 'discover-connections':
-          const connections = await this.discoverConnections(message.payload?.videoId, message.payload?.options);
-          sendResponse({ success: true, connections });
-          break;
-
         case 'generate-preview-insights': {
           // Generate AI insights for preview modal before saving
           const videoMetadata = message.payload?.videoMetadata;
@@ -1466,11 +1461,11 @@ export class YouTubeCollectionsBackground {
       const entry = await this.videoRepo.create(entryInput);
       saveLogger.debug('📊', 'Saved entry', entry);
 
-      // 7. Connection discovery (if enabled and requested)
+      // 7. Connection discovery (if enabled)
       const preferences = await this.getPreferences();
       const aiDiscoveryEnabled = preferences.aiDiscovery !== false;  // default true
 
-      if (aiDiscoveryEnabled && transformed.findConnections) {
+      if (aiDiscoveryEnabled) {
         saveLogger.info('🔗', 'Running connection discovery...');
         // Fire-and-forget: don't block save response
         this._runConnectionsDiscovery(entry.videoEntryId);
@@ -1919,52 +1914,6 @@ export class YouTubeCollectionsBackground {
       trigger: options.trigger || options.source || 'manual',
       source: options.source || 'background'
     });
-  }
-
-  async discoverConnections(videoId, options = {}) {
-    try {
-      console.log('🔍 Discovering connections (simplified version)...');
-
-      // Get all videos to find connections
-      const allVideos = await this.videoRepo.getAll();
-      const sourceVideo = allVideos.find(v => v.videoEntryId === videoId);
-      
-      if (!sourceVideo) {
-        throw new Error(`Video ${videoId} not found`);
-      }
-
-      // Simple similarity matching by tags and channel
-      const connections = allVideos
-        .filter(v => v.videoEntryId !== videoId)
-        .map(video => {
-          let score = 0;
-          
-          // Same channel bonus
-          if (video.channelTitle === sourceVideo.channelTitle) score += 0.3;
-          
-          // Tag overlap
-          const commonTags = video.tags.filter(tag => sourceVideo.tags.includes(tag));
-          score += commonTags.length * 0.1;
-          
-          // Title similarity (simple word matching)
-          const sourceWords = sourceVideo.title.toLowerCase().split(' ');
-          const videoWords = video.title.toLowerCase().split(' ');
-          const commonWords = sourceWords.filter(word => videoWords.includes(word) && word.length > 3);
-          score += commonWords.length * 0.05;
-          
-          return { video, score };
-        })
-        .filter(conn => conn.score > 0.2)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, options.maxSuggestions ||  5);
-
-      console.log(`🎯 Found ${connections.length} connections`);
-      return { suggestions: connections };
-
-    } catch (error) {
-      console.error('❌ Error discovering connections:', error);
-      throw error;
-    }
   }
 
   async searchVideos(query, filters = {}) {

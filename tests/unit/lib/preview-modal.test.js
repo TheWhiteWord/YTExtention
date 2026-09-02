@@ -306,7 +306,6 @@ export class PreviewModalTestSuite {
       this.assert(modal.config.title === 'Preview Video', 'Default title set');
       this.assert(modal.config.allowEditing === true, 'Editing enabled by default');
       this.assert(modal.config.allowRegeneration === true, 'Regeneration enabled by default');
-      this.assert(modal.config.showConnections === false, 'Connections hidden by default');
       this.assert(modal.element !== null, 'Modal element created');
       this.assert(modal.isOpen === false, 'Modal closed by default');
       
@@ -321,7 +320,6 @@ export class PreviewModalTestSuite {
         className: 'custom-class',
         allowEditing: false,
         allowRegeneration: false,
-        showConnections: true,
         backdropDismiss: true,
         animationDuration: 300
       });
@@ -330,7 +328,6 @@ export class PreviewModalTestSuite {
       this.assertEqual(modal.config.className, 'custom-class', 'Custom class');
       this.assertEqual(modal.config.allowEditing, false, 'Editing disabled');
       this.assertEqual(modal.config.allowRegeneration, false, 'Regeneration disabled');
-      this.assertEqual(modal.config.showConnections, true, 'Connections shown');
       this.assertEqual(modal.config.backdropDismiss, true, 'Backdrop dismiss enabled');
       this.assertEqual(modal.config.animationDuration, 300, 'Animation duration');
       

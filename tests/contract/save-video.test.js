@@ -302,7 +302,6 @@ class SaveVideoContractTestSuite {
         generateSummary: true,
         generateCategory: true,
         generateTags: true,
-        discoverConnections: false,
         guidance: 'Focus on technical aspects',
         preferredDirection: 'technical'
       }
@@ -887,8 +886,7 @@ class SaveVideoContractTestSuite {
         collections: ['javascript-tutorials'],
         tags: ['beginner', 'javascript'],
         notes: 'Great introduction to JS',
-        naturalLanguageInput: 'Focus on basics',
-        findConnections: true
+        naturalLanguageInput: 'Focus on basics'
       },
       validation: {
         isValid: true,

@@ -81,8 +81,7 @@ class MessagingContractTests {
         'save-video',
         'get-videos', 
         'create-collection',
-        'analyze-video',
-        'discover-connections'
+        'analyze-video'
       ];
       
       let typesFound = 0;

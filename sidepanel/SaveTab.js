@@ -270,8 +270,7 @@ export class SaveTab {
         collections: [this.elements.saveCollection.value],
         tags: this.elements.saveTags.value.split(',').map(t => t.trim()).filter(Boolean),
         notes: this.elements.saveNotes.value,
-        naturalLanguageInput: this.elements.saveNaturalLanguageInput.value,
-        findConnections: this.elements.saveAiConnections?.checked || false
+        naturalLanguageInput: this.elements.saveNaturalLanguageInput.value
       },
       aiInsights: {
         summary: '',
@@ -316,8 +315,7 @@ export class SaveTab {
               collections: [this.elements.saveCollection.value],
               tags: this.elements.saveTags.value.split(',').map(t => t.trim()).filter(Boolean),
               notes: this.elements.saveNotes.value,
-              naturalLanguageInput: this.elements.saveNaturalLanguageInput.value,
-              findConnections: this.elements.saveAiConnections?.checked || false
+              naturalLanguageInput: this.elements.saveNaturalLanguageInput.value
             },
             aiInsights: insights,
             validation: {
@@ -411,8 +409,7 @@ export class SaveTab {
         collections: data.collections,
         tags: data.generatedTags, // In the new UI, tags are unified
         notes: data.notes,
-        naturalLanguageInput: this.elements.saveNaturalLanguageInput?.value || '',
-        findConnections: this.elements.saveAiConnections?.checked || false
+        naturalLanguageInput: this.elements.saveNaturalLanguageInput?.value || ''
       };
 
       // Resolve transcript: prefer what we already have (post-analysis store or modal data),
@@ -573,8 +570,7 @@ export class SaveTab {
       { element: this.elements.saveCollection, property: 'value' },
       { element: this.elements.saveTags, property: 'value' },
       { element: this.elements.saveNotes, property: 'value' },
-      { element: this.elements.saveNaturalLanguageInput, property: 'value' },
-      { element: this.elements.saveAiConnections, property: 'checked' }
+      { element: this.elements.saveNaturalLanguageInput, property: 'value' }
     ];
 
     formFields.forEach(({ element }) => {
@@ -596,7 +592,6 @@ export class SaveTab {
         tags: this.elements.saveTags?.value || '',
         notes: this.elements.saveNotes?.value || '',
         naturalLanguage: this.elements.saveNaturalLanguageInput?.value || '',
-        findConnections: this.elements.saveAiConnections?.checked || false,
         videoData: this.videoData || null,
         timestamp: Date.now()
       };
@@ -634,7 +629,6 @@ export class SaveTab {
       if (formState.tags) this.elements.saveTags.value = formState.tags;
       if (formState.notes) this.elements.saveNotes.value = formState.notes;
       if (formState.naturalLanguage) this.elements.saveNaturalLanguageInput.value = formState.naturalLanguage;
-      if (this.elements.saveAiConnections) this.elements.saveAiConnections.checked = formState.findConnections;
 
       this.showFormRestoredNotification();
     } catch (error) {

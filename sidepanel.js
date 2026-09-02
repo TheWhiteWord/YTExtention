@@ -106,7 +106,6 @@ class SidePanelInterface {
       saveTags: document.getElementById('save-tags'),
       saveNotes: document.getElementById('save-notes'),
       saveNaturalLanguageInput: document.getElementById('save-natural-language-input'),
-      saveAiConnections: document.getElementById('save-ai-connections'),
       saveCancelBtn: document.getElementById('save-cancel-btn'),
       saveSubmitBtn: document.getElementById('save-submit-btn'),
       saveStatus: document.getElementById('save-status'),

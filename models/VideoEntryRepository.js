@@ -374,15 +374,6 @@ class VideoEntryRepository extends BaseRepository {
           errorMessage: input.aiInsights?.errorMessage || null
         },
         
-        connections: {
-          relatedVideos: input.connections?.relatedVideos || [],
-          similarityScores: input.connections?.similarityScores || {},
-          learningPath: {
-            prerequisites: input.connections?.learningPath?.prerequisites || [],
-            nextSteps: input.connections?.learningPath?.nextSteps || []
-          }
-        },
-        
         uiMetadata: {
           lastViewed: null,
           viewCount: 0,
@@ -397,7 +388,7 @@ class VideoEntryRepository extends BaseRepository {
       };
 
       // Preserve immutable / user-owned fields when this is an update (explicit videoEntryId).
-      // Without this, an upsert would wipe watch progress, connections, edit history, and createdAt.
+      // Without this, an upsert would wipe watch progress, edit history, and createdAt.
       if (existingEntry) {
         videoEntry.watchStatus = existingEntry.watchStatus ?? videoEntry.watchStatus;
         videoEntry.watchPercent = existingEntry.watchPercent ?? videoEntry.watchPercent;
@@ -407,7 +398,6 @@ class VideoEntryRepository extends BaseRepository {
         videoEntry.bookmarked = (input.bookmarked !== undefined)
           ? input.bookmarked
           : (existingEntry.bookmarked ?? videoEntry.bookmarked);
-        videoEntry.connections = existingEntry.connections ?? videoEntry.connections;
         videoEntry.uiMetadata = {
           ...(existingEntry.uiMetadata || {}),
           editHistory: existingEntry.uiMetadata?.editHistory || []

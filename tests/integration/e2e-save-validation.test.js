@@ -99,8 +99,7 @@ class E2ESaveValidationTestSuite {
         collections: ['favorites'],
         tags: ['classic', 'nostalgia'], // User tag NAMES
         notes: 'Great throwback music video',
-        naturalLanguageInput: 'Save this classic 80s music video',
-        findConnections: true
+        naturalLanguageInput: 'Save this classic 80s music video'
       },
       validation: {
         isValid: true,
@@ -209,8 +208,7 @@ class E2ESaveValidationTestSuite {
         collections: ['default'],
         tags: ['manual-tag'],
         notes: 'Saved manually without AI',
-        naturalLanguageInput: '',
-        findConnections: false
+        naturalLanguageInput: ''
       },
       validation: {
         isValid: true,
@@ -388,8 +386,7 @@ class E2ESaveValidationTestSuite {
         collections: ['default', 'favorites'],
         tags: ['user-tag'],
         notes: 'Schema compliance test notes',
-        naturalLanguageInput: 'Test v3 schema',
-        findConnections: true
+        naturalLanguageInput: 'Test v3 schema'
       },
       validation: {
         isValid: true,
