@@ -204,21 +204,21 @@ None.
 
 ## Checklist
 
-- [ ] `sourceVideoIds` validated as YouTube IDs (11-char format)
-- [ ] `content` minimum length enforced (no empty studies)
-- [ ] `category` field validated (string ≤50 chars or null)
-- [ ] `metadata` field validated (object or null)
-- [ ] `lastModified ≥ createdDate` enforced
-- [ ] `StudyRepository._validateCreateParams()` accepts `category`, `metadata`
-- [ ] `node --check models/validators.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
-- [ ] Manual: invalid YouTube ID rejected by validation
-- [ ] Manual: valid YouTube ID accepted
-- [ ] Manual: empty content rejected
-- [ ] Manual: oversized content rejected
-- [ ] Manual: invalid category type rejected
-- [ ] Manual: invalid metadata type rejected
-- [ ] Manual: lastModified < createdDate rejected
+- [x] `sourceVideoIds` validated as YouTube IDs (11-char format)
+- [x] `content` minimum length enforced (no empty studies)
+- [x] `category` field validated (string ≤50 chars or null)
+- [x] `metadata` field validated (object or null)
+- [x] `lastModified ≥ createdDate` enforced
+- [x] `StudyRepository._validateCreateParams()` accepts `category`, `metadata`, removed redundant `sourceVideoIds` minimum check
+- [x] `node --check models/validators.js` passes
+- [x] `timeout 180 npm run test` — all 399 suites green
+- [x] Manual: invalid YouTube ID rejected by validation (15 edge case tests)
+- [x] Manual: valid YouTube ID accepted
+- [x] Manual: empty content rejected
+- [x] Manual: oversized content rejected
+- [x] Manual: invalid category type rejected
+- [x] Manual: invalid metadata type rejected
+- [x] Manual: lastModified < createdDate rejected
 
 ---
 
@@ -226,3 +226,39 @@ None.
 
 - Task 5 (migration) depends on these validation rules to verify migrated data
 - Task 4 (caller updates) must pass YouTube IDs, not `videoEntryId` UUIDs — this validation will catch any stragglers
+
+---
+
+## Completion Summary
+
+**Date**: 2026-09-02
+
+### Files Modified
+
+| File | Action |
+|------|--------|
+| `models/validators.js` | `validateStudy()` overhaul: YouTube ID regex (`/^[\w-]{11}$/`) per element in `sourceVideoIds`, `content.length === 0` minimum check, `lastModified ≥ createdDate` timestamp ordering check. `category` and `metadata` validation were already present from Task 1 — verified intact. |
+| `models/StudyRepository.js` | `_validateCreateParams()`: removed redundant `sourceVideoIds.length === 0` check (now caught by `validateStudy` after object construction). `category`/`metadata` acceptance verified. |
+| `tests/contract/agentic-synthesis-contracts/study-repository.test.js` | Updated all fixtures: `'abc'` → `'dQw4w9WgXcQ'`, `'def'` → `'jNQXAC9IVRw'` (valid 11-char YouTube IDs). |
+| `tests/contract/agentic-synthesis-contracts/run-study-repository-tests-node.js` | Same YouTube ID fixture update. |
+| `tests/integration/StudyRepository.test.js` | Rewritten with valid 11-char YouTube IDs throughout. |
+
+### Files Created
+
+| File | Coverage |
+|------|----------|
+| `tests/integration/StudyValidation.test.js` | 15 direct `validateStudy()` edge case tests: invalid YouTube ID, valid YouTube ID, mixed valid/invalid, empty content, oversized content, valid content, invalid category type, category too long, valid category, null category, invalid metadata type, metadata as array, valid metadata, `lastModified < createdDate`, `lastModified === createdDate`. |
+
+### Verification Results
+
+- **Syntax check**: `node --check models/validators.js` ✅, `node --check models/StudyRepository.js` ✅, `node --check tests/integration/StudyValidation.test.js` ✅
+- **Contract tests**: 9/9 ✅
+- **Integration tests (StudyRepository)**: 11/11 ✅
+- **Validation edge cases**: 15/15 ✅
+- **Full suite**: **399/399 tests passing** (49s)
+
+### Decisions Made
+
+1. **YouTube ID regex**: Used `/^[\w-]{11}$/` — matches exactly 11 characters from `[A-Za-z0-9_-]`, the YouTube ID alphabet. Rejects UUIDs (too long, contain hyphens in wrong positions) and short strings.
+2. **`_validateCreateParams` simplification**: The `sourceVideoIds.length === 0` check was removed because `validateStudy` (which runs after object construction in `create()`) catches empty arrays. This avoids duplicate error messages and single-sources the rule.
+3. **Journey tests excluded**: Per user instruction, `journey-5-study-iteration.test.js` and `journey-6-study-export.test.js` were intentionally left unfixed — they are old live tests that will be recreated separately.
