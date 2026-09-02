@@ -1,30 +1,46 @@
 import AnalysisPipeline from '../../services/pipelines/AnalysisPipeline.js';
+import { saveActiveProfile } from '../../services/ProviderProfile.js';
+
+// Seed a provider profile so resolveTaskCall works in test env
+await saveActiveProfile({
+  preset: 'Toolbox',
+  baseUrl: 'http://127.0.0.1:8000',
+  model: 'qwen-4b',
+  embedModel: 'embedding'
+});
 
 // Mock dependencies
 const mockEmbeddingStore = {};
 const mockEmbeddingService = {
-  generateEmbedding: async () => new Float32Array(768)
+  generateEmbedding: async () => new Float32Array(768).fill(0.1),
+  normalize: (e) => e
 };
 
 const mockVideoEntryRepo = {
   findById: async (id) => ({
     id,
-    title: `Video ${id}`
+    title: `Video ${id}`,
+    aiInsights: { summary: `Summary for video ${id}` },
+    sections: []
   })
 };
 
 const mockTranscriptChunkRepo = {
-  searchByEmbedding: async () => [
-    { startTime: 10, text: 'Chunk content' }
-  ]
+  getChunksByVideoId: async () => []
 };
 
-const mockOllamaClient = {
-  generate: async (prompt) => {
-    if (prompt.includes('Compare these perspectives')) {
-      return { response: '## Similarities\nBoth videos...\n## Differences\nVideo 1 says...' };
+const mockAiClient = {
+  generate: async (model, prompt, options) => {
+    if (options?.format === 'json') {
+      if (prompt.includes('Generate 3-5 relevant tags')) {
+        return { content: '["tag1", "tag2", "tag3"]' };
+      }
+      return { content: '[1]' };
     }
-    return { response: 'Individual analysis content' };
+    if (prompt.includes('Compare these perspectives')) {
+      return { content: '## Similarities\nBoth videos...\n## Differences\nVideo 1 says...' };
+    }
+    return { content: 'Individual analysis content' };
   }
 };
 
@@ -37,7 +53,7 @@ async function runTests() {
     embeddingService: mockEmbeddingService,
     videoEntryRepo: mockVideoEntryRepo,
     transcriptChunkRepo: mockTranscriptChunkRepo,
-    ollamaClient: mockOllamaClient
+    aiClient: mockAiClient
   });
 
   let passed = 0;
@@ -50,7 +66,7 @@ async function runTests() {
       console.log(`✅ ${name}`);
       passed++;
     } catch (error) {
-      console.error(`❌ ${name}:`, error);
+      console.error(`❌ ${name}:`, error.message);
     }
   }
 
@@ -83,6 +99,7 @@ async function runTests() {
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
+  if (passed !== total) process.exit(1);
 }
 
 runTests().catch(console.error);

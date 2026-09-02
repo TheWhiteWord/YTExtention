@@ -1,41 +1,51 @@
 import AnalysisPipeline from '../../services/pipelines/AnalysisPipeline.js';
+import { saveActiveProfile } from '../../services/ProviderProfile.js';
+
+// Seed a provider profile so resolveTaskCall works in test env
+await saveActiveProfile({
+  preset: 'Toolbox',
+  baseUrl: 'http://127.0.0.1:8000',
+  model: 'qwen-4b',
+  embedModel: 'embedding'
+});
 
 // Mock dependencies
 const mockEmbeddingStore = {
-  searchSummaries: async () => [{ id: 'v1', score: 0.9 }]
+  searchSummaries: async () => [{ videoId: 'v1', score: 0.9 }]
 };
 
 const mockEmbeddingService = {
-  generateEmbedding: async () => new Float32Array(768)
+  generateEmbedding: async () => new Float32Array(768).fill(0.1)
 };
 
 const mockVideoEntryRepo = {
   findById: async (id) => ({
     id,
-    title: `Video ${id}`
+    title: `Video ${id}`,
+    aiInsights: { summary: `Summary for video ${id}` }
   })
 };
 
 const mockTranscriptChunkRepo = {};
 
-const mockOllamaClient = {
-  generate: async (prompt, options) => {
+const mockAiClient = {
+  generate: async (model, prompt, options) => {
     if (options?.format === 'json') {
       if (prompt.includes('Extract 3-5 key')) {
-        return { response: '["HTML", "CSS"]' };
+        return { content: '["HTML", "CSS"]' };
       }
       if (prompt.includes('Compare these covered concepts')) {
         return {
-          response: JSON.stringify({
-            wellCovered: { concepts: ["HTML"], percentage: 50 },
-            partiallyCovered: { concepts: [{name: "CSS", suggestion: "More flexbox"}], percentage: 30 },
-            missing: { concepts: [{name: "JS", priority: "high"}], percentage: 20 },
-            recommendations: "Learn JS"
+          content: JSON.stringify({
+            wellCovered: { concepts: ['HTML'], percentage: 50 },
+            partiallyCovered: { concepts: [{ name: 'CSS', suggestion: 'More flexbox' }], percentage: 30 },
+            missing: { concepts: [{ name: 'JS', priority: 'high' }], percentage: 20 },
+            recommendations: 'Learn JS'
           })
         };
       }
     }
-    return { response: 'Content' };
+    return { content: 'Content' };
   }
 };
 
@@ -48,7 +58,7 @@ async function runTests() {
     embeddingService: mockEmbeddingService,
     videoEntryRepo: mockVideoEntryRepo,
     transcriptChunkRepo: mockTranscriptChunkRepo,
-    ollamaClient: mockOllamaClient
+    aiClient: mockAiClient
   });
 
   let passed = 0;
@@ -61,7 +71,7 @@ async function runTests() {
       console.log(`✅ ${name}`);
       passed++;
     } catch (error) {
-      console.error(`❌ ${name}:`, error);
+      console.error(`❌ ${name}:`, error.message);
     }
   }
 
@@ -83,6 +93,7 @@ async function runTests() {
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
+  if (passed !== total) process.exit(1);
 }
 
 runTests().catch(console.error);

@@ -124,7 +124,7 @@ export default class AnalysisPipeline {
       tags,
       sources: relevantVideos.map(v => v.videoId),
       metadata: {
-        llmCalls: 1 + relevantVideos.length + 1 + 1, // Filter + Refine per video + Synthesis + Tagging
+        llmCalls: 1 + 1 + 1 + 1, // Filter + Batch-refine + Synthesis + Tagging
         chunkCount: videoSections.reduce((acc, v) => acc + v.sections.length, 0)
       }
     };
@@ -549,64 +549,97 @@ export default class AnalysisPipeline {
   }
 
   async _focusedRetrieval(relevantVideos, topic) {
-    // For each video, refine query and search sections + chunks
+    // 1. Batch generate all refined queries in a single LLM call
+    const batchPrompt = `
+Topic: "${topic}"
+
+For each video below, write a focused search query (1-2 sentences)
+that will retrieve the most relevant sections from that specific video.
+
+Videos:
+${relevantVideos.map((v, i) => `${i+1}. ${v.video.title}
+   Summary: ${v.video.aiInsights?.summary?.substring(0, 300) || v.video.title}`).join('\n')}
+
+Respond ONLY with JSON: { "queries": ["query1", "query2", ...] }
+`;
+
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const batchResponse = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode });
+
+    let refinedQueries;
+    try {
+      const parsed = this._parseJSON(batchResponse.content);
+      refinedQueries = parsed.queries || [];
+    } catch (e) {
+      console.warn('Batch refined query generation failed, falling back to individual calls', e);
+      refinedQueries = [];
+    }
+
+    // 2. Validate count; fall back to individual calls for missing indices
+    if (refinedQueries.length !== relevantVideos.length) {
+      console.warn(`Batch returned ${refinedQueries.length} queries for ${relevantVideos.length} videos — filling gaps individually`);
+      for (let i = 0; i < relevantVideos.length; i++) {
+        if (!refinedQueries[i]) {
+          const fallbackPrompt = `
+Topic: "${topic}"
+Video: "${relevantVideos[i].video.title}"
+Summary: "${relevantVideos[i].video.aiInsights?.summary?.substring(0, 300) || relevantVideos[i].video.title}"
+
+Generate a search query to find relevant sections about the topic.
+Return ONLY the query string.
+`;
+          try {
+            const fallbackResponse = await this.aiClient.generate(model, fallbackPrompt, { thinkingMode });
+            refinedQueries[i] = fallbackResponse.content.trim();
+          } catch (fallbackErr) {
+            console.warn(`Fallback query generation failed for video ${i}`, fallbackErr);
+            refinedQueries[i] = topic; // ultimate fallback: use topic as query
+          }
+        }
+      }
+    }
+
+    // 3. For each video + its batched query: embed + search
     const results = [];
-    for (const item of relevantVideos) {
-      // 1. Refine query
-      const refinePrompt = `
-      Topic: "${topic}"
-      Video: "${item.video.title}"
-      Summary: "${item.video.aiInsights?.summary?.substring(0, 300) || item.video.title}"
-      
-      Task: Generate a specific search query to find the most relevant sections in this video about the topic.
-      Return ONLY the query string.
-      `;
-      
-      const { model, thinkingMode } = await resolveTaskCall('analysis');
-      const refinedQueryResponse = await this.aiClient.generate(model, refinePrompt, { thinkingMode });
-      const refinedQuery = refinedQueryResponse.response.trim();
-      
+    for (let i = 0; i < relevantVideos.length; i++) {
+      const item = relevantVideos[i];
+      const refinedQuery = refinedQueries[i];
+
       const embedding = await this.embeddingService.generateEmbedding(refinedQuery);
-      
-      // 2. Search Sections (Level 2)
-      // We need to search within item.video.sections
+
+      // Search Sections (Level 2) — within this video's own sections
       let topSections = [];
       if (item.video.sections && item.video.sections.length > 0) {
-         // Calculate similarity for each section
-         const sectionsWithScore = item.video.sections.map(section => {
-             let score = 0;
-             if (section.embedding) {
-                 // Ensure embedding is Float32Array
-                 const sectionEmbedding = Array.isArray(section.embedding) ? new Float32Array(section.embedding) : section.embedding;
-                 score = this.embeddingStore.computeSimilarity(embedding, sectionEmbedding, true);
-             }
-             return { ...section, score };
-         });
-         sectionsWithScore.sort((a, b) => b.score - a.score);
-         topSections = sectionsWithScore.slice(0, 3);
+        const sectionsWithScore = item.video.sections.map(section => {
+          let score = 0;
+          if (section.embedding) {
+            const sectionEmbedding = Array.isArray(section.embedding) ? new Float32Array(section.embedding) : section.embedding;
+            score = this.embeddingStore.computeSimilarity(embedding, sectionEmbedding, true);
+          }
+          return { ...section, score };
+        });
+        sectionsWithScore.sort((a, b) => b.score - a.score);
+        topSections = sectionsWithScore.slice(0, 3);
       }
 
-      // 3. Search Chunks (Level 3) - NEW
-      // Fetch all chunks for this video
+      // Search Chunks (Level 3) — within this video's chunks
       let topChunks = [];
       try {
-          const allChunks = await this.transcriptChunkRepo.getChunksByVideoId(item.videoId);
-          if (allChunks && allChunks.length > 0) {
-              // Filter chunks that have embeddings
-              const chunksWithEmbeddings = allChunks.filter(c => c.embedding);
-              
-              if (chunksWithEmbeddings.length > 0) {
-                  const chunksWithScore = chunksWithEmbeddings.map(chunk => {
-                      const chunkEmbedding = Array.isArray(chunk.embedding) ? new Float32Array(chunk.embedding) : chunk.embedding;
-                      const score = this.embeddingStore.computeSimilarity(embedding, chunkEmbedding, true);
-                      return { ...chunk, score };
-                  });
-                  chunksWithScore.sort((a, b) => b.score - a.score);
-                  topChunks = chunksWithScore.slice(0, 3);
-              }
+        const allChunks = await this.transcriptChunkRepo.getChunksByVideoId(item.videoId);
+        if (allChunks && allChunks.length > 0) {
+          const chunksWithEmbeddings = allChunks.filter(c => c.embedding);
+          if (chunksWithEmbeddings.length > 0) {
+            const chunksWithScore = chunksWithEmbeddings.map(chunk => {
+              const chunkEmbedding = Array.isArray(chunk.embedding) ? new Float32Array(chunk.embedding) : chunk.embedding;
+              const score = this.embeddingStore.computeSimilarity(embedding, chunkEmbedding, true);
+              return { ...chunk, score };
+            });
+            chunksWithScore.sort((a, b) => b.score - a.score);
+            topChunks = chunksWithScore.slice(0, 3);
           }
+        }
       } catch (e) {
-          console.warn(`Failed to fetch chunks for video ${item.videoId}`, e);
+        console.warn(`Failed to fetch chunks for video ${item.videoId}`, e);
       }
 
       results.push({

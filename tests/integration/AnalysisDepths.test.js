@@ -1,10 +1,18 @@
 import AnalysisPipeline from '../../services/pipelines/AnalysisPipeline.js';
+import { saveActiveProfile } from '../../services/ProviderProfile.js';
+
+// Seed a provider profile so resolveTaskCall works in test env
+await saveActiveProfile({
+  preset: 'Toolbox',
+  baseUrl: 'http://127.0.0.1:8000',
+  model: 'qwen-4b',
+  embedModel: 'embedding'
+});
 
 // Mock dependencies
 const mockEmbeddingStore = {
-  searchSummaries: async () => [{ id: 'v1', score: 0.9 }],
+  searchSummaries: async () => [{ videoId: 'v1', score: 0.9 }],
   computeSimilarity: (a, b, normalized = false) => {
-    // Simple dot product for tests
     let sum = 0;
     for (let i = 0; i < Math.min(a.length, b.length); i++) {
       sum += a[i] * b[i];
@@ -28,6 +36,7 @@ const mockVideoEntryRepo = {
   findById: async (id) => ({
     id,
     title: `Video ${id}`,
+    aiInsights: { summary: `Summary for video ${id}` },
     sections: [
       { text: 'Section about JavaScript', embedding: new Float32Array(768).fill(0.2), embeddingModel: 'test-model', embeddingDim: 768 }
     ],
@@ -46,16 +55,22 @@ const mockTranscriptChunkRepo = {
   saveChunks: async () => 0
 };
 
-const mockOllamaClient = {
-  generate: async (prompt, options) => {
+const mockAiClient = {
+  generate: async (model, prompt, options) => {
     if (options?.format === 'json') {
       if (prompt.includes('Group these chunks')) {
-        return { response: '{"Theme A": [1], "Theme B": [2]}' };
+        return { content: '{"Theme A": [1], "Theme B": [2]}' };
       }
-      return { response: '[1]' };
+      if (prompt.includes('Respond ONLY with JSON')) {
+        return { content: '{"queries": ["Refined query for video"]}' };
+      }
+      if (prompt.includes('Generate 3-5 relevant tags')) {
+        return { content: '["tag1", "tag2", "tag3"]' };
+      }
+      return { content: '[1]' };
     }
-    if (prompt.includes('YES or NO')) return { response: 'YES' };
-    return { response: 'Generated content' };
+    if (prompt.includes('YES or NO')) return { content: 'YES' };
+    return { content: 'Generated content' };
   }
 };
 
@@ -68,7 +83,7 @@ async function runTests() {
     embeddingService: mockEmbeddingService,
     videoEntryRepo: mockVideoEntryRepo,
     transcriptChunkRepo: mockTranscriptChunkRepo,
-    ollamaClient: mockOllamaClient
+    aiClient: mockAiClient
   });
 
   let passed = 0;
@@ -81,7 +96,7 @@ async function runTests() {
       console.log(`✅ ${name}`);
       passed++;
     } catch (error) {
-      console.error(`❌ ${name}:`, error);
+      console.error(`❌ ${name}:`, error.message);
     }
   }
 
@@ -102,7 +117,6 @@ async function runTests() {
     const duration = Date.now() - start;
     
     if (result.result.metadata.depth !== 'standard') throw new Error('Wrong depth metadata');
-    // Note: In mock env, this is fast, but we check logic flow
     if (!result.result.content) throw new Error('No content');
   });
 
@@ -118,7 +132,6 @@ async function runTests() {
 
   // Test 4: Deep mode populates chunk embeddings lazily
   await test('Depth: Deep populates L3 chunk embeddings', async () => {
-    // Track whether saveChunks was called (lazy embedding triggered)
     let saveChunksCalled = false;
     const origSaveChunks = mockTranscriptChunkRepo.saveChunks;
     mockTranscriptChunkRepo.saveChunks = async (...args) => {
@@ -126,7 +139,6 @@ async function runTests() {
       return origSaveChunks(...args);
     };
 
-    // Provide chunks without embeddings so lazy path triggers
     mockTranscriptChunkRepo.getChunksByVideoId = async () => [
       { videoId: 'v1', chunkNumber: 0, transcriptText: 'First chunk of transcript text that is long enough to pass validation checks', startTimestamp: 0, endTimestamp: 30, extractionDate: Date.now() },
       { videoId: 'v1', chunkNumber: 1, transcriptText: 'Second chunk of transcript text that is long enough to pass validation checks', startTimestamp: 30, endTimestamp: 60, extractionDate: Date.now() }
@@ -134,16 +146,51 @@ async function runTests() {
 
     const result = await pipeline.execute('analyze', { topic: 'test', depth: 'deep' });
     
-    // Restore
     mockTranscriptChunkRepo.saveChunks = origSaveChunks;
     mockTranscriptChunkRepo.getChunksByVideoId = async () => [];
 
     if (result.status === 'failed') throw new Error('Deep analysis failed: ' + result.error?.message);
-    // The deep retrieval path should have attempted to use embeddings
-    // (either pre-existing or lazily generated)
+  });
+
+  // Test 5: Standard depth uses 1 LLM call for query refinement (not N)
+  await test('Standard depth: 1 LLM call for query refinement (batch)', async () => {
+    let queryCalls = 0;
+    const trackingAiClient = {
+      generate: async (model, prompt, options) => {
+        // Count calls that look like refinement prompts (batch or individual)
+        if (prompt.includes('Generate a search query') || prompt.includes('write a focused search query')) {
+          queryCalls++;
+        }
+        if (options?.format === 'json') {
+          if (prompt.includes('Respond ONLY with JSON')) {
+            return { content: '{"queries": ["Refined query for video"]}' };
+          }
+          if (prompt.includes('Generate 3-5 relevant tags')) {
+            return { content: '["tag1", "tag2", "tag3"]' };
+          }
+          return { content: '[1]' };
+        }
+        return { content: 'Generated content' };
+      }
+    };
+
+    const trackingPipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: trackingAiClient
+    });
+
+    const result = await trackingPipeline.execute('analyze', { topic: 'test', depth: 'standard' });
+    
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    // The batch call is 1 call regardless of video count
+    if (queryCalls !== 1) throw new Error(`Expected 1 query refinement call, got ${queryCalls}`);
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
+  if (passed !== total) process.exit(1);
 }
 
 runTests().catch(console.error);
