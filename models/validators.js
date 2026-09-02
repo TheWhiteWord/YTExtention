@@ -601,11 +601,10 @@ export function validateStudy(study) {
     errors.push('content cannot exceed 100KB');
   }
   
-  // Source videos validation
+  // Source videos validation — must be valid YouTube IDs if present
+  // Allows empty array for migrated studies whose source videos were deleted
   if (!Array.isArray(study.sourceVideoIds)) {
     errors.push('sourceVideoIds must be array');
-  } else if (study.sourceVideoIds.length === 0) {
-    errors.push('Study must reference at least one video');
   } else {
     const ytIdRegex = /^[\w-]{11}$/;
     study.sourceVideoIds.forEach((id, i) => {

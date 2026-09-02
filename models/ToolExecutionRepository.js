@@ -54,7 +54,7 @@ import { isValidUUID } from './validators.js';
  */
 export class ToolExecutionRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 9); // Phase 8: Added optimization indexes (v9)
+    super('YouTubeCollections', 10); // Phase 8: Added optimization indexes (v9) → v10 (studies migration)
   }
 
   /**

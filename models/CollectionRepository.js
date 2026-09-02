@@ -5,7 +5,7 @@ import { BaseRepository } from './BaseRepository.js';
 
 class CollectionRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 9);
+    super('YouTubeCollections', 10);
   }
 
   /**

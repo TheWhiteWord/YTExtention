@@ -143,18 +143,41 @@ stored at the **top level** (not inside `aiInsights`). This powers L1 retrieval 
 
 ## Studies (Agent/Chat Output)
 
-Persisted via `StudyRepository.create()`.
+Persisted via `StudyRepository.create()`. Studies are **independent artifacts** — they survive source video deletion and are NOT part of the main `EmbeddingStore` retrieval pool (see note below).
 
-| Field | Type | Source |
-|-------|------|--------|
-| `studyId` | UUID | Generated |
-| `title` | string | LLM-generated or user-provided |
-| `content` | string (Markdown) | Pipeline output |
-| `sourceVideoIds` | string[] | Traceability |
-| `tags` | string[] | LLM-generated |
-| `createdDate` | ISO timestamp | Creation time |
-| `lastModified` | ISO timestamp | Last append |
-| `version` | number | Append count |
+| Field | Type | Source | Used By |
+|-------|------|--------|---------|
+| `studyId` | UUID v4 | Generated | Primary key |
+| `title` | string (1–200 chars) | LLM-generated or user-provided | Display, search |
+| `content` | string (Markdown, ≤100KB) | Pipeline output | Embedding source, search, rendering |
+| `sourceVideoIds` | string[] (11-char YouTube IDs) | Pipeline (converted from `videoEntryId` at save boundary) | Traceability, YouTube deep-links |
+| `category` | string \| null (≤50 chars) | Pipeline classification | Filtering, organization |
+| `tags` | string[] (≤10, each ≤30 chars) | Pipeline generation | Filtering, search |
+| `createdDate` | epoch ms | Creation time | Sorting |
+| `lastModified` | epoch ms | Last update | Sorting, staleness |
+| `version` | int (≥1) | Update count | Change tracking |
+| `changeHistory` | ChangeLog[] | Append-only log | Audit trail |
+| `embedding` | Float32Array \| null | `EmbeddingService.generateEmbedding(content)` at create/update | Semantic search |
+| `embeddingModel` | string \| null | `EmbeddingService.resolvedModel` | Re-index detection |
+| `embeddingDim` | number \| null | `EmbeddingService.resolvedDim` | Re-index detection |
+| `metadata` | object \| null | Pipeline context (type, depth, params, model, promptVersion) | Filtering, reproducibility |
+
+### ChangeLog entry:
+```javascript
+{
+  timestamp:      epoch ms,
+  operation:      'create' | 'update',
+  contentLength:  number,
+  videosAdded:    string[]     // YouTube IDs added in this change
+}
+```
+
+### Key design notes:
+- **Not in main retrieval pool**: `EmbeddingStore.searchSummaries()`, `searchSections()`, `searchChunks()` remain video-only. Studies are queried via `StudyRepository.search()` — a separate, independent method called only when the user explicitly wants synthesized knowledge.
+- **YouTube IDs, not UUIDs**: `sourceVideoIds` stores 11-char YouTube IDs, not internal `videoEntryId` UUIDs. Studies survive video deletion from the library.
+- **Embedding at create/update time**: Generated via `EmbeddingService.generateEmbedding(content)`. If the endpoint is down or misconfigured, the study still saves with `embedding: null` (backfilled lazily on first semantic search).
+- **No cascade delete**: Deleting a videoEntry does NOT delete studies that reference it. Studies are independent and user-managed.
+- **No draft workflow**: Studies save immediately. No two-phase lifecycle, no `/confirm-save-*` or `/discard-*` commands.
 
 ---
 
@@ -172,8 +195,9 @@ Persisted via `StudyRepository.create()`.
 1. **Save flow**: Extract → chunk → embed chunks → build sections → embed sections → generate summary → embed summary → persist videoEntry.
 2. **Re-index trigger**: If `embeddingModel` or `embeddingDim` changes (detected via `EmbeddingService.resolvedDim`), all embeddings must be regenerated.
 3. **Staleness**: `contentHash` on sections/chunks detects when transcript text changed but embedding wasn't regenerated.
-4. **Cascade delete**: Deleting a videoEntry cascades to transcriptChunks, decrements tag/category usage.
-5. **No embeddings → no retrieval**: Videos without embeddings are invisible to semantic search (L1/L2/L3). The pipelines filter them out silently.
+4. **Cascade delete**: Deleting a videoEntry cascades to transcriptChunks, decrements tag/category usage. **Studies are NOT cascade-deleted** — they store YouTube IDs and survive video deletion.
+5. **No embeddings → no retrieval**: Videos without embeddings are invisible to semantic search (L1/L2/L3). Studies with `embedding: null` fall back to text-only search; embeddings are backfilled lazily on first semantic search.
+6. **Study independence**: Studies reference YouTube IDs (11-char strings), not internal `videoEntryId` UUIDs. They remain valid even if the source video is removed from the library.
 
 ---
 
@@ -186,5 +210,7 @@ Persisted via `StudyRepository.create()`.
 | `/gaps` | ✅ searchSummaries | — | ✅ scanTerminology | ✅ findById | ✅ tag counts | — |
 | `/connections` | ✅ embedding strategy | — | — | ✅ findById, getAll | — | — |
 | `/timeline` | ✅ searchSummaries | — | — | ✅ findById | — | — |
-| Chat (retrieval) | ✅ searchSummaries | — | — | — | — | ✅ keyword match |
+| Chat (retrieval) | ✅ searchSummaries | — | — | — | — | ✅ `search()` (text + semantic) |
 | Chat (exploration) | — | — | — | ✅ getAll | ✅ tag counts | — |
+
+> **Note**: Studies are NOT mixed into the video embedding pool. `EmbeddingStore.searchSummaries/Sections/Chunks` remain video-only. Studies are queried independently via `StudyRepository.search()`.

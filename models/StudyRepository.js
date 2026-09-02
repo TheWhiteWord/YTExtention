@@ -18,6 +18,7 @@
  * - getAll() → Study[] (sorted by lastModified DESC)
  * - get(studyId) → Study
  * - delete(studyId) → void
+ * - backfillEmbeddings() → void
  */
 
 import { BaseRepository } from './BaseRepository.js';
@@ -32,7 +33,8 @@ import { EmbeddingService } from '../services/EmbeddingService.js';
  */
 export class StudyRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 9);
+    super('YouTubeCollections', 10);
+    this._backfillPromise = null;
   }
 
   /**
@@ -42,14 +44,23 @@ export class StudyRepository extends BaseRepository {
    * @param {IDBDatabase} db - Database instance
    * @param {number} oldVersion - Previous schema version
    * @param {number} newVersion - New schema version
+   * @param {IDBTransaction} [transaction] - Upgrade transaction
    */
-  _setupStores(db, oldVersion, newVersion) {
+  async _setupStores(db, oldVersion, newVersion, transaction) {
     if (!db.objectStoreNames.contains('studies')) {
       const studyStore = db.createObjectStore('studies', { keyPath: 'studyId' });
       studyStore.createIndex('title', 'title', { unique: false });
       studyStore.createIndex('createdDate', 'createdDate', { unique: false });
       studyStore.createIndex('lastModified', 'lastModified', { unique: false });
       console.log('✅ Studies store created with indexes');
+    }
+
+    // ========== v9 → v10: Schema migration placeholder =========
+    // No data migration needed (app not published, no existing studies).
+    // This block exists for future migrations when schema changes require
+    // transforming existing data. Currently just logs the version bump.
+    if (oldVersion < 10) {
+      console.log(`🔄 Database upgraded to v10 (from v${oldVersion}) — no data migration needed`);
     }
   }
 
@@ -179,7 +190,7 @@ export class StudyRepository extends BaseRepository {
    *
    * Only overwrites fields that are explicitly provided in `updates`.
    * Preserves all other fields. If `content` changes, the embedding is
-   * invalidated (set to null) — Task 3 will regenerate it.
+   * regenerated.
    *
    * @param {string} studyId - Study UUID
    * @param {Object} updates - Fields to update
@@ -195,7 +206,7 @@ export class StudyRepository extends BaseRepository {
    * // Update tags only
    * await repo.update(studyId, { tags: ['new-tag'] });
    *
-   * // Replace content (invalidates embedding)
+   * // Replace content (regenerates embedding)
    * await repo.update(studyId, { content: '# Updated\n\nNew content...' });
    *
    * // Update multiple fields
@@ -328,7 +339,7 @@ export class StudyRepository extends BaseRepository {
    *
    * @param {string} query - Search query
    * @param {Object} [options]
-   * @param {boolean} [options.semantic=false] — Use embedding-based scoring (falls back to text for now)
+   * @param {boolean} [options.semantic=false] — Use embedding-based scoring (falls back to text)
    * @param {string} [options.category] — Filter by category
    * @param {string} [options.tag] — Filter by tag
    * @returns {Promise<Object[]>} Studies with { study, score }, sorted by score DESC
@@ -349,6 +360,10 @@ export class StudyRepository extends BaseRepository {
 
       // 3. If semantic: generate query embedding, score by similarity
       if (semantic) {
+        // Lazy backfill: if any studies have null embedding, kick off a backfill
+        // in the background (non-blocking, de-duplicated via _backfillPromise)
+        this._triggerBackfillIfneeded(candidates);
+
         try {
           const queryEmbedding = await EmbeddingService.generateEmbedding(query);
           if (queryEmbedding) {
@@ -371,6 +386,53 @@ export class StudyRepository extends BaseRepository {
   }
 
   /**
+   * Backfill embeddings for all studies that currently have `embedding: null`.
+   * Non-blocking — safe to call repeatedly; concurrent calls share one promise.
+   *
+   * @returns {Promise<void>}
+   */
+  async backfillEmbeddings() {
+    if (this._backfillPromise) return this._backfillPromise;
+
+    this._backfillPromise = (async () => {
+      const allStudies = await this.getAll();
+      const needEmbedding = allStudies.filter(s => !s.embedding);
+
+      console.log(`[StudyRepository] Backfilling embeddings for ${needEmbedding.length} studies...`);
+
+      let successCount = 0;
+      let failCount = 0;
+
+      for (const study of needEmbedding) {
+        try {
+          const embedding = await EmbeddingService.generateEmbedding(study.content);
+          if (embedding) {
+            study.embedding = EmbeddingService.normalize(embedding);
+            study.embeddingModel = EmbeddingService.resolvedModel;
+            study.embeddingDim = EmbeddingService.resolvedDim;
+
+            const db = await this.getDatabase();
+            await db.put('studies', study);
+            successCount++;
+            console.log(`  ✅ Backfilled: ${study.title}`);
+          }
+        } catch (e) {
+          failCount++;
+          console.warn(`  ❌ Failed to backfill ${study.studyId}: ${e.message}`);
+        }
+      }
+
+      console.log(`[StudyRepository] Backfill complete: ${successCount} succeeded, ${failCount} failed`);
+    })();
+
+    try {
+      await this._backfillPromise;
+    } finally {
+      this._backfillPromise = null;
+    }
+  }
+
+  /**
    * Get filtered studies by category, tag, or all
    *
    * @private
@@ -386,6 +448,22 @@ export class StudyRepository extends BaseRepository {
       return this.getByTag(tag);
     }
     return this.getAll();
+  }
+
+  /**
+   * Kick off a background backfill if any study has null embedding.
+   * Non-blocking — errors are swallowed. Concurrent calls are de-duplicated.
+   *
+   * @private
+   * @param {Object[]} studies - Studies to check
+   */
+  _triggerBackfillIfneeded(studies) {
+    if (studies.some(s => !s.embedding)) {
+      // Fire and forget — don't block the search
+      this.backfillEmbeddings().catch(err => {
+        console.warn(`[StudyRepository] Background backfill failed: ${err.message}`);
+      });
+    }
   }
 
   /**
@@ -622,6 +700,8 @@ ${study.tags.length > 0 ? `## Tags\n\n${study.tags.map(tag => `\`${tag}\``).join
 
     if (!Array.isArray(sourceVideoIds)) {
       errors.push('sourceVideoIds must be array');
+    } else if (sourceVideoIds.length === 0) {
+      errors.push('sourceVideoIds must have at least 1 entry');
     }
 
     // category is optional — only validate if provided
