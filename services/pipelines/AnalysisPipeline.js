@@ -79,7 +79,6 @@ export default class AnalysisPipeline {
   async _executeStandardDepth(topic, videoIds, onProgress, pipelineId, startTime) {
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
-      { id: 'filtering', label: 'Relevance Filtering', status: 'pending', progress: 0 },
       { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
       { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 },
       { id: 'tagging', label: 'Tag Generation', status: 'pending', progress: 0 }
@@ -94,13 +93,11 @@ export default class AnalysisPipeline {
       throw new Error('NO_VIDEOS_FOUND');
     }
 
-    // Stage 2: LLM Filtering
-    this._updateStage(stages, 'filtering', 'in-progress', 0, 'Filtering for relevance...', onProgress, pipelineId, 'analyze', 'standard', startTime);
-    const relevantVideos = await this._filterRelevant(candidates, topic);
-    this._updateStage(stages, 'filtering', 'completed', 100, `Kept ${relevantVideos.length} relevant videos`, onProgress, pipelineId, 'analyze', 'standard', startTime);
+    // Stage 2: Threshold Filtering (NO LLM call)
+    const { filtered: relevantVideos, filterFallback } = this._filterByThreshold(candidates, 'standard');
 
     if (relevantVideos.length === 0) {
-      throw new Error('NO_RELEVANT_VIDEOS_AFTER_FILTER');
+      throw new Error('NO_VIDEOS_FOUND');
     }
 
     // Stage 3: Focused Retrieval
@@ -124,8 +121,9 @@ export default class AnalysisPipeline {
       tags,
       sources: relevantVideos.map(v => v.videoId),
       metadata: {
-        llmCalls: 1 + 1 + 1 + 1, // Filter + Batch-refine + Synthesis + Tagging
-        chunkCount: videoSections.reduce((acc, v) => acc + v.sections.length, 0)
+        llmCalls: 1 + 1 + 1, // Batch-refine + Synthesis + Tagging
+        chunkCount: videoSections.reduce((acc, v) => acc + v.sections.length, 0),
+        filterFallback
       }
     };
   }
@@ -188,7 +186,6 @@ export default class AnalysisPipeline {
   async _executeDeepDepth(topic, videoIds, onProgress, pipelineId, startTime) {
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
-      { id: 'filtering', label: 'Relevance Filtering', status: 'pending', progress: 0 },
       { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
       { id: 'deep_retrieval', label: 'Deep Retrieval', status: 'pending', progress: 0 },
       { id: 'themes', label: 'Theme Organization', status: 'pending', progress: 0 },
@@ -203,12 +200,12 @@ export default class AnalysisPipeline {
 
     if (candidates.length === 0) throw new Error('NO_VIDEOS_FOUND');
 
-    // Stage 2: LLM Filtering
-    this._updateStage(stages, 'filtering', 'in-progress', 0, 'Filtering...', onProgress, pipelineId, 'analyze', 'deep', startTime);
-    const relevantVideos = await this._filterRelevant(candidates, topic);
-    this._updateStage(stages, 'filtering', 'completed', 100, `Kept ${relevantVideos.length} videos`, onProgress, pipelineId, 'analyze', 'deep', startTime);
+    // Stage 2: Threshold Filtering (NO LLM call)
+    const { filtered: relevantVideos, filterFallback } = this._filterByThreshold(candidates, 'deep');
 
-    if (relevantVideos.length === 0) throw new Error('NO_RELEVANT_VIDEOS_AFTER_FILTER');
+    if (relevantVideos.length === 0) {
+      throw new Error('NO_VIDEOS_FOUND');
+    }
 
     // Stage 3: Focused Retrieval
     this._updateStage(stages, 'focused', 'in-progress', 0, 'Extracting sections...', onProgress, pipelineId, 'analyze', 'deep', startTime);
@@ -241,9 +238,10 @@ export default class AnalysisPipeline {
       tags,
       sources: relevantVideos.map(v => v.videoId),
       metadata: {
-        llmCalls: 1 + 1 + 1 + 1 + Object.keys(themes).length + 1 + 1, // filter + batch-refine + batch-verify + theme-org + N-themes + combine + tag
+        llmCalls: 1 + 1 + 1 + Object.keys(themes).length + 1 + 1, // batch-refine + batch-verify + theme-org + N-themes + combine + tag
         chunkCount: deepChunks.length,
-        themes: Object.keys(themes)
+        themes: Object.keys(themes),
+        filterFallback
       }
     };
   }
@@ -596,29 +594,26 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     return candidates.filter(c => c !== null);
   }
 
-  async _filterRelevant(candidates, topic) {
-    // Batch filter with LLM
-    const prompt = `
-    Topic: "${topic}"
-    
-    Candidates:
-    ${candidates.map((c, i) => `${i+1}. ${c.video.title} (ID: ${c.videoId})
-       Summary: ${c.video.aiInsights?.summary?.substring(0, 200) || c.video.title}`).join('\n')}
-    
-    Task: Identify which of these videos are truly relevant to the topic.
-    Return ONLY a JSON array of indices (1-based) of relevant videos.
-    Example: [1, 3, 5]
-    `;
+  /**
+   * Filter candidates by embedding-score threshold.
+   * @param {Array<{relevance: number}>} candidates - Broad retrieval results
+   * @param {string} depth - 'quick' | 'standard' | 'deep'
+   * @returns {{ filtered: Array, filterFallback: boolean }}
+   * @private
+   */
+  _filterByThreshold(candidates, depth) {
+    const thresholds = { quick: 0.70, standard: 0.65, deep: 0.58 };
+    const threshold = thresholds[depth] ?? 0.65;
 
-    const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
-    try {
-      const indices = this._parseJSON(response.content);
-      return indices.map(i => candidates[i-1]).filter(c => c);
-    } catch (e) {
-      console.warn('Failed to parse LLM filter response, keeping top 5', e);
-      return candidates.slice(0, 5);
+    const filtered = candidates.filter(c => c.relevance >= threshold);
+
+    if (filtered.length === 0 && candidates.length > 0) {
+      // Graceful degradation: keep top 5 by relevance
+      const fallback = [...candidates].sort((a, b) => b.relevance - a.relevance).slice(0, 5);
+      return { filtered: fallback, filterFallback: true };
     }
+
+    return { filtered, filterFallback: false };
   }
 
   async _focusedRetrieval(relevantVideos, topic) {

@@ -101,14 +101,14 @@ async function runTests() {
     }, (update) => updates.push(update));
 
     if (result.status !== 'completed') throw new Error('Pipeline failed');
-    if (result.result.sources.length !== 2) throw new Error(`Expected 2 sources, got ${result.result.sources.length}`);
+    if (result.result.sources.length !== 3) throw new Error(`Expected 3 sources, got ${result.result.sources.length}`);
     if (!result.result.content.includes('(Video v1, 10s)')) throw new Error('Content missing citations');
-    
-    // Check stages
+
+    // Check stages (4 stages: retrieval, focused, synthesis, tagging — no filtering)
     const stages = updates[updates.length - 1].allStages;
-    if (stages.length !== 5) throw new Error(`Expected 5 stages, got ${stages.length}`);
+    if (stages.length !== 4) throw new Error(`Expected 4 stages, got ${stages.length}`);
     if (stages[0].status !== 'completed') throw new Error('Stage 1 failed');
-    if (stages[4].status !== 'completed') throw new Error('Stage 5 failed');
+    if (stages[3].status !== 'completed') throw new Error('Stage 4 failed');
   });
 
   // Test 2: Batch query generation returns N queries for N videos
@@ -119,8 +119,8 @@ async function runTests() {
     });
 
     if (result.status !== 'completed') throw new Error('Pipeline failed');
-    // The mock returns 3 queries for 3 videos (batch path), filter keeps 2
-    if (result.result.sources.length !== 2) throw new Error(`Expected 2 sources after filter, got ${result.result.sources.length}`);
+    // Threshold filtering keeps all 3 candidates (scores 0.9, 0.85, 0.8 > 0.65)
+    if (result.result.sources.length !== 3) throw new Error(`Expected 3 sources after threshold, got ${result.result.sources.length}`);
   });
 
   // Test 3: Batch query count mismatch triggers fallback
@@ -158,7 +158,7 @@ async function runTests() {
     });
 
     if (result.status !== 'completed') throw new Error('Pipeline failed');
-    if (result.result.sources.length !== 2) throw new Error(`Expected 2 sources, got ${result.result.sources.length}`);
+    if (result.result.sources.length !== 3) throw new Error(`Expected 3 sources, got ${result.result.sources.length}`);
   });
 
   // Test 4: Batch generation failure falls back to individual
@@ -196,11 +196,11 @@ async function runTests() {
     });
 
     if (result.status !== 'completed') throw new Error('Pipeline failed');
-    if (result.result.sources.length !== 2) throw new Error(`Expected 2 sources, got ${result.result.sources.length}`);
+    if (result.result.sources.length !== 3) throw new Error(`Expected 3 sources, got ${result.result.sources.length}`);
   });
 
-  // Test 5: llmCalls metadata reflects batch (4 calls, not N+3)
-  await test('Standard depth: llmCalls is 4 (batch)', async () => {
+  // Test 5: llmCalls metadata reflects threshold filtering (3 calls, not 4)
+  await test('Standard depth: llmCalls is 3 (threshold, no filter)', async () => {
     const result = await pipeline.execute('analyze', {
       topic: 'machine learning',
       depth: 'standard'
@@ -208,8 +208,102 @@ async function runTests() {
 
     if (result.status !== 'completed') throw new Error('Pipeline failed');
     const llmCalls = result.result.metadata.llmCalls;
-    // 1 filter + 1 batch-refine + 1 synthesis + 1 tag = 4
-    if (llmCalls !== 4) throw new Error(`Expected llmCalls=4, got ${llmCalls}`);
+    // 1 batch-refine + 1 synthesis + 1 tag = 3 (no filter call)
+    if (llmCalls !== 3) throw new Error(`Expected llmCalls=3, got ${llmCalls}`);
+  });
+
+  // ========== Task 4: Embedding Threshold Filtering ==========
+
+  await test('Task 4: Threshold filtering keeps candidates above threshold', async () => {
+    const thresholdStore = {
+      searchSummaries: async () => [
+        { videoId: 'v1', score: 0.9 },
+        { videoId: 'v2', score: 0.5 },  // below standard threshold 0.65
+        { videoId: 'v3', score: 0.7 }
+      ],
+      computeSimilarity: mockEmbeddingStore.computeSimilarity
+    };
+
+    const thresholdPipeline = new AnalysisPipeline({
+      embeddingStore: thresholdStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient
+    });
+
+    const result = await thresholdPipeline.execute('analyze', {
+      topic: 'machine learning',
+      depth: 'standard'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    // v2 (0.5) should be filtered out; v1 (0.9) and v3 (0.7) remain
+    if (result.result.sources.length !== 2) throw new Error(`Expected 2 sources, got ${result.result.sources.length}`);
+    if (result.result.sources.includes('v2')) throw new Error('v2 should have been filtered out');
+    if (result.result.metadata.filterFallback !== false) throw new Error('filterFallback should be false');
+  });
+
+  await test('Task 4: Threshold filtering falls back to top 5 when all below threshold', async () => {
+    const lowScoreStore = {
+      searchSummaries: async () => [
+        { videoId: 'v1', score: 0.3 },
+        { videoId: 'v2', score: 0.2 },
+        { videoId: 'v3', score: 0.1 }
+      ],
+      computeSimilarity: mockEmbeddingStore.computeSimilarity
+    };
+
+    const lowScorePipeline = new AnalysisPipeline({
+      embeddingStore: lowScoreStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient
+    });
+
+    const result = await lowScorePipeline.execute('analyze', {
+      topic: 'machine learning',
+      depth: 'standard'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    // All below threshold → graceful degradation: keep top 5 (all 3)
+    if (result.result.sources.length !== 3) throw new Error(`Expected 3 sources (fallback), got ${result.result.sources.length}`);
+    if (result.result.metadata.filterFallback !== true) throw new Error(`Expected filterFallback=true, got ${result.result.metadata.filterFallback}`);
+  });
+
+  await test('Task 4: Depth-specific thresholds (standard=0.65, deep=0.58)', async () => {
+    const thresholdStore = {
+      searchSummaries: async () => [
+        { videoId: 'v1', score: 0.60 },  // passes deep (0.58), fails standard (0.65)
+        { videoId: 'v2', score: 0.72 },  // passes both
+        { videoId: 'v3', score: 0.55 }   // fails both
+      ],
+      computeSimilarity: mockEmbeddingStore.computeSimilarity
+    };
+
+    const thresholdPipeline = new AnalysisPipeline({
+      embeddingStore: thresholdStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient
+    });
+
+    // Standard: v1 (0.60 < 0.65 ✗), v2 (0.72 ✓), v3 (0.55 ✗) → 1 source
+    const standardResult = await thresholdPipeline.execute('analyze', {
+      topic: 'machine learning',
+      depth: 'standard'
+    });
+    if (standardResult.result.sources.length !== 1) throw new Error(`Standard: expected 1 source, got ${standardResult.result.sources.length}`);
+
+    // Deep: v1 (0.60 >= 0.58 ✓), v2 (0.72 ✓), v3 (0.55 ✗) → 2 sources
+    const deepResult = await thresholdPipeline.execute('analyze', {
+      topic: 'machine learning',
+      depth: 'deep'
+    });
+    if (deepResult.result.sources.length !== 2) throw new Error(`Deep: expected 2 sources, got ${deepResult.result.sources.length}`);
   });
 
   // ========== Task 2: Parallel Theme Synthesis + Streaming ==========

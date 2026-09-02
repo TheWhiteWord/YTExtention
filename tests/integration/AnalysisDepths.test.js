@@ -221,13 +221,71 @@ async function runTests() {
     }
   });
 
-  await test('Task 2: Deep analysis llmCalls metadata is accurate (15 + N)', async () => {
+  await test('Task 2: Deep analysis llmCalls metadata is accurate (5 + N)', async () => {
     const result = await pipeline.execute('analyze', { topic: 'test', depth: 'deep' });
 
     if (result.status !== 'completed') throw new Error('Deep analysis failed');
 
     const themes = result.result.metadata.themes;
-    const expectedCalls = 1 + 1 + 1 + 1 + themes.length + 1 + 1; // filter + batch-refine + batch-verify + theme-org + N-themes + combine + tag
+    // batch-refine + batch-verify + theme-org + N-themes + combine + tag = 5 + N
+    const expectedCalls = 1 + 1 + 1 + themes.length + 1 + 1;
+    const actualCalls = result.result.metadata.llmCalls;
+
+    if (actualCalls !== expectedCalls) {
+      throw new Error(`Expected llmCalls=${expectedCalls}, got ${actualCalls}`);
+    }
+  });
+
+  // ========== Task 4: Embedding Threshold Filtering ==========
+
+  await test('Task 4: Deep depth uses threshold filtering (no LLM filter call)', async () => {
+    let filterCalls = 0;
+    const noFilterClient = {
+      generate: async (model, prompt, options) => {
+        // Count calls that look like LLM filter prompts
+        if (prompt.includes('Identify which of these videos are truly relevant')) {
+          filterCalls++;
+        }
+        if (options?.format === 'json') {
+          if (prompt.includes('Group these chunks')) {
+            return { content: '{"Theme A": [1], "Theme B": [2]}' };
+          }
+          if (prompt.includes('Respond ONLY with JSON')) {
+            return { content: '{"queries": ["Refined query for video"]}' };
+          }
+          if (prompt.includes('Generate 3-5 relevant tags')) {
+            return { content: '["tag1", "tag2", "tag3"]' };
+          }
+          return { content: '[1]' };
+        }
+        if (prompt.includes('determine if it is highly relevant')) {
+          return { content: '{"verified": [1]}' };
+        }
+        return { content: 'Generated content' };
+      }
+    };
+
+    const noFilterPipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: noFilterClient
+    });
+
+    const result = await noFilterPipeline.execute('analyze', { topic: 'test', depth: 'deep' });
+
+    if (result.status !== 'completed') throw new Error('Deep analysis failed');
+    if (filterCalls !== 0) throw new Error(`Expected 0 LLM filter calls, got ${filterCalls}`);
+  });
+
+  await test('Task 4: Deep depth llmCalls is 5+N (no filter)', async () => {
+    const result = await pipeline.execute('analyze', { topic: 'test', depth: 'deep' });
+
+    if (result.status !== 'completed') throw new Error('Deep analysis failed');
+
+    const themes = result.result.metadata.themes;
+    const expectedCalls = 1 + 1 + 1 + themes.length + 1 + 1; // batch-refine + batch-verify + theme-org + N-themes + combine + tag
     const actualCalls = result.result.metadata.llmCalls;
 
     if (actualCalls !== expectedCalls) {
