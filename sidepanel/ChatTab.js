@@ -63,40 +63,7 @@ export class ChatTab {
   async handleCommand(cmd) {
     console.log('Handling command:', cmd);
     
-    // Handle internal hidden commands directly
-    if (cmd.startsWith('/confirm-save-note') || cmd.startsWith('/confirm-save-study') || cmd.startsWith('/discard-study')) {
-      try {
-        // Execute directly via sidePanel message
-        const response = await this.sidePanel.sendMessage({
-          kind: 'execute-chat',
-          payload: {
-            message: cmd,
-            context: { items: [] } // Context not needed for confirmation as payload has IDs
-          },
-          source: 'sidepanel'
-        });
-        
-        if (response.success && response.result) {
-          // Show success message in chat
-          let successMsg;
-          if (cmd.startsWith('/confirm-save-study')) {
-            successMsg = response.result.message || '✅ Study saved successfully.';
-          } else if (cmd.startsWith('/discard-study')) {
-            successMsg = response.result.message || '🗑️ Study discarded.';
-          } else {
-            successMsg = response.result.message || '✅ Note saved successfully.';
-          }
-             
-          this.chatUI.renderMessageComplete(successMsg);
-        } else {
-          this.chatUI.showError('Error', 'Failed to execute command.');
-        }
-      } catch (error) {
-        console.error('Command execution failed:', error);
-        this.chatUI.showError('Error', 'Failed to execute command.');
-      }
-      return;
-    }
+    // No internal commands in Chat Tab — all handled by PipelineOrchestrator
 
     // Handle standard UI commands
     if (cmd === '/context') {
@@ -107,10 +74,6 @@ export class ChatTab {
       // Pre-fill input
       this.elements.chatInput.value = '/save-study ';
       this.elements.chatInput.focus();
-    } else if (cmd === '/save-note') {
-      // Pre-fill input
-      this.elements.chatInput.value = '/save-note ';
-      this.elements.chatInput.focus();
     } else if (cmd === '/help') {
       // Show help message
       this.chatUI.renderMessageComplete(`
@@ -118,7 +81,6 @@ export class ChatTab {
 - \`/context\`: Open context selector to add videos/studies
 - \`/clear-context\`: Clear all attached context items
 - \`/save-study\`: Save the current conversation as a study
-- \`/save-note\`: Save a note to the selected video(s)
 - \`/help\`: Show this help message
 
 **CRUD Operations:**
@@ -557,7 +519,7 @@ export class ChatTab {
              this.currentStreamingController.appendChunk(result.message);
           }
           
-          this.currentStreamingController.finish(result.cards || [], result.draft);
+          this.currentStreamingController.finish(result.cards || []);
         }
         
         // Handle specific result types

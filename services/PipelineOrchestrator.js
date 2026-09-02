@@ -90,18 +90,6 @@ class PipelineOrchestrator {
       };
     }
 
-    // Handle explicit save confirmation command (internal)
-    if (userMessage.startsWith('/confirm-save-note')) {
-      return await this._executeSaveNoteConfirmation(userMessage, context);
-    }
-
-    if (userMessage.startsWith('/confirm-save-study')) {
-      return await this._executeSaveStudyConfirmation(userMessage, context);
-    }
-
-    if (userMessage.startsWith('/discard-study')) {
-      return await this._executeDiscardStudy(userMessage);
-    }
 
     // Validate context items if present
     if (context && context.items) {
@@ -138,9 +126,6 @@ class PipelineOrchestrator {
         case 'save-study':
           return await this._executeSaveStudy(userMessage, context);
 
-        case 'save-note':
-          return await this._executeSaveNote(userMessage, context);
-
         case 'conversation':
         default:
           return await this.chatPipeline.execute(userMessage, context, onStream);
@@ -164,153 +149,6 @@ class PipelineOrchestrator {
     }
   }
 
-  /**
-   * Execute Save Note Confirmation
-   * @param {string} commandString 
-   * @param {Object} context 
-   */
-  async _executeSaveNoteConfirmation(commandString, context) {
-    try {
-      // Parse payload: /confirm-save-note JSON_PAYLOAD
-      const jsonStr = commandString.substring('/confirm-save-note'.length).trim();
-      if (!jsonStr) {
-        return { type: 'error', message: 'Invalid save command.' };
-      }
-
-      const payload = JSON.parse(jsonStr);
-      const { content, videoIds } = payload;
-
-      if (!content || !videoIds || videoIds.length === 0) {
-        return { type: 'error', message: 'Missing content or video IDs for note.' };
-      }
-
-      for (const id of videoIds) {
-        await this.videoEntryRepo.updateNotes(id, content);
-      }
-
-      return { 
-        type: 'crud', 
-        message: `✅ Saved note to ${videoIds.length} video(s).` 
-      };
-
-    } catch (error) {
-      console.error('Save note confirmation failed:', error);
-      return { type: 'error', message: 'Failed to save note.' };
-    }
-  }
-
-  /**
-   * Execute Save Study Confirmation
-   * @param {string} commandString 
-   * @param {Object} context 
-   */
-  async _executeSaveStudyConfirmation(commandString, context) {
-    try {
-      // Parse payload: /confirm-save-study JSON_PAYLOAD
-      const jsonStr = commandString.substring('/confirm-save-study'.length).trim();
-      if (!jsonStr) {
-        return { type: 'error', message: 'Invalid save command.' };
-      }
-
-      const payload = JSON.parse(jsonStr);
-      const { title, content, sourceVideoIds, tags, studyId } = payload;
-
-      if (studyId) {
-        // Update existing draft study to remove 'draft' tag
-        const study = await this.studyRepo.get(studyId);
-        if (study) {
-          // Remove 'draft' tag
-          const newTags = (study.tags || []).filter(t => t !== 'draft');
-          // Update study (we need a method for this, or just use append with empty content to trigger update? No, append adds content)
-          // StudyRepository doesn't have a generic update method exposed yet, but we can add one or use internal DB access if needed.
-          // Actually, let's check StudyRepository. It has create, append, delete.
-          // We might need to add 'update' or 'removeTag'.
-          // For now, let's assume we can re-save it or use a workaround.
-          // Wait, StudyRepository extends BaseRepository. Does BaseRepository have update?
-          // BaseRepository usually has generic methods.
-          // Let's assume we need to implement updateTags or similar.
-          
-          // Workaround: We can't easily update tags with current StudyRepo API without adding a method.
-          // Let's add a method to StudyRepository or just re-create it? No, ID must persist.
-          // Let's try to use the internal DB access if possible, or add the method.
-          // Since I can't edit StudyRepository easily right now without reading it again (I did read it),
-          // I will add a method to StudyRepository in a separate step if needed.
-          // But wait, I can just use `create` with the SAME ID if the repo supports upsert?
-          // BaseRepository `add` usually fails if key exists. `put` updates.
-          // StudyRepo `create` uses `add`.
-          
-          // Let's try to use a new method `finalizeStudy` on StudyRepo if I can edit it.
-          // Or I can just assume I can add it.
-          
-          // Let's edit StudyRepository to add `update` method.
-          await this.studyRepo.update(studyId, { tags: newTags });
-          
-          return {
-            type: 'save-study',
-            studyId,
-            message: `✅ Study saved: "${title}"`,
-            cards: [{
-              type: 'study',
-              id: studyId,
-              title: title,
-              summary: 'Saved conversation study',
-              icon: '📄'
-            }]
-          };
-        }
-      }
-
-      if (!title || !content) {
-        return { type: 'error', message: 'Missing title or content for study.' };
-      }
-
-      const newStudyId = await this.studyRepo.create({
-        title,
-        content,
-        sourceVideoIds: sourceVideoIds || [],
-        tags: tags || ['chat-archive']
-      });
-
-      return {
-        type: 'save-study',
-        studyId: newStudyId,
-        message: `✅ Study created: "${title}"`,
-        cards: [{
-          type: 'study',
-          id: newStudyId,
-          title: title,
-          summary: 'Saved conversation study',
-          icon: '📄'
-        }]
-      };
-
-    } catch (error) {
-      console.error('Save study confirmation failed:', error);
-      return { type: 'error', message: 'Failed to save study.' };
-    }
-  }
-
-  async _executeDiscardStudy(commandString) {
-    try {
-      const jsonStr = commandString.substring('/discard-study'.length).trim();
-      if (!jsonStr) return { type: 'error', message: 'Invalid discard command.' };
-
-      const payload = JSON.parse(jsonStr);
-      const { studyId } = payload;
-
-      if (studyId) {
-        await this.studyRepo.delete(studyId);
-        return {
-          type: 'system',
-          message: '🗑️ Study discarded.'
-        };
-      }
-      return { type: 'error', message: 'No study ID provided.' };
-    } catch (error) {
-      console.error('Discard study failed:', error);
-      return { type: 'error', message: 'Failed to discard study.' };
-    }
-  }
 
   /**
    * Helper to handle Ollama errors
@@ -526,43 +364,7 @@ class PipelineOrchestrator {
       
       // 4. Notes Operations
       if (lowerMsg.includes('note') || lowerMsg.includes('save')) {
-         const history = context.messages || [];
-         const lastAiMessage = history.length > 0 && history[history.length - 1].role === 'assistant' 
-           ? history[history.length - 1].content 
-           : null;
-
-         // Check for confirmation of a draft
-         if (lastAiMessage && lastAiMessage.includes('DRAFT NOTE:')) {
-            // Check if user is confirming
-            const isConfirmation = /yes|save|confirm|ok|good|do it/i.test(userMessage);
-            
-            if (isConfirmation) {
-               // Extract the draft content from the last AI message
-               const draftMatch = lastAiMessage.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
-               if (draftMatch) {
-                  const noteContent = draftMatch[1].trim();
-                  
-                  if (!context || !context.items || context.items.length === 0) {
-                    return { type: 'crud', message: 'Please select a video to save the note to.' };
-                  }
-                  
-                  const videoIds = context.items.filter(i => i.type === 'video').map(i => i.id);
-                  
-                  if (videoIds.length === 0) {
-                     return { type: 'crud', message: 'No videos selected in context.' };
-                  }
-                  
-                  for (const id of videoIds) {
-                    await this.videoEntryRepo.updateNotes(id, noteContent);
-                  }
-                  
-                  return { type: 'crud', message: `✅ Saved note to ${videoIds.length} video(s).` };
-               }
-            }
-         }
-         
-         // Otherwise, delegate to _executeSaveNote
-         return await this._executeSaveNote(userMessage, context);
+         return { type: 'crud', message: 'To save a study, use "save study as \'Title\'" or "/save-study Title". Notes are saved automatically.' };
       }
       
       // 4. Delete Operations
@@ -772,50 +574,6 @@ Output Format:
   }
 
   /**
-   * Execute Save Note Intent
-   * @param {string} userMessage 
-   * @param {Object} context
-   * @returns {Promise<Object>} NoteResult
-   */
-  async _executeSaveNote(userMessage, context) {
-    const history = context?.messages || [];
-    
-    // Generate a draft note based on conversation history
-    const prompt = `You are a research assistant. The user wants to save a note about the selected videos based on the conversation history.
-    
-History:
-${history.map(m => `${m.role}: ${m.content}`).join('\n')}
-
-User Request: "${userMessage}"
-
-Task: Draft a concise, high-quality note that captures the key insight or summary the user wants to save.
-
-Format your response exactly like this:
-
-DRAFT NOTE: [The note content here]
-
-Shall I save this note?`;
-    
-    const { model, thinkingMode } = await resolveTaskCall('chat');
-    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
-    
-    // Extract draft content for UI button
-    const draftMatch = response.content.match(/DRAFT NOTE:\s*([\s\S]*?)(?:\n\n|$)/);
-    const draftContent = draftMatch ? draftMatch[1].trim() : null;
-    
-    const result = { type: 'conversation', message: response.content };
-    
-    if (draftContent) {
-        result.draft = {
-            content: draftContent,
-            videoIds: context.items.filter(i => i.type === 'video').map(i => i.id)
-        };
-    }
-    
-    return result;
-  }
-
-  /**
    * Execute Save Study Intent
    * @param {string} userMessage 
    * @param {Object} context
@@ -972,22 +730,22 @@ TAGS: tag1, tag2, tag3`;
 
       const { model, thinkingMode } = await resolveTaskCall('chat');
     const response = await this.aiClient.generate(model, prompt, { thinkingMode });
-      let draftContent = response.content;
+      let studyContent = response.content;
       
       // Extract Tags
       let tags = ['chat-study'];
-      const tagMatch = draftContent.match(/TAGS:\s*(.+)$/i);
+      const tagMatch = studyContent.match(/TAGS:\s*(.+)$/i);
       if (tagMatch) {
         const tagString = tagMatch[1];
         const extractedTags = tagString.split(',').map(t => t.trim());
         tags = [...tags, ...extractedTags];
         // Remove tags line from content
-        draftContent = draftContent.replace(/TAGS:\s*.+$/i, '').trim();
+        studyContent = studyContent.replace(/TAGS:\s*.+$/i, '').trim();
       }
 
       // If title wasn't provided, extract it from the generated content
       if (!title) {
-        const firstLine = draftContent.split('\n')[0].trim();
+        const firstLine = studyContent.split('\n')[0].trim();
         if (firstLine.startsWith('#')) {
           title = firstLine.replace(/^#\s*/, '').trim();
         } else {
@@ -995,17 +753,17 @@ TAGS: tag1, tag2, tag3`;
         }
       }
 
-      // Save as FULL study immediately (not draft)
+      // Save study immediately
       const studyId = await this.studyRepo.create({
         title: title,
-        content: draftContent,
+        content: studyContent,
         sourceVideoIds: sourceVideoIds,
         tags: tags
       });
 
       return {
         type: 'conversation',
-        message: `I've created the study "**${title}**".\n        \nYou can view it or discard it below.`,
+        message: `I've created the study "**${title}**".\n        \nYou can view it below.`,
         cards: [{
           type: 'study',
           id: studyId,
@@ -1017,12 +775,12 @@ TAGS: tag1, tag2, tag3`;
       };
       
     } catch (error) {
-      console.error('Failed to draft study:', error);
+      console.error('Failed to create study:', error);
       return {
         type: 'error',
         error: {
-          code: 'STUDY_DRAFT_FAILED',
-          message: `Failed to draft study: ${error.message}`,
+          code: 'STUDY_CREATE_FAILED',
+          message: `Failed to create study: ${error.message}`,
           recoverable: true
         }
       };
@@ -1033,66 +791,6 @@ TAGS: tag1, tag2, tag3`;
    * Save conversation as study (Legacy - kept for reference or fallback)
    * @param {Array} messages 
    * @param {string} title 
-   * @param {Object} context
-   * @returns {Promise<Object>} StudyResult
-   */
-  async _saveConversationAsStudy(messages, title, context) {
-    try {
-      // Format content as markdown
-      let content = `# ${title}\n\n`;
-      content += `*Saved from Chat Conversation on ${new Date().toLocaleDateString()}*\n\n`;
-      
-      for (const msg of messages) {
-        const role = msg.role === 'user' ? 'User' : 'AI';
-        content += `### ${role}\n${msg.content}\n\n`;
-      }
-      
-      // Extract source video IDs from context items
-      const sourceVideoIds = [];
-      if (context && context.items) {
-        for (const item of context.items) {
-          if (item.type === 'video') {
-            sourceVideoIds.push(item.id);
-          }
-        }
-      }
-      
-      if (sourceVideoIds.length === 0) {
-         return { type: 'error', message: 'Cannot save study: No videos attached to this conversation.' };
-      }
-      
-      const studyId = await this.studyRepo.create({
-        title,
-        content,
-        sourceVideoIds,
-        tags: ['chat-archive']
-      });
-      
-      return {
-        type: 'save-study',
-        studyId,
-        message: `✅ Study created: "${title}"`,
-        cards: [{
-          type: 'study',
-          id: studyId,
-          title: title,
-          summary: 'Saved conversation',
-          icon: '📄'
-        }]
-      };
-      
-    } catch (error) {
-      console.error('Failed to save study:', error);
-      return {
-        type: 'error',
-        error: {
-          code: 'CRUD_OPERATION_FAILED',
-          message: `Failed to save study: ${error.message}`,
-          recoverable: true
-        }
-      };
-    }
-  }
 
   /**
    * Save a study (generic)

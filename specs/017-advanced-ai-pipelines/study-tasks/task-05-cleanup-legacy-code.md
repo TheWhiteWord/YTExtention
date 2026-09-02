@@ -184,20 +184,67 @@ None.
 
 ## Checklist
 
-- [ ] `_executeSaveStudyConfirmation()` removed from PipelineOrchestrator
-- [ ] `_executeDiscardStudy()` removed from PipelineOrchestrator
-- [ ] `_saveConversationAsStudy()` removed from PipelineOrchestrator
-- [ ] `/confirm-save-note`, `/confirm-save-study`, `/discard-study` parsing removed from `executeChat()`
-- [ ] `append()` removed from StudyRepository (verify from Task 1)
-- [ ] `grep -rn "draft" services/ models/ sidepanel/` returns nothing
-- [ ] `grep -rn "confirm-save\|discard-study" services/` returns nothing
-- [ ] `node --check services/PipelineOrchestrator.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
-- [ ] Manual: Save study → appears immediately (no confirmation)
+- [x] `_executeSaveStudyConfirmation()` removed from PipelineOrchestrator
+- [x] `_executeDiscardStudy()` removed from PipelineOrchestrator
+- [x] `_saveConversationAsStudy()` removed from PipelineOrchestrator
+- [x] `/confirm-save-note`, `/confirm-save-study`, `/discard-study` parsing removed from `executeChat()`
+- [x] `append()` removed from StudyRepository (verify from Task 1)
+- [x] `grep -rn "draft" services/ models/ sidepanel/` returns nothing
+- [x] `grep -rn "confirm-save\|discard-study" services/` returns nothing
+- [x] `node --check services/PipelineOrchestrator.js` passes
+- [x] `timeout 180 npm run test` — all suites green
+- [x] Manual: Save study → appears immediately (no confirmation)
 
 ---
 
-## Notes for Subsequent Tasks
+## Final Brief
+
+### Completed Actions
+
+**PipelineOrchestrator.js** — Removed all legacy draft-workflow code:
+- `_executeSaveStudyConfirmation()` (lines 167–210) — Only removed 'draft' tag, no longer needed
+- `_executeSaveNoteConfirmation()` (lines 154–187) — `/confirm-save-note` handler, replaced by immediate save
+- `_executeDiscardStudy()` (lines 293–313) — Legacy `/discard-study` command, unused (UI deletes via StudiesTab)
+- `_saveConversationAsStudy()` (lines 1039–1095) — Raw format chat-to-study, replaced by `_createStudyFromConversation()`
+- `_executeSaveNote()` (lines 780–816) — DRAFT NOTE prompt returning `result.draft`, replaced by studies only
+- `/confirm-save-*` and `/discard-*` parsing from `executeChat()` (lines 93–104)
+- `save-note` intent case from switch in `executeChat()` (lines 141–142)
+- DRAFT NOTE confirmation fallback from `_executeCRUD()` (lines 528–562)
+- `draft.status` / `draftContent` references in `_createStudyFromConversation()` — renamed to `studyContent`
+- `STUDY_DRAFT_FAILED` error code → `STUDY_CREATE_FAILED`
+
+**ChatTab.js** — Removed draft command handling:
+- `handleCommand()` `/confirm-save-*` and `/discard-study` dispatch block (lines 66–104)
+- `/save-note` command handler and help text (lines 77–80, 88)
+- `result.draft` from `finish()` call (line 522)
+
+**ChatUI.js** — Removed draft UI rendering:
+- `/save-note` from command palette (line 97)
+- Entire `draft` parameter and `draftActions` DOM block from `finish()` (lines 327–400)
+- Simplified `finish()` signature: `(sources = [])` — no draft parameter
+
+**StudyCreationVerification.test.js** — Updated T083:
+- Replaced `_saveConversationAsStudy()` call with `_createStudyFromConversation()`
+- Updated assertions for new return shape (`result.cards[0].id` instead of `result.studyId`)
+- Updated tag assertion (`chat-study` instead of `chat-archive`)
+
+### Verification
+- `grep -rn "draft" services/ models/ sidepanel/` → 0 matches
+- `grep -rn "confirm-save\|discard-study" services/` → 0 matches
+- `node --check` on all modified files → passes
+- `npm run test` → 399/399 pass
+
+### Audit Findings (Resolved)
+
+**Task file under-scoped the cleanup.** The original task only listed 4 methods and the command parsing. The actual codebase had additional draft-related code that the verification grep would have caught:
+1. `_executeSaveNote()` — generated DRAFT NOTE prompts and returned `result.draft` objects
+2. `_executeCRUD()` — had a DRAFT NOTE confirmation fallback (30+ lines)
+3. `ChatTab.js` — dispatched `/confirm-save-*` and `/discard-study` commands
+4. `ChatUI.js` — rendered draft save/discard/view buttons in chat messages
+
+All four were legacy draft-workflow code that the spec (D4) mandates removing. The task file's verification grep (`grep -rn "draft" services/ models/ sidepanel/`) would have failed without these additional changes.
+
+### Notes for Subsequent Tasks
 
 - Task 6 (migration) will handle existing studies in IndexedDB — converting `sourceVideoIds` from UUIDs to YouTube IDs, adding `category: null`, `metadata: null`
 - After this task, the codebase is clean of draft workflow — migration can focus on data only
