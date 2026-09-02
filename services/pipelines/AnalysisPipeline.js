@@ -227,7 +227,7 @@ export default class AnalysisPipeline {
 
     // Stage 6: Multi-pass Synthesis
     this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing deep analysis...', onProgress, pipelineId, 'analyze', 'deep', startTime);
-    const content = await this._synthesizeMulti(themes, topic);
+    const content = await this._synthesizeMulti(themes, topic, onProgress, pipelineId, startTime);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'deep', startTime);
 
     // Stage 7: Tag Generation
@@ -241,7 +241,7 @@ export default class AnalysisPipeline {
       tags,
       sources: relevantVideos.map(v => v.videoId),
       metadata: {
-        llmCalls: 31, // Estimate + Tagging
+        llmCalls: 1 + 1 + 1 + 1 + Object.keys(themes).length + 1 + 1, // filter + batch-refine + batch-verify + theme-org + N-themes + combine + tag
         chunkCount: deepChunks.length,
         themes: Object.keys(themes)
       }
@@ -293,20 +293,32 @@ export default class AnalysisPipeline {
     itemsWithScore.sort((a, b) => b.score - a.score);
     const topItems = itemsWithScore.slice(0, 10);
 
-    // LLM verification on top items
-    const verifiedItems = [];
-    for (const item of topItems) {
-      const prompt = `
-      Topic: "${topic}"
-      Content (${item.type}): "${item.text}"
-      
-      Is this content highly relevant to the topic? Answer YES or NO.
-      `;
-      const { model, thinkingMode } = await resolveTaskCall('analysis');
-      const response = await this.aiClient.generate(model, prompt, { thinkingMode });
-      if (response.content.toLowerCase().includes('yes')) {
-        verifiedItems.push(item);
-      }
+    // Batch LLM verification on top items (1 call instead of N)
+    const verificationPrompt = `
+Topic: "${topic}"
+
+For each item below, determine if it is highly relevant to the topic.
+
+Items:
+${topItems.map((item, i) => `${i+1}. [${item.type}] "${item.text.substring(0, 200)}"`).join('\n')}
+
+Respond ONLY with JSON: { "verified": [1, 3, 5] }
+(1-based indices of items that are highly relevant)
+`;
+
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const verificationResponse = await this.aiClient.generate(model, verificationPrompt, { format: 'json', thinkingMode });
+
+    let verifiedItems = [];
+    try {
+      const parsed = this._parseJSON(verificationResponse.content);
+      const verifiedIndices = parsed.verified || [];
+      verifiedItems = verifiedIndices
+        .map(idx => topItems[idx - 1])
+        .filter(item => item !== undefined);
+    } catch (e) {
+      console.warn('Batch verification JSON parse failed, keeping top 3 by score', e);
+      verifiedItems = topItems.slice(0, 3);
     }
 
     return verifiedItems;
@@ -317,20 +329,39 @@ export default class AnalysisPipeline {
    * @private
    */
   async _deepRetrievalLLMOnly(allItems, topic) {
+    const CHUNK_SIZE = 10;
     const verifiedItems = [];
-    for (const item of allItems) {
-      const prompt = `
-      Topic: "${topic}"
-      Content (${item.type}): "${item.text}"
-      
-      Is this content highly relevant to the topic? Answer YES or NO.
-      `;
+
+    for (let i = 0; i < allItems.length; i += CHUNK_SIZE) {
+      const chunk = allItems.slice(i, i + CHUNK_SIZE);
+
+      const verificationPrompt = `
+Topic: "${topic}"
+
+For each item below, determine if it is highly relevant to the topic.
+
+Items:
+${chunk.map((item, idx) => `${idx+1}. [${item.type}] "${item.text.substring(0, 200)}"`).join('\n')}
+
+Respond ONLY with JSON: { "verified": [1, 3] }
+(1-based indices of items that are highly relevant)
+`;
+
       const { model, thinkingMode } = await resolveTaskCall('analysis');
-      const response = await this.aiClient.generate(model, prompt, { thinkingMode });
-      if (response.content.toLowerCase().includes('yes')) {
-        verifiedItems.push(item);
+      try {
+        const response = await this.aiClient.generate(model, verificationPrompt, { format: 'json', thinkingMode });
+        const parsed = this._parseJSON(response.content);
+        const verifiedIndices = parsed.verified || [];
+        for (const idx of verifiedIndices) {
+          if (chunk[idx - 1]) {
+            verifiedItems.push(chunk[idx - 1]);
+          }
+        }
+      } catch (e) {
+        console.warn(`LLM-only verification failed for chunk starting at ${i}`, e);
       }
     }
+
     return verifiedItems;
   }
 
@@ -359,33 +390,75 @@ export default class AnalysisPipeline {
     }
   }
 
-  async _synthesizeMulti(themes, topic) {
-    // Pass 1: Analyze each theme
-    const themeAnalyses = [];
-    for (const [theme, chunks] of Object.entries(themes)) {
+  async _synthesizeMulti(themes, topic, onProgress = null, pipelineId = null, startTime = null) {
+    const themeEntries = Object.entries(themes);
+    const totalThemes = themeEntries.length;
+    let completedThemes = 0;
+
+    // Pass 1: Analyze each theme in parallel
+    const themePromises = themeEntries.map(async ([theme, chunks]) => {
       const prompt = `
       Topic: "${topic}"
       Theme: "${theme}"
       Content:
       ${chunks.map(c => `- ${c.text} (${c.videoTitle})`).join('\n')}
-      
+
       Write a detailed section about this theme.
       `;
+
       const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
-      themeAnalyses.push(`## ${theme}\n\n${response.content}`);
+      const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+      const summary = `## ${theme}\n\n${response.content}`;
+
+      // Emit partial result on resolution
+      completedThemes++;
+      if (onProgress) {
+        onProgress({
+          pipelineId,
+          mode: 'analyze',
+          depth: 'deep',
+          currentStage: { id: 'synthesis', label: 'Multi-pass Synthesis', status: 'in-progress', progress: Math.round((completedThemes / totalThemes) * 80), details: `Analyzed theme: ${theme}` },
+          allStages: [],
+          elapsedTime: startTime ? Date.now() - startTime : 0,
+          partialResults: {
+            themeName: theme,
+            themeSummary: summary,
+            completed: completedThemes,
+            total: totalThemes
+          }
+        });
+      }
+
+      return { theme, summary };
+    });
+
+    const results = await Promise.allSettled(themePromises);
+
+    // Collect successful analyses (order doesn't matter for combination)
+    const themeAnalyses = [];
+    for (const result of results) {
+      if (result.status === 'fulfilled') {
+        themeAnalyses.push(result.value.summary);
+      } else {
+        console.warn('Theme analysis failed:', result.reason);
+      }
     }
 
-    // Pass 2: Combine
+    // If ALL themes failed, return a fallback
+    if (themeAnalyses.length === 0) {
+      return `## Analysis\n\nTheme analysis failed for all ${totalThemes} themes.`;
+    }
+
+    // Pass 2: Combine (same as before)
     const prompt = `
     Topic: "${topic}"
     Sections:
     ${themeAnalyses.join('\n\n')}
-    
+
     Write a cohesive introduction and conclusion to wrap these sections into a complete deep analysis.
     Return the full markdown.
     `;
-    
+
     const { model, thinkingMode } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return response.content;
@@ -850,23 +923,24 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     });
   }
 
-  _updateStage(stages, stageId, status, progress, details, onProgress, pipelineId, mode, depth, startTime) {
+  _updateStage(stages, stageId, status, progress, details, onProgress, pipelineId, mode, depth, startTime, partialResults = null) {
     const stageIndex = stages.findIndex(s => s.id === stageId);
     if (stageIndex !== -1) {
       stages[stageIndex] = { ...stages[stageIndex], status, progress, details };
-      this._emitProgress(onProgress, pipelineId, mode, depth, stages[stageIndex], stages, startTime);
+      this._emitProgress(onProgress, pipelineId, mode, depth, stages[stageIndex], stages, startTime, partialResults);
     }
   }
 
   // Helper to emit progress
-  _emitProgress(onProgress, pipelineId, mode, depth, stage, allStages, startTime) {
+  _emitProgress(onProgress, pipelineId, mode, depth, stage, allStages, startTime, partialResults = null) {
     onProgress({
       pipelineId,
       mode,
       depth,
       currentStage: stage,
       allStages,
-      elapsedTime: Date.now() - startTime
+      elapsedTime: Date.now() - startTime,
+      ...(partialResults && { partialResults })
     });
   }
 

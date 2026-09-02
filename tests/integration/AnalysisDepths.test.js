@@ -69,7 +69,9 @@ const mockAiClient = {
       }
       return { content: '[1]' };
     }
-    if (prompt.includes('YES or NO')) return { content: 'YES' };
+    if (prompt.includes('determine if it is highly relevant')) {
+      return { content: '{"verified": [1]}' };
+    }
     return { content: 'Generated content' };
   }
 };
@@ -165,6 +167,9 @@ async function runTests() {
           if (prompt.includes('Respond ONLY with JSON')) {
             return { content: '{"queries": ["Refined query for video"]}' };
           }
+          if (prompt.includes('determine if it is highly relevant')) {
+            return { content: '{"verified": [1]}' };
+          }
           if (prompt.includes('Generate 3-5 relevant tags')) {
             return { content: '["tag1", "tag2", "tag3"]' };
           }
@@ -187,6 +192,87 @@ async function runTests() {
     if (result.status !== 'completed') throw new Error('Pipeline failed');
     // The batch call is 1 call regardless of video count
     if (queryCalls !== 1) throw new Error(`Expected 1 query refinement call, got ${queryCalls}`);
+  });
+
+  // ========== Task 2: Deep Analysis Progress with partialResults ==========
+
+  await test('Task 2: Deep analysis progress includes partialResults during synthesis', async () => {
+    const progressUpdates = [];
+
+    const result = await pipeline.execute('analyze', { topic: 'test', depth: 'deep' }, (update) => {
+      progressUpdates.push(update);
+    });
+
+    if (result.status !== 'completed') throw new Error('Deep analysis failed');
+
+    // Find updates with partialResults (emitted during synthesis stage)
+    const partialUpdates = progressUpdates.filter(u => u.partialResults);
+    if (partialUpdates.length === 0) {
+      throw new Error('No partialResults found in deep analysis progress updates');
+    }
+
+    // Verify partialResults structure
+    const first = partialUpdates[0].partialResults;
+    if (!first.themeName || !first.themeSummary || typeof first.completed !== 'number' || typeof first.total !== 'number') {
+      throw new Error('partialResults missing required fields');
+    }
+    if (first.completed < 1 || first.total < 1) {
+      throw new Error(`Invalid completed/total: ${first.completed}/${first.total}`);
+    }
+  });
+
+  await test('Task 2: Deep analysis llmCalls metadata is accurate (15 + N)', async () => {
+    const result = await pipeline.execute('analyze', { topic: 'test', depth: 'deep' });
+
+    if (result.status !== 'completed') throw new Error('Deep analysis failed');
+
+    const themes = result.result.metadata.themes;
+    const expectedCalls = 1 + 1 + 1 + 1 + themes.length + 1 + 1; // filter + batch-refine + batch-verify + theme-org + N-themes + combine + tag
+    const actualCalls = result.result.metadata.llmCalls;
+
+    if (actualCalls !== expectedCalls) {
+      throw new Error(`Expected llmCalls=${expectedCalls}, got ${actualCalls}`);
+    }
+  });
+
+  // ========== Task 3: Batch Deep Verification ==========
+
+  await test('Task 3: Deep depth uses 1 LLM call for verification (not 10)', async () => {
+    let verificationCalls = 0;
+    const verificationAiClient = {
+      generate: async (model, prompt, options) => {
+        if (prompt.includes('determine if it is highly relevant')) {
+          verificationCalls++;
+          return { content: '{"verified": [1, 2]}' };
+        }
+        if (options?.format === 'json') {
+          if (prompt.includes('Group these chunks')) {
+            return { content: '{"Theme A": [1], "Theme B": [2]}' };
+          }
+          if (prompt.includes('Respond ONLY with JSON')) {
+            return { content: '{"queries": ["Refined query for video"]}' };
+          }
+          if (prompt.includes('Generate 3-5 relevant tags')) {
+            return { content: '["tag1", "tag2", "tag3"]' };
+          }
+          return { content: '[1]' };
+        }
+        return { content: 'Generated content' };
+      }
+    };
+
+    const verificationPipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: verificationAiClient
+    });
+
+    const result = await verificationPipeline.execute('analyze', { topic: 'test', depth: 'deep' });
+
+    if (result.status !== 'completed') throw new Error('Deep analysis failed');
+    if (verificationCalls !== 1) throw new Error(`Expected 1 batch verification call, got ${verificationCalls}`);
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
