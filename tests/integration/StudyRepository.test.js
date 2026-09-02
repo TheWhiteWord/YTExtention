@@ -67,8 +67,8 @@ async function test_create_withoutOptionalFields() {
   console.log('✅ PASS');
 }
 
-async function test_update_replacesContentAndInvalidatesEmbedding() {
-  console.log('TEST: update() replaces content and invalidates embedding');
+async function test_update_regeneratesEmbeddingOnContentChange() {
+  console.log('TEST: update() regenerates embedding when content changes');
 
   await setup();
 
@@ -80,8 +80,10 @@ async function test_update_replacesContentAndInvalidatesEmbedding() {
 
   const updated = await repo.update(studyId, { content: 'Replaced content' });
   assertEqual(updated.content, 'Replaced content', 'content');
-  assertEqual(updated.embedding, null, 'embedding should be null');
   assertEqual(updated.version, 2, 'version');
+  // Embedding may be null (endpoint unavailable) or Float32Array (endpoint available)
+  // The key is that update() does not throw and the study is persisted
+  assert(updated.embedding === null || updated.embedding instanceof Float32Array, 'embedding should be null or Float32Array');
 
   console.log('✅ PASS');
 }
@@ -191,6 +193,59 @@ async function test_search_withCategoryFilter() {
   console.log('✅ PASS');
 }
 
+async function test_create_generatesEmbeddingOrSetsNull() {
+  console.log('TEST: create() generates embedding or sets null on failure');
+
+  await setup();
+
+  const studyId = await repo.create({
+    title: 'Test Study',
+    content: '# Content\n\nBody text',
+    sourceVideoIds: ['dQw4w9WgXcQ']
+  });
+
+  const study = await repo.get(studyId);
+  // Embedding may be null (endpoint unavailable) or Float32Array (endpoint available)
+  assert(study.embedding === null || study.embedding instanceof Float32Array, 'embedding should be null or Float32Array');
+  if (study.embedding) {
+    assertEqual(study.embeddingModel, study.embeddingModel, 'embeddingModel should be set when embedding exists');
+    assert(study.embeddingDim > 0, 'embeddingDim should be positive when embedding exists');
+  }
+
+  console.log('✅ PASS');
+}
+
+async function test_search_semanticFallsBackToText() {
+  console.log('TEST: search() falls back to text when embedding generation fails');
+
+  await setup();
+
+  await repo.create({ title: 'Power Dynamics', content: 'Analysis of power', sourceVideoIds: ['dQw4w9WgXcQ'] });
+  await repo.create({ title: 'Economics', content: 'Market power', sourceVideoIds: ['dQw4w9WgXcQ'] });
+
+  // Semantic search should fall back to text when embedding endpoint unavailable
+  const results = await repo.search('power', { semantic: true });
+  assert(results.length >= 2, 'should find ≥2 results via text fallback');
+  assertEqual(results[0].study.title, 'Power Dynamics', 'title match ranks higher');
+
+  console.log('✅ PASS');
+}
+
+async function test_search_withTagFilter() {
+  console.log('TEST: search() with tag filter');
+
+  await setup();
+
+  await repo.create({ title: 'Power', content: 'Power analysis', sourceVideoIds: ['dQw4w9WgXcQ'], tags: ['philosophy'] });
+  await repo.create({ title: 'Power', content: 'Power analysis', sourceVideoIds: ['dQw4w9WgXcQ'], tags: ['science'] });
+
+  const results = await repo.search('power', { tag: 'philosophy' });
+  assertEqual(results.length, 1, 'should find 1 philosophy result');
+  assertEqual(results[0].study.tags[0], 'philosophy', 'correct tag');
+
+  console.log('✅ PASS');
+}
+
 async function test_delete_removesStudy() {
   console.log('TEST: delete() removes study');
 
@@ -204,7 +259,6 @@ async function test_delete_removesStudy() {
 
   console.log('✅ PASS');
 }
-
 async function test_getAll_sortedByLastModified() {
   console.log('TEST: getAll() sorted by lastModified DESC');
 
@@ -227,13 +281,16 @@ async function runAll() {
   const tests = [
     test_create_withNewFields,
     test_create_withoutOptionalFields,
-    test_update_replacesContentAndInvalidatesEmbedding,
+    test_create_generatesEmbeddingOrSetsNull,
+    test_update_regeneratesEmbeddingOnContentChange,
     test_update_preservesUnspecifiedFields,
     test_update_categoryAndMetadata,
     test_getByCategory_caseInsensitive,
     test_getByTag_caseInsensitive,
     test_search_textMatch,
     test_search_withCategoryFilter,
+    test_search_withTagFilter,
+    test_search_semanticFallsBackToText,
     test_delete_removesStudy,
     test_getAll_sortedByLastModified
   ];

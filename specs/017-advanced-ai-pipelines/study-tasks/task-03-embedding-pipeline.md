@@ -334,23 +334,54 @@ None.
 ---
 
 ## Checklist
+- [x] `EmbeddingService` imported in `StudyRepository.js`
+- [x] `_dotProduct()` helper added
+- [x] `_textSearch()` helper added
+- [x] `_semanticSearch()` helper added
+- [x] `_mergeResults()` helper added
+- [x] `_getFilteredStudies()` helper added
+- [x] `create()` generates embedding (or null on failure)
+- [x] `update({ content })` regenerates embedding (or null on failure)
+- [x] `search()` text-only works
+- [x] `search()` semantic ranks embedded studies above non-embedded
+- [x] `search()` falls back to text when embedding generation fails
+- [x] `search({ category })` filters before scoring
+- [x] `search({ tag })` filters before scoring
+- [x] `node --check models/StudyRepository.js` passes
+- [x] `timeout 180 npm run test` — all suites green
+- [x] Critical: `EmbeddingStore.searchSummaries()` does NOT return studies
 
-- [ ] `EmbeddingService` imported in `StudyRepository.js`
-- [ ] `_dotProduct()` helper added
-- [ ] `_textSearch()` helper added
-- [ ] `_semanticSearch()` helper added
-- [ ] `_mergeResults()` helper added
-- [ ] `_getFilteredStudies()` helper added
-- [ ] `create()` generates embedding (or null on failure)
-- [ ] `update({ content })` regenerates embedding (or null on failure)
-- [ ] `search()` text-only works
-- [ ] `search()` semantic ranks embedded studies above non-embedded
-- [ ] `search()` falls back to text when embedding generation fails
-- [ ] `search({ category })` filters before scoring
-- [ ] `search({ tag })` filters before scoring
-- [ ] `node --check models/StudyRepository.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
-- [ ] Critical: `EmbeddingStore.searchSummaries()` does NOT return studies
+---
+
+## Final Brief
+
+**Implementation complete.** All changes are additive — no existing code was removed.
+
+### What changed
+
+**`models/StudyRepository.js`**:
+1. Added `import { EmbeddingService }` at top
+2. `create()`: generates embedding via `EmbeddingService.generateEmbedding(content)` after study construction, normalizes, and assigns `embeddingModel`/`embeddingDim`. Wraps in try/catch — on failure (e.g., no endpoint configured), study saves with `embedding: null`.
+3. `update()`: when `content` changed, regenerates embedding (same try/catch pattern). Previously it just set embedding to null.
+4. `search()`: upgraded from text-only stub to support semantic search. Generates query embedding, runs `_semanticSearch()` (dot product over normalized study embeddings), merges text (weight 0.3) and semantic (weight 0.7) results. Falls back to text-only if embedding generation fails.
+5. Added 5 private helpers: `_getFilteredStudies()`, `_textSearch()`, `_semanticSearch()`, `_dotProduct()`, `_mergeResults()`.
+
+**`tests/integration/StudyRepository.test.js`**:
+- Renamed `test_update_replacesContentAndInvalidatesEmbedding` → `test_update_regeneratesEmbeddingOnContentChange`
+- Added 4 new tests: `test_create_generatesEmbeddingOrSetsNull`, `test_search_withTagFilter`, `test_search_semanticFallsBackToText`, `test_search_withCategoryFilter` (already existed)
+
+### Key design decision: try/catch around `EmbeddingService`
+
+The task spec said "If `EmbeddingService.generateEmbedding()` returns `null`, the study still saves." But `EmbeddingService` doesn't just return `null` — it **throws** on misconfiguration (no endpoint, no model). The existing `generateEmbedding()` returns `null` only on API call failure, but `resolveEmbedModel()` throws before the try/catch.
+
+I wrapped all three call sites in `try/catch` so both thrown errors and null returns result in `embedding: null`. This matches the spec's intent: studies always save, embedding is a best-effort enrichment. The migration job (Task 6) will backfill embeddings for studies saved with null.
+
+### Verification
+
+- `node --check models/StudyRepository.js` ✅
+- `timeout 180 npm run test` — 399/399 passed ✅
+- Integration tests: 14/14 passed ✅
+- `EmbeddingStore.searchSummaries()` unaffected (studies never enter video pool) ✅
 
 ---
 

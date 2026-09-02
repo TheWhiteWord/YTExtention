@@ -22,6 +22,7 @@
 
 import { BaseRepository } from './BaseRepository.js';
 import { validateStudy, isValidUUID } from './validators.js';
+import { EmbeddingService } from '../services/EmbeddingService.js';
 
 /**
  * Repository for managing study documents
@@ -107,6 +108,18 @@ export class StudyRepository extends BaseRepository {
         embeddingDim: null,
         metadata: metadata || null
       };
+
+      // Generate embedding for content
+      try {
+        const embedding = await EmbeddingService.generateEmbedding(content);
+        if (embedding) {
+          study.embedding = EmbeddingService.normalize(embedding);
+          study.embeddingModel = EmbeddingService.resolvedModel;
+          study.embeddingDim = EmbeddingService.resolvedDim;
+        }
+      } catch (err) {
+        console.warn(`[StudyRepository] Embedding generation failed (${err.message}) — saving with null embedding`);
+      }
 
       const validation = validateStudy(study);
       if (!validation.valid) {
@@ -226,11 +239,25 @@ export class StudyRepository extends BaseRepository {
         study.metadata = updates.metadata;
       }
 
-      // Invalidate embedding if content changed — Task 3 regenerates
+      // Regenerate embedding if content changed
       if (contentChanged) {
-        study.embedding = null;
-        study.embeddingModel = null;
-        study.embeddingDim = null;
+        try {
+          const embedding = await EmbeddingService.generateEmbedding(updates.content);
+          if (embedding) {
+            study.embedding = EmbeddingService.normalize(embedding);
+            study.embeddingModel = EmbeddingService.resolvedModel;
+            study.embeddingDim = EmbeddingService.resolvedDim;
+          } else {
+            study.embedding = null;
+            study.embeddingModel = null;
+            study.embeddingDim = null;
+          }
+        } catch (err) {
+          console.warn(`[StudyRepository] Embedding regeneration failed (${err.message}) — setting null embedding`);
+          study.embedding = null;
+          study.embeddingModel = null;
+          study.embeddingDim = null;
+        }
       }
 
       study.lastModified = now;
@@ -314,43 +341,151 @@ export class StudyRepository extends BaseRepository {
         throw new Error('query is required and must be string');
       }
 
-      // 1. Get candidates (optionally filtered by category/tag)
-      let candidates = await this.getAll();
-      if (category) {
-        candidates = candidates.filter(s =>
-          s.category && s.category.toLowerCase() === category.toLowerCase()
-        );
-      }
-      if (tag) {
-        candidates = candidates.filter(s =>
-          Array.isArray(s.tags) && s.tags.some(t => t.toLowerCase() === tag.toLowerCase())
-        );
-      }
+      // 1. Get candidate studies (optionally filtered by category/tag)
+      const candidates = await this._getFilteredStudies({ category, tag });
 
-      // 2. Semantic search not yet wired — fall back to text
+      // 2. Text search (always available)
+      const textResults = this._textSearch(candidates, query);
+
+      // 3. If semantic: generate query embedding, score by similarity
       if (semantic) {
-        console.warn('[StudyRepository] semantic search not yet implemented — falling back to text');
+        try {
+          const queryEmbedding = await EmbeddingService.generateEmbedding(query);
+          if (queryEmbedding) {
+            const normalizedQuery = EmbeddingService.normalize(queryEmbedding);
+            const semanticResults = this._semanticSearch(candidates, normalizedQuery);
+            // Merge: prefer semantic score when available, fall back to text
+            return this._mergeResults(textResults, semanticResults);
+          }
+        } catch (err) {
+          console.warn(`[StudyRepository] Embedding generation failed (${err.message}) — falling back to text search`);
+        }
+        // If embedding generation fails, fall back to text-only
+        console.warn('[StudyRepository] Embedding generation failed, falling back to text search');
       }
 
-      // 3. Text match on title + content (case-insensitive substring)
-      const lowerQuery = query.toLowerCase();
-      const results = candidates
-        .map(study => {
-          const titleMatch = study.title.toLowerCase().includes(lowerQuery);
-          const contentMatch = study.content.toLowerCase().includes(lowerQuery);
-          if (!titleMatch && !contentMatch) return null;
-          // Score: title match weighted higher
-          const score = (titleMatch ? 2 : 0) + (contentMatch ? 1 : 0);
-          return { study, score };
-        })
-        .filter(Boolean)
-        .sort((a, b) => b.score - a.score);
-
-      this._log('search', `Found ${results.length} results for "${query}"`);
-      return results;
+      return textResults;
     } catch (error) {
       this._handleError('search', error, { query, semantic, category, tag });
     }
+  }
+
+  /**
+   * Get filtered studies by category, tag, or all
+   *
+   * @private
+   * @param {Object} options
+   * @param {string} [options.category]
+   * @param {string} [options.tag]
+   * @returns {Promise<Object[]>} Filtered studies
+   */
+  async _getFilteredStudies({ category, tag }) {
+    if (category) {
+      return this.getByCategory(category);
+    } else if (tag) {
+      return this.getByTag(tag);
+    }
+    return this.getAll();
+  }
+
+  /**
+   * Text search over title, content, and tags
+   *
+   * @private
+   * @param {Object[]} studies - Studies to search
+   * @param {string} query - Search query
+   * @returns {Object[]} { study, score } sorted by score DESC
+   */
+  _textSearch(studies, query) {
+    const lowerQuery = query.toLowerCase();
+    const results = [];
+
+    for (const study of studies) {
+      let score = 0;
+      const titleMatch = study.title.toLowerCase().includes(lowerQuery);
+      const contentMatch = study.content.toLowerCase().includes(lowerQuery);
+      const tagMatch = study.tags.some(t => t.toLowerCase().includes(lowerQuery));
+
+      if (titleMatch) score += 1.0;
+      if (contentMatch) score += 0.5;
+      if (tagMatch) score += 0.3;
+
+      if (score > 0) {
+        results.push({ study, score });
+      }
+    }
+
+    return results.sort((a, b) => b.score - a.score);
+  }
+
+  /**
+   * Semantic search using embedding similarity
+   *
+   * @private
+   * @param {Object[]} studies - Studies to search
+   * @param {Float32Array} queryEmbedding - Normalized query embedding
+   * @returns {Object[]} { study, score } sorted by score DESC
+   */
+  _semanticSearch(studies, queryEmbedding) {
+    return studies
+      .filter(s => s.embedding !== null)
+      .map(s => {
+        const studyEmbedding = Array.isArray(s.embedding)
+          ? new Float32Array(s.embedding)
+          : s.embedding;
+        const score = this._dotProduct(queryEmbedding, studyEmbedding);
+        return { study: s, score };
+      })
+      .sort((a, b) => b.score - a.score);
+  }
+
+  /**
+   * Dot product between two vectors (assumed normalized)
+   *
+   * @private
+   * @param {Float32Array} a
+   * @param {Float32Array} b
+   * @returns {number} Dot product (cosine similarity for normalized vectors)
+   */
+  _dotProduct(a, b) {
+    if (a.length !== b.length) return 0;
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) {
+      sum += a[i] * b[i];
+    }
+    return sum;
+  }
+
+  /**
+   * Merge text and semantic results with weighted scoring
+   *
+   * @private
+   * @param {Object[]} textResults - { study, score } from text search
+   * @param {Object[]} semanticResults - { study, score } from semantic search
+   * @returns {Object[]} Merged { study, score } sorted by combined score DESC
+   */
+  _mergeResults(textResults, semanticResults) {
+    const scoreMap = new Map();
+
+    // Text results get a base score
+    for (const { study, score } of textResults) {
+      scoreMap.set(study.studyId, { study, score: score * 0.3 });
+    }
+
+    // Semantic results get higher weight
+    for (const { study, score } of semanticResults) {
+      const existing = scoreMap.get(study.studyId);
+      if (existing) {
+        existing.score += score * 0.7;
+      } else {
+        scoreMap.set(study.studyId, { study, score: score * 0.7 });
+      }
+    }
+
+    // Sort by combined score descending
+    return Array.from(scoreMap.values())
+      .sort((a, b) => b.score - a.score)
+      .map(({ study, score }) => ({ study, score }));
   }
 
   /**
