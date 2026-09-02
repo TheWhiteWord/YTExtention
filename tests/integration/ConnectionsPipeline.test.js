@@ -27,7 +27,6 @@ const mockConnectionDiscovery = {
   },
   findAuthorConnections: async () => [{ targetVideoId: 'v1', connectionType: 'same-author', confidence: 0.8, strength: 6, rationale: 'Same author' }],
   findComplementaryConnections: async () => [],
-  findUserPatternConnections: async () => [],
   findEmbeddingSimilarityConnections: async (source, candidates) => {
     // Only produce embedding connections when source has an embedding
     if (!source.embedding) return [];
@@ -146,7 +145,7 @@ async function runTests() {
     });
 
     for (const suggestion of result.suggestions) {
-      const existing = await knowledgeConnRepo.findByVideoPair('v1', suggestion.targetVideoId);
+      const existing = await knowledgeConnRepo.findByVideoPair('v1', suggestion.targetVideoId, suggestion.connectionType);
       if (existing) continue;
       await knowledgeConnRepo.create({
         sourceVideoId: 'v1',
@@ -229,7 +228,6 @@ async function runTests() {
     let complementaryCandidates = null;
     let thematicCandidates = null;
     let authorCandidates = null;
-    let patternCandidates = null;
 
     discovery.findSequentialConnections = async (source, cands) => {
       sequentialCandidates = cands;
@@ -247,10 +245,6 @@ async function runTests() {
       authorCandidates = cands;
       return [];
     };
-    discovery.findUserPatternConnections = async (source, cands) => {
-      patternCandidates = cands;
-      return [];
-    };
 
     await discovery.discoverConnections({
       sourceVideoId: 'v1',
@@ -263,12 +257,10 @@ async function runTests() {
     if (complementaryCandidates === null) throw new Error('complementary not called');
     if (thematicCandidates === null) throw new Error('thematic not called');
     if (authorCandidates === null) throw new Error('author not called');
-    if (patternCandidates === null) throw new Error('pattern not called');
 
     // Cheap strategies get ALL candidates (4 items)
     if (thematicCandidates.length !== 4) throw new Error(`thematic should get 4, got ${thematicCandidates.length}`);
     if (authorCandidates.length !== 4) throw new Error(`author should get 4, got ${authorCandidates.length}`);
-    if (patternCandidates.length !== 4) throw new Error(`pattern should get 4, got ${patternCandidates.length}`);
   });
 
   // Test 6: Threshold configurable via constructor

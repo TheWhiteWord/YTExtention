@@ -1111,6 +1111,9 @@ export class YouTubeCollectionsBackground {
           console.log('🗑️ Deleting video:', message.payload.videoId);
           const videoRepo = new VideoEntryRepository();
           await videoRepo.delete(message.payload.videoId);
+          // Cascade: remove all connections where this video is source or target
+          const knowledgeConnRepo = new KnowledgeConnectionRepository();
+          await knowledgeConnRepo.deleteConnectionsForVideo(message.payload.videoId);
           sendResponse({ success: true });
           break;
 
@@ -1154,7 +1157,7 @@ export class YouTubeCollectionsBackground {
 
         case 'get-stats':
           console.log('🔄 Getting extension statistics...');
-          const statsData = await this.getStats();
+          const statsData = await this.getStatistics();
           sendResponse({ success: true, data: statsData });
           break;
 
@@ -2045,7 +2048,7 @@ export class YouTubeCollectionsBackground {
     try {
       const videos = await this.videoRepo.getAll();
       const collections = await this.collectionRepo.getAll();
-      const insights = []; // Insights not yet in repository pattern
+      const insights = videos.filter(v => v.aiInsights?.summary && v.aiInsights.summary.trim().length > 0);
 
       // Get real connection count from store
       const connectionStats = await this.knowledgeConnectionRepo.getStats();
@@ -2062,6 +2065,7 @@ export class YouTubeCollectionsBackground {
       return { videos: 0, collections: 0, insights: 0, connections: 0 };
     }
   }
+
 
   async getTierStatus() {
     try {
@@ -2153,7 +2157,7 @@ export class YouTubeCollectionsBackground {
     try {
       const videos = await this.videoRepo.getAll();
       const collections = await this.collectionRepo.getAll();
-      const insights = []; // Insights not yet in repository pattern
+      const insights = videos.filter(v => v.aiInsights?.summary && v.aiInsights.summary.trim().length > 0);
       const preferences = await this.getPreferences();
 
       return {

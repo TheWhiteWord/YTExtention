@@ -420,90 +420,76 @@ export class DetailView {
         <div class="detail-section-title">🔗 Knowledge Connections</div>
     `;
 
-    // Fetch connections from store
     const connections = await this.sidePanel.knowledgeConnectionRepo.getConnectionsForVideo(videoId);
     const allConnections = connections.all || [];
 
     if (allConnections.length === 0) {
       html += '<div class="detail-empty">No connections discovered yet.</div>';
     } else {
-      // Group by display category
-      const groups = {
-        'Similar Themes': [],
-        'Same Creator': [],
-        'Follow-ups': [],
-        'Prerequisites': [],
-        'Complementary': [],
-        'Related Interest': []
-      };
-
+      // Group by target video (the "other" end of the connection)
+      const byTarget = new Map();
+      
       for (const conn of allConnections) {
         const targetId = conn.sourceVideoId === videoId ? conn.targetVideoId : conn.sourceVideoId;
         const targetVideo = await this.sidePanel.videoRepo.findById(targetId);
         const title = targetVideo ? targetVideo.title : targetId;
         
-        const item = {
-          ...conn,
-          title,
-          targetId
-        };
-
-        switch (conn.connectionType) {
-          case 'thematic-similarity':
-          case 'thematic-embedding':
-            groups['Similar Themes'].push(item);
-            break;
-          case 'same-author':
-            groups['Same Creator'].push(item);
-            break;
-          case 'follows-from':
-            groups['Follow-ups'].push(item);
-            break;
-          case 'leads-to':
-            groups['Prerequisites'].push(item);
-            break;
-          case 'complementary':
-            groups['Complementary'].push(item);
-            break;
-          case 'user-pattern':
-            groups['Related Interest'].push(item);
-            break;
-          default:
-            groups['Similar Themes'].push(item);
+        if (!byTarget.has(targetId)) {
+          byTarget.set(targetId, {
+            targetId,
+            title,
+            connections: [],
+            maxConfidence: 0
+          });
         }
+        
+        const entry = byTarget.get(targetId);
+        entry.connections.push(conn);
+        const conf = conn.analysis?.confidence || conn.similarityScore || 0;
+        if (conf > entry.maxConfidence) entry.maxConfidence = conf;
       }
 
-      // Render each group
-      for (const [groupName, items] of Object.entries(groups)) {
-        if (items.length === 0) continue;
+      html += '<div class="detail-connections">';
+      
+      for (const entry of byTarget.values()) {
+        const confidence = Math.round(entry.maxConfidence * 100);
+        const badgeClass = confidence >= 80 ? 'confidence-high' : confidence >= 60 ? 'confidence-medium' : 'confidence-low';
+        
+        const typeLabels = {
+          'thematic-similarity': 'Similar Themes',
+          'thematic-embedding': 'Content Match',
+          'same-author': 'Same Creator',
+          'follows-from': 'Sequel',
+          'leads-to': 'Prequel',
+          'complementary': 'Pairs Well'
+        };
+        
+        const chips = entry.connections.map(conn => {
+          const label = typeLabels[conn.connectionType] || conn.connectionType;
+          return `<span class="connection-chip" data-strategy="${escapeHtml(conn.connectionType)}">${escapeHtml(label)}</span>`;
+        }).join('');
+        
+        const evidence = JSON.stringify(
+          entry.connections
+            .filter(c => c.analysis?.reasoning)
+            .map(c => c.analysis.reasoning)
+        );
         
         html += `
-          <div style="margin-bottom: var(--yt-shelf-space-3);">
-            <div class="detail-meta-label" style="margin-bottom: var(--yt-shelf-space-2);">${groupName} (${items.length})</div>
-            <div class="detail-connections">
-        `;
-        
-        for (const item of items.slice(0, 5)) {
-          const confidence = Math.round((item.analysis?.confidence || item.similarityScore || 0) * 100);
-          const badgeClass = confidence >= 80 ? 'confidence-high' : confidence >= 60 ? 'confidence-medium' : 'confidence-low';
-          const evidence = JSON.stringify(item.analysis?.reasoning ? [item.analysis.reasoning] : []);
-          
-          html += `
-            <div class="detail-connection-item" 
-                 data-video-id="${escapeHtml(item.targetId)}"
-                 data-rationale="${escapeHtml(item.analysis?.reasoning || '')}"
-                 data-evidence="${escapeHtml(evidence)}"
-                 data-strategy="${escapeHtml(item.connectionType)}"
-                 data-similarity="${(item.similarityScore || 0).toFixed(2)}"
-                 data-connection-id="${escapeHtml(item.connectionId)}">
-              📹 ${escapeHtml(item.title)}
+          <div class="detail-connection-item"
+               data-video-id="${escapeHtml(entry.targetId)}"
+               data-evidence="${escapeHtml(evidence)}"
+               data-connection-ids="${escapeHtml(entry.connections.map(c => c.connectionId).join(','))}">
+            <div class="detail-connection-item-header">
+              📹 ${escapeHtml(entry.title)}
               <span class="confidence-badge ${badgeClass}">${confidence}%</span>
             </div>
-          `;
-        }
-        
-        html += '</div></div>';
+            <div class="connection-chips">${chips}</div>
+          </div>
+        `;
       }
+      
+      html += '</div>';
     }
 
     html += '</div>';

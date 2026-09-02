@@ -529,7 +529,7 @@ body {
 }
 
 .detail-connection-item {
-  padding: var(--yt-shelf-space-2);
+  padding: var(--yt-shelf-space-3);
   background: var(--yt-shelf-surface-primary);
   border: 1px solid var(--yt-shelf-gray-100);
   border-radius: var(--yt-shelf-radius-sm);
@@ -541,6 +541,32 @@ body {
 .detail-connection-item:hover {
   background: var(--yt-shelf-gray-50);
   border-color: var(--yt-shelf-primary);
+}
+
+.detail-connection-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--yt-shelf-space-2);
+}
+
+.connection-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--yt-shelf-space-1);
+  margin-top: var(--yt-shelf-space-2);
+}
+
+.connection-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--yt-shelf-primary-light);
+  border-radius: var(--yt-shelf-radius-full);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--yt-shelf-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
 .detail-actions {

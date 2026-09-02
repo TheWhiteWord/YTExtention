@@ -547,10 +547,10 @@ export class SettingsTab {
           if (el) el.textContent = value;
         };
 
-        setStat('settingsTotalVideos', stats.totalVideos || 0);
-        setStat('settingsTotalCollections', stats.totalCollections || 0);
-        setStat('settingsAiInsights', stats.totalInsights || 0);
-        setStat('settingsConnections', stats.totalConnections || 0);
+        setStat('settingsTotalVideos', stats.videos || 0);
+        setStat('settingsTotalCollections', stats.collections || 0);
+        setStat('settingsAiInsights', stats.insights || 0);
+        setStat('settingsConnections', stats.connections || 0);
       }
     } catch (error) {
       console.error('Error loading stats:', error);

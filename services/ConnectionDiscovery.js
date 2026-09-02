@@ -74,12 +74,6 @@ class ConnectionDiscovery {
       allConnections.push(...authorConnections);
       if (authorConnections.length > 0) strategiesUsed.push('author');
 
-      if (request.includeUserPatterns !== false) {
-        const patternConnections = await this.findUserPatternConnections(sourceVideo, candidates);
-        allConnections.push(...patternConnections);
-        if (patternConnections.length > 0) strategiesUsed.push('user-patterns');
-      }
-
       // Filter and rank connections (original algorithm)
       const filteredConnections = this.filterConnections(
         allConnections, 
@@ -252,6 +246,10 @@ class ConnectionDiscovery {
 
   /**
    * Find sequential relationships (prerequisites, follow-ups)
+   * LIMITATION: Currently title-keyword based only. Detects explicit numbering
+   * (Part 1→2) and keywords (intro/advanced). Does NOT understand semantic
+   * progression — e.g., "Taoism Explained" → "Stoicism vs Taoism" won't trigger.
+   * Future improvement: use tag/embedding progression analysis or LLM.
    */
   async findSequentialConnections(sourceVideo, candidates) {
     const connections = [];
@@ -302,26 +300,23 @@ class ConnectionDiscovery {
 
     for (const video of sameAuthorVideos) {
       try {
-        // Analyze topical relationship within same channel
         const topicalSimilarity = await this.analyzeTopicalSimilarity(sourceVideo, video);
         
-        if (topicalSimilarity > 0.5) {
-          connections.push({
-            targetVideoId: video.videoEntryId,
-            connectionType: 'same-author',
-            strength: Math.min(10, Math.round(topicalSimilarity * 12)), // Boost same-author connections
-            confidence: 0.8, // High confidence for same author
-            rationale: `Same creator (${video.channelTitle}) with related content`,
-            evidence: [`Same channel: ${video.channelTitle}`, `Topical similarity: ${Math.round(topicalSimilarity * 100)}%`],
-            recommendedAction: 'view-next',
-            metadata: {
-              discoveryStrategy: 'same-author',
-              discoveredAt: new Date().toISOString(),
-              algorithmVersion: this.algorithmVersion,
-              topicalSimilarity: topicalSimilarity
-            }
-          });
-        }
+        connections.push({
+          targetVideoId: video.videoEntryId,
+          connectionType: 'same-author',
+          strength: Math.min(10, Math.round((0.5 + topicalSimilarity * 0.5) * 10)),
+          confidence: 0.7 + (topicalSimilarity > 0.5 ? 0.2 : 0),
+          rationale: `Same creator: ${video.channelTitle}`,
+          evidence: [`Same channel: ${video.channelTitle}`, `Topical overlap: ${Math.round(topicalSimilarity * 100)}%`],
+          recommendedAction: 'view-next',
+          metadata: {
+            discoveryStrategy: 'same-author',
+            discoveredAt: new Date().toISOString(),
+            algorithmVersion: this.algorithmVersion,
+            topicalSimilarity: topicalSimilarity
+          }
+        });
       } catch (error) {
         console.error(`Error analyzing author connection with ${video.videoEntryId}:`, error);
       }
@@ -332,6 +327,10 @@ class ConnectionDiscovery {
 
   /**
    * Find complementary content (fills knowledge gaps)
+   * LIMITATION: Currently title-keyword based only. Detects format differences
+   * (theory vs practical) and skill levels (beginner vs advanced) from titles.
+   * Two videos covering different aspects of the same topic won't be flagged
+   * unless their titles contain the right keywords.
    */
   async findComplementaryConnections(sourceVideo, candidates) {
     const connections = [];
@@ -363,46 +362,6 @@ class ConnectionDiscovery {
       } catch (error) {
         console.error(`Error analyzing complementary connection with ${candidate.videoEntryId}:`, error);
       }
-    }
-
-    return connections;
-  }
-
-  /**
-   * Find user pattern connections (based on viewing behavior)
-   */
-  async findUserPatternConnections(sourceVideo, candidates) {
-    // This would integrate with user preference learning
-    // For now, return basic pattern matching
-    const connections = [];
-
-    try {
-      // Simple pattern: videos saved close in time
-      const recentlySaved = candidates.filter(video => {
-        const timeDiff = Math.abs(
-          new Date(video.createdAt).getTime() - new Date(sourceVideo.createdAt).getTime()
-        );
-        return timeDiff < 7 * 24 * 60 * 60 * 1000; // Within a week
-      });
-
-      for (const video of recentlySaved) {
-        connections.push({
-          targetVideoId: video.videoEntryId,
-          connectionType: 'user-pattern',
-          strength: 6,
-          confidence: 0.7,
-          rationale: 'Saved around the same time, indicating related interest',
-          evidence: [`Saved within a week of each other`],
-          recommendedAction: 'group',
-          metadata: {
-            discoveryStrategy: 'temporal-patterns',
-            discoveredAt: new Date().toISOString(),
-            algorithmVersion: this.algorithmVersion
-          }
-        });
-      }
-    } catch (error) {
-      console.error('Error finding user pattern connections:', error);
     }
 
     return connections;
@@ -466,8 +425,7 @@ class ConnectionDiscovery {
         'follows-from': 9,
         'leads-to': 8,
         'same-author': 7,
-        'complementary': 6,
-        'user-pattern': 5
+        'complementary': 6
       };
       
       return (typeScores[b.connectionType] || 0) - (typeScores[a.connectionType] || 0);

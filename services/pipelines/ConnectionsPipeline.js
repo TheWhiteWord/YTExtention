@@ -42,12 +42,11 @@ export default class ConnectionsPipeline {
       this._updateStage(stages, 'discovery', 'in-progress', 0, 'Running analysis...', onProgress, pipelineId, startTime);
       
       // Run strategies in parallel
-      const [thematic, sequential, author, complementary, patterns, embedding] = await Promise.all([
+      const [thematic, sequential, author, complementary, embedding] = await Promise.all([
         this.connectionDiscovery.findThematicConnections(sourceVideo, candidates),
         this.connectionDiscovery.findSequentialConnections(sourceVideo, candidates),
         this.connectionDiscovery.findAuthorConnections(sourceVideo, candidates),
         this.connectionDiscovery.findComplementaryConnections(sourceVideo, candidates),
-        this.connectionDiscovery.findUserPatternConnections(sourceVideo, candidates),
         this.connectionDiscovery.findEmbeddingSimilarityConnections(sourceVideo, candidates)
       ]);
 
@@ -56,7 +55,6 @@ export default class ConnectionsPipeline {
         ...sequential,
         ...author,
         ...complementary,
-        ...patterns,
         ...embedding
       ];
       
@@ -158,7 +156,6 @@ export default class ConnectionsPipeline {
           break;
         case 'thematic-similarity':
         case 'thematic-embedding':
-        case 'user-pattern':
           map.similar.push(conn);
           break;
         case 'same-author':

@@ -52,18 +52,18 @@ class KnowledgeConnectionRepository extends BaseRepository {
         throw new Error('Source and target video IDs cannot be the same (no self-references)');
       }
       
-      if (!input.connectionType || !['thematic-similarity', 'thematic-embedding', 'follows-from', 'leads-to', 'same-author', 'complementary', 'user-pattern'].includes(input.connectionType)) {
-        throw new Error('Valid connection type is required (thematic-similarity, thematic-embedding, follows-from, leads-to, same-author, complementary, user-pattern)');
+      if (!input.connectionType || !['thematic-similarity', 'thematic-embedding', 'follows-from', 'leads-to', 'same-author', 'complementary'].includes(input.connectionType)) {
+        throw new Error('Valid connection type is required (thematic-similarity, thematic-embedding, follows-from, leads-to, same-author, complementary)');
       }
       
       if (typeof input.similarityScore !== 'number' || input.similarityScore < 0 || input.similarityScore > 1) {
         throw new Error('Similarity score must be a number between 0 and 1');
       }
 
-      // Check for existing connection
-      const existing = await this.findByVideoPair(input.sourceVideoId, input.targetVideoId);
+      // Check for existing connection (same pair + same type)
+      const existing = await this.findByVideoPair(input.sourceVideoId, input.targetVideoId, input.connectionType);
       if (existing) {
-        throw new Error(`Connection already exists between ${input.sourceVideoId} and ${input.targetVideoId}`);
+        throw new Error(`Connection already exists between ${input.sourceVideoId} and ${input.targetVideoId} (type: ${input.connectionType})`);
       }
 
       const now = new Date().toISOString();
@@ -182,16 +182,18 @@ class KnowledgeConnectionRepository extends BaseRepository {
 
   /**
    * Find connection between two specific videos
+   * @param {string} [connectionType] - Optional: match only this connection type
    */
-  async findByVideoPair(sourceVideoId, targetVideoId) {
+  async findByVideoPair(sourceVideoId, targetVideoId, connectionType = null) {
     const db = await this.getDatabase();
     const allConnections = await db.getAll('knowledgeConnections');
     
-    return allConnections.find(conn => 
-      (conn.sourceVideoId === sourceVideoId && conn.targetVideoId === targetVideoId) ||
-      (conn.sourceVideoId === targetVideoId && conn.targetVideoId === sourceVideoId && 
-       conn.relationship?.direction === 'bidirectional')
-    );
+    return allConnections.find(conn => {
+      if (connectionType && conn.connectionType !== connectionType) return false;
+      return (conn.sourceVideoId === sourceVideoId && conn.targetVideoId === targetVideoId) ||
+        (conn.sourceVideoId === targetVideoId && conn.targetVideoId === sourceVideoId && 
+         conn.relationship?.direction === 'bidirectional');
+    });
   }
 
   /**
