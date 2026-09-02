@@ -1251,7 +1251,22 @@ export class YouTubeCollectionsBackground {
             throw new Error('PipelineOrchestrator not initialized');
           }
           
-          const studyResult = await this.pipelineOrchestrator.saveStudy(message.payload);
+          // Convert videoEntryId UUIDs → YouTube IDs for study independence (D7)
+          const payload = { ...message.payload };
+          if (payload.sourceVideoIds && payload.sourceVideoIds.length > 0) {
+            const youtubeIds = [];
+            for (const entryId of payload.sourceVideoIds) {
+              const video = await this.pipelineOrchestrator.videoEntryRepo.findById(entryId);
+              if (video?.youtubeId) {
+                youtubeIds.push(video.youtubeId);
+              } else {
+                console.warn(`[save-study] videoEntryId ${entryId} not found or missing youtubeId — skipping`);
+              }
+            }
+            payload.sourceVideoIds = youtubeIds;
+          }
+          
+          const studyResult = await this.pipelineOrchestrator.saveStudy(payload);
           sendResponse(studyResult);
           break;
 

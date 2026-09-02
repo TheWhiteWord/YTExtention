@@ -296,8 +296,9 @@ export class AgentTab {
         payload: {
           title: result.title,
           content: result.content,
+          category: result.category || null,
           type: 'agent_result',
-          metadata: result.metadata,
+          metadata: result.metadata || null,
           sourceVideoIds: result.sources || [],
           tags: result.tags || []
         }

@@ -207,7 +207,7 @@ export default class ConnectionsPipeline {
       result: {
         title: `Connection Map for "${sourceVideo.title}"`,
         content: 'No other videos in library to connect with.',
-        sources: [sourceVideo.id],
+        sources: [videoId],
         metadata: {
           pipelineType: 'connections',
           executionTime: Date.now() - startTime,

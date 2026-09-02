@@ -855,12 +855,12 @@ Shall I save this note?`;
       return { type: 'error', message: 'No conversation history to save.' };
     }
 
-    // If no title provided, pass null to let _draftConversationAsStudy handle it
+    // If no title provided, pass null to let _createStudyFromConversation handle it
     // if (!title) {
     //    title = await this._generateTitleFromHistory(messages);
     // }
     
-    return await this._draftConversationAsStudy(messages, title, context);
+    return await this._createStudyFromConversation(messages, title, context);
   }
 
   /**
@@ -897,20 +897,23 @@ Title:`;
   }
 
   /**
-   * Draft conversation as study (LLM generation)
+   * Create study from conversation (LLM generation)
    * @param {Array} messages 
    * @param {string} title 
    * @param {Object} context
-   * @returns {Promise<Object>} StudyResult with draft
+   * @returns {Promise<Object>} StudyResult
    */
-  async _draftConversationAsStudy(messages, title, context) {
+  async _createStudyFromConversation(messages, title, context) {
     try {
-      // Extract source video IDs from context items
+      // Extract source video IDs from context items — convert videoEntryId → youtubeId
       const sourceVideoIds = [];
       if (context && context.items) {
         for (const item of context.items) {
           if (item.type === 'video') {
-            sourceVideoIds.push(item.id);
+            const video = await this.videoEntryRepo.findById(item.id);
+            if (video && video.youtubeId) {
+              sourceVideoIds.push(video.youtubeId);
+            }
           }
         }
       }
@@ -1002,9 +1005,7 @@ TAGS: tag1, tag2, tag3`;
 
       return {
         type: 'conversation',
-        message: `I've created the study "**${title}**".
-        
-You can view it or discard it below.`,
+        message: `I've created the study "**${title}**".\n        \nYou can view it or discard it below.`,
         cards: [{
           type: 'study',
           id: studyId,
@@ -1012,12 +1013,7 @@ You can view it or discard it below.`,
           summary: 'Saved conversation study',
           icon: '📄',
           chunkType: 'study'
-        }],
-        draft: {
-          type: 'study',
-          studyId: studyId,
-          status: 'saved' // Indicates it's already saved
-        }
+        }]
       };
       
     } catch (error) {
@@ -1100,12 +1096,12 @@ You can view it or discard it below.`,
 
   /**
    * Save a study (generic)
-   * @param {Object} studyData - { title, content, type, metadata, sourceVideoIds }
+   * @param {Object} studyData - { title, content, type, metadata, sourceVideoIds, category }
    * @returns {Promise<Object>} StudyResult
    */
   async saveStudy(studyData) {
     try {
-      const { title, content, type, metadata, sourceVideoIds, tags } = studyData;
+      const { title, content, category, type, metadata, sourceVideoIds, tags } = studyData;
       
       if (!title || !content) {
         throw new Error('Title and content are required for a study.');
@@ -1115,8 +1111,9 @@ You can view it or discard it below.`,
         title,
         content,
         sourceVideoIds: sourceVideoIds || [],
+        category: category || null,
         tags: tags || [type || 'manual'],
-        metadata: metadata || {}
+        metadata: metadata || null
       });
       
       return {

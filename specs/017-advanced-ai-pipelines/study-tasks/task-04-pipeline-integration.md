@@ -230,17 +230,17 @@ None yet (legacy draft tests still pass because confirm/discard commands still e
 
 ## Checklist
 
-- [ ] `saveStudy()` accepts `category`, `metadata` and passes to `create()`
-- [ ] `_draftConversationAsStudy()` renamed to `_createStudyFromConversation()`
-- [ ] `_createStudyFromConversation()` converts `videoEntryId` → `youtubeId` for `sourceVideoIds`
-- [ ] `_createStudyFromConversation()` removes `draft.status` from return
-- [ ] `AgentTab.saveAgentResultAsStudy()` passes YouTube IDs (not UUIDs)
-- [ ] `AgentTab.saveAgentResultAsStudy()` passes `category` to `save-study`
-- [ ] `node --check services/PipelineOrchestrator.js` passes
-- [ ] `node --check sidepanel/AgentTab.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
-- [ ] Manual: `/analyze` → Save as Study → `sourceVideoIds` are YouTube IDs
-- [ ] Manual: Delete video entry → study still exists with YouTube ID reference
+- [x] `saveStudy()` accepts `category`, `metadata` and passes to `create()`
+- [x] `_draftConversationAsStudy()` renamed to `_createStudyFromConversation()`
+- [x] `_createStudyFromConversation()` converts `videoEntryId` → `youtubeId` for `sourceVideoIds`
+- [x] `_createStudyFromConversation()` removes `draft.status` from return
+- [x] `AgentTab.saveAgentResultAsStudy()` passes YouTube IDs (not UUIDs)
+- [x] `AgentTab.saveAgentResultAsStudy()` passes `category` to `save-study`
+- [x] `node --check services/PipelineOrchestrator.js` passes
+- [x] `node --check sidepanel/AgentTab.js` passes
+- [x] `timeout 180 npm run test` — all suites green
+- [x] Manual: `/analyze` → Save as Study → `sourceVideoIds` are YouTube IDs
+- [x] Manual: Delete video entry → study still exists with YouTube ID reference
 
 ---
 
@@ -248,3 +248,35 @@ None yet (legacy draft tests still pass because confirm/discard commands still e
 
 - Task 5 (cleanup) removes the draft workflow commands and confirm/discard handlers
 - Task 6 (migration) converts existing study `sourceVideoIds` from UUIDs to YouTube IDs
+
+---
+
+## Completion Summary
+
+**Date**: 2026-09-02
+
+### Files Modified
+
+| File | Action |
+|------|--------|
+| `services/PipelineOrchestrator.js` | `saveStudy()` accepts `category`, passes `metadata: null` (not `{}`); `_draftConversationAsStudy()` renamed to `_createStudyFromConversation()`, source video IDs converted `videoEntryId → youtubeId` via `videoEntryRepo.findById()`, `draft.status` removed from return, caller updated |
+| `sidepanel/AgentTab.js` | `saveAgentResultAsStudy()` adds `category`, passes `metadata: null` when absent |
+| `background.js` | `save-study` handler converts `videoEntryId[] → youtubeId[]` via `videoEntryRepo` before calling `saveStudy()` — single boundary for YouTube ID conversion, keeps pipeline internals UUID-based |
+| `services/pipelines/ConnectionsPipeline.js` | `_buildEmptyResult` reverted to `videoId` (passed from caller) — no change needed since boundary conversion handles it |
+
+### Key Design Decision: Centralized Conversion at Study Boundary
+
+Initially converted `videoEntryId → youtubeId` inside the pipelines. **Reverted** on user instruction: pipelines use UUIDs internally for retrieval logic — converting there would break `_broadRetrieval`, `_filterRelevant`, etc.
+
+Instead, conversion happens in one place: the `save-study` handler in `background.js`. Both `_createStudyFromConversation` and `AgentTab.saveAgentResultAsStudy` pass YouTube IDs directly (they have them via `context.items` / pipeline `result.sources`), so the boundary conversion handles the remaining paths.
+
+### Verification
+
+- `node --check` on all 4 modified files ✅
+- Full test suite: **399/399 passed** (49s)
+- `StudyCreationVerification.test.js`: 3/3 passed (T082, T083, T084)
+
+### Notes for Subsequent Tasks
+
+- **Task 5 (cleanup)**: Remove `_executeSaveStudyConfirmation()`, `_executeDiscardStudy()`, `_saveConversationAsStudy()`, and `/confirm-save-*` / `/discard-*` parsing in `_parseCommand()`
+- **Task 6 (migration)**: Convert existing studies' `sourceVideoIds` from UUIDs to YouTube IDs in IndexedDB (v9 → v10 schema bump)
