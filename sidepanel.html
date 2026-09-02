@@ -705,15 +705,27 @@
           <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">🔗 Connection Discovery</h3>
           
           <div class="yt-shelf-mb-3">
-            <label class="yt-shelf-label">Connection Sensitivity</label>
+            <label class="yt-shelf-label" for="aiDiscoveryToggle">AI Discovery</label>
             <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mb-2">
-              How aggressively to find connections between videos
+              Automatically discover connections when saving videos
             </div>
-            <select class="yt-shelf-select" id="connectionSensitivity">
-              <option value="conservative">Conservative - High confidence only</option>
-              <option value="balanced" selected>Balanced - Good connections</option>
-              <option value="aggressive">Aggressive - Find more connections</option>
-            </select>
+            <label class="yt-shelf-toggle">
+              <input type="checkbox" id="aiDiscoveryToggle" checked>
+              <span class="yt-shelf-toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <button class="yt-shelf-btn yt-shelf-btn--secondary" id="refreshConnectionsBtn" style="width: 100%;">
+              ↻ Refresh All Connections
+            </button>
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
+              Re-run discovery for all videos (useful after model swap or bug fixes)
+            </div>
+          </div>
+
+          <div class="yt-shelf-text-xs yt-shelf-text-gray-600" id="connectionsStatus">
+            Loading...
           </div>
         </div>
 

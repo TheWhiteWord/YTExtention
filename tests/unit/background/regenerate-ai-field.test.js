@@ -407,6 +407,28 @@ class RegenerateAIFieldTestSuite {
     globalThis.chrome = prevChrome;
   }
 
+  // Staleness: regenerating summary must trigger connection invalidation
+  async testSummaryRegenTriggersConnectionInvalidation() {
+    let discoveryCalled = false;
+    const bg = this.makeInstance({
+      _runConnectionsDiscovery: async () => { discoveryCalled = true; }
+    });
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
+    assert.strictEqual(res.success, true);
+    assert.ok(discoveryCalled, 'regenerating summary must trigger _runConnectionsDiscovery');
+  }
+
+  // Staleness: regenerating tags must trigger connection invalidation
+  async testTagsRegenTriggersConnectionInvalidation() {
+    let discoveryCalled = false;
+    const bg = this.makeInstance({
+      _runConnectionsDiscovery: async () => { discoveryCalled = true; }
+    });
+    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'tags' });
+    assert.strictEqual(res.success, true);
+    assert.ok(discoveryCalled, 'regenerating tags must trigger _runConnectionsDiscovery');
+  }
+
   async runAllTests() {
     console.log('🔬 Testing: regenerateAIField handler (background.js)');
     await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () => this.testSummaryRegenCallsUpdate());
@@ -429,6 +451,8 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('feedback reaches summary refinement', () => this.testFeedbackReachesSummaryRefinement());
     await this.runTest('no feedback uses standard prompts (no regen path)', () => this.testNoFeedbackUsesStandardPrompts());
     await this.runTest('initial AI guidance reaches summary only (not category/tags)', () => this.testInitialGuidanceReachesSummaryOnly());
+    await this.runTest('staleness: summary regen triggers connection invalidation', () => this.testSummaryRegenTriggersConnectionInvalidation());
+    await this.runTest('staleness: tags regen triggers connection invalidation', () => this.testTagsRegenTriggersConnectionInvalidation());
     return this.getSummary();
   }
 

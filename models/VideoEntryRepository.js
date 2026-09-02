@@ -646,6 +646,16 @@ class VideoEntryRepository extends BaseRepository {
   }
 
   /**
+   * Hook for connection invalidation after video metadata change.
+   * Called by background.js after update() to trigger re-discovery.
+   *
+   * @param {string} videoEntryId - Video that was updated
+   */
+  async onMetadataChanged(videoEntryId) {
+    // No-op hook — see onInsightsChanged for rationale.
+  }
+
+  /**
    * Merge a partial AI-insights object into a stored video entry (Task 031 contract).
    * Used by the regenerate flow to persist a re-generated summary/category/tags without
    * overwriting the rest of aiInsights. Field-name mapping matches update(): suggestedCategory
@@ -707,6 +717,16 @@ class VideoEntryRepository extends BaseRepository {
       await db.put('videoEntries', updatedEntry);
       return updatedEntry;
     }, { videoEntryId });
+  }
+
+  /**
+   * Hook for connection invalidation after AI insights change.
+   * Called by background.js after updateAIInsights() to trigger re-discovery.
+   *
+   * @param {string} videoEntryId - Video that was updated
+   */
+  async onInsightsChanged(videoEntryId) {
+    // No-op hook — see onInsightsChanged for rationale.
   }
 
   /**

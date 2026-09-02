@@ -503,17 +503,17 @@ if (aiDiscoveryEnabled && transformed.findConnections) {
 
 After all changes:
 
-- [ ] `getStatistics()` uses real connection count from `KnowledgeConnectionRepository`
-- [ ] `regenerateAIField()` invalidates connections when summary/tags change
-- [ ] `update()` invalidates connections when tags change
-- [ ] `aiDiscovery` preference added (default: true)
-- [ ] `refresh-connections` message handler added
-- [ ] `get-connections-status` message handler added
-- [ ] Settings UI: AI Discovery toggle replaces legacy sensitivity select
-- [ ] Settings UI: Refresh button with progress feedback
-- [ ] Settings UI: Live connection count status
-- [ ] `saveVideo()` respects `aiDiscovery` global setting
-- [ ] All tests pass: `timeout 180 npm run test`
+- [x] `getStatistics()` uses real connection count from `KnowledgeConnectionRepository`
+- [x] `regenerateAIField()` invalidates connections when summary/tags change
+- [x] `update()` invalidates connections when tags change
+- [x] `aiDiscovery` preference added (default: true)
+- [x] `refresh-connections` message handler added
+- [x] `get-connections-status` message handler added
+- [x] Settings UI: AI Discovery toggle replaces legacy sensitivity select
+- [x] Settings UI: Refresh button with progress feedback
+- [x] Settings UI: Live connection count status
+- [x] `saveVideo()` respects `aiDiscovery` global setting
+- [x] All tests pass: `timeout 180 npm run test`
 
 ---
 
@@ -551,3 +551,27 @@ The preference default is `true` (discovery ON). This means:
 - Users can disable in Settings → Connections
 
 This matches the "AI Discovery" framing — it's a feature that should be ON unless the user opts out.
+
+---
+
+## Final Brief
+
+Phase 4 implementation complete. All 11 steps implemented and verified:
+
+**Staleness hooks:**
+- `getStatistics()` now reads real connection count from `KnowledgeConnectionRepository.getStats()` (was `tags.length * 2` estimate)
+- `regenerateAIField()` fires `_runConnectionsDiscovery()` when `summary` or `tags` field changes
+- `update-video` handler fires `_runConnectionsDiscovery()` when `aiInsights.generatedTags` or `userInputs.tags` change
+- `onInsightsChanged()` and `onMetadataChanged()` no-op hooks added to `VideoEntryRepository` for testability
+
+**Settings:**
+- `aiDiscovery` preference added (default `true`) — gates save-time discovery alongside per-save `findConnections`
+- `refresh-connections` message handler + `_refreshAllConnections()` method for full-library re-discovery
+- `get-connections-status` message handler for live count display
+- Settings UI replaced: legacy `connectionSensitivity` select → AI Discovery toggle + Refresh button + live status count
+- `SettingsTab.js` wired: toggle saves preference, refresh shows progress, status loads on `loadSettings()`
+
+**Tests:**
+- 2 new staleness tests in `regenerate-ai-field.test.js` (summary + tags regen trigger invalidation)
+- 3 new tests in `ConnectionsPipeline.test.js` (hooks exist, getStats returns real total)
+- All 399 tests pass (`timeout 180 npm run test`)

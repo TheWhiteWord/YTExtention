@@ -358,6 +358,13 @@ export class YouTubeCollectionsBackground {
 
     console.log(`✅ ${field} regenerated successfully:`, value);
 
+    // Invalidate connections if summary or tags changed (staleness)
+    if (['summary', 'tags'].includes(field)) {
+      console.log(`🔗 ${field} changed, invalidating connections for ${videoEntryId}`);
+      // Fire-and-forget: don't block the regenerate response
+      this._runConnectionsDiscovery(videoEntryId);
+    }
+
     return {
       success: true,
       data: {
@@ -650,6 +657,12 @@ export class YouTubeCollectionsBackground {
             });
 
             console.log(`✅ Video updated successfully:`, updatedVideo.title);
+
+            // Invalidate connections if tags changed (staleness)
+            if (updates.aiInsights?.generatedTags || updates.userInputs?.tags) {
+              console.log(`🔗 Tags changed, invalidating connections for ${videoEntryId}`);
+              this._runConnectionsDiscovery(videoEntryId);
+            }
 
             sendResponse({ 
               success: true, 
@@ -1150,6 +1163,25 @@ export class YouTubeCollectionsBackground {
           sendResponse({ success: true, data: statsData });
           break;
 
+        case 'refresh-connections': {
+          console.log('🔄 Refreshing all connections...');
+          const result = await this._refreshAllConnections();
+          sendResponse({ success: true, ...result });
+          break;
+        }
+
+        case 'get-connections-status': {
+          const stats = await this.knowledgeConnectionRepo.getStats();
+          const preferences = await this.getPreferences();
+          sendResponse({
+            success: true,
+            totalConnections: stats.total,
+            connectedVideos: stats.connectedVideos,
+            aiDiscovery: preferences.aiDiscovery !== false  // default true
+          });
+          break;
+        }
+
         case 'export-data':
           console.log('🔄 Exporting data...');
           const allData = await this.exportAllData();
@@ -1434,8 +1466,11 @@ export class YouTubeCollectionsBackground {
       const entry = await this.videoRepo.create(entryInput);
       saveLogger.debug('📊', 'Saved entry', entry);
 
-      // 7. Connection discovery (if requested)
-      if (transformed.findConnections) {
+      // 7. Connection discovery (if enabled and requested)
+      const preferences = await this.getPreferences();
+      const aiDiscoveryEnabled = preferences.aiDiscovery !== false;  // default true
+
+      if (aiDiscoveryEnabled && transformed.findConnections) {
         saveLogger.info('🔗', 'Running connection discovery...');
         // Fire-and-forget: don't block save response
         this._runConnectionsDiscovery(entry.videoEntryId);
@@ -1515,6 +1550,31 @@ export class YouTubeCollectionsBackground {
       console.error('❌ Connection discovery failed:', error);
       // Non-fatal: entry is already saved, discovery can be retried later
     }
+  }
+
+  /**
+   * Refresh connections for all videos in the library.
+   * Re-runs discovery for each video (useful after model swap or bug fixes).
+   * @returns {Promise<{videosProcessed: number, totalConnections: number}>}
+   */
+  async _refreshAllConnections() {
+    const videos = await this.videoRepo.getAll();
+    let totalConnections = 0;
+    
+    for (const video of videos) {
+      try {
+        await this._runConnectionsDiscovery(video.videoEntryId);
+      } catch (error) {
+        console.warn(`⚠️ Failed to discover connections for ${video.videoEntryId}:`, error.message);
+      }
+    }
+    
+    // Get final count
+    const stats = await this.knowledgeConnectionRepo.getStats();
+    return {
+      videosProcessed: videos.length,
+      totalConnections: stats.total
+    };
   }
 
 
@@ -2038,11 +2098,9 @@ export class YouTubeCollectionsBackground {
       const collections = await this.collectionRepo.getAll();
       const insights = []; // Insights not yet in repository pattern
 
-      // Calculate connections (simplified)
-      let totalConnections = 0;
-      videos.forEach(video => {
-        totalConnections += (video.tags || []).length * 2; // Rough estimate
-      });
+      // Get real connection count from store
+      const connectionStats = await this.knowledgeConnectionRepo.getStats();
+      const totalConnections = connectionStats.total || 0;
 
       return {
         videos: videos.length,
@@ -2113,6 +2171,7 @@ export class YouTubeCollectionsBackground {
           insightDepth: 'standard',
           defaultCollection: 'watch-later',
           connectionSensitivity: 'balanced',
+          aiDiscovery: true,
           createdAt: new Date().toISOString()
         };
         await db.put('preferences', preferences);

@@ -323,6 +323,49 @@ async function runTests() {
     if (sameResult[0].metadata.sameCategory !== true) throw new Error('sameCategory flag not set');
   });
 
+  // Test 8: Staleness — onMetadataChanged hook exists (no-op in repo layer)
+  await test('Staleness: onMetadataChanged hook exists', async () => {
+    const { VideoEntryRepository } = await import('../../models/VideoEntryRepository.js');
+    const repo = new VideoEntryRepository();
+    assert.strictEqual(typeof repo.onMetadataChanged, 'function', 'onMetadataChanged must be a method');
+    // Should be a no-op (resolves without error)
+    await repo.onMetadataChanged('v1');
+  });
+
+  // Test 9: Staleness — onInsightsChanged hook exists (no-op in repo layer)
+  await test('Staleness: onInsightsChanged hook exists', async () => {
+    const { VideoEntryRepository } = await import('../../models/VideoEntryRepository.js');
+    const repo = new VideoEntryRepository();
+    assert.strictEqual(typeof repo.onInsightsChanged, 'function', 'onInsightsChanged must be a method');
+    // Should be a no-op (resolves without error)
+    await repo.onInsightsChanged('v1');
+  });
+
+  // Test 10: Settings — getStats returns real total from store
+  await test('Settings: getStats returns real total', async () => {
+    const { KnowledgeConnectionRepository } = await import('../../models/KnowledgeConnectionRepository.js');
+    const mockIDB = (await import('../mocks/idb-mock.js')).default;
+    mockIDB.cleanup();
+
+    const repo = new KnowledgeConnectionRepository();
+    await repo.initialize();
+
+    // Create a connection
+    await repo.create({
+      sourceVideoId: 'v1',
+      targetVideoId: 'v2',
+      connectionType: 'thematic-similarity',
+      similarityScore: 0.8,
+      matchingStrategy: 'content',
+      relationship: { strength: 7, direction: 'bidirectional', topicOverlap: [] },
+      analysis: { confidence: 0.8, reasoning: 'test' }
+    });
+
+    const stats = await repo.getStats();
+    if (stats.total !== 1) throw new Error(`Expected total=1, got ${stats.total}`);
+    if (stats.connectedVideos !== 2) throw new Error(`Expected connectedVideos=2, got ${stats.connectedVideos}`);
+  });
+
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
 }
 

@@ -43,6 +43,16 @@ export class SettingsTab {
     if (clearCacheBtn) {
       clearCacheBtn.addEventListener('click', () => this.handleClearCache());
     }
+
+    const aiDiscoveryToggle = document.getElementById('aiDiscoveryToggle');
+    if (aiDiscoveryToggle) {
+      aiDiscoveryToggle.addEventListener('change', () => this.savePreferences());
+    }
+
+    const refreshBtn = document.getElementById('refreshConnectionsBtn');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', () => this.handleRefreshConnections());
+    }
   }
 
   // ─── AI Connection UI (spec 010 P4) ───────────────────────────────
@@ -406,6 +416,7 @@ export class SettingsTab {
 
       // Load stats
       await this.loadStats();
+      await this.loadConnectionsStatus();
 
     } catch (error) {
       console.error('Error loading settings:', error);
@@ -429,6 +440,12 @@ export class SettingsTab {
         element.value = preferences[id];
       }
     });
+
+    // AI Discovery toggle
+    const aiDiscoveryToggle = document.getElementById('aiDiscoveryToggle');
+    if (aiDiscoveryToggle) {
+      aiDiscoveryToggle.checked = preferences.aiDiscovery !== false;  // default true
+    }
   }
 
   async savePreferences() {
@@ -437,7 +454,8 @@ export class SettingsTab {
         defaultDirection: document.getElementById('defaultDirection')?.value,
         insightDepth: document.getElementById('insightDepth')?.value,
         defaultCollection: document.getElementById('defaultCollection')?.value,
-        connectionSensitivity: document.getElementById('connectionSensitivity')?.value
+        connectionSensitivity: document.getElementById('connectionSensitivity')?.value,
+        aiDiscovery: document.getElementById('aiDiscoveryToggle')?.checked ?? true
       };
 
       const response = await this.sidePanel.sendMessage({
@@ -455,6 +473,62 @@ export class SettingsTab {
     } catch (error) {
       console.error('Error saving settings:', error);
       this.sidePanel.showError('Failed to save settings');
+    }
+  }
+
+  async handleRefreshConnections() {
+    const btn = document.getElementById('refreshConnectionsBtn');
+    const status = document.getElementById('connectionsStatus');
+    
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Refreshing...';
+    }
+    if (status) status.textContent = 'Processing...';
+
+    try {
+      const response = await this.sidePanel.sendMessage({
+        kind: 'refresh-connections',
+        source: 'sidepanel'
+      });
+
+      if (response && response.success) {
+        if (status) {
+          status.textContent = `✅ ${response.totalConnections} connections across ${response.videosProcessed} videos`;
+        }
+        this.sidePanel.showSuccess('Connections refreshed');
+        // Reload stats to update the count
+        await this.loadStats();
+      } else {
+        throw new Error(response?.error || 'Failed to refresh');
+      }
+    } catch (error) {
+      console.error('Refresh connections failed:', error);
+      if (status) status.textContent = `❌ ${error.message}`;
+      this.sidePanel.showError('Failed to refresh connections');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '↻ Refresh All Connections';
+      }
+    }
+  }
+
+  async loadConnectionsStatus() {
+    try {
+      const response = await this.sidePanel.sendMessage({
+        kind: 'get-connections-status',
+        source: 'sidepanel'
+      });
+
+      if (response && response.success) {
+        const status = document.getElementById('connectionsStatus');
+        if (status) {
+          status.textContent = `${response.totalConnections} connections across ${response.connectedVideos} videos`;
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load connections status:', error);
     }
   }
 
