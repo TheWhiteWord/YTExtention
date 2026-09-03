@@ -1084,20 +1084,19 @@ Return ONLY the query string.
 
     if (domainVideos.length === 0) throw new Error('NO_VIDEOS_FOUND');
 
-    // Stage 2: Extract Concepts
+    // Stage 2: Extract Concepts (batched)
     this._updateStage(stages, 'concepts', 'in-progress', 0, 'Extracting concepts...', onProgress, pipelineId, 'gaps', depth, startTime);
-    const allConcepts = [];
-    for (const v of domainVideos) {
-      const concepts = await this._extractConcepts(v);
-      allConcepts.push(concepts);
-    }
+
+    // Batch extract concepts from all videos
+    const allConcepts = await this._extractConceptsBatch(domainVideos, domain);
+
+    // Flatten and deduplicate (string-based for now; Task 2 adds embedding dedup)
     const uniqueConcepts = [...new Set(allConcepts.flat())];
-    
-    // Terminology Scan (Level 3)
-    // Verify if concepts are just mentioned or explained in depth
-    const verifiedConcepts = await this._scanTerminology(domainVideos, uniqueConcepts);
-    
-    this._updateStage(stages, 'concepts', 'completed', 100, `Extracted ${verifiedConcepts.length} concepts`, onProgress, pipelineId, 'gaps', depth, startTime);
+
+    // Embedding-based concept matching (replaces regex scan)
+    const verifiedConcepts = await this._matchConceptsEmbeddings(uniqueConcepts, domainVideos);
+
+    this._updateStage(stages, 'concepts', 'completed', 100, `Extracted ${uniqueConcepts.length} concepts`, onProgress, pipelineId, 'gaps', depth, startTime);
 
     // Stage 3: Analyze Coverage
     this._updateStage(stages, 'coverage', 'in-progress', 0, 'Analyzing coverage...', onProgress, pipelineId, 'gaps', depth, startTime);
@@ -1126,7 +1125,7 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
       content,
       sources: domainVideos.map(v => v.id),
       metadata: {
-        llmCalls: domainVideos.length + 1,
+        llmCalls: 2, // Batch extraction + Coverage analysis
         coverage
       }
     };
@@ -1167,7 +1166,7 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     const prompt = `
     Video: "${video.title}"
     Summary: "${video.aiInsights?.summary?.substring(0, 500) || video.title}"
-    
+
     Extract 3-5 key technical concepts covered in this video.
     Return ONLY a JSON array of strings.
     Example: ["React Hooks", "State Management", "Context API"]
@@ -1182,15 +1181,114 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     }
   }
 
+  async _extractConceptsBatch(videos, domain) {
+    const batchPrompt = `
+Domain: "${domain}"
+
+For each video below, extract 3-5 key technical concepts covered in that video.
+Analyze each video INDEPENDENTLY.
+
+${videos.map((v, i) => `VIDEO ${i + 1}: "${v.title}"
+Summary: ${v.aiInsights?.summary?.substring(0, 500) || v.title}`).join('\n\n')}
+
+Respond ONLY with JSON:
+{
+  "concepts": [
+    { "videoIndex": 0, "concepts": ["concept1", "concept2"] },
+    { "videoIndex": 1, "concepts": ["concept3", "concept4"] }
+  ]
+}
+`;
+
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode });
+
+    try {
+      const parsed = this._parseJSON(response.content);
+      const results = parsed.concepts || [];
+
+      if (results.length !== videos.length) {
+        console.warn(`Batch returned concepts for ${results.length} of ${videos.length} videos — filling gaps individually`);
+        for (let i = 0; i < videos.length; i++) {
+          if (!results.find(r => r.videoIndex === i)) {
+            const fallback = await this._extractConcepts(videos[i]);
+            results.push({ videoIndex: i, concepts: fallback });
+          }
+        }
+      }
+
+      return results.map(r => r.concepts || []);
+    } catch (e) {
+      console.warn('Batch concept extraction failed, falling back to serial calls', e);
+      const allConcepts = [];
+      for (const v of videos) {
+        allConcepts.push(await this._extractConcepts(v));
+      }
+      return allConcepts;
+    }
+  }
+
+  async _matchConceptsEmbeddings(concepts, domainVideos) {
+    const conceptCoverage = [];
+
+    for (const concept of concepts) {
+      const conceptEmbedding = await this.embeddingService.generateEmbedding(concept);
+      if (!conceptEmbedding) {
+        conceptCoverage.push({ concept, coverage: 'absent', maxScore: 0, sections: [] });
+        continue;
+      }
+
+      const normalizedConcept = this.embeddingService.normalize(conceptEmbedding);
+
+      const sectionScores = [];
+      for (const video of domainVideos) {
+        for (const section of (video.sections || [])) {
+          if (section.embedding) {
+            const sectionEmbedding = Array.isArray(section.embedding)
+              ? new Float32Array(section.embedding)
+              : section.embedding;
+            const score = this.embeddingStore.dotProduct(normalizedConcept, sectionEmbedding);
+            if (score > 0.65) {
+              sectionScores.push({
+                videoId: video.videoEntryId,
+                videoTitle: video.title,
+                sectionTitle: section.title,
+                score,
+                repStart: section.repStart,
+                repEnd: section.repEnd
+              });
+            }
+          }
+        }
+      }
+
+      sectionScores.sort((a, b) => b.score - a.score);
+      const maxScore = sectionScores.length > 0 ? sectionScores[0].score : 0;
+
+      const coverage = maxScore > 0.80 ? 'deeply_covered'
+                     : maxScore > 0.65 ? 'mentioned'
+                     : 'absent';
+
+      conceptCoverage.push({
+        concept,
+        coverage,
+        maxScore,
+        sections: sectionScores.slice(0, 3)
+      });
+    }
+
+    return conceptCoverage;
+  }
+
   async _analyzeCoverage(concepts, domain) {
     const prompt = `
     Domain: "${domain}"
     Covered Concepts:
-    ${concepts.join(', ')}
-    
+    ${concepts.map(c => typeof c === 'string' ? c : c.concept).join(', ')}
+
     Compare these covered concepts to a typical complete curriculum for "${domain}".
     Identify what is well covered, partially covered, and missing.
-    
+
     Return JSON:
     {
       "wellCovered": { "concepts": ["c1", "c2"], "percentage": 50 },
@@ -1213,41 +1311,6 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
         recommendations: "Analysis failed."
       };
     }
-  }
-
-  async _scanTerminology(videos, concepts) {
-    // For each concept, check if it appears in transcripts
-    // This is a simplified check. In a real system, we'd use embeddings or more complex matching.
-    
-    // Collect all transcript text from all videos
-    let fullTranscriptText = "";
-    for (const video of videos) {
-        try {
-            const chunks = await this.transcriptChunkRepo.getChunksByVideoId(video.videoEntryId);
-            if (chunks) {
-                fullTranscriptText += chunks.map(c => c.transcriptText).join(' ').toLowerCase() + " ";
-            }
-        } catch (e) {
-            // Ignore errors
-        }
-    }
-    
-    // Check each concept
-    return concepts.map(concept => {
-        const lowerConcept = concept.toLowerCase();
-        // Simple frequency check
-        const regex = new RegExp(`\\b${lowerConcept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
-        const matches = fullTranscriptText.match(regex);
-        const count = matches ? matches.length : 0;
-        
-        if (count > 5) {
-            return `${concept} (Deeply Covered)`;
-        } else if (count > 0) {
-            return `${concept} (Mentioned)`;
-        } else {
-            return concept; // Might be in summary but not transcript (hallucination or implicit)
-        }
-    });
   }
 
   _updateStage(stages, stageId, status, progress, details, onProgress, pipelineId, mode, depth, startTime, partialResults = null) {

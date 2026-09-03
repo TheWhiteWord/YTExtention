@@ -400,23 +400,23 @@ None.
 
 ## Checklist
 
-- [ ] `_extractConceptsBatch` added with batched prompt
-- [ ] Batch prompt includes "Analyze each video INDEPENDENTLY" instruction
-- [ ] Count mismatch triggers per-video fallback
-- [ ] JSON parse failure falls back to serial calls
-- [ ] `_matchConceptsEmbeddings` scores concepts against L2 section embeddings
-- [ ] Coverage levels: deeply_covered (>0.80), mentioned (>0.65), absent
-- [ ] Section-level coverage includes video title, section title, timestamps
-- [ ] `_executeGaps` uses batch extraction + embedding matching
-- [ ] `_scanTerminology` removed
-- [ ] `llmCalls` metadata updated (1 + 1)
-- [ ] New test: batch returns concepts for all videos
-- [ ] New test: count mismatch triggers fallback
-- [ ] New test: embedding matching identifies coverage levels
-- [ ] New test: section-level coverage with timestamps
-- [ ] New test: gaps pipeline uses 2 LLM calls
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_extractConceptsBatch` added with batched prompt
+- [x] Batch prompt includes "Analyze each video INDEPENDENTLY" instruction
+- [x] Count mismatch triggers per-video fallback
+- [x] JSON parse failure falls back to serial calls
+- [x] `_matchConceptsEmbeddings` scores concepts against L2 section embeddings
+- [x] Coverage levels: deeply_covered (>0.80), mentioned (>0.65), absent
+- [x] Section-level coverage includes video title, section title, timestamps
+- [x] `_executeGaps` uses batch extraction + embedding matching
+- [x] `_scanTerminology` removed
+- [x] `llmCalls` metadata updated (1 + 1)
+- [x] New test: batch returns concepts for all videos
+- [x] New test: count mismatch triggers fallback
+- [x] New test: embedding matching identifies coverage levels
+- [x] New test: section-level coverage with timestamps
+- [x] New test: gaps pipeline uses 2 LLM calls
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
 
 ---
 
@@ -449,3 +449,53 @@ The brief's Optimization A uses 0.65 as the threshold for section matching. This
 ### Why include top 3 matching sections?
 
 The brief's Optimization A shows section-level coverage with timestamps. Including the top 3 matching sections gives the user concrete evidence of where a concept is covered, with deep-link timestamps for jump-to-player.
+
+---
+
+## Implementation Summary
+
+**Status**: COMPLETED
+
+### What Was Done
+
+1. **Replaced serial concept extraction with batched LLM call** (`_extractConceptsBatch`):
+   - Single prompt with all videos analyzed independently
+   - Fallback to individual `_extractConcepts` calls for missing indices on count mismatch
+   - Full serial fallback on JSON parse failure
+
+2. **Replaced regex terminology scan with embedding-based matching** (`_matchConceptsEmbeddings`):
+   - Each concept embedded via `EmbeddingService.generateEmbedding()`
+   - Scored against all L2 section embeddings via `EmbeddingStore.dotProduct()`
+   - Coverage levels: `deeply_covered` (>0.80), `mentioned` (>0.65), `absent`
+   - Top 3 matching sections preserved with video title, section title, and timestamps
+
+3. **Updated `_executeGaps`**:
+   - Uses `_extractConceptsBatch` + `_matchConceptsEmbeddings`
+   - Removed `_scanTerminology` call
+   - Updated `llmCalls` metadata to `2` (batch extraction + coverage analysis)
+
+4. **Fixed `_analyzeCoverage` for object input**:
+   - Changed `concepts.join(', ')` to `concepts.map(c => typeof c === 'string' ? c : c.concept).join(', ')`
+   - Prevents `[object Object]` output when receiving the new `{concept, coverage, maxScore, sections}` objects
+
+5. **Removed `_scanTerminology` method entirely**
+
+6. **Updated tests** (7 tests, all passing):
+   - Basic gap analysis flow
+   - Batch extraction returns concepts for all videos
+   - Batch count mismatch triggers fallback
+   - Embedding matching identifies coverage levels
+   - Section-level coverage includes timestamps
+   - Gaps pipeline uses 2 LLM calls (not N+1)
+   - Embedding matching identifies absent concepts
+
+### Verification
+
+- `node --check services/pipelines/AnalysisPipeline.js` — passes
+- `timeout 180 npm run test` — 412/412 tests pass (100%)
+- Direct test run: 7/7 GapAnalysis tests pass
+
+### Key Deviations from Task File
+
+- **Fixed `_analyzeCoverage`**: The original task did not account for `verifiedConcepts` becoming an array of objects. The fix ensures backward compatibility with both string arrays and the new object format.
+- **Test mock additions**: Added `normalize` to `mockEmbeddingService` and `dotProduct` to `mockEmbeddingStore` to support the new embedding matching tests.
