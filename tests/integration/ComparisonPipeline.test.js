@@ -669,8 +669,8 @@ async function runTests() {
     if (!result.result.content.includes('## Synthesis')) throw new Error('Missing Synthesis section');
   });
 
-  // Test 26: Section evidence has correct repStart timestamps
-  await test('Section Evidence: repStart used for timestamps', async () => {
+  // Test 26: Section evidence has correct timestamps (derived from segStart)
+  await test('Section Evidence: timestamps derived from segStart', async () => {
     const origFindById = mockVideoEntryRepo.findById;
     mockVideoEntryRepo.findById = async (id) => makeVideoWithSections(id);
 
@@ -693,7 +693,7 @@ async function runTests() {
     mockAiClient.generate = origGenerate;
 
     if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
-    // repStart values: 0, 125, 305 → 0:00, 2:05, 5:05
+    // Timestamps derived from segStart: 0→0:00, 1→2:05 (125s), 2→5:05 (305s)
     if (!capturedPrompt.includes('0:00')) throw new Error('Missing timestamp 0:00');
     if (!capturedPrompt.includes('2:05')) throw new Error('Missing timestamp 2:05');
     if (!capturedPrompt.includes('5:05')) throw new Error('Missing timestamp 5:05');

@@ -162,16 +162,20 @@ async function test_searchSections_context() {
         chapterIndex: 0, 
         title: 'Intro', 
         text: 'This video discusses power structures in society...',
-        repStart: 0,
-        repEnd: 100
+        segStart: 0,
+        segEnd: 1
       },
       { 
         chapterIndex: 1, 
         title: 'Gerontocracy Definition', 
         text: 'Gerontocracy means rule by elderly people who control economic and political systems...',
-        repStart: 100,
-        repEnd: 200
+        segStart: 1,
+        segEnd: 2
       }
+    ],
+    transcript: [
+      { start: 0, end: 100, text: 'Intro segment' },
+      { start: 100, end: 200, text: 'Gerontocracy segment' }
     ]
   });
   

@@ -50,14 +50,14 @@ const mockVideoEntryRepo = {
         text: 'This section covers the basics',
         embedding: new Float32Array(768).fill(0.1),
         segStart: 0,
-        segEnd: 10
+        segEnd: 1
       },
       {
         title: 'Advanced Topics',
         text: 'Deep dive into complex material',
         embedding: new Float32Array(768).fill(0.1),
-        segStart: 10,
-        segEnd: 20
+        segStart: 1,
+        segEnd: 2
       }
     ],
     transcript: [
@@ -75,7 +75,7 @@ const mockVideoEntryRepo = {
           text: 'This section covers the basics',
           embedding: new Float32Array(768).fill(0.1),
           segStart: 0,
-          segEnd: 10
+          segEnd: 1
         }
       ]
     },
@@ -87,8 +87,8 @@ const mockVideoEntryRepo = {
           title: 'Advanced Topics',
           text: 'Deep dive into complex material',
           embedding: new Float32Array(768).fill(0.1),
-          segStart: 10,
-          segEnd: 20
+          segStart: 1,
+          segEnd: 2
         }
       ]
     }
@@ -264,7 +264,7 @@ async function runTests() {
             text: 'Introduction to machine learning',
             embedding: new Float32Array(768).fill(0.1),
             segStart: 0,
-            segEnd: 10
+            segEnd: 1
           }
         ],
         transcript: [
@@ -295,7 +295,7 @@ async function runTests() {
             text: 'Deep learning fundamentals',
             embedding: new Float32Array(768).fill(0.1),
             segStart: 0,
-            segEnd: 10
+            segEnd: 1
           }
         ],
         transcript: [
@@ -338,7 +338,7 @@ async function runTests() {
             text: 'How to bake a cake',
             embedding: new Float32Array(768).fill(0.001), // Very different embedding
             segStart: 0,
-            segEnd: 10
+            segEnd: 1
           }
         ]
       }
@@ -1032,12 +1032,14 @@ async function runTests() {
         videoEntryId: id,
         title: `Video ${id}`,
         aiInsights: { summary: `Summary for video ${id}` },
-        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), segStart: 0, segEnd: 10 }]
+        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), segStart: 0, segEnd: 1 }],
+        transcript: [{ start: 0, end: 120, text: 'Intro segment' }]
       }),
       getAll: async () => videoSet.map(id => ({
         videoEntryId: id,
         title: `Video ${id}`,
-        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), segStart: 0, segEnd: 10 }]
+        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), segStart: 0, segEnd: 1 }],
+        transcript: [{ start: 0, end: 120, text: 'Intro segment' }]
       }))
     };
 
