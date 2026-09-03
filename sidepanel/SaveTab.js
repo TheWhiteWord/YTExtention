@@ -243,6 +243,11 @@ export class SaveTab {
   async saveCurrentVideo() {
     if (!this.videoData) return;
 
+    // Capture videoData reference — the tab switch listener may clear
+    // this.videoData while generateInsightsForPreview is awaiting, which
+    // would crash the second populate() with "Cannot read properties of null".
+    const videoData = this.videoData;
+
     // Validate form
     if (!this.validateSaveForm()) {
       this.showSaveStatus('Please fix validation errors', 'error');
@@ -256,15 +261,15 @@ export class SaveTab {
     }
     await this.previewModal.populate({
       metadata: {
-        youtubeId: this.videoData.youtubeId,
-        title: this.videoData.title,
-        channelTitle: this.videoData.channelTitle,
-        publishedAt: this.videoData.publishedAt,
-        durationSeconds: this.videoData.durationSeconds,
-        thumbnailUrl: this.videoData.thumbnailUrl,
-        canonicalUrl: this.videoData.canonicalUrl,
-        transcript: this.videoData.transcript || null,
-        chapters: this.videoData.chapters || null
+        youtubeId: videoData.youtubeId,
+        title: videoData.title,
+        channelTitle: videoData.channelTitle,
+        publishedAt: videoData.publishedAt,
+        durationSeconds: videoData.durationSeconds,
+        thumbnailUrl: videoData.thumbnailUrl,
+        canonicalUrl: videoData.canonicalUrl,
+        transcript: videoData.transcript || null,
+        chapters: videoData.chapters || null
       },
       userInputs: {
         collections: [this.elements.saveCollection.value],
@@ -296,20 +301,20 @@ export class SaveTab {
     // caused L2 embedding failure and transcript loss.
     if (this.sidePanel.ollamaStatus.connected) {
       try {
-        const insights = await this.generateInsightsForPreview(this.videoData);
+        const insights = await this.generateInsightsForPreview(videoData);
         if (insights) {
           // Re-populate modal with complete data (this also hides the loading wheel)
           await this.previewModal.populate({
             metadata: {
-              youtubeId: this.videoData.youtubeId,
-              title: this.videoData.title,
-              channelTitle: this.videoData.channelTitle,
-              publishedAt: this.videoData.publishedAt,
-              durationSeconds: this.videoData.durationSeconds,
-              thumbnailUrl: this.videoData.thumbnailUrl,
-              canonicalUrl: this.videoData.canonicalUrl,
-              transcript: insights._transcript || this.videoData.transcript || null,
-              chapters: this.videoData.chapters || null
+              youtubeId: videoData.youtubeId,
+              title: videoData.title,
+              channelTitle: videoData.channelTitle,
+              publishedAt: videoData.publishedAt,
+              durationSeconds: videoData.durationSeconds,
+              thumbnailUrl: videoData.thumbnailUrl,
+              canonicalUrl: videoData.canonicalUrl,
+              transcript: insights._transcript || videoData.transcript || null,
+              chapters: videoData.chapters || null
             },
             userInputs: {
               collections: [this.elements.saveCollection.value],
