@@ -2,15 +2,15 @@
 
 > **Spec**: 017-advanced-ai-pipelines  
 > **Source of truth**: `VideoEntryRepository.create()`, `EmbeddingStore`, `TranscriptChunkRepository`, `StudyRepository`, `CategoryRepository`, `TagRepository`, `CollectionRepository`  
-> **Last verified**: 2026-09-02
+> **Last verified**: 2026-09-03
 
 ---
 
-## IndexedDB Stores (YouTubeCollections v9)
+## IndexedDB Stores (YouTubeCollections v11)
 
 | Store | KeyPath | Indexes | Population |
 |-------|---------|---------|------------|
-| `videoEntries` | `videoEntryId` | `byYoutubeId`(unique), `byUpdatedAt`, `byWatchStatus`, `byCollection`(multiEntry), `byProcessingStatus`, `byBookmark`, `byLastViewed`, `byTitle`, `byCreatedAt`, `byTags`(multiEntry) | Every saved YouTube video |
+| `videoEntries` | `videoEntryId` | `byYoutubeId`(unique), `byUpdatedAt`, `byWatchStatus`, `byCollection`(multiEntry), `byProcessingStatus`, `byBookmark`, `byLastViewed`, `byTitle`, `byCreatedAt`, `byTags`(multiEntry), **`byCategory`** | Every saved YouTube video |
 | `categories` | `categoryId` | `byNormalizedName`(unique), `byUsageCount`, `byCreatedAt`, `byCreatedBy` | AI-suggested categories (deduped) |
 | `tags` | `tagId` | `byNormalizedName`(unique), `byUsageCount`, `byLastUsed`, `byCreatedBy` | AI-generated + user tags |
 | `collections` | `collectionId` | `byName`(unique), `byUpdatedAt`, `byParentId`, `byLevel` | User collections (folders) |
@@ -119,7 +119,7 @@ stored at the **top level** (not inside `aiInsights`). This powers L1 retrieval 
 
 | Field | Type | Source | Used By |
 |-------|------|--------|---------|
-| `aiInsights.suggestedCategoryId` | UUID → Category | LLM classification | Browsing, CRUD |
+| `aiInsights.suggestedCategoryId` | UUID → Category | LLM classification | Browsing, CRUD, **category scoping in `/analyze` and `/gaps`** |
 | `aiInsights.suggestedTagIds` | UUID[] → Tags | LLM generation | Browsing, CRUD |
 | `aiInsights.confidence` | number | LLM self-rated | Quality flag |
 | `aiInsights.processingStatus` | enum | Pipeline state | UI status |
@@ -198,6 +198,7 @@ Persisted via `StudyRepository.create()`. Studies are **independent artifacts** 
 4. **Cascade delete**: Deleting a videoEntry cascades to transcriptChunks, decrements tag/category usage. **Studies are NOT cascade-deleted** — they store YouTube IDs and survive video deletion.
 5. **No embeddings → no retrieval**: Videos without embeddings are invisible to semantic search (L1/L2/L3). Studies with `embedding: null` fall back to text-only search; embeddings are backfilled lazily on first semantic search.
 6. **Study independence**: Studies reference YouTube IDs (11-char strings), not internal `videoEntryId` UUIDs. They remain valid even if the source video is removed from the library.
+7. **Category scoping**: `/analyze` and `/gaps` can be scoped to a category via `categoryId` param. Uses `byCategory` index on `videoEntries` and supports fuzzy matching via category embeddings.
 
 ---
 
@@ -213,3 +214,5 @@ Persisted via `StudyRepository.create()`. Studies are **independent artifacts** 
 | Chat (exploration) | — | — | — | ✅ getAll | ✅ tag counts | — |
 
 > **Note**: Studies are NOT mixed into the video embedding pool. `EmbeddingStore.searchSummaries/Sections/Chunks` remain video-only. Studies are queried independently via `StudyRepository.search()`.
+>
+> **Category scoping (Task 5)**: `/analyze` and `/gaps` now accept `categoryId` and `fuzzyMatch` params. When `categoryId` is set, `_broadRetrieval` resolves it to videoIds via `VideoEntryRepository.getVideoIdsByCategoryId()` (using the `byCategory` index). With `fuzzyMatch: true`, `CategoryRepository.findSimilarCategories()` expands the scope to semantically similar categories using category embeddings.
