@@ -335,6 +335,54 @@ export class StudyRepository extends BaseRepository {
   }
 
   /**
+   * Find a cached analysis result by cache key.
+   * @param {string} cacheKey - Cache key
+   * @returns {Promise<Object|null>} Cached study or null
+   */
+  async findByCacheKey(cacheKey) {
+    this._log('findByCacheKey', 'Finding by cache key', { cacheKey });
+
+    try {
+      const allStudies = await this.getAll();
+      const found = allStudies.find(s => s.metadata?.cacheKey === cacheKey) || null;
+      this._log('findByCacheKey', found ? 'Found cache entry' : 'No cache entry found');
+      return found;
+    } catch (error) {
+      this._handleError('findByCacheKey', error, { cacheKey });
+    }
+  }
+
+  /**
+   * Delete all expired cache entries.
+   * @param {number} [ttlDays=30] - TTL in days
+   * @returns {Promise<number>} Number of deleted entries
+   */
+  async deleteExpiredCacheEntries(ttlDays = 30) {
+    this._log('deleteExpiredCacheEntries', 'Cleaning up expired cache entries', { ttlDays });
+
+    try {
+      const allStudies = await this.getAll();
+      const TTL_MS = ttlDays * 24 * 60 * 60 * 1000;
+      const now = Date.now();
+
+      const expired = allStudies.filter(s =>
+        s.metadata?.type === 'analysis-cache' &&
+        (now - s.createdDate) > TTL_MS
+      );
+
+      const db = await this.getDatabase();
+      for (const entry of expired) {
+        await db.delete('studies', entry.studyId);
+      }
+
+      this._log('deleteExpiredCacheEntries', `Deleted ${expired.length} expired cache entries`);
+      return expired.length;
+    } catch (error) {
+      this._handleError('deleteExpiredCacheEntries', error);
+    }
+  }
+
+  /**
    * Search studies
    *
    * @param {string} query - Search query

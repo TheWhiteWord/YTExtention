@@ -370,24 +370,72 @@ None.
 
 ## Checklist
 
-- [ ] `_buildCacheKey` creates deterministic cache key
-- [ ] `_computeLibraryFingerprint` hashes contributing videos (above threshold)
-- [ ] `_getCachedResult` checks cache with TTL enforcement (30 days)
-- [ ] `_cacheResult` stores result in studies store with `metadata.type = 'analysis-cache'`
-- [ ] `_executeAnalyze` checks cache before running analysis
-- [ ] Cache hit returns immediately with `fromCache: true` metadata
-- [ ] Cache miss runs full analysis and stores result
-- [ ] `StudyRepository.findByCacheKey` finds cache entries
-- [ ] `StudyRepository.deleteExpiredCacheEntries` cleans up old entries
-- [ ] New test: cache hit returns cached result
-- [ ] New test: cache miss runs and stores
-- [ ] New test: cache invalidated on library change
-- [ ] New test: cache expired after TTL
-- [ ] New test: cache key format correct
-- [ ] New test: findByCacheKey works
-- [ ] New test: deleteExpiredCacheEntries works
-- [ ] `node --check` on all modified files passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_buildCacheKey` creates deterministic cache key
+- [x] `_computeLibraryFingerprint` hashes contributing videos (above threshold)
+- [x] `_getCachedResult` checks cache with TTL enforcement (30 days)
+- [x] `_cacheResult` stores result in studies store with `metadata.type = 'analysis-cache'`
+- [x] `_executeAnalyze` checks cache before running analysis
+- [x] Cache hit returns immediately with `fromCache: true` metadata
+- [x] Cache miss runs full analysis and stores result
+- [x] `StudyRepository.findByCacheKey` finds cache entries
+- [x] `StudyRepository.deleteExpiredCacheEntries` cleans up old entries
+- [x] New test: cache hit returns cached result
+- [x] New test: cache miss runs and stores
+- [x] New test: cache invalidated on library change
+- [x] New test: cache expired after TTL
+- [x] New test: cache key format correct
+- [x] New test: findByCacheKey works
+- [x] New test: deleteExpiredCacheEntries works
+- [x] `node --check` on all modified files passes
+- [x] `timeout 180 npm run test` — all suites green
+
+---
+
+## Final Brief
+
+### What Was Done
+
+Implemented **Result Cache with Video-Set Fingerprinting** (Optimization H from the brief). The cache stores `/analyze` results in the `studies` store, keyed by a deterministic string that includes a library fingerprint. Repeated queries return instantly with 0 LLM calls.
+
+### Files Modified
+
+| File | Change |
+|------|--------|
+| `services/pipelines/AnalysisPipeline.js` | Added `_buildCacheKey`, `_computeLibraryFingerprint`, `_getCachedResult`, `_cacheResult`, `_resultFromCache` methods. Refactored `_executeAnalyze` to perform broad retrieval once, compute fingerprint, check cache, then delegate to depth methods with pre-computed candidates. Added `studyRepo` to constructor. Added `EmbeddingService` import. |
+| `models/StudyRepository.js` | Added `findByCacheKey(cacheKey)` and `deleteExpiredCacheEntries(ttlDays)` methods. |
+| `services/PipelineOrchestrator.js` | Pass `studyRepo` to `AnalysisPipeline` constructor. |
+| `tests/integration/AnalysisPipeline.test.js` | Added 6 cache tests: cache hit (0 LLM calls), cache miss (stores result), fingerprint invalidation, TTL expiry, key normalization, fingerprint threshold behavior. |
+| `tests/integration/StudyRepository.test.js` | Added 2 tests: `findByCacheKey` returns correct entry, `deleteExpiredCacheEntries` removes only expired cache entries. |
+
+### Key Design Decisions
+
+1. **Dependency injection over dynamic import**: `studyRepo` is passed via constructor (consistent with existing pattern for `embeddingStore`, `videoEntryRepo`, etc.) rather than using dynamic `import()`. This keeps the pipeline testable and avoids ESM resolution issues.
+
+2. **Broad retrieval hoisted to `_executeAnalyze`**: The fingerprint requires candidates before threshold filtering, so broad retrieval now happens once in `_executeAnalyze` and the results are passed to depth methods. This avoids double retrieval and keeps the cache layer transparent.
+
+3. **Graceful degradation when `studyRepo` is null**: `_getCachedResult` and `_cacheResult` check for `this.studyRepo` existence, so the pipeline works without a study repo (e.g., in tests that don't provide one).
+
+4. **Fingerprint uses `EmbeddingService.hashText()`**: Reuses the existing static method for deterministic hashing. Only videos above the retrieval threshold contribute to the fingerprint, and each video's `contentHash` is derived from its summary text.
+
+### Test Results
+
+```
+📊 Overall Statistics:
+   🧪 Total Tests: 412
+   ✅ Total Passed: 412
+   ❌ Total Failed: 0
+   📈 Success Rate: 100%
+```
+
+### Full Optimization Pipeline (All 6 Tasks Complete)
+
+| Depth | Before | After | Key Changes |
+|-------|--------|-------|-------------|
+| Quick | 2 | 0–1 | Embedding filter (no LLM filter) |
+| Standard | N+3 | 3 | Batch query gen (N→1) + embedding filter |
+| Deep | ~31 | 5+N | Batch verify (10→1) + parallel themes + batch query gen |
+
+Deep depth: ~70–80% latency reduction, likely quality improvement (cleaner synthesis context).
 
 ---
 

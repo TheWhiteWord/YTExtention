@@ -1,13 +1,15 @@
 import { resolveTaskCall } from '../AIConfiguration.js';
 import { CategoryRepository } from '../../models/CategoryRepository.js';
+import { EmbeddingService } from '../EmbeddingService.js';
 
 export default class AnalysisPipeline {
-  constructor({ embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, aiClient }) {
+  constructor({ embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, aiClient, studyRepo }) {
     this.embeddingStore = embeddingStore;
     this.embeddingService = embeddingService;
     this.videoEntryRepo = videoEntryRepo;
     this.transcriptChunkRepo = transcriptChunkRepo;
     this.aiClient = aiClient;
+    this.studyRepo = studyRepo || null;
     this.categoryRepo = new CategoryRepository();
   }
 
@@ -68,32 +70,73 @@ export default class AnalysisPipeline {
 
   async _executeAnalyze(params, depth, onProgress, pipelineId, startTime) {
     const { topic, videoIds, categoryId, fuzzyMatch } = params;
-    
-    if (depth === 'quick') {
-      return this._executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime);
-    } else if (depth === 'deep') {
-      return this._executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime);
-    } else {
-      return this._executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime);
-    }
-  }
 
-  async _executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime) {
-    const stages = [
-      { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
-      { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
-      { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 },
-      { id: 'tagging', label: 'Tag Generation', status: 'pending', progress: 0 }
-    ];
+    // Stage 0: Broad Retrieval (needed for fingerprint + cache lookup)
+    const retrievalStage = { id: 'retrieval', label: 'Broad Retrieval', status: 'in-progress', progress: 0, details: 'Searching for relevant videos...' };
+    onProgress({
+      pipelineId, mode: 'analyze', depth,
+      currentStage: retrievalStage,
+      allStages: [retrievalStage],
+      elapsedTime: Date.now() - startTime
+    });
 
-    // Stage 1: Broad Retrieval
-    this._updateStage(stages, 'retrieval', 'in-progress', 0, 'Searching for relevant videos...', onProgress, pipelineId, 'analyze', 'standard', startTime);
     const candidates = await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
-    this._updateStage(stages, 'retrieval', 'completed', 100, `Found ${candidates.length} candidates`, onProgress, pipelineId, 'analyze', 'standard', startTime);
+
+    retrievalStage.status = 'completed';
+    retrievalStage.progress = 100;
+    retrievalStage.details = `Found ${candidates.length} candidates`;
+    onProgress({
+      pipelineId, mode: 'analyze', depth,
+      currentStage: retrievalStage,
+      allStages: [retrievalStage],
+      elapsedTime: Date.now() - startTime
+    });
 
     if (candidates.length === 0) {
       throw new Error('NO_VIDEOS_FOUND');
     }
+
+    // Compute fingerprint from candidates (before threshold filtering)
+    const libraryFingerprint = this._computeLibraryFingerprint(candidates, depth);
+    const cacheKey = this._buildCacheKey(topic, depth, libraryFingerprint);
+
+    // Check cache
+    const cachedResult = await this._getCachedResult(cacheKey);
+    if (cachedResult) {
+      console.log(`[AnalysisPipeline] Cache hit for key: ${cacheKey}`);
+      onProgress({
+        pipelineId, mode: 'analyze', depth,
+        currentStage: { id: 'cache', label: 'Cache Hit', status: 'completed', progress: 100, details: 'Returning cached result' },
+        allStages: [],
+        elapsedTime: Date.now() - startTime
+      });
+      return this._resultFromCache(cachedResult);
+    }
+
+    // Cache miss — run full analysis
+    let result;
+    if (depth === 'quick') {
+      result = await this._executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates);
+    } else if (depth === 'deep') {
+      result = await this._executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates);
+    } else {
+      result = await this._executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates);
+    }
+
+    // Cache the result
+    await this._cacheResult(cacheKey, result, topic, depth, libraryFingerprint);
+
+    return result;
+  }
+
+  async _executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates) {
+    candidates = candidates || await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
+    const stages = [
+      { id: 'retrieval', label: 'Broad Retrieval', status: 'completed', progress: 100 },
+      { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
+      { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 },
+      { id: 'tagging', label: 'Tag Generation', status: 'pending', progress: 0 }
+    ];
 
     // Stage 2: Threshold Filtering (NO LLM call)
     const { filtered: relevantVideos, filterFallback } = this._filterByThreshold(candidates, 'standard');
@@ -130,21 +173,13 @@ export default class AnalysisPipeline {
     };
   }
 
-  async _executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime) {
+  async _executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates) {
+    candidates = candidates || await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
     const stages = [
-      { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
+      { id: 'retrieval', label: 'Broad Retrieval', status: 'completed', progress: 100 },
       { id: 'synthesis', label: 'Synthesis', status: 'pending', progress: 0 },
       { id: 'tagging', label: 'Tag Generation', status: 'pending', progress: 0 }
     ];
-
-    // Stage 1: Broad Retrieval
-    this._updateStage(stages, 'retrieval', 'in-progress', 0, 'Searching for relevant videos...', onProgress, pipelineId, 'analyze', 'quick', startTime);
-    const candidates = await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
-    this._updateStage(stages, 'retrieval', 'completed', 100, `Found ${candidates.length} candidates`, onProgress, pipelineId, 'analyze', 'quick', startTime);
-
-    if (candidates.length === 0) {
-      throw new Error('NO_VIDEOS_FOUND');
-    }
 
     // Stage 2: Direct Synthesis (from summaries)
     this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing summary...', onProgress, pipelineId, 'analyze', 'quick', startTime);
@@ -185,22 +220,16 @@ export default class AnalysisPipeline {
     };
   }
 
-  async _executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime) {
+  async _executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates) {
+    candidates = candidates || await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
     const stages = [
-      { id: 'retrieval', label: 'Broad Retrieval', status: 'pending', progress: 0 },
+      { id: 'retrieval', label: 'Broad Retrieval', status: 'completed', progress: 100 },
       { id: 'focused', label: 'Focused Retrieval', status: 'pending', progress: 0 },
       { id: 'deep_retrieval', label: 'Deep Retrieval', status: 'pending', progress: 0 },
       { id: 'themes', label: 'Theme Organization', status: 'pending', progress: 0 },
       { id: 'synthesis', label: 'Multi-pass Synthesis', status: 'pending', progress: 0 },
       { id: 'tagging', label: 'Tag Generation', status: 'pending', progress: 0 }
     ];
-
-    // Stage 1: Broad Retrieval
-    this._updateStage(stages, 'retrieval', 'in-progress', 0, 'Searching...', onProgress, pipelineId, 'analyze', 'deep', startTime);
-    const candidates = await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
-    this._updateStage(stages, 'retrieval', 'completed', 100, `Found ${candidates.length} candidates`, onProgress, pipelineId, 'analyze', 'deep', startTime);
-
-    if (candidates.length === 0) throw new Error('NO_VIDEOS_FOUND');
 
     // Stage 2: Threshold Filtering (NO LLM call)
     const { filtered: relevantVideos, filterFallback } = this._filterByThreshold(candidates, 'deep');
@@ -1023,5 +1052,134 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
       }
       throw e;
     }
+  }
+
+  // --- Cache Methods (Task 6: Result Cache with Video-Set Fingerprinting) ---
+
+  /**
+   * Build a deterministic cache key for an analysis result.
+   * @param {string} topic - Original topic string
+   * @param {string} depth - 'quick' | 'standard' | 'deep'
+   * @param {string} libraryFingerprint - Hash of contributing video IDs
+   * @returns {string} Cache key
+   * @private
+   */
+  _buildCacheKey(topic, depth, libraryFingerprint) {
+    const normalizedTopic = topic.toLowerCase().trim().replace(/\s+/g, '-');
+    return `analyze::${normalizedTopic}::${depth}::${libraryFingerprint}`;
+  }
+
+  /**
+   * Compute a fingerprint for the library state that contributed to this result.
+   * Hash only videos that scored above the retrieval threshold.
+   * @param {Array<{videoId: string, relevance: number}>} candidates - Broad retrieval results
+   * @param {string} depth - Determines the threshold
+   * @returns {string} Fingerprint hash
+   * @private
+   */
+  _computeLibraryFingerprint(candidates, depth) {
+    const thresholds = { quick: 0.70, standard: 0.65, deep: 0.58 };
+    const threshold = thresholds[depth] ?? 0.65;
+
+    // Filter to videos above threshold
+    const contributingVideos = candidates.filter(c => c.relevance >= threshold);
+
+    // Build fingerprint from videoId + contentHash pairs
+    const fingerprintParts = [];
+    for (const video of contributingVideos) {
+      const contentHash = video.video?.aiInsights?.summary
+        ? EmbeddingService.hashText(video.video.aiInsights.summary)
+        : 'no-summary';
+      fingerprintParts.push(`${video.videoId}:${contentHash}`);
+    }
+
+    // Sort for deterministic ordering
+    fingerprintParts.sort();
+
+    // Hash the concatenated parts
+    const concatenated = fingerprintParts.join('|');
+    return EmbeddingService.hashText(concatenated);
+  }
+
+  /**
+   * Check for cached analysis result.
+   * @param {string} cacheKey - Cache key
+   * @returns {Promise<Object|null>} Cached study or null
+   * @private
+   */
+  async _getCachedResult(cacheKey) {
+    try {
+      if (!this.studyRepo) return null;
+      const cached = await this.studyRepo.findByCacheKey(cacheKey);
+
+      if (!cached) return null;
+
+      // Check TTL (30 days)
+      const TTL_MS = 30 * 24 * 60 * 60 * 1000;
+      const age = Date.now() - cached.createdDate;
+      if (age > TTL_MS) {
+        console.log(`[AnalysisPipeline] Cache expired for key: ${cacheKey}`);
+        return null;
+      }
+
+      return cached;
+    } catch (e) {
+      console.warn('[AnalysisPipeline] Cache lookup failed:', e);
+      return null;
+    }
+  }
+
+  /**
+   * Store analysis result in cache.
+   * @param {string} cacheKey - Cache key
+   * @param {Object} result - Analysis result
+   * @param {string} topic - Original topic
+   * @param {string} depth - Analysis depth
+   * @param {string} libraryFingerprint - Library fingerprint
+   * @private
+   */
+  async _cacheResult(cacheKey, result, topic, depth, libraryFingerprint) {
+    try {
+      if (!this.studyRepo) return;
+      await this.studyRepo.create({
+        title: result.title,
+        content: result.content,
+        sourceVideoIds: result.sources,
+        category: null,
+        tags: result.tags,
+        metadata: {
+          type: 'analysis-cache',
+          cacheKey,
+          depth,
+          topic,
+          libraryFingerprint,
+          llmCalls: result.metadata.llmCalls,
+          cachedAt: Date.now()
+        }
+      });
+      console.log(`[AnalysisPipeline] Cached result for key: ${cacheKey}`);
+    } catch (e) {
+      console.warn('[AnalysisPipeline] Cache store failed:', e);
+    }
+  }
+
+  /**
+   * Build the result object from a cached study.
+   * @param {Object} cached - Cached study object
+   * @returns {Object} Analysis result in pipeline format
+   * @private
+   */
+  _resultFromCache(cached) {
+    return {
+      title: cached.title,
+      content: cached.content,
+      tags: cached.tags,
+      sources: cached.sourceVideoIds,
+      metadata: {
+        ...cached.metadata,
+        fromCache: true,
+        cachedAt: cached.metadata.cachedAt
+      }
+    };
   }
 }

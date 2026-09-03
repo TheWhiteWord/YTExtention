@@ -548,6 +548,236 @@ async function runTests() {
     if (typeof result[0].score !== 'number') throw new Error(`Expected score field, got ${typeof result[0].score}`);
   });
 
+  // ========== Task 6: Result Cache with Video-Set Fingerprinting ==========
+
+  // Mock StudyRepository for cache tests
+  function createMockStudyRepo() {
+    const studies = new Map();
+    let idCounter = 0;
+    return {
+      studies, // exposed for test assertions
+      findByCacheKey: async (cacheKey) => {
+        for (const study of studies.values()) {
+          if (study.metadata?.cacheKey === cacheKey) return study;
+        }
+        return null;
+      },
+      create: async (params) => {
+        const studyId = `study-${++idCounter}`;
+        const study = {
+          studyId,
+          ...params,
+          createdDate: Date.now(),
+          lastModified: Date.now(),
+          version: 1,
+          changeHistory: [],
+          embedding: null,
+          embeddingModel: null,
+          embeddingDim: null
+        };
+        studies.set(studyId, study);
+        return studyId;
+      },
+      getAll: async () => Array.from(studies.values()),
+      deleteExpiredCacheEntries: async (ttlDays = 30) => {
+        const TTL_MS = ttlDays * 24 * 60 * 60 * 1000;
+        const now = Date.now();
+        let count = 0;
+        for (const [id, study] of studies) {
+          if (study.metadata?.type === 'analysis-cache' && (now - study.createdDate) > TTL_MS) {
+            studies.delete(id);
+            count++;
+          }
+        }
+        return count;
+      },
+      clear: () => studies.clear()
+    };
+  }
+
+  await test('Task 6: Cache hit returns cached result without LLM calls', async () => {
+    const mockStudyRepo = createMockStudyRepo();
+    const llmCallCount = { count: 0 };
+    const countingAiClient = {
+      generate: async (model, prompt, options) => {
+        llmCallCount.count++;
+        if (options?.format === 'json') {
+          if (prompt.includes('Respond ONLY with JSON')) return { content: '{"queries": ["Query 1"]}' };
+          if (prompt.includes('Generate 3-5 relevant tags')) return { content: '["tag1"]' };
+          return { content: '[1]' };
+        }
+        return { content: 'Analysis content' };
+      }
+    };
+
+    const cachePipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: countingAiClient,
+      studyRepo: mockStudyRepo
+    });
+
+    // First run: cache miss, runs full analysis
+    const result1 = await cachePipeline.execute('analyze', { topic: 'machine learning', depth: 'standard' });
+    if (result1.status !== 'completed') throw new Error('First run failed');
+    const firstRunLlmCalls = llmCallCount.count;
+
+    // Second run: cache hit, no LLM calls
+    const result2 = await cachePipeline.execute('analyze', { topic: 'machine learning', depth: 'standard' });
+    if (result2.status !== 'completed') throw new Error('Second run failed');
+    if (result2.result.metadata.fromCache !== true) throw new Error('Expected fromCache=true');
+    if (llmCallCount.count !== firstRunLlmCalls) {
+      throw new Error(`Cache hit made ${llmCallCount.count - firstRunLlmCalls} LLM calls (expected 0)`);
+    }
+  });
+
+  await test('Task 6: Cache miss runs full analysis and stores result', async () => {
+    const mockStudyRepo = createMockStudyRepo();
+    const cachePipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      studyRepo: mockStudyRepo
+    });
+
+    const result = await cachePipeline.execute('analyze', { topic: 'machine learning', depth: 'standard' });
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (result.result.metadata.fromCache !== undefined) throw new Error('Expected fromCache undefined on miss');
+
+    // Verify cache entry was stored
+    const cachedStudies = Array.from(mockStudyRepo.studies.values());
+    if (cachedStudies.length !== 1) throw new Error(`Expected 1 cached study, got ${cachedStudies.length}`);
+    if (cachedStudies[0].metadata.type !== 'analysis-cache') throw new Error('Wrong metadata.type');
+    if (!cachedStudies[0].metadata.cacheKey.startsWith('analyze::machine-learning::standard::')) {
+      throw new Error(`Wrong cache key format: ${cachedStudies[0].metadata.cacheKey}`);
+    }
+  });
+
+  await test('Task 6: Cache invalidated when library changes (different fingerprint)', async () => {
+    const mockStudyRepo = createMockStudyRepo();
+    const cachePipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      studyRepo: mockStudyRepo
+    });
+
+    // First run
+    await cachePipeline.execute('analyze', { topic: 'machine learning', depth: 'standard' });
+    if (mockStudyRepo.studies.size !== 1) throw new Error('Expected 1 cache entry');
+
+    // Change video summary → fingerprint changes
+    const changedVideoRepo = {
+      findById: async (id) => ({
+        id,
+        title: `Video ${id}`,
+        aiInsights: { summary: `CHANGED summary for video ${id}` }, // Different summary = different fingerprint
+        sections: [
+          { text: 'Section about JavaScript', embedding: new Float32Array(768).fill(0.2), embeddingModel: 'test-model', embeddingDim: 768 }
+        ]
+      })
+    };
+
+    const changedPipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: changedVideoRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      studyRepo: mockStudyRepo
+    });
+
+    await changedPipeline.execute('analyze', { topic: 'machine learning', depth: 'standard' });
+    if (mockStudyRepo.studies.size !== 2) throw new Error(`Expected 2 cache entries (different fingerprint), got ${mockStudyRepo.studies.size}`);
+  });
+
+  await test('Task 6: Cache expired after TTL returns null', async () => {
+    const mockStudyRepo = createMockStudyRepo();
+    const cachePipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      studyRepo: mockStudyRepo
+    });
+
+    // First run
+    await cachePipeline.execute('analyze', { topic: 'machine learning', depth: 'standard' });
+    if (mockStudyRepo.studies.size !== 1) throw new Error('Expected 1 cache entry');
+
+    // Manually expire the cache entry (set createdDate to 31 days ago)
+    const cachedStudy = Array.from(mockStudyRepo.studies.values())[0];
+    cachedStudy.createdDate = Date.now() - (31 * 24 * 60 * 60 * 1000);
+
+    // Second run: cache expired, should re-run
+    await cachePipeline.execute('analyze', { topic: 'machine learning', depth: 'standard' });
+    // Should still have 1 entry (old expired one is skipped during lookup, new one stored)
+    const allStudies = Array.from(mockStudyRepo.studies.values());
+    const validEntries = allStudies.filter(s => Date.now() - s.createdDate < 30 * 24 * 60 * 60 * 1000);
+    if (validEntries.length !== 1) throw new Error(`Expected 1 valid cache entry after expiry, got ${validEntries.length}`);
+  });
+
+  await test('Task 6: Cache key includes normalized topic + depth + fingerprint', async () => {
+    const mockStudyRepo = createMockStudyRepo();
+    const cachePipeline = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      studyRepo: mockStudyRepo
+    });
+
+    await cachePipeline.execute('analyze', { topic: '  Machine Learning  ', depth: 'standard' });
+    const cachedStudy = Array.from(mockStudyRepo.studies.values())[0];
+    const cacheKey = cachedStudy.metadata.cacheKey;
+
+    // Check format: analyze::machine-learning::standard::<fingerprint>
+    if (!cacheKey.startsWith('analyze::machine-learning::standard::')) {
+      throw new Error(`Cache key not normalized correctly: ${cacheKey}`);
+    }
+  });
+
+  await test('Task 6: _computeLibraryFingerprint hashes only contributing videos (above threshold)', async () => {
+    const candidates = [
+      { videoId: 'v1', relevance: 0.9, video: { aiInsights: { summary: 'Summary A' } } },
+      { videoId: 'v2', relevance: 0.5, video: { aiInsights: { summary: 'Summary B' } } }, // below standard threshold
+      { videoId: 'v3', relevance: 0.7, video: { aiInsights: { summary: 'Summary C' } } }
+    ];
+
+    const fingerprint = cachePipeline._computeLibraryFingerprint(candidates, 'standard');
+
+    // Fingerprint should only include v1 (0.9) and v3 (0.7) — v2 (0.5 < 0.65) is excluded
+    // The fingerprint is deterministic, so we verify it's a string and changes when relevant video changes
+    if (typeof fingerprint !== 'string') throw new Error('Fingerprint should be string');
+    if (fingerprint.length === 0) throw new Error('Fingerprint should not be empty');
+
+    // Verify it changes when an above-threshold video changes
+    const candidatesChanged = [
+      { videoId: 'v1', relevance: 0.9, video: { aiInsights: { summary: 'CHANGED' } } },
+      { videoId: 'v2', relevance: 0.5, video: { aiInsights: { summary: 'Summary B' } } },
+      { videoId: 'v3', relevance: 0.7, video: { aiInsights: { summary: 'Summary C' } } }
+    ];
+    const fingerprintChanged = cachePipeline._computeLibraryFingerprint(candidatesChanged, 'standard');
+    if (fingerprintChanged === fingerprint) throw new Error('Fingerprint should change when above-threshold video changes');
+
+    // Verify it does NOT change when a below-threshold video changes
+    const candidatesBelowChanged = [
+      { videoId: 'v1', relevance: 0.9, video: { aiInsights: { summary: 'Summary A' } } },
+      { videoId: 'v2', relevance: 0.5, video: { aiInsights: { summary: 'CHANGED' } } },
+      { videoId: 'v3', relevance: 0.7, video: { aiInsights: { summary: 'Summary C' } } }
+    ];
+    const fingerprintBelowChanged = cachePipeline._computeLibraryFingerprint(candidatesBelowChanged, 'standard');
+    if (fingerprintBelowChanged !== fingerprint) throw new Error('Fingerprint should NOT change when only below-threshold video changes');
+  });
+
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
   if (passed !== total) process.exit(1);
 }

@@ -48,7 +48,8 @@ class PipelineOrchestrator {
       embeddingService: this.embeddingService,
       videoEntryRepo: this.videoEntryRepo,
       transcriptChunkRepo: this.transcriptChunkRepo,
-      aiClient: this.aiClient
+      aiClient: this.aiClient,
+      studyRepo: this.studyRepo
     });
 
     this.connectionsPipeline = new ConnectionsPipeline({

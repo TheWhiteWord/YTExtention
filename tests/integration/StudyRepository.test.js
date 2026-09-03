@@ -275,6 +275,88 @@ async function test_getAll_sortedByLastModified() {
   console.log('✅ PASS');
 }
 
+// ========== Task 6: Cache Methods ==========
+
+async function test_findByCacheKey_returnsCorrectEntry() {
+  console.log('TEST: findByCacheKey returns correct cache entry');
+
+  await setup();
+
+  // Create a cache entry
+  const cacheId = await repo.create({
+    title: 'Cached Analysis',
+    content: 'Analysis content',
+    sourceVideoIds: ['dQw4w9WgXcQ'],
+    metadata: { type: 'analysis-cache', cacheKey: 'analyze::test::standard::abc123' }
+  });
+
+  // Create a non-cache entry
+  await repo.create({
+    title: 'User Study',
+    content: 'User content',
+    sourceVideoIds: ['dQw4w9WgXcQ'],
+    metadata: { type: 'user-study' }
+  });
+
+  const found = await repo.findByCacheKey('analyze::test::standard::abc123');
+  assert(found !== null, 'should find cache entry');
+  assertEqual(found.studyId, cacheId, 'should return correct study');
+
+  const notFound = await repo.findByCacheKey('analyze::nonexistent::standard::xyz');
+  assertEqual(notFound, null, 'should return null for missing key');
+
+  console.log('✅ PASS');
+}
+
+async function test_deleteExpiredCacheEntries_removesOnlyExpired() {
+  console.log('TEST: deleteExpiredCacheEntries removes only expired cache entries');
+
+  await setup();
+
+  // Create a fresh cache entry
+  await repo.create({
+    title: 'Fresh Cache',
+    content: 'Fresh content',
+    sourceVideoIds: ['dQw4w9WgXcQ'],
+    metadata: { type: 'analysis-cache', cacheKey: 'analyze::fresh::standard::abc' }
+  });
+
+  // Create an expired cache entry (manually set createdDate to 31 days ago)
+  const expiredId = await repo.create({
+    title: 'Expired Cache',
+    content: 'Expired content',
+    sourceVideoIds: ['dQw4w9WgXcQ'],
+    metadata: { type: 'analysis-cache', cacheKey: 'analyze::expired::standard::xyz' }
+  });
+  const expired = await repo.get(expiredId);
+  expired.createdDate = Date.now() - (31 * 24 * 60 * 60 * 1000);
+  const db = await repo.getDatabase();
+  await db.put('studies', expired);
+
+  // Create a non-cache entry (should NOT be deleted)
+  await repo.create({
+    title: 'User Study',
+    content: 'User content',
+    sourceVideoIds: ['dQw4w9WgXcQ'],
+    metadata: { type: 'user-study' }
+  });
+
+  const deleted = await repo.deleteExpiredCacheEntries(30);
+  assertEqual(deleted, 1, 'should delete exactly 1 expired entry');
+
+  // Verify fresh cache and user study remain
+  const remaining = await repo.getAll();
+  assertEqual(remaining.length, 2, 'should have 2 remaining studies');
+
+  const freshCache = await repo.findByCacheKey('analyze::fresh::standard::abc');
+  assert(freshCache !== null, 'fresh cache entry should remain');
+
+  const expiredCache = await repo.findByCacheKey('analyze::expired::standard::xyz');
+  assertEqual(expiredCache, null, 'expired cache entry should be deleted');
+
+  console.log('✅ PASS');
+}
+
 async function runAll() {
   console.log('\n=== StudyRepository Integration Tests ===\n');
 
@@ -292,7 +374,9 @@ async function runAll() {
     test_search_withTagFilter,
     test_search_semanticFallsBackToText,
     test_delete_removesStudy,
-    test_getAll_sortedByLastModified
+    test_getAll_sortedByLastModified,
+    test_findByCacheKey_returnsCorrectEntry,
+    test_deleteExpiredCacheEntries_removesOnlyExpired
   ];
 
   let passed = 0;
