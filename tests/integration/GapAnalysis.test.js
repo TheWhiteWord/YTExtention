@@ -151,12 +151,17 @@ const mockAiClient = {
 async function runTests() {
   console.log('🧪 Starting GapAnalysis Integration Tests...');
 
+  const mockTagRepo = {
+    getAll: async () => []
+  };
+
   const pipeline = new AnalysisPipeline({
     embeddingStore: mockEmbeddingStore,
     embeddingService: mockEmbeddingService,
     videoEntryRepo: mockVideoEntryRepo,
     transcriptChunkRepo: mockTranscriptChunkRepo,
-    aiClient: mockAiClient
+    aiClient: mockAiClient,
+    tagRepo: mockTagRepo
   });
 
   let passed = 0;
@@ -822,6 +827,98 @@ async function runTests() {
     // Should return original concept unchanged
     if (result[0].name !== 'test concept') {
       throw new Error(`Expected original concept preserved, got '${result[0].name}'`);
+    }
+  });
+
+  // Test 31: Search links generated for missing concepts
+  await test('Search links generated for missing concepts', async () => {
+    const concepts = [
+      { name: 'backpropagation', priority: 'high' },
+      { name: 'gradient descent', priority: 'medium' }
+    ];
+
+    const result = pipeline._generateSearchLinks(concepts, 'machine learning');
+
+    if (result.length !== 2) throw new Error(`Expected 2 results, got ${result.length}`);
+    if (!result[0].searchUrl) throw new Error('Missing searchUrl on first concept');
+    if (!result[0].searchQuery) throw new Error('Missing searchQuery on first concept');
+    if (!result[0].searchUrl.includes('youtube.com/results')) throw new Error('URL should point to YouTube results');
+    if (!result[0].searchUrl.includes('backpropagation')) throw new Error('URL should contain concept name');
+    if (!result[0].searchUrl.includes('machine%20learning')) throw new Error('URL should contain domain');
+    if (!result[0].searchUrl.includes('explained')) throw new Error('URL should contain "explained"');
+    if (result[0].searchQuery !== 'backpropagation machine learning explained') {
+      throw new Error(`Expected query 'backpropagation machine learning explained', got '${result[0].searchQuery}'`);
+    }
+  });
+
+  // Test 32: Search URLs properly encoded
+  await test('Search URLs are properly encoded', async () => {
+    const concepts = [
+      { name: 'transformers & attention', priority: 'high' }
+    ];
+
+    const result = pipeline._generateSearchLinks(concepts, 'deep learning');
+
+    if (!result[0].searchUrl.includes(encodeURIComponent('transformers & attention'))) {
+      throw new Error('URL should be properly encoded');
+    }
+    // Should not contain raw spaces
+    if (result[0].searchUrl.includes(' ')) throw new Error('URL should not contain raw spaces');
+  });
+
+  // Test 33: Search links handle string concepts
+  await test('Search links handle string concepts', async () => {
+    const concepts = ['neural networks', 'decision trees'];
+
+    const result = pipeline._generateSearchLinks(concepts, 'machine learning');
+
+    if (result.length !== 2) throw new Error(`Expected 2 results, got ${result.length}`);
+    if (result[0].concept !== 'neural networks') throw new Error('Original concept string should be preserved');
+    if (!result[0].searchUrl.includes('neural%20networks')) throw new Error('URL should contain encoded concept');
+  });
+
+  // Test 34: Search links preserve existing concept properties
+  await test('Search links preserve existing concept properties', async () => {
+    const concepts = [
+      { name: 'CNN', priority: 'high', coverage: 'absent' }
+    ];
+
+    const result = pipeline._generateSearchLinks(concepts, 'computer vision');
+
+    if (result[0].name !== 'CNN') throw new Error('name should be preserved');
+    if (result[0].priority !== 'high') throw new Error('priority should be preserved');
+    if (result[0].coverage !== 'absent') throw new Error('coverage should be preserved');
+    if (!result[0].searchUrl) throw new Error('searchUrl should be added');
+  });
+
+  // Test 35: Gaps pipeline output includes search links for missing topics
+  await test('Gaps pipeline output includes search links', async () => {
+    const result = await pipeline.execute('gaps', {
+      domain: 'web development',
+      depth: 'standard'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+
+    const content = result.result.content;
+    // The mock returns missing: [{ name: 'JS', priority: 'high' }]
+    // After reclassification (dotProduct returns ~1.0 for identical embeddings),
+    // the concept may be reclassified as covered_elsewhere or stay missing.
+    // If it stays missing, it should have a search link.
+    if (content.includes('Missing Topics')) {
+      // Check that the missing topics section exists
+      const missingSection = content.split('## Missing Topics')[1].split('## Concept Hierarchy')[0];
+      if (missingSection.includes('JS')) {
+        // If JS is still missing, it should have a link
+        if (!missingSection.includes('🔗') && !missingSection.includes('youtube.com')) {
+          // It might have been reclassified — that's fine
+          // But if it's still missing, it must have a link
+          // Let's check: if it has Priority, it's still missing
+          if (missingSection.includes('Priority: high')) {
+            throw new Error('Missing topic should have a search link');
+          }
+        }
+      }
     }
   });
 

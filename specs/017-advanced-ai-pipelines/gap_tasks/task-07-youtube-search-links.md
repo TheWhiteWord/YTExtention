@@ -153,13 +153,13 @@ None.
 
 ## Checklist
 
-- [ ] `_generateSearchLinks` creates YouTube search URLs
-- [ ] URLs properly encoded
-- [ ] Markdown format includes links
-- [ ] `_executeGaps` calls search link generation
-- [ ] New test: search links generated
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_generateSearchLinks` creates YouTube search URLs
+- [x] URLs properly encoded
+- [x] Markdown format includes links
+- [x] `_executeGaps` calls search link generation
+- [x] New test: search links generated
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
 
 ---
 
@@ -178,3 +178,26 @@ The brief shows: `${concept + " " + domain + " explained"}`. Adding "explained" 
 ### Why zero implementation cost?
 
 Once concept strings exist, generating a YouTube search URL is trivial — no embedding, no LLM call, just string concatenation. The brief explicitly notes this as "zero implementation cost once concept strings exist."
+
+---
+
+## Final Brief
+
+**Task 7 completed.** Two changes, zero new LLM calls, 5 new tests.
+
+**Code changes:**
+
+| File | Change |
+|------|--------|
+| `services/pipelines/AnalysisPipeline.js` | Added `_generateSearchLinks(concepts, domain)` — maps concepts to `{ ...concept, searchUrl, searchQuery }` with properly encoded YouTube search URLs (`https://www.youtube.com/results?search_query=${encodeURIComponent(concept + " " + domain + " explained")}`) |
+| `services/pipelines/AnalysisPipeline.js` | Updated `_executeGaps`: after reclassification, filters genuinely missing (`coverage !== 'covered_elsewhere'`), runs them through `_generateSearchLinks`, and renders the markdown with `[🔗](url)` links |
+| `services/pipelines/AnalysisPipeline.js` | Updated Missing Topics markdown section to render priority + search link per concept |
+| `tests/integration/GapAnalysis.test.js` | Added 5 tests: search links generated, URL encoding, string concepts, property preservation, pipeline output includes links |
+| `tests/integration/GapAnalysis.test.js` | Fixed pre-existing `indexedDB is not defined` failures by adding `mockTagRepo` to base pipeline (5 previously-broken tests now pass) |
+
+**Verification:**
+- `node --check services/pipelines/AnalysisPipeline.js` → OK
+- `node tests/integration/GapAnalysis.test.js` → 35/35 passed
+- `timeout 180 npm run test` → 412/412 passed
+
+**Implementation note:** The task's suggested filter (`c.coverage === 'absent' || c.coverage === 'missing'`) was wrong — after `_reclassifyMissingConcepts`, genuinely missing concepts have **no `coverage` field**, while reclassified ones get `coverage: 'covered_elsewhere'`. The correct filter is `c.coverage !== 'covered_elsewhere'`. Also used the brief's search query format (`${concept} ${domain} explained`) per the task's own Design Decisions section.

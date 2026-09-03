@@ -1120,6 +1120,11 @@ Return ONLY the query string.
     const reclassifiedMissing = await this._reclassifyMissingConcepts(missingConcepts, domainVideos);
     coverage.missing.concepts = reclassifiedMissing;
 
+    // Step 2c: Generate search links for genuinely missing concepts
+    // (those NOT reclassified as "covered_elsewhere")
+    const genuinelyMissing = reclassifiedMissing.filter(c => c.coverage !== 'covered_elsewhere');
+    const missingWithLinks = this._generateSearchLinks(genuinelyMissing, domain);
+
     // Step 3: Organize concepts into hierarchy (levels + prerequisites)
     const hierarchy = await this._organizeConceptHierarchy(conceptsWithTagRef, domain);
 
@@ -1134,7 +1139,12 @@ ${coverage.wellCovered.concepts.map(c => `- ${c}`).join('\n')}
 ${coverage.partiallyCovered.concepts.map(c => `- ${c.name}: ${c.suggestion}`).join('\n')}
 
 ## Missing Topics (${coverage.missing.percentage}%)
-${coverage.missing.concepts.map(c => `- ${c.name} (Priority: ${c.priority})`).join('\n')}
+${missingWithLinks.map(c => {
+  const name = typeof c === 'string' ? c : c.concept || c.name;
+  const priority = c.priority ? ` (Priority: ${c.priority})` : '';
+  const link = c.searchUrl ? ` [🔗](${c.searchUrl})` : '';
+  return `- ${name}${priority}${link}`;
+}).join('\n')}
 
 ## Concept Hierarchy
 ### Foundations
@@ -1549,6 +1559,30 @@ Return JSON:
     }
 
     return reclassified;
+  }
+
+  /**
+   * Generate YouTube search links for genuinely missing concepts.
+   * For concepts that remain missing after reclassification, adds a searchUrl
+   * and searchQuery so the user can find videos on the topic.
+   *
+   * @param {Array<string|Object>} concepts - Genuinely missing concepts
+   * @param {string} domain - The domain being analyzed (for search context)
+   * @returns {Array<Object>} Concepts with searchUrl and searchQuery added
+   * @private
+   */
+  _generateSearchLinks(concepts, domain) {
+    return concepts.map(concept => {
+      const conceptName = typeof concept === 'string' ? concept : concept.concept || concept.name;
+      const searchQuery = `${conceptName} ${domain} explained`;
+      const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}`;
+
+      return {
+        ...(typeof concept === 'string' ? { concept } : concept),
+        searchUrl,
+        searchQuery
+      };
+    });
   }
 
   _updateStage(stages, stageId, status, progress, details, onProgress, pipelineId, mode, depth, startTime, partialResults = null) {
