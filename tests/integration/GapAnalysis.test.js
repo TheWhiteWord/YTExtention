@@ -557,6 +557,147 @@ async function runTests() {
     }
   });
 
+  // Test 21: Tag cross-reference confirms matching concepts
+  await test('Tag cross-reference confirms matching concepts', async () => {
+    const mockTagRepo = {
+      getAll: async () => [
+        { name: 'JavaScript', normalizedName: 'javascript', usageCount: 5 },
+        { name: 'CSS', normalizedName: 'css', usageCount: 3 }
+      ]
+    };
+
+    const pipelineWithTags = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo
+    });
+
+    const concepts = [
+      { concept: 'JavaScript', coverage: 'deeply_covered', maxScore: 0.9, sections: [] },
+      { concept: 'HTML', coverage: 'mentioned', maxScore: 0.7, sections: [] }
+    ];
+
+    const result = await pipelineWithTags._crossReferenceTags(concepts);
+
+    if (result.length !== 2) throw new Error(`Expected 2 results, got ${result.length}`);
+    if (result[0].confirmedByTag !== true) throw new Error('JavaScript should be confirmed by tag');
+    if (result[0].matchedTag !== 'javascript') throw new Error(`Expected matched tag 'javascript', got '${result[0].matchedTag}'`);
+    if (result[1].confirmedByTag !== false) throw new Error('HTML should not be confirmed by tag');
+    if (result[1].matchedTag !== null) throw new Error('HTML should have null matchedTag');
+  });
+
+  // Test 22: Tag cross-reference handles concepts without tag matches
+  await test('Tag cross-reference handles concepts without tag matches', async () => {
+    const mockTagRepo = {
+      getAll: async () => [
+        { name: 'Python', normalizedName: 'python', usageCount: 2 }
+      ]
+    };
+
+    const pipelineWithTags = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo
+    });
+
+    const concepts = [
+      { concept: 'React', coverage: 'deeply_covered', maxScore: 0.9, sections: [] },
+      { concept: 'Node.js', coverage: 'mentioned', maxScore: 0.7, sections: [] }
+    ];
+
+    const result = await pipelineWithTags._crossReferenceTags(concepts);
+
+    if (result.length !== 2) throw new Error(`Expected 2 results, got ${result.length}`);
+    if (result[0].confirmedByTag !== false) throw new Error('React should not be confirmed');
+    if (result[1].confirmedByTag !== false) throw new Error('Node.js should not be confirmed');
+  });
+
+  // Test 23: Tag cross-reference handles plain string concepts
+  await test('Tag cross-reference handles plain string concepts', async () => {
+    const mockTagRepo = {
+      getAll: async () => [
+        { name: 'JavaScript', normalizedName: 'javascript', usageCount: 5 }
+      ]
+    };
+
+    const pipelineWithTags = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo
+    });
+
+    const concepts = ['JavaScript', 'HTML'];
+
+    const result = await pipelineWithTags._crossReferenceTags(concepts);
+
+    if (result.length !== 2) throw new Error(`Expected 2 results, got ${result.length}`);
+    if (result[0].concept !== 'JavaScript') throw new Error('Concept should be preserved');
+    if (result[0].confirmedByTag !== true) throw new Error('JavaScript should be confirmed');
+    if (result[1].concept !== 'HTML') throw new Error('Concept should be preserved');
+    if (result[1].confirmedByTag !== false) throw new Error('HTML should not be confirmed');
+  });
+
+  // Test 24: Tag cross-reference handles empty tag list
+  await test('Tag cross-reference handles empty tag list', async () => {
+    const mockTagRepo = {
+      getAll: async () => []
+    };
+
+    const pipelineWithTags = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo
+    });
+
+    const concepts = [
+      { concept: 'React', coverage: 'deeply_covered', maxScore: 0.9, sections: [] }
+    ];
+
+    const result = await pipelineWithTags._crossReferenceTags(concepts);
+
+    if (result.length !== 1) throw new Error(`Expected 1 result, got ${result.length}`);
+    if (result[0].confirmedByTag !== false) throw new Error('No tags to confirm against');
+  });
+
+  // Test 25: Tag cross-reference uses substring matching (partial matches)
+  await test('Tag cross-reference uses substring matching', async () => {
+    const mockTagRepo = {
+      getAll: async () => [
+        { name: 'Machine Learning', normalizedName: 'machine learning', usageCount: 5 }
+      ]
+    };
+
+    const pipelineWithTags = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo
+    });
+
+    // "machine" is a substring of "machine learning" tag
+    const concepts = [
+      { concept: 'machine', coverage: 'mentioned', maxScore: 0.7, sections: [] }
+    ];
+
+    const result = await pipelineWithTags._crossReferenceTags(concepts);
+
+    if (result[0].confirmedByTag !== true) throw new Error('Substring match should confirm');
+  });
+
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
   if (passed !== total) process.exit(1);
 }

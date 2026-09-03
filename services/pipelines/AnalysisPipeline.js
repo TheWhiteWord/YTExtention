@@ -1,9 +1,11 @@
 import { resolveTaskCall } from '../AIConfiguration.js';
 import { CategoryRepository } from '../../models/CategoryRepository.js';
+import { TagRepository } from '../../models/TagRepository.js';
+import { Tag } from '../../models/Tag.js';
 import { EmbeddingService } from '../EmbeddingService.js';
 
 export default class AnalysisPipeline {
-  constructor({ embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, aiClient, studyRepo }) {
+  constructor({ embeddingStore, embeddingService, videoEntryRepo, transcriptChunkRepo, aiClient, studyRepo, tagRepo }) {
     this.embeddingStore = embeddingStore;
     this.embeddingService = embeddingService;
     this.videoEntryRepo = videoEntryRepo;
@@ -11,6 +13,7 @@ export default class AnalysisPipeline {
     this.aiClient = aiClient;
     this.studyRepo = studyRepo || null;
     this.categoryRepo = new CategoryRepository();
+    this.tagRepo = tagRepo || new TagRepository();
   }
 
   /**
@@ -1097,6 +1100,9 @@ Return ONLY the query string.
     // Embedding-based concept matching (replaces regex scan)
     const verifiedConcepts = await this._matchConceptsEmbeddings(uniqueConcepts, domainVideos);
 
+    // Cross-reference against existing tag taxonomy
+    const conceptsWithTagRef = await this._crossReferenceTags(verifiedConcepts);
+
     this._updateStage(stages, 'concepts', 'completed', 100, `Extracted ${uniqueConcepts.length} concepts`, onProgress, pipelineId, 'gaps', depth, startTime);
 
     // Stage 3: Analyze Coverage
@@ -1106,11 +1112,11 @@ Return ONLY the query string.
     const curriculum = await this._generateCurriculum(domain);
 
     // Step 2: Compare covered concepts against curriculum
-    const coverage = await this._analyzeCoverage(verifiedConcepts, domain, curriculum);
+    const coverage = await this._analyzeCoverage(conceptsWithTagRef, domain, curriculum);
     this._updateStage(stages, 'coverage', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'gaps', depth, startTime);
 
     // Step 3: Organize concepts into hierarchy (levels + prerequisites)
-    const hierarchy = await this._organizeConceptHierarchy(verifiedConcepts, domain);
+    const hierarchy = await this._organizeConceptHierarchy(conceptsWithTagRef, domain);
 
     // Format content
     const content = `
@@ -1445,6 +1451,34 @@ Return JSON:
       console.warn('Concept hierarchy organization failed', e);
       return { foundations: [], intermediate: concepts.map(c => c.concept || c), advanced: [], prerequisites: [] };
     }
+  }
+
+  /**
+   * Cross-reference concepts against the user's existing tag taxonomy.
+   * Concepts matching existing tags have stronger coverage confidence.
+   *
+   * @param {Array<{concept: string, coverage: string}>} concepts - Verified concepts with coverage
+   * @returns {Promise<Array>} Concepts with `confirmedByTag` and `matchedTag` fields added
+   * @private
+   */
+  async _crossReferenceTags(concepts) {
+    const allTags = await this.tagRepo.getAll();
+    const tagNames = allTags.map(t => t.normalizedName || Tag.normalizeName(t.name || ''));
+
+    return concepts.map(concept => {
+      const conceptName = typeof concept === 'string' ? concept : concept.concept;
+      const normalizedConcept = Tag.normalizeName(conceptName);
+
+      const matchingTag = tagNames.find(t =>
+        t.includes(normalizedConcept) || normalizedConcept.includes(t)
+      );
+
+      return {
+        ...(typeof concept === 'string' ? { concept } : concept),
+        confirmedByTag: !!matchingTag,
+        matchedTag: matchingTag || null
+      };
+    });
   }
 
   _updateStage(stages, stageId, status, progress, details, onProgress, pipelineId, mode, depth, startTime, partialResults = null) {
