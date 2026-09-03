@@ -467,11 +467,6 @@ export class SaveTab {
       });
 
       if (response && response.success) {
-        this.previewModal.showBanner('success', '✅ Video saved successfully!');
-        
-        // Wait briefly
-        await new Promise(resolve => setTimeout(resolve, 800));
-        
         this.previewModal.markAsSaved(); // Mark as saved to prevent "unsaved changes" dialog
         this.previewModal.close();
         this.clearSaveForm();
