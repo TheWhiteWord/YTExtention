@@ -1109,6 +1109,9 @@ Return ONLY the query string.
     const coverage = await this._analyzeCoverage(verifiedConcepts, domain, curriculum);
     this._updateStage(stages, 'coverage', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'gaps', depth, startTime);
 
+    // Step 3: Organize concepts into hierarchy (levels + prerequisites)
+    const hierarchy = await this._organizeConceptHierarchy(verifiedConcepts, domain);
+
     // Format content
     const content = `
 # Knowledge Gap Analysis: ${domain}
@@ -1122,6 +1125,19 @@ ${coverage.partiallyCovered.concepts.map(c => `- ${c.name}: ${c.suggestion}`).jo
 ## Missing Topics (${coverage.missing.percentage}%)
 ${coverage.missing.concepts.map(c => `- ${c.name} (Priority: ${c.priority})`).join('\n')}
 
+## Concept Hierarchy
+### Foundations
+${hierarchy.foundations.map(c => `- ${c}`).join('\n') || '- (none identified)'}
+
+### Intermediate
+${hierarchy.intermediate.map(c => `- ${c}`).join('\n') || '- (none identified)'}
+
+### Advanced
+${hierarchy.advanced.map(c => `- ${c}`).join('\n') || '- (none identified)'}
+
+### Prerequisites
+${hierarchy.prerequisites.map(p => `- **${p.before}** → **${p.after}**`).join('\n') || '- (none identified)'}
+
 ## Recommendations
 ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     `;
@@ -1131,8 +1147,9 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
       content,
       sources: domainVideos.map(v => v.id),
       metadata: {
-        llmCalls: 3, // Batch extraction + curriculum generation + coverage analysis
-        coverage
+        llmCalls: 4, // Batch extraction + curriculum generation + coverage analysis + concept hierarchy
+        coverage,
+        hierarchy
       }
     };
   }
@@ -1391,6 +1408,42 @@ Return JSON: { "foundations": [], "core": [], "advanced": [] }
         missing: { concepts: [], percentage: 0 },
         recommendations: "Analysis failed."
       };
+    }
+  }
+
+  /**
+   * Organize concepts into foundations/intermediate/advanced levels
+   * and identify prerequisite relationships.
+   *
+   * @param {Array<{concept: string, coverage: string}>} concepts - Verified concepts with coverage
+   * @param {string} domain - The domain being analyzed
+   * @returns {Promise<{foundations: string[], intermediate: string[], advanced: string[], prerequisites: Array<{before: string, after: string}>}>}
+   * @private
+   */
+  async _organizeConceptHierarchy(concepts, domain) {
+    const prompt = `
+Given these concepts from a ${domain} library:
+${concepts.map(c => c.concept || c).join(', ')}
+
+Organize them into: core foundations, intermediate topics, advanced topics.
+Also identify 3-5 prerequisite relationships (A must come before B).
+
+Return JSON:
+{
+  "foundations": ["c1", "c2"],
+  "intermediate": ["c3", "c4"],
+  "advanced": ["c5", "c6"],
+  "prerequisites": [{ "before": "c1", "after": "c3" }]
+}
+`;
+
+    try {
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+      const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
+      return this._parseJSON(response.content);
+    } catch (e) {
+      console.warn('Concept hierarchy organization failed', e);
+      return { foundations: [], intermediate: concepts.map(c => c.concept || c), advanced: [], prerequisites: [] };
     }
   }
 

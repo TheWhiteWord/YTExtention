@@ -103,6 +103,17 @@ const mockAiClient = {
           })
         };
       }
+      // Concept hierarchy
+      if (prompt.includes('Organize them into: core foundations')) {
+        return {
+          content: JSON.stringify({
+            foundations: ['HTML'],
+            intermediate: ['CSS'],
+            advanced: ['JS'],
+            prerequisites: [{ before: 'HTML', after: 'CSS' }]
+          })
+        };
+      }
     }
     return { content: 'Content' };
   }
@@ -259,15 +270,15 @@ async function runTests() {
     if (!section.sectionTitle) throw new Error('Missing section title');
   });
 
-  // Test 6: Gaps pipeline uses 3 LLM calls (not N+1)
-  await test('Gaps pipeline uses 3 LLM calls', async () => {
+  // Test 6: Gaps pipeline uses 4 LLM calls (batch + curriculum + coverage + hierarchy)
+  await test('Gaps pipeline uses 4 LLM calls', async () => {
     const result = await pipeline.execute('gaps', {
       domain: 'web development',
       depth: 'standard'
     });
 
-    if (result.result.metadata.llmCalls !== 3) {
-      throw new Error(`Expected 3 LLM calls, got ${result.result.metadata.llmCalls}`);
+    if (result.result.metadata.llmCalls !== 4) {
+      throw new Error(`Expected 4 LLM calls, got ${result.result.metadata.llmCalls}`);
     }
   });
 
@@ -445,6 +456,105 @@ async function runTests() {
     // Only 'SGD' should survive filtering
     if (result.length !== 1) throw new Error(`Expected 1 cluster, got ${result.length}`);
     if (result[0] !== 'SGD') throw new Error(`Expected 'SGD', got '${result[0]}'`);
+  });
+
+  // Test 16: Concept hierarchy organization
+  await test('Concept hierarchy organizes concepts into levels', async () => {
+    const concepts = [
+      { concept: 'HTML', coverage: 'deeply_covered', maxScore: 0.9, sections: [] },
+      { concept: 'CSS', coverage: 'mentioned', maxScore: 0.7, sections: [] },
+      { concept: 'React', coverage: 'absent', maxScore: 0, sections: [] }
+    ];
+
+    const result = await pipeline._organizeConceptHierarchy(concepts, 'web development');
+
+    if (!result.foundations || !Array.isArray(result.foundations)) throw new Error('Missing foundations');
+    if (!result.intermediate || !Array.isArray(result.intermediate)) throw new Error('Missing intermediate');
+    if (!result.advanced || !Array.isArray(result.advanced)) throw new Error('Missing advanced');
+    if (!result.prerequisites || !Array.isArray(result.prerequisites)) throw new Error('Missing prerequisites');
+
+    // Verify specific levels from mock (mock returns fixed response regardless of input)
+    if (result.foundations.length !== 1 || result.foundations[0] !== 'HTML') throw new Error('Foundations should include HTML');
+    if (result.intermediate.length !== 1 || result.intermediate[0] !== 'CSS') throw new Error('Intermediate should include CSS');
+    if (result.advanced.length !== 1 || result.advanced[0] !== 'JS') throw new Error('Advanced should include JS');
+
+    // Verify prerequisite
+    if (result.prerequisites.length !== 1) throw new Error(`Expected 1 prerequisite, got ${result.prerequisites.length}`);
+    if (result.prerequisites[0].before !== 'HTML' || result.prerequisites[0].after !== 'CSS') {
+      throw new Error('Prerequisite mismatch');
+    }
+  });
+
+  // Test 17: Hierarchy failure returns fallback
+  await test('Concept hierarchy failure returns fallback', async () => {
+    const concepts = [
+      { concept: 'machine learning', coverage: 'deeply_covered', maxScore: 0.9, sections: [] },
+      { concept: 'neural networks', coverage: 'mentioned', maxScore: 0.7, sections: [] }
+    ];
+
+    const originalGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Organize them into: core foundations')) {
+        throw new Error('LLM failure');
+      }
+      return originalGenerate(model, prompt, options);
+    };
+
+    const result = await pipeline._organizeConceptHierarchy(concepts, 'machine learning');
+
+    mockAiClient.generate = originalGenerate;
+
+    // Fallback: all concepts in intermediate
+    if (result.foundations.length !== 0) throw new Error(`Expected empty foundations, got ${result.foundations}`);
+    if (result.intermediate.length !== 2) throw new Error(`Expected 2 intermediate, got ${result.intermediate}`);
+    if (result.advanced.length !== 0) throw new Error(`Expected empty advanced, got ${result.advanced}`);
+    if (result.prerequisites.length !== 0) throw new Error(`Expected empty prerequisites, got ${result.prerequisites}`);
+  });
+
+  // Test 18: Gaps pipeline includes hierarchy in output
+  await test('Gaps pipeline includes hierarchy in output', async () => {
+    const result = await pipeline.execute('gaps', {
+      domain: 'web development',
+      depth: 'standard'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+
+    const content = result.result.content;
+    if (!content.includes('## Concept Hierarchy')) throw new Error('Missing Concept Hierarchy section in output');
+    if (!content.includes('### Foundations')) throw new Error('Missing Foundations subsection');
+    if (!content.includes('### Intermediate')) throw new Error('Missing Intermediate subsection');
+    if (!content.includes('### Advanced')) throw new Error('Missing Advanced subsection');
+    if (!content.includes('### Prerequisites')) throw new Error('Missing Prerequisites subsection');
+    if (!content.includes('**HTML** → **CSS**')) throw new Error('Missing prerequisite HTML → CSS');
+
+    const hierarchy = result.result.metadata.hierarchy;
+    if (!hierarchy) throw new Error('Hierarchy missing from metadata');
+    if (!hierarchy.foundations) throw new Error('Hierarchy metadata missing foundations');
+  });
+
+  // Test 19: Gaps pipeline llmCalls = 4 (batch + curriculum + coverage + hierarchy)
+  await test('Gaps pipeline uses 4 LLM calls', async () => {
+    const result = await pipeline.execute('gaps', {
+      domain: 'web development',
+      depth: 'standard'
+    });
+
+    if (result.result.metadata.llmCalls !== 4) {
+      throw new Error(`Expected 4 LLM calls, got ${result.result.metadata.llmCalls}`);
+    }
+  });
+
+  // Test 20: Hierarchy with plain string concepts (not objects)
+  await test('Hierarchy handles plain string concepts', async () => {
+    const concepts = ['React', 'Node.js', 'TypeScript'];
+
+    const result = await pipeline._organizeConceptHierarchy(concepts, 'web development');
+
+    // Should work with plain strings (c.concept || c fallback)
+    if (!result.foundations || !result.intermediate || !result.advanced) {
+      throw new Error('Hierarchy should handle plain string concepts');
+    }
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);

@@ -157,14 +157,18 @@ None.
 
 ## Checklist
 
-- [ ] `_organizeConceptHierarchy` organizes concepts into levels
-- [ ] Prerequisites identified
-- [ ] Failure returns fallback
-- [ ] `_executeGaps` calls hierarchy organization
-- [ ] New test: hierarchy organization
-- [ ] New test: prerequisites identified
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_organizeConceptHierarchy` organizes concepts into levels
+- [x] Prerequisites identified
+- [x] Failure returns fallback
+- [x] `_executeGaps` calls hierarchy organization
+- [x] New test: hierarchy organization
+- [x] New test: prerequisites identified
+- [x] New test: failure returns fallback
+- [x] New test: gaps pipeline includes hierarchy in output
+- [x] New test: gaps pipeline llmCalls = 4
+- [x] New test: hierarchy handles plain string concepts
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
 
 ---
 
@@ -186,3 +190,53 @@ Per the brief: "One LLM call organizes concepts into foundations/intermediate/ad
 ### Why prerequisite relationships?
 
 Prerequisites enable structural gap detection — covering "attention mechanisms" without "RNNs" is an orphaned advanced coverage. Identifying prerequisites surfaces these structural issues.
+
+---
+
+## Implementation Brief — Task 4 Complete
+
+### What was done
+
+**Code Analysis Findings:**
+
+1. **`_organizeConceptHierarchy` try/catch scope was too narrow** — The original brief only wrapped `_parseJSON` in try/catch, but if `aiClient.generate` itself fails (network error, model overload), the error propagates uncaught. **Fix:** Wrapped both `generate()` AND `_parseJSON()` in the same try block — consistent with the pattern used in `_generateCurriculum`.
+
+2. **`verifiedConcepts` is array of objects** `{ concept, coverage, maxScore, sections }` — The brief's `concepts.map(c => c.concept || c)` correctly handles both object and plain string inputs. Verified that `_executeGaps` passes `verifiedConcepts` (objects from `_matchConceptsEmbeddings`).
+
+3. **`llmCalls` metadata was 3** — Didn't account for the new hierarchy call. **Fix:** Updated to 4 (batch extraction + curriculum + coverage + hierarchy).
+
+**Implementation:**
+
+- Added `_organizeConceptHierarchy(concepts, domain)` method after `_analyzeCoverage` in `AnalysisPipeline.js`
+- Prompt asks for foundations/intermediate/advanced JSON + prerequisites array
+- Failure returns `{ foundations: [], intermediate: [...all concepts], advanced: [], prerequisites: [] }` (graceful fallback)
+- `_executeGaps` now calls hierarchy after coverage analysis
+- Markdown output includes new "## Concept Hierarchy" section with foundations/intermediate/advanced/prerequisites subsections
+- Hierarchy stored in metadata for downstream tasks
+- `llmCalls` changed from 3 → 4
+
+**Tests Added (5 new):**
+
+| Test | What it covers |
+|------|---------------|
+| `Concept hierarchy organizes concepts into levels` | Verifies foundations/intermediate/advanced arrays + prerequisites from mock |
+| `Concept hierarchy failure returns fallback` | `generate()` throws → caught → returns all concepts in intermediate |
+| `Gaps pipeline includes hierarchy in output` | Full pipeline renders Concept Hierarchy section with prerequisites |
+| `Gaps pipeline uses 4 LLM calls` | Confirms metadata reflects new call count |
+| `Hierarchy handles plain string concepts` | Array of strings works (c.concept \|\| c fallback) |
+
+**Mock Updates:**
+- Added hierarchy generation response handler (`prompt.includes('Organize them into: core foundations')`)
+
+### Verification
+
+```
+node --check services/pipelines/AnalysisPipeline.js → OK
+node tests/integration/GapAnalysis.test.js → 20/20 passed
+timeout 180 npm run test → All suites green
+```
+
+### Files Modified
+
+- `services/pipelines/AnalysisPipeline.js` — Added `_organizeConceptHierarchy`, updated `_executeGaps`, updated `llmCalls`, added hierarchy rendering
+- `tests/integration/GapAnalysis.test.js` — Added hierarchy mock handler, added 5 new tests, updated existing Test 6 (llmCalls 3→4)
