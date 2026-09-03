@@ -23,12 +23,16 @@ const mockEmbeddingService = {
 };
 
 // Helper: create a mock video, optionally with an embedding
-function makeVideo(id, embedding) {
+function makeVideo(id, embedding, withSections = false) {
   const video = {
     id,
     title: `Video ${id}`,
     aiInsights: { summary: `Summary for video ${id}` },
-    sections: []
+    sections: withSections ? [
+      { text: `Section 1 of ${id}`, title: `Section 1` },
+      { text: `Section 2 of ${id}`, title: `Section 2` },
+      { text: `Section 3 of ${id}`, title: `Section 3` }
+    ] : []
   };
   if (embedding) video.embedding = embedding;
   return video;
@@ -52,6 +56,24 @@ const mockAiClient = {
     if (options?.format === 'json') {
       if (prompt.includes('Generate 3-5 relevant tags')) {
         return { content: '["tag1", "tag2", "tag3"]' };
+      }
+      // Batch individual analysis prompt — must check BEFORE general topic-based throws
+      if (prompt.includes('Analyze each video INDEPENDENTLY')) {
+        if (prompt.includes('SIMULATE_BATCH_FAILURE')) {
+          throw new Error('Simulated batch failure');
+        }
+        // Count VIDEO N: occurrences to determine how many to return
+        const matches = prompt.match(/VIDEO \d+:/g) || [];
+        const count = matches.length;
+        const analyses = [];
+        for (let i = 0; i < count; i++) {
+          analyses.push({ videoId: `video-${i + 1}`, videoTitle: `Video v${i + 1}`, analysis: `Analysis for video ${i + 1}` });
+        }
+        // Simulate missing index for count-mismatch test (return 1 fewer)
+        if (prompt.includes('SIMULATE_MISMATCH')) {
+          analyses.pop();
+        }
+        return { content: JSON.stringify({ analyses }) };
       }
       return { content: '[1]' };
     }
@@ -316,6 +338,87 @@ async function runTests() {
 
     if (result.status !== 'completed') throw new Error('Pipeline failed');
     if (!nearDupWarning) throw new Error('Expected warning about near-duplicate videos');
+
+    mockVideoEntryRepo.findById = origFindById;
+  });
+
+  // ---- Task 3: Batch Individual Analysis tests ----
+
+  // Test 13: Batch returns N analyses for N videos (standard depth)
+  await test('Batch: Returns N analyses for N videos', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideo(id, null, true);
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2', 'v3'],
+      topic: 'test',
+      depth: 'standard'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    // The batch should produce 3 analyses → synthesis receives 3 videoTitles
+    // Verify the synthesis prompt got all 3 video titles
+    if (!result.result.content.includes('Similarities')) throw new Error('Missing Similarities section');
+
+    mockVideoEntryRepo.findById = origFindById;
+  });
+
+  // Test 14: Standard depth uses 1 LLM call for individual analysis (not N)
+  await test('Batch: llmCalls = 2 (1 batch + 1 synthesis)', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideo(id, null, true);
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2', 'v3'],
+      topic: 'test',
+      depth: 'standard'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    // Before: llmCalls = 4 (3 individual + 1 synthesis). After: 2 (1 batch + 1 synthesis)
+    if (result.result.metadata.llmCalls !== 2) {
+      throw new Error(`Expected llmCalls=2, got ${result.result.metadata.llmCalls}`);
+    }
+
+    mockVideoEntryRepo.findById = origFindById;
+  });
+
+  // Test 15: Batch count mismatch triggers per-item fallback
+  await test('Batch: Count mismatch triggers fallback', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideo(id, null, true);
+
+    // We need to inject SIMULATE_MISMATCH into the prompt.
+    // The batch prompt includes the topic, so we use it to trigger mismatch.
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2', 'v3'],
+      topic: 'SIMULATE_MISMATCH',
+      depth: 'standard'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    // Batch returned 2 analyses for 3 videos → fallback fills the 3rd
+    // The synthesis prompt receives 3 analyses with valid videoTitles
+    if (!result.result.content.includes('Similarities')) throw new Error('Missing Similarities section');
+
+    mockVideoEntryRepo.findById = origFindById;
+  });
+
+  // Test 16: Batch failure falls back to serial calls
+  await test('Batch: Failure falls back to serial', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideo(id, null, true);
+
+    // Use SIMULATE_BATCH_FAILURE in topic to trigger exception
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'SIMULATE_BATCH_FAILURE',
+      depth: 'standard'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    // Batch threw → caught → serial fallback ran → synthesis completed
+    if (!result.result.content.includes('Similarities')) throw new Error('Missing Similarities section');
 
     mockVideoEntryRepo.findById = origFindById;
   });

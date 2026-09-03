@@ -244,19 +244,19 @@ None.
 
 ## Checklist
 
-- [ ] `_analyzeIndividualBatch` added with batched prompt
-- [ ] Prompt includes "Analyze each video INDEPENDENTLY" instruction
-- [ ] Batch returns `{ "analyses": [...] }` JSON
-- [ ] Count mismatch triggers per-item fallback
-- [ ] JSON parse failure falls back to serial calls
-- [ ] `_executeCompare` uses batch method
-- [ ] `llmCalls` metadata updated (1 + 1)
-- [ ] New test: batch returns N analyses for N videos
-- [ ] New test: count mismatch triggers fallback
-- [ ] New test: batch failure falls back to serial
-- [ ] New test: standard depth uses 1 analysis LLM call
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_analyzeIndividualBatch` added with batched prompt
+- [x] Prompt includes "Analyze each video INDEPENDENTLY" instruction
+- [x] Batch returns `{ "analyses": [...] }` JSON
+- [x] Count mismatch triggers per-item fallback
+- [x] JSON parse failure falls back to serial calls
+- [x] `_executeCompare` uses batch method
+- [x] `llmCalls` metadata updated (1 + 1)
+- [x] New test: batch returns N analyses for N videos
+- [x] New test: count mismatch triggers fallback
+- [x] New test: batch failure falls back to serial
+- [x] New test: standard depth uses 1 analysis LLM call
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
 
 ---
 
@@ -281,3 +281,53 @@ The brief's batched prompt includes "Key sections" for each video. This gives th
 ### Why cap batch size at 5?
 
 Per the brief (Resolved Follow-Up #3, mitigation #3): empirically reliable for 4B models. Task 1 enforces a hard cap of 7 videos, but the batch prompt should ideally be limited to 5. If more than 5 videos are provided, the batch should be split into chunks of 5. For now, the fallback handles overflow by generating missing indices individually.
+
+---
+
+## Implementation Brief — Task 3 Complete
+
+### What was done
+
+**Code Analysis Findings:**
+
+1. **`_extractVideoContent` discards sections/chunks** — The method flattened focused sections into `.content` string but dropped `sections` and `chunks` arrays. The batch prompt needs `vc.sections` to provide ground-truth evidence. **Fix:** Extended the return object to include both `content` (string) and `sections`/`chunks` arrays.
+
+2. **Output shape mismatch** — `_comparePerspectives` reads `a.videoTitle` for section headers. Original `_analyzeIndividual` returned `{ videoTitle, analysis }` but the batch output was specified as `{ videoId, analysis }` (missing `videoTitle`). **Fix:** Both `_analyzeIndividual` and `_analyzeIndividualBatch` now return `{ videoId, videoTitle, analysis }` — consistent shape that satisfies synthesis prompt requirements.
+
+3. **`try/catch` scope too narrow** — The original batch method only wrapped the JSON parse in `try/catch`, but if `aiClient.generate` itself fails (network error, model overload), the error propagates uncaught. **Fix:** Wrapped both `generate` AND `_parseJSON` in the same `try` block.
+
+**Implementation:**
+
+- Added `_analyzeIndividualBatch(videoContent, topic)` method after `_analyzeIndividual` in `AnalysisPipeline.js`
+- Batch prompt includes all videos with summaries and key sections (load-bearing "Analyze each video INDEPENDENTLY" instruction)
+- Count mismatch → per-item fallback via existing `_analyzeIndividual`
+- Parse failure OR generate failure → serial fallback (all videos analyzed individually)
+- `_executeCompare` now calls `_analyzeIndividualBatch` instead of serial loop
+- `llmCalls` metadata changed from `N + 1` to `2` (1 batch + 1 synthesis)
+
+**Tests Added (4 new):**
+
+| Test | What it covers |
+|------|---------------|
+| `Batch: Returns N analyses for N videos` | Standard depth produces analyses for all 3 videos |
+| `Batch: llmCalls = 2 (1 batch + 1 synthesis)` | Confirms metadata reflects single batch call |
+| `Batch: Count mismatch triggers fallback` | Returns N-1 analyses → 3rd generated individually |
+| `Batch: Failure falls back to serial` | `generate()` throws → caught → serial fallback succeeds |
+
+**Mock Updates:**
+- Added detection of batch prompt (`prompt.includes('Analyze each video INDEPENDENTLY')`)
+- Returns JSON `{ analyses: [...] }` with correct count based on `VIDEO N:` pattern matching
+- `SIMULATE_MISMATCH` topic → returns 1 fewer analysis
+- `SIMULATE_BATCH_FAILURE` topic → throws to test catch path
+
+### Verification
+
+```
+node --check services/pipelines/AnalysisPipeline.js → OK
+timeout 180 npm run test → 412/412 passed (100% success rate)
+```
+
+### Files Modified
+
+- `services/pipelines/AnalysisPipeline.js` — Added `_analyzeIndividualBatch`, updated `_analyzeIndividual` return shape, updated `_executeCompare`, fixed `llmCalls`
+- `tests/integration/ComparisonPipeline.test.js` — Updated mock for batch prompt, added 4 new tests

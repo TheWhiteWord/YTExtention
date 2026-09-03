@@ -554,13 +554,10 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     }
     this._updateStage(stages, 'similarity', 'completed', 100, `${similarities.length} pair(s) scored`, onProgress, pipelineId, 'compare', depth, startTime);
 
-    // Stage 2: Individual Analysis
-    this._updateStage(stages, 'individual', 'in-progress', 0, 'Analyzing each video...', onProgress, pipelineId, 'compare', depth, startTime);
-    const analyses = [];
-    for (const vc of videoContent) {
-      analyses.push(await this._analyzeIndividual(vc, topic));
-    }
-    this._updateStage(stages, 'individual', 'completed', 100, 'Individual analyses complete', onProgress, pipelineId, 'compare', depth, startTime);
+    // Stage 2: Individual Analysis (batched)
+    this._updateStage(stages, 'individual', 'in-progress', 0, 'Analyzing videos...', onProgress, pipelineId, 'compare', depth, startTime);
+    const analyses = await this._analyzeIndividualBatch(videoContent, topic);
+    this._updateStage(stages, 'individual', 'completed', 100, `Analyzed ${analyses.length} videos`, onProgress, pipelineId, 'compare', depth, startTime);
 
     // Stage 3: Comparative Synthesis
     this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing comparison...', onProgress, pipelineId, 'compare', depth, startTime);
@@ -572,7 +569,7 @@ Respond ONLY with JSON: { "verified": [1, 3] }
       content,
       sources: videoIds,
       metadata: {
-        llmCalls: videoIds.length + 1, // Individual + Synthesis
+        llmCalls: 2, // Batch individual analysis (1) + Synthesis (1)
         comparisonDimensions: null // TODO: Implement deep comparison dimensions
       }
     };
@@ -630,10 +627,12 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     return videoSections.map(vs => {
       const sectionsText = vs.sections.map(s => `[Section]: ${s.text}`).join('\n\n');
       const chunksText = vs.chunks ? vs.chunks.map(c => `[Transcript Quote]: ${c.transcriptText}`).join('\n\n') : '';
-      
+
       return {
         video: vs.video,
-        content: `${sectionsText}\n\n${chunksText}`
+        content: `${sectionsText}\n\n${chunksText}`,
+        sections: vs.sections,
+        chunks: vs.chunks
       };
     });
   }
@@ -651,9 +650,61 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     const { model, thinkingMode } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return {
+      videoId: videoContent.video.title,
       videoTitle: videoContent.video.title,
       analysis: response.content
     };
+  }
+
+  async _analyzeIndividualBatch(videoContent, topic) {
+    const batchPrompt = `
+Topic: "${topic}"
+
+For each video below, write a self-contained analysis of how it approaches the topic.
+Analyze each video INDEPENDENTLY — do not compare them to each other yet.
+
+${videoContent.map((vc, i) => `VIDEO ${i + 1}: "${vc.video.title}"
+Summary: ${vc.video.aiInsights?.summary?.substring(0, 300) || vc.video.title}
+Key sections:
+${vc.sections?.slice(0, 3).map(s => `  - ${s.text?.substring(0, 150) || s.title || 'Section'}`).join('\n') || '  (no sections available)'}
+`).join('\n')}
+
+Respond ONLY with JSON:
+{
+  "analyses": [
+    { "videoId": "video-1", "videoTitle": "Title 1", "analysis": "..." },
+    { "videoId": "video-2", "videoTitle": "Title 2", "analysis": "..." }
+  ]
+}
+`;
+
+    const { model, thinkingMode } = await resolveTaskCall('analysis');
+
+    try {
+      const response = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode });
+      const parsed = this._parseJSON(response.content);
+      const analyses = parsed.analyses || [];
+
+      if (analyses.length !== videoContent.length) {
+        console.warn(`Batch returned ${analyses.length} analyses for ${videoContent.length} videos — filling gaps individually`);
+        for (let i = 0; i < videoContent.length; i++) {
+          if (!analyses[i]) {
+            const fallback = await this._analyzeIndividual(videoContent[i], topic);
+            analyses[i] = { videoId: videoContent[i].video.title, videoTitle: videoContent[i].video.title, analysis: fallback.analysis };
+          }
+        }
+      }
+
+      return analyses;
+    } catch (e) {
+      console.warn('Batch individual analysis failed, falling back to serial calls', e);
+      const analyses = [];
+      for (const vc of videoContent) {
+        const result = await this._analyzeIndividual(vc, topic);
+        analyses.push({ videoId: vc.video.title, videoTitle: vc.video.title, analysis: result.analysis });
+      }
+      return analyses;
+    }
   }
 
   async _comparePerspectives(analyses, topic, synthesisFocus = null) {
