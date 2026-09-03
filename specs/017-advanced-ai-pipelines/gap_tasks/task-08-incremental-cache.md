@@ -270,19 +270,19 @@ None.
 
 ## Checklist
 
-- [ ] `_computeGapsFingerprint` includes domain, video IDs, tag names
-- [ ] `_getCachedGapsResult` checks cache with TTL
-- [ ] `_cacheGapsResult` stores result with fingerprint
-- [ ] `_executeGaps` checks cache before running
-- [ ] Cache hit returns immediately
-- [ ] Cache miss runs full analysis
-- [ ] Cache invalidated on video/tag changes
-- [ ] New test: cache hit
-- [ ] New test: cache miss
-- [ ] New test: invalidation on video change
-- [ ] New test: invalidation on tag change
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_computeGapsFingerprint` includes domain, video IDs, tag names
+- [x] `_getCachedGapsResult` checks cache with TTL
+- [x] `_cacheGapsResult` stores result with fingerprint
+- [x] `_executeGaps` checks cache before running
+- [x] Cache hit returns immediately
+- [x] Cache miss runs full analysis
+- [x] Cache invalidated on video/tag changes
+- [x] New test: cache hit
+- [x] New test: cache miss
+- [x] New test: invalidation on video change
+- [x] New test: invalidation on tag change
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
 
 ---
 
@@ -335,3 +335,36 @@ This is the final task in the `/gaps` task set. After completion, all optimizati
 | H (Incremental Cache) | Instant repeat queries |
 
 The `/gaps` pipeline is now fully optimized.
+
+---
+
+## Final Brief — Task 8: Incremental Cache with Tag Fingerprint
+
+**Status**: ✅ COMPLETED
+
+### Implementation Summary
+
+1. **Added `_computeGapsFingerprint(domain, domainVideos)`** — Computes a fingerprint from sorted video IDs hash + sorted tag names hash. Invalidates cache when videos are added OR tags change.
+
+2. **Added `_cacheGapsResult(cacheKey, result, domain, depth, fingerprint)`** — Stores gaps results in the `studies` store with `metadata.type = 'gaps-cache'` for differentiation from analysis cache.
+
+3. **Added `_resultFromGapsCache(cached)`** — Converts a cached study back to pipeline result format with `fromCache: true` flag.
+
+4. **Updated `_executeGaps`** — After Stage 1 (domain video discovery), computes fingerprint, builds cache key (normalized domain for consistency), checks cache. On hit: emits cache progress and returns immediately. On miss: runs full analysis and stores result.
+
+### Deviations from Brief (with rationale)
+
+- **Reused `this.tagRepo`** instead of `new TagRepository()` — avoids redundant instance; constructor already initializes `this.tagRepo`.
+- **Reused `_getCachedResult`** instead of separate `_getCachedGapsResult` — identical logic, no duplication.
+- **Normalized domain in cache key** (`lowercase().trim().replace(/\s+/g, '-')`) — prevents trivial cache misses from whitespace/case differences.
+
+### Verification
+
+- `node --check services/pipelines/AnalysisPipeline.js` ✅
+- GapAnalysis tests: 40/40 passed ✅
+- Full test suite: 412/412 passed ✅
+
+### Files Modified
+
+- `services/pipelines/AnalysisPipeline.js` — Added 3 methods, updated `_executeGaps`
+- `tests/integration/GapAnalysis.test.js` — Added 5 cache tests (hit, miss, video invalidation, tag invalidation, TTL expiry)

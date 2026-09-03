@@ -922,6 +922,234 @@ async function runTests() {
     }
   });
 
+  // Test 36: Cache hit returns cached result
+  await test('Cache hit returns cached result', async () => {
+    const mockStudyRepo = {
+      _entries: [],
+      findByCacheKey: async function (key) {
+        return this._entries.find(e => e.metadata?.cacheKey === key) || null;
+      },
+      create: async function (params) {
+        const studyId = crypto.randomUUID();
+        const entry = {
+          studyId,
+          ...params,
+          createdDate: Date.now(),
+          lastModified: Date.now(),
+          version: 1,
+          changeHistory: []
+        };
+        this._entries.push(entry);
+        return studyId;
+      },
+      getAll: async function () { return this._entries; }
+    };
+
+    const pipelineWithCache = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo,
+      studyRepo: mockStudyRepo
+    });
+
+    // First run — should compute and cache
+    const result1 = await pipelineWithCache.execute('gaps', { domain: 'web development', depth: 'standard' });
+    if (result1.status !== 'completed') throw new Error('First run failed');
+    if (result1.result.metadata.fromCache) throw new Error('First run should not be from cache');
+
+    // Second run — should hit cache
+    const result2 = await pipelineWithCache.execute('gaps', { domain: 'web development', depth: 'standard' });
+    if (result2.status !== 'completed') throw new Error('Second run failed');
+    if (!result2.result.metadata.fromCache) throw new Error('Second run should be from cache');
+    if (result2.result.content !== result1.result.content) throw new Error('Cached content should match original');
+  });
+
+  // Test 37: Cache miss runs full analysis
+  await test('Cache miss runs full analysis', async () => {
+    const mockStudyRepo = {
+      findByCacheKey: async () => null,
+      create: async () => crypto.randomUUID(),
+      getAll: async () => []
+    };
+
+    const pipelineWithCache = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo,
+      studyRepo: mockStudyRepo
+    });
+
+    const result = await pipelineWithCache.execute('gaps', { domain: 'web development', depth: 'standard' });
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (result.result.metadata.fromCache) throw new Error('Should not be from cache on miss');
+    if (!result.result.content.includes('Knowledge Gap Analysis')) throw new Error('Full analysis should run');
+  });
+
+  // Test 38: Cache invalidated when videos change
+  await test('Cache invalidated when videos change', async () => {
+    const mockStudyRepo = {
+      _entries: [],
+      findByCacheKey: async function (key) {
+        return this._entries.find(e => e.metadata?.cacheKey === key) || null;
+      },
+      create: async function (params) {
+        const studyId = crypto.randomUUID();
+        const entry = {
+          studyId,
+          ...params,
+          createdDate: Date.now(),
+          lastModified: Date.now(),
+          version: 1,
+          changeHistory: []
+        };
+        this._entries.push(entry);
+        return studyId;
+      },
+      getAll: async function () { return this._entries; }
+    };
+
+    // Dynamic video set that changes between runs
+    let videoSet = ['v1'];
+    const dynamicVideoRepo = {
+      findById: async (id) => ({
+        id,
+        videoEntryId: id,
+        title: `Video ${id}`,
+        aiInsights: { summary: `Summary for video ${id}` },
+        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), repStart: 0, repEnd: 120 }]
+      }),
+      getAll: async () => videoSet.map(id => ({
+        videoEntryId: id,
+        title: `Video ${id}`,
+        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), repStart: 0, repEnd: 120 }]
+      }))
+    };
+
+    const dynamicSearchStore = {
+      searchSummaries: async () => videoSet.map(id => ({ videoId: id, score: 0.9 })),
+      dotProduct: mockEmbeddingStore.dotProduct
+    };
+
+    const pipelineWithCache = new AnalysisPipeline({
+      embeddingStore: dynamicSearchStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: dynamicVideoRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo,
+      studyRepo: mockStudyRepo
+    });
+
+    // First run with v1 only
+    const result1 = await pipelineWithCache.execute('gaps', { domain: 'web development', depth: 'standard' });
+    if (result1.result.metadata.fromCache) throw new Error('First run should not be from cache');
+
+    // Add v2 → fingerprint changes
+    videoSet = ['v1', 'v2'];
+
+    // Second run — cache should be invalidated due to different fingerprint
+    const result2 = await pipelineWithCache.execute('gaps', { domain: 'web development', depth: 'standard' });
+    if (result2.result.metadata.fromCache) throw new Error('Cache should be invalidated when videos change');
+  });
+
+  // Test 39: Cache invalidated when tags change
+  await test('Cache invalidated when tags change', async () => {
+    const mockStudyRepo = {
+      _entries: [],
+      findByCacheKey: async function (key) {
+        return this._entries.find(e => e.metadata?.cacheKey === key) || null;
+      },
+      create: async function (params) {
+        const studyId = crypto.randomUUID();
+        const entry = {
+          studyId,
+          ...params,
+          createdDate: Date.now(),
+          lastModified: Date.now(),
+          version: 1,
+          changeHistory: []
+        };
+        this._entries.push(entry);
+        return studyId;
+      },
+      getAll: async function () { return this._entries; }
+    };
+
+    // Dynamic tag set that changes between runs
+    let currentTags = [{ name: 'JavaScript', normalizedName: 'javascript' }];
+    const dynamicTagRepo = {
+      getAll: async () => currentTags
+    };
+
+    const pipelineWithCache = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: dynamicTagRepo,
+      studyRepo: mockStudyRepo
+    });
+
+    // First run with javascript tag only
+    const result1 = await pipelineWithCache.execute('gaps', { domain: 'web development', depth: 'standard' });
+    if (result1.result.metadata.fromCache) throw new Error('First run should not be from cache');
+
+    // Add CSS tag → fingerprint changes
+    currentTags = [{ name: 'JavaScript', normalizedName: 'javascript' }, { name: 'CSS', normalizedName: 'css' }];
+
+    // Second run — cache should be invalidated due to different tag fingerprint
+    const result2 = await pipelineWithCache.execute('gaps', { domain: 'web development', depth: 'standard' });
+    if (result2.result.metadata.fromCache) throw new Error('Cache should be invalidated when tags change');
+  });
+
+  // Test 40: Cache expired after TTL (30 days)
+  await test('Cache expired after TTL (30 days)', async () => {
+    const mockStudyRepo = {
+      _entries: [],
+      findByCacheKey: async function (key) {
+        return this._entries.find(e => e.metadata?.cacheKey === key) || null;
+      },
+      create: async function (params) {
+        const studyId = crypto.randomUUID();
+        // Simulate entry created 31 days ago
+        const thirtyOneDaysAgo = Date.now() - (31 * 24 * 60 * 60 * 1000);
+        const entry = {
+          studyId,
+          ...params,
+          createdDate: thirtyOneDaysAgo,
+          lastModified: thirtyOneDaysAgo,
+          version: 1,
+          changeHistory: []
+        };
+        this._entries.push(entry);
+        return studyId;
+      },
+      getAll: async function () { return this._entries; }
+    };
+
+    const pipelineWithCache = new AnalysisPipeline({
+      embeddingStore: mockEmbeddingStore,
+      embeddingService: mockEmbeddingService,
+      videoEntryRepo: mockVideoEntryRepo,
+      transcriptChunkRepo: mockTranscriptChunkRepo,
+      aiClient: mockAiClient,
+      tagRepo: mockTagRepo,
+      studyRepo: mockStudyRepo
+    });
+
+    // First run — cache entry is expired (31 days old), so should compute fresh
+    const result1 = await pipelineWithCache.execute('gaps', { domain: 'web development', depth: 'standard' });
+    if (result1.result.metadata.fromCache) throw new Error('Expired cache should not be used');
+    if (!result1.result.content.includes('Knowledge Gap Analysis')) throw new Error('Full analysis should run on expired cache');
+  });
+
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
   if (passed !== total) process.exit(1);
 }

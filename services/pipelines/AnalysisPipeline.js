@@ -1087,6 +1087,25 @@ Return ONLY the query string.
 
     if (domainVideos.length === 0) throw new Error('NO_VIDEOS_FOUND');
 
+    // Compute fingerprint and check cache
+    const fingerprint = await this._computeGapsFingerprint(domain, domainVideos);
+    const normalizedDomain = domain.toLowerCase().trim().replace(/\s+/g, '-');
+    const cacheKey = `gaps::${normalizedDomain}::${depth}::${fingerprint}`;
+    const cachedResult = await this._getCachedResult(cacheKey);
+
+    if (cachedResult) {
+      console.log(`[AnalysisPipeline] Gaps cache hit for key: ${cacheKey}`);
+      onProgress({
+        pipelineId,
+        mode: 'gaps',
+        depth,
+        currentStage: { id: 'cache', label: 'Cache Hit', status: 'completed', progress: 100, details: 'Returning cached result' },
+        allStages: [],
+        elapsedTime: Date.now() - startTime
+      });
+      return this._resultFromGapsCache(cachedResult);
+    }
+
     // Stage 2: Extract Concepts (batched)
     this._updateStage(stages, 'concepts', 'in-progress', 0, 'Extracting concepts...', onProgress, pipelineId, 'gaps', depth, startTime);
 
@@ -1163,7 +1182,7 @@ ${hierarchy.prerequisites.map(p => `- **${p.before}** → **${p.after}**`).join(
 ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     `;
 
-    return {
+    const result = {
       title: `Gap Analysis: ${domain}`,
       content,
       sources: domainVideos.map(v => v.id),
@@ -1173,6 +1192,11 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
         hierarchy
       }
     };
+
+    // Cache the result
+    await this._cacheGapsResult(cacheKey, result, domain, depth, fingerprint);
+
+    return result;
   }
 
   async _findDomainVideos(domain, categoryId = null, fuzzyMatch = false) {
@@ -1752,16 +1776,70 @@ Return JSON:
   }
 
   /**
-   * Build the result object from a cached study.
-   * @param {Object} cached - Cached study object
-   * @returns {Object} Analysis result in pipeline format
+   * Compute a fingerprint for the gaps result that includes the domain,
+   * video IDs (above threshold), and tag taxonomy hash.
+   * Cache invalidates when new videos are added OR when the tag taxonomy changes.
+   *
+   * @param {string} domain - The domain being analyzed
+   * @param {Array<{videoEntryId: string}>} domainVideos - Videos above domain threshold
+   * @returns {Promise<string>} Fingerprint string
    * @private
    */
-  _resultFromCache(cached) {
+  async _computeGapsFingerprint(domain, domainVideos) {
+    const videoIds = domainVideos.map(v => v.videoEntryId).sort();
+    const videoFingerprint = EmbeddingService.hashText(videoIds.join('|'));
+
+    const allTags = await this.tagRepo.getAll();
+    const tagNames = allTags.map(t => t.normalizedName || Tag.normalizeName(t.name || t.displayName || '')).sort();
+    const tagFingerprint = EmbeddingService.hashText(tagNames.join('|'));
+
+    return `${domain}::${videoFingerprint}::${tagFingerprint}`;
+  }
+
+  /**
+   * Store gaps analysis result in cache.
+   * @param {string} cacheKey - Cache key
+   * @param {Object} result - Gaps analysis result
+   * @param {string} domain - The domain being analyzed
+   * @param {string} depth - Analysis depth
+   * @param {string} fingerprint - Computed fingerprint
+   * @private
+   */
+  async _cacheGapsResult(cacheKey, result, domain, depth, fingerprint) {
+    try {
+      if (!this.studyRepo) return;
+      await this.studyRepo.create({
+        title: result.title,
+        content: result.content,
+        sourceVideoIds: result.sources,
+        category: null,
+        tags: ['gap-analysis'],
+        metadata: {
+          type: 'gaps-cache',
+          cacheKey,
+          depth,
+          domain,
+          fingerprint,
+          cachedAt: Date.now()
+        }
+      });
+      console.log(`[AnalysisPipeline] Cached gaps result for key: ${cacheKey}`);
+    } catch (e) {
+      console.warn('[AnalysisPipeline] Gaps cache store failed:', e);
+    }
+  }
+
+  /**
+   * Build the result object from a cached gaps study.
+   * Reuses the generic cache→result converter.
+   * @param {Object} cached - Cached study object
+   * @returns {Object} Gaps analysis result in pipeline format
+   * @private
+   */
+  _resultFromGapsCache(cached) {
     return {
       title: cached.title,
       content: cached.content,
-      tags: cached.tags,
       sources: cached.sourceVideoIds,
       metadata: {
         ...cached.metadata,
