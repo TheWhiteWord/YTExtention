@@ -418,14 +418,10 @@ class ConnectionDiscovery {
 
   /**
    * Derive repStart from segStart index using the video's transcript.
-   * Falls back to repStart if segStart/transcript unavailable.
    * @private
    */
   _getSectionStart(section, transcript) {
-    if (section.segStart != null && transcript?.[section.segStart]) {
-      return transcript[section.segStart].start ?? 0;
-    }
-    return section.repStart ?? 0;
+    return transcript[section.segStart]?.start ?? 0;
   }
 
   /**
@@ -452,7 +448,7 @@ class ConnectionDiscovery {
       // Collect all section-pair scores for this candidate
       const sectionPairs = [];
 
-      for (const srcSection of sourceSections) {
+      for (const srcSection of sourceVideo.sections) {
         if (!srcSection.embedding || !(srcSection.embedding instanceof Float32Array)) continue;
 
         for (const candSection of candidate.sections) {
@@ -466,11 +462,13 @@ class ConnectionDiscovery {
           }
 
           if (dotProduct >= L2_CONCEPT_BRIDGE_THRESHOLD) {
+            const srcTimestamp = this._deriveTimestamp(srcSection, sourceVideo.transcript);
+            const candTimestamp = this._deriveTimestamp(candSection, candidate.transcript);
             sectionPairs.push({
               sourceSectionTitle: srcSection.title,
               targetSectionTitle: candSection.title,
-              sourceRepStart: this._getSectionStart(srcSection, sourceVideo.transcript),
-              targetRepStart: this._getSectionStart(candSection, candidate.transcript),
+              sourceSegStart: srcTimestamp,
+              targetSegStart: candTimestamp,
               score: dotProduct
             });
           }
@@ -498,8 +496,8 @@ class ConnectionDiscovery {
         recommendedAction: 'view-section',
         sourceSectionTitle: topPair.sourceSectionTitle,
         targetSectionTitle: topPair.targetSectionTitle,
-        sourceRepStart: topPair.sourceRepStart,
-        targetRepStart: topPair.targetRepStart,
+        sourceSegStart: topPair.sourceSegStart,
+        targetSegStart: topPair.targetSegStart,
         metadata: {
           discoveryStrategy: 'concept-bridge',
           discoveredAt: new Date().toISOString(),
@@ -559,6 +557,8 @@ class ConnectionDiscovery {
           }
 
           if (dotProduct >= L2_CONCEPT_BRIDGE_THRESHOLD) {
+            const srcTimestamp = this._deriveTimestamp(srcSection, sourceVideo.transcript);
+            const candTimestamp = this._deriveTimestamp(candSection, targetVideo.transcript);
             // Extract shared concepts from section titles
             const sourceWords = new Set(srcSection.title.toLowerCase().split(/\s+/).filter(w => w.length > 3));
             const targetWords = new Set(candSection.title.toLowerCase().split(/\s+/).filter(w => w.length > 3));
@@ -567,8 +567,8 @@ class ConnectionDiscovery {
             sectionPairs.push({
               sourceSectionTitle: srcSection.title,
               targetSectionTitle: candSection.title,
-              sourceRepStart: this._getSectionStart(srcSection, sourceVideo.transcript),
-              targetRepStart: this._getSectionStart(candSection, targetVideo.transcript),
+              sourceSegStart: srcTimestamp,
+              targetSegStart: candTimestamp,
               score: dotProduct,
               sharedConcepts: shared
             });
@@ -584,8 +584,8 @@ class ConnectionDiscovery {
         conn.sectionEvidence = topPairs.map(pair => ({
           sourceSectionTitle: pair.sourceSectionTitle,
           targetSectionTitle: pair.targetSectionTitle,
-          sourceRepStart: pair.sourceRepStart,
-          targetRepStart: pair.targetRepStart,
+          sourceSegStart: pair.sourceSegStart,
+          targetSegStart: pair.targetSegStart,
           similarityScore: pair.score,
           sharedConcepts: pair.sharedConcepts
         }));
@@ -699,6 +699,24 @@ class ConnectionDiscovery {
     const union = new Set([...words1, ...words2]);
     
     return intersection.size / union.size; // Jaccard similarity
+  }
+
+  /**
+   * Derive a timestamp (in seconds) from a section's segStart/segEnd indices
+   * using the video's transcript array. Falls back to 0 if transcript is missing.
+   * @private
+   */
+  _deriveTimestamp(section, transcript) {
+    if (!section || !transcript || !Array.isArray(transcript) || transcript.length === 0) {
+      return 0;
+    }
+    const segStart = section.segStart ?? 0;
+    const segEnd = section.segEnd ?? segStart;
+    const startSeg = transcript[segStart];
+    const endSeg = transcript[segEnd - 1];
+    const start = startSeg?.start ?? 0;
+    const end = endSeg?.end ?? (endSeg?.start ?? 0);
+    return start;
   }
 }
 

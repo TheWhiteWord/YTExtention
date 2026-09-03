@@ -737,7 +737,7 @@ Respond ONLY with JSON:
       if (sections.length === 0) return null;
 
       return `VIDEO ${i + 1} ("${vc.video.title}"):\n${sections.map((s, j) => {
-        const start = s.segStart != null ? transcript[s.segStart]?.start ?? 0 : (s.repStart ?? 0);
+        const start = transcript[s.segStart]?.start ?? 0;
         return `  § ${s.title || `Section ${j + 1}`} (${this._formatTimestamp(start)}): ${s.text.substring(0, 200)}`;
       }).join('\n')}`;
     }).filter(Boolean).join('\n\n');
@@ -1375,20 +1375,16 @@ Respond ONLY with JSON:
             const score = this.embeddingStore.dotProduct(normalizedConcept, sectionEmbedding);
             if (score > 0.65) {
               const transcript = video.transcript || [];
-              const timestamps = section.segStart != null
-                ? {
-                    repStart: transcript[section.segStart]?.start ?? 0,
-                    repEnd: transcript[section.segEnd - 1]?.end ?? transcript[section.segEnd - 1]?.start ?? 0
-                  }
-                : { repStart: section.repStart ?? 0, repEnd: section.repEnd ?? 0 };
+              const repStart = transcript[section.segStart]?.start ?? 0;
+              const repEnd = transcript[section.segEnd - 1]?.end ?? transcript[section.segEnd - 1]?.start ?? 0;
 
               sectionScores.push({
                 videoId: video.videoEntryId,
                 videoTitle: video.title,
                 sectionTitle: section.title,
                 score,
-                repStart: timestamps.repStart,
-                repEnd: timestamps.repEnd
+                repStart,
+                repEnd
               });
             }
           }
@@ -1565,9 +1561,7 @@ Return JSON:
               : section.embedding;
             const score = this.embeddingStore.dotProduct(normalizedConcept, sectionEmbedding);
             if (score > 0.70) {
-              const start = section.segStart != null
-                ? (video.transcript?.[section.segStart]?.start ?? 0)
-                : (section.repStart ?? 0);
+              const start = video.transcript?.[section.segStart]?.start ?? 0;
 
               nearMatches.push({
                 videoId: video.videoEntryId,

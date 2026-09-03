@@ -110,8 +110,8 @@ class KnowledgeConnectionRepository extends BaseRepository {
         // Concept bridge fields (only populated for connectionType === 'concept_bridge')
         sourceSectionTitle: input.sourceSectionTitle || null,
         targetSectionTitle: input.targetSectionTitle || null,
-        sourceRepStart: input.sourceRepStart || null,
-        targetRepStart: input.targetRepStart || null,
+        sourceSegStart: input.sourceSegStart || null,
+        targetSegStart: input.targetSegStart || null,
 
         // Extended metadata (discovery strategy, scores, section pairs)
         metadata: input.metadata || null,

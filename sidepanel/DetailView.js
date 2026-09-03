@@ -501,9 +501,9 @@ export class DetailView {
         let sectionEvidenceHtml = '';
         if (hasSectionEvidence) {
           const items = sectionEvidence.map(ev => {
-            const targetUrl = `https://youtube.com/watch?v=${entry.targetVideo?.youtubeId || entry.targetId}?t=${ev.targetRepStart}`;
-            const sourceTime = formatTimestamp(ev.sourceRepStart);
-            const targetTime = formatTimestamp(ev.targetRepStart);
+            const targetUrl = `https://youtube.com/watch?v=${entry.targetVideo?.youtubeId || entry.targetId}?t=${ev.targetSegStart}`;
+            const sourceTime = formatTimestamp(ev.sourceSegStart);
+            const targetTime = formatTimestamp(ev.targetSegStart);
             const shared = ev.sharedConcepts?.join(', ') || '';
 
             return `
@@ -554,9 +554,9 @@ export class DetailView {
         const bridgeItems = conceptBridges.map((conn, i) => {
           const targetVideo = bridgeTargetVideos[i];
           const youtubeId = targetVideo?.youtubeId || conn.targetVideoId;
-          const targetUrl = `https://youtube.com/watch?v=${youtubeId}?t=${conn.targetRepStart}`;
-          const sourceTime = formatTimestamp(conn.sourceRepStart);
-          const targetTime = formatTimestamp(conn.targetRepStart);
+          const targetUrl = `https://youtube.com/watch?v=${youtubeId}?t=${conn.targetSegStart}`;
+          const sourceTime = formatTimestamp(conn.sourceSegStart);
+          const targetTime = formatTimestamp(conn.targetSegStart);
           const rationale = conn.analysis?.reasoning || conn.metadata?.sharedConcepts?.join(', ') || '';
           const targetTitle = targetVideo ? targetVideo.title : '';
 

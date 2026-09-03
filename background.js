@@ -1603,8 +1603,8 @@ export class YouTubeCollectionsBackground {
         if (suggestion.connectionType === 'concept_bridge') {
           connectionData.sourceSectionTitle = suggestion.sourceSectionTitle;
           connectionData.targetSectionTitle = suggestion.targetSectionTitle;
-          connectionData.sourceRepStart = suggestion.sourceRepStart;
-          connectionData.targetRepStart = suggestion.targetRepStart;
+          connectionData.sourceSegStart = suggestion.sourceSegStart;
+          connectionData.targetSegStart = suggestion.targetSegStart;
           connectionData.metadata = suggestion.metadata;
         }
 
@@ -1824,8 +1824,8 @@ export class YouTubeCollectionsBackground {
                 text: s.text ?? '',
                 entities: s.entities ?? [],
                 keyPoints: s.keyPoints ?? [],
-                segStart: s.segStart ?? null,
-                segEnd: s.segEnd ?? null
+                segStart: s.segStart,
+                segEnd: s.segEnd
               }))
             : []
         };

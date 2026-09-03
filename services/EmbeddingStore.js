@@ -384,13 +384,9 @@ export class EmbeddingStore {
    * @returns {{repStart: number, repEnd: number}}
    */
   _getSectionTimestamps(section, transcript) {
-    const segStart = section.segStart ?? 0;
-    const segEnd = section.segEnd ?? segStart;
-    const startSeg = transcript[segStart];
-    const endSeg = transcript[segEnd - 1];
     return {
-      repStart: startSeg?.start ?? 0,
-      repEnd: endSeg?.end ?? (endSeg?.start ?? 0)
+      repStart: transcript[section.segStart]?.start ?? 0,
+      repEnd: transcript[section.segEnd - 1]?.end ?? transcript[section.segEnd - 1]?.start ?? 0
     };
   }
 
@@ -452,8 +448,8 @@ export class EmbeddingStore {
               sectionNumber: section.chapterIndex,
               sectionTitle: section.title,
               sectionText: section.text,
-              segStart: section.segStart ?? 0,
-              segEnd: section.segEnd ?? section.segStart ?? 0,
+              segStart: section.segStart,
+              segEnd: section.segEnd,
               embedding: Array.isArray(section.embedding) ? new Float32Array(section.embedding) : section.embedding,
               _transcript: video.transcript || []  // carry for timestamp derivation
             });

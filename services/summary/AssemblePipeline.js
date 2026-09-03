@@ -346,8 +346,6 @@ export async function generateRSLeaves(chunks, opts = {}) {
 export function buildSectionsArtifact(leaves) {
   return (leaves || [])
     .map((l) => {
-      const segStart = l.segStart ?? 0;
-      const segEnd = l.segEnd ?? l.segStart ?? 0;
       if (l.parsed && l.parsed.ok && l.parsed.value) {
         const v = l.parsed.value;
         return {
@@ -356,8 +354,8 @@ export function buildSectionsArtifact(leaves) {
           text: sectionToText(l.parsed),
           entities: Array.isArray(v.entities) ? v.entities : [],
           keyPoints: Array.isArray(v.key_points) ? v.key_points : [],
-          segStart,
-          segEnd
+          segStart: l.segStart,
+          segEnd: l.segEnd
         };
       }
       return {
@@ -366,8 +364,8 @@ export function buildSectionsArtifact(leaves) {
         text: l.raw || '',
         entities: [],
         keyPoints: [],
-        segStart,
-        segEnd
+        segStart: l.segStart,
+        segEnd: l.segEnd
       };
     })
     .filter((s) => s.text && s.text.trim().length > 0);
