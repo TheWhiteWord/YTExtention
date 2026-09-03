@@ -49,6 +49,7 @@ const SUITES = [
   { file: 'tests/unit/models/data-models.test.js', export: 'DataModelsTestSuite', group: 'unit', name: 'Data Models Tests' },
   { file: 'tests/unit/background/regenerate-ai-field.test.js', export: 'RegenerateAIFieldTestSuite', group: 'unit', name: 'Regenerate AI Field Handler (013 P4)' },
   { file: 'tests/unit/lib/ai-status-manager.test.js', export: 'AIStatusManagerTestSuite', group: 'unit', name: 'AI Status Manager Tests' },
+  { file: 'tests/unit/lib/semaphore.test.js', export: 'SemaphoreTestSuite', group: 'unit', name: 'Semaphore Tests' },
   { file: 'tests/unit/content-scripts/extraction-helpers.test.js', export: 'ExtractionHelpersTestSuite', group: 'unit', name: 'Extraction Helpers Tests (Phase 2 F1)' },
   { file: 'tests/unit/lib/multiselect-dropdown.test.js', export: 'MultiSelectDropdownTestSuite', group: 'unit', name: 'MultiSelectDropdown Component Tests' },
   { file: 'tests/unit/lib/preview-modal.test.js', export: 'PreviewModalTestSuite', group: 'unit', name: 'PreviewModal Component Tests' },

@@ -641,6 +641,48 @@
           </div>
         </div>
 
+        <!-- Performance (spec 017 Task 0) -->
+        <div class="yt-shelf-card yt-shelf-mb-4">
+          <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">⚡ Performance</h3>
+          <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mb-2">
+            Control concurrency for local inference. Prevents "AI offline" false positives and VRAM overload.
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiIsLocal" style="display:flex; align-items:center; gap:8px;">
+              <input type="checkbox" id="aiIsLocal" checked />
+              Is local inference
+            </label>
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
+              Auto-detected from endpoint URL. Uncheck for cloud endpoints.
+            </div>
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiMaxConcurrentLLM">Max concurrent LLM calls</label>
+            <input type="number" class="yt-shelf-input" id="aiMaxConcurrentLLM" min="1" max="10" value="1" />
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
+              Default: 1 for local, 3 for cloud. Higher values may cause OOM on local GPUs.
+            </div>
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiMaxConcurrentEmbed">Max concurrent embeddings</label>
+            <input type="number" class="yt-shelf-input" id="aiMaxConcurrentEmbed" min="0" max="20" value="0" />
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
+              Default: 4 for local (safe with 8GB VRAM + 4B LLM), 0 = unlimited for cloud.
+            </div>
+          </div>
+
+          <div class="yt-shelf-mb-3">
+            <label class="yt-shelf-label" for="aiHealthCheckTimeout">Health check timeout (ms)</label>
+            <input type="number" class="yt-shelf-input" id="aiHealthCheckTimeout" min="1000" max="30000" value="5000" />
+            <div class="yt-shelf-text-xs yt-shelf-text-gray-600 yt-shelf-mt-1">
+              How long to wait before declaring offline. Default: 5000ms.
+            </div>
+          </div>
+        </div>
+
         <!-- AI Settings -->
         <div class="yt-shelf-card yt-shelf-mb-4">
           <h3 class="yt-shelf-text-md yt-shelf-font-medium yt-shelf-mb-3">🤖 AI Settings</h3>

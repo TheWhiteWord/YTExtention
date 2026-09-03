@@ -4,6 +4,7 @@
 import { getAIStatusCache, setAIStatusCache } from './AIStatusCache.js';
 import { aiClient } from './AIClient.js';
 import { AIConfig, shouldRetry } from './AIConfiguration.js';
+import { concurrencyManager } from './ConcurrencyManager.js';
 
 /**
  * EndpointHealthMonitor - Auto-reconnecting AI endpoint availability monitor
@@ -169,6 +170,21 @@ class EndpointHealthMonitor {
     const startTime = performance.now();
 
     this.analytics.totalChecks++;
+
+    // Check concurrency status first — if LLM is busy, don't probe the endpoint
+    // (a busy model would make the health check fail, causing "AI offline" false positives)
+    const concurrencyStatus = concurrencyManager.getStatus();
+    if (concurrencyStatus.state === 'busy') {
+      console.log(`[EndpointHealthMonitor] ⏳ Health check ${checkId} skipped — AI busy (queue: ${concurrencyStatus.queueLength})`);
+      this.emit('busy', { queue: concurrencyStatus.queueLength, checkId });
+      return {
+        success: true,
+        connected: true,
+        status: 'busy',
+        queue: concurrencyStatus.queueLength,
+        checkId
+      };
+    }
 
     try {
       console.log(`[EndpointHealthMonitor] Health check ${checkId}...`);

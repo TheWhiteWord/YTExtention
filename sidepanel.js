@@ -634,24 +634,30 @@ class SidePanelInterface {
     if (!statusData) {
       statusData = { connected: false };
     }
-    
+
     // Extract connected status from various possible formats:
     // 1. Direct: statusData.connected
-    // 2. Nested: statusData.ollama.connected  
+    // 2. Nested: statusData.ollama.connected
     // 3. Legacy: statusData.ollamaAvailable
-    const connected = statusData.connected || 
-                     statusData.ollama?.connected || 
-                     statusData.ollamaAvailable || 
+    const connected = statusData.connected ||
+                     statusData.ollama?.connected ||
+                     statusData.ollamaAvailable ||
                      false;
     this.ollamaStatus.connected = connected;
-    
+
+    // Detect busy state from message (concurrency queue)
+    const isBusy = typeof statusData.message === 'string' && statusData.message.includes('busy');
+
     const indicator = this.elements.aiStatusIndicator;
     const text = this.elements.aiStatusText;
-    
+
     // Update visual indicator
     indicator.className = 'ai-status-indicator';
-    
-    if (connected) {
+
+    if (isBusy) {
+      indicator.classList.add('ai-status-indicator--busy');
+      text.textContent = statusData.message || 'AI busy';
+    } else if (connected) {
       indicator.classList.add('ai-status-indicator--connected');
       text.textContent = 'AI online';
     } else {

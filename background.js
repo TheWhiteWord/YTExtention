@@ -24,6 +24,7 @@ import { getActiveProfile, saveActiveProfile, deleteCustomEndpoint, validateEndp
 import { resolveTaskModel, getTimeout } from './services/AIConfiguration.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
+import { initConcurrencyManager, concurrencyManager } from './services/ConcurrencyManager.js';
 
 /**
  * Session-only embedding cache for performance optimization
@@ -174,6 +175,18 @@ export class YouTubeCollectionsBackground {
     this.setupKeepAlive();
 
     await this.bootstrapAIStatus();
+
+    // Initialize ConcurrencyManager with user preferences (spec 017 Task 0)
+    // Local default: 4 (safe for 8GB VRAM with a 4B LLM). Cloud default: 0 (unlimited).
+    try {
+      const prefs = await this.getPreferences();
+      initConcurrencyManager({
+        maxConcurrentLLM: prefs.maxConcurrentLLM ?? 1,
+        maxConcurrentEmbed: prefs.maxConcurrentEmbed ?? (prefs.isLocal ? 4 : 0)
+      });
+    } catch (_) {
+      // Preferences unavailable — ConcurrencyManager keeps its safe defaults
+    }
   }
 
   /**
@@ -2140,6 +2153,11 @@ export class YouTubeCollectionsBackground {
           defaultCollection: 'watch-later',
           connectionSensitivity: 'balanced',
           aiDiscovery: true,
+          // Concurrency settings (spec 017 Task 0)
+          isLocal: true,
+          maxConcurrentLLM: 1,
+          maxConcurrentEmbed: 0,
+          healthCheckTimeout: 5000,
           createdAt: new Date().toISOString()
         };
         await db.put('preferences', preferences);
@@ -2370,6 +2388,13 @@ export class YouTubeCollectionsBackground {
     });
     this._healthMonitor.addEventListener('disconnected', () => {
       this.aiStatusManager?.updateOllamaStatus({ connected: false, message: 'AI offline' });
+    });
+    // When the health monitor reports busy (concurrency queue), show "AI busy" instead of probing
+    this._healthMonitor.addEventListener('busy', (event) => {
+      this.aiStatusManager?.updateOllamaStatus({
+        connected: true,
+        message: `AI busy (queue: ${event?.data?.queue ?? 0})`
+      });
     });
     this._healthMonitor.start().catch(error => {
       console.error('[HealthMonitor] start failed:', error);

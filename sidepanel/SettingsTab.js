@@ -53,6 +53,15 @@ export class SettingsTab {
     if (refreshBtn) {
       refreshBtn.addEventListener('click', () => this.handleRefreshConnections());
     }
+
+    // Performance section (spec 017 Task 0)
+    const perfInputs = ['aiIsLocal', 'aiMaxConcurrentLLM', 'aiMaxConcurrentEmbed', 'aiHealthCheckTimeout'];
+    perfInputs.forEach(id => {
+      const element = document.getElementById(id);
+      if (element) {
+        element.addEventListener('change', () => this.savePreferences());
+      }
+    });
   }
 
   // ─── AI Connection UI (spec 010 P4) ───────────────────────────────
@@ -63,14 +72,29 @@ export class SettingsTab {
     const connectBtn = document.getElementById('aiConnectBtn');
     const deleteBtn = document.getElementById('aiDeleteEndpointBtn');
     const addBtn = document.getElementById('aiAddCustomBtn');
+    const baseUrlInput = document.getElementById('aiBaseUrl');
 
     presetSelect?.addEventListener('change', () => this.onPresetSelected(presetSelect.value));
     refreshBtn?.addEventListener('click', () => this.refreshModelList());
     connectBtn?.addEventListener('click', () => this.testAndSaveConnection());
     deleteBtn?.addEventListener('click', () => this.deleteSelectedSavedEndpoint());
     addBtn?.addEventListener('click', () => { presetSelect.value = ''; this.enterCreateMode(); });
+    baseUrlInput?.addEventListener('input', () => this.onBaseUrlChanged(baseUrlInput.value));
 
     this.loadConnectionSettings();
+  }
+
+  /** Auto-detect "Is local" from base URL (localhost/127.0.0.1/::1). */
+  onBaseUrlChanged(url) {
+    const isLocalEl = document.getElementById('aiIsLocal');
+    if (!isLocalEl) return;
+    try {
+      const hostname = new URL(url).hostname;
+      const isLocal = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+      isLocalEl.checked = isLocal;
+    } catch (_) {
+      // Invalid URL — leave checkbox as-is
+    }
   }
 
   /** Populate the preset dropdown: shipped presets + saved custom endpoints. */
@@ -446,6 +470,19 @@ export class SettingsTab {
     if (aiDiscoveryToggle) {
       aiDiscoveryToggle.checked = preferences.aiDiscovery !== false;  // default true
     }
+
+    // Performance section (spec 017 Task 0)
+    const isLocalEl = document.getElementById('aiIsLocal');
+    if (isLocalEl) isLocalEl.checked = preferences.isLocal !== false;
+
+    const maxLLM = document.getElementById('aiMaxConcurrentLLM');
+    if (maxLLM) maxLLM.value = preferences.maxConcurrentLLM ?? 1;
+
+    const maxEmbed = document.getElementById('aiMaxConcurrentEmbed');
+    if (maxEmbed) maxEmbed.value = preferences.maxConcurrentEmbed ?? (preferences.isLocal ? 4 : 0);
+
+    const healthTimeout = document.getElementById('aiHealthCheckTimeout');
+    if (healthTimeout) healthTimeout.value = preferences.healthCheckTimeout ?? 5000;
   }
 
   async savePreferences() {
@@ -455,7 +492,12 @@ export class SettingsTab {
         insightDepth: document.getElementById('insightDepth')?.value,
         defaultCollection: document.getElementById('defaultCollection')?.value,
         connectionSensitivity: document.getElementById('connectionSensitivity')?.value,
-        aiDiscovery: document.getElementById('aiDiscoveryToggle')?.checked ?? true
+        aiDiscovery: document.getElementById('aiDiscoveryToggle')?.checked ?? true,
+        // Performance section (spec 017 Task 0)
+        isLocal: document.getElementById('aiIsLocal')?.checked ?? true,
+        maxConcurrentLLM: parseInt(document.getElementById('aiMaxConcurrentLLM')?.value, 10) || 1,
+        maxConcurrentEmbed: parseInt(document.getElementById('aiMaxConcurrentEmbed')?.value, 10) || 0,
+        healthCheckTimeout: parseInt(document.getElementById('aiHealthCheckTimeout')?.value, 10) || 5000
       };
 
       const response = await this.sidePanel.sendMessage({

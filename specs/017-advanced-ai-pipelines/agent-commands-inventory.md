@@ -137,5 +137,6 @@ PipelineOrchestrator
 ## See Also
 
 - `specs/009-mode-based-pipeline/Mode-Based Pipeline Architecture.md` — original architecture spec
+- `specs/017-advanced-ai-pipelines/task-00-system-wide-concurrency.md` — concurrency gating (LLM calls serialized via `ConcurrencyManager`)
 - `services/PipelineOrchestrator.js` — command parser + dispatch
 - `sidepanel/AgentTab.js` — UI entry point, progress rendering, result display

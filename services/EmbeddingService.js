@@ -10,6 +10,7 @@
 
 import { aiClient } from './AIClient.js';
 import { getActiveProfile } from './ProviderProfile.js';
+import { concurrencyManager } from './ConcurrencyManager.js';
 
 // Resolve the embeddings model from the active provider profile (spec 015).
 // The embed model is REQUIRED: the Settings UI validates it before save, so an
@@ -115,7 +116,10 @@ export class EmbeddingService {
     try {
       // aiClient.embeddings() handles the API call (OpenAI format); an empty
       // model string is omitted by aiClient so the endpoint uses its default.
-      const data = await aiClient.embeddings(model, text);
+      // concurrencyManager.callEmbedding() gates parallel embedding calls.
+      const data = await concurrencyManager.callEmbedding(() =>
+        aiClient.embeddings(model, text)
+      );
       
       // Validate response — accept ANY real vector length (providers differ).
       if (!data.embedding || !Array.isArray(data.embedding) || data.embedding.length === 0) {

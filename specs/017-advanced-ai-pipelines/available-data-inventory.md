@@ -21,7 +21,7 @@
 | `knowledgeConnections` | `connectionId` | `bySource`, `byTarget`, `byStrength`, `byType` | (Legacy — superseded by query-time discovery) |
 | `userQueries` | `queryId` | `bySession`, `byIntent`, `byCreatedAt` | Logged user queries |
 | `uiState` | `userId` | `byLastActive` | Per-user UI state |
-| `preferences` | `id` | — | Extension preferences |
+| `preferences` | `id` | — | Extension preferences (includes concurrency settings: `isLocal`, `maxConcurrentLLM`, `maxConcurrentEmbed`, `healthCheckTimeout`) |
 
 ---
 

@@ -10,13 +10,16 @@ They drive the **real production services** (Summarizer, PreviewDataTransformer,
 # Run the save pipeline test
 node tests/live/save-pipeline.test.js [sampleName]
 
+# Run the concurrency test (requires qwen-0.8b)
+node tests/live/concurrency.test.js
+
 # sampleName: file under tests/live/samples/ (default: rock-vs-water)
 ```
 
 ## Requirements
 
 - Live server running at `127.0.0.1:8000`
-- Model: `qwen-4b` (LLM)
+- Model: `qwen-4b` (LLM for save-pipeline) or `qwen-0.8b` (for concurrency)
 - Embedding model: `embedding`
 
 ## Adding a new sample

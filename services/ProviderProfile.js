@@ -8,7 +8,7 @@
 //   {
 //     preset:    string   – which preset seeded these values ('ollama'|'lmstudio'|'custom'),
 //     baseUrl:   string   – origin root WITHOUT /v1 (client appends /v1/<route>)
-//     apiKey:    string   – optional Bearer token ('' when none)
+//     apiKey:    ***   – optional Bearer token ('' when none)
 //     model:     string   – chat/generation model name
 //     embedModel:string   – embeddings model name (required; the Settings UI rejects an empty value)
 //     embeddingReindexNeeded: boolean – true when the embed model/dim changed and a re-index sweep is needed (WI2)
@@ -33,7 +33,8 @@ export const PRESETS = {
     model: '',
     embedModel: 'nomic-embed-text',
     enhancedDetection: false,
-    builtin: true
+    builtin: true,
+    isLocal: true
   },
   lmstudio: {
     label: 'LM Studio (local)',
@@ -42,7 +43,8 @@ export const PRESETS = {
     model: '',
     embedModel: '',
     enhancedDetection: false,
-    builtin: true
+    builtin: true,
+    isLocal: true
   },
   custom: {
     label: 'Custom endpoint',
@@ -51,7 +53,8 @@ export const PRESETS = {
     model: '',
     embedModel: '',
     enhancedDetection: false,
-    builtin: true
+    builtin: true,
+    isLocal: false
   }
 };
 
@@ -184,7 +187,7 @@ export async function saveActiveProfile(partial) {
   const next = {
     preset: current.preset,
     baseUrl: current.baseUrl,
-    apiKey: current.apiKey,
+    apiKey: '',
     model: current.model,
     embedModel: current.embedModel,
     activeEndpointId: current.activeEndpointId || null,
@@ -255,7 +258,7 @@ export async function applyPreset(presetName, overrides = {}) {
   return saveActiveProfile({
     preset: presetName,
     baseUrl: preset.baseUrl,
-    apiKey: preset.apiKey,
+    apiKey: '',
     model: preset.model,
     embedModel: preset.embedModel,
     ...overrides

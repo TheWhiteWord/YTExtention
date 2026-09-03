@@ -136,6 +136,11 @@ body {
   animation: pulse 2s ease-in-out infinite;
 }
 
+.ai-status-indicator--busy {
+  background: var(--yt-shelf-warning);
+  animation: pulse 1s ease-in-out infinite;
+}
+
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }

@@ -11,6 +11,7 @@
 import { getActiveProfile } from './ProviderProfile.js';
 import { resolveSampling } from './QwenSampling.js';
 import { AIConfig, calculateRetryDelay, getTimeout } from './AIConfiguration.js';
+import { concurrencyManager } from './ConcurrencyManager.js';
 
 class AIClient {
   constructor(options = {}) {
@@ -238,7 +239,9 @@ class AIClient {
    * @returns {Promise<Object>} normalized: { content, raw }
    */
   async generate(model, prompt, options = {}) {
-    const result = await this.chat(model, [{ role: 'user', content: prompt }], options);
+    const result = await concurrencyManager.callLLM(() =>
+      this.chat(model, [{ role: 'user', content: prompt }], options)
+    );
     return { content: result.content, raw: result.raw };
   }
 
@@ -255,15 +258,17 @@ class AIClient {
       ...(model && { model })
     };
 
-    const response = await this._fetchWithRetry(
-      'embeddings',
-      () => this._headers().then(headers => ({
-        method: 'POST',
-        headers,
-        body: JSON.stringify(requestBody)
-      })),
-      timeout,
-      'Embedding'
+    const response = await concurrencyManager.callEmbedding(() =>
+      this._fetchWithRetry(
+        'embeddings',
+        () => this._headers().then(headers => ({
+          method: 'POST',
+          headers,
+          body: JSON.stringify(requestBody)
+        })),
+        timeout,
+        'Embedding'
+      )
     );
 
     const data = await response.json();
