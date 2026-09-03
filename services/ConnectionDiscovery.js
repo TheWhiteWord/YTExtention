@@ -93,20 +93,33 @@ class ConnectionDiscovery {
       allConnections.push(...authorConnections);
       if (authorConnections.length > 0) strategiesUsed.push('author');
 
-      // Stage 4: L2 section connections (concept bridges) on low-similarity band
+      // Stage 4: L2 section connections (concept bridges) on medium+low band
       // Uses existing section embeddings — zero LLM cost
-      if (sourceVideo.sections && sourceVideo.sections.length > 0) {
+      // Run on medium + low bands (L1 < 0.70) since high band already has embedding/thematic
+      const bridgeCandidates = candidates.filter(c => {
+        const score = candidateScores.get(c.videoEntryId);
+        return score !== undefined && score < L1_HIGH_THRESHOLD;
+      });
+
+      if (sourceVideo.sections && sourceVideo.sections.length > 0 && bridgeCandidates.length > 0) {
         const conceptBridgeConnections = await this.findConceptBridgeConnections(
           sourceVideo,
-          lowSimilarityCandidates
+          bridgeCandidates
         );
         allConnections.push(...conceptBridgeConnections);
         if (conceptBridgeConnections.length > 0) strategiesUsed.push('concept-bridge');
       }
 
+      // Stage 5: Enrich connections with section evidence
+      // For each non-bridge connection, find top section pairs that explain WHY
+      const enrichedConnections = await this.enrichConnectionsWithSectionEvidence(
+        sourceVideo,
+        allConnections.filter(c => c.connectionType !== 'concept_bridge')
+      );
+
       // Filter and rank connections (original algorithm)
       const filteredConnections = this.filterConnections(
-        allConnections, 
+        enrichedConnections, 
         request.minConfidence || this.defaultMinConfidence,
         request.preferredTypes
       );
@@ -404,6 +417,18 @@ class ConnectionDiscovery {
   }
 
   /**
+   * Derive repStart from segStart index using the video's transcript.
+   * Falls back to repStart if segStart/transcript unavailable.
+   * @private
+   */
+  _getSectionStart(section, transcript) {
+    if (section.segStart != null && transcript?.[section.segStart]) {
+      return transcript[section.segStart].start ?? 0;
+    }
+    return section.repStart ?? 0;
+  }
+
+  /**
    * Find concept bridge connections via L2 section embedding comparison.
    * For videos that scored below L1 threshold, compare section embeddings to find
    * concept-level connections the L1 video-level comparison missed.
@@ -444,8 +469,8 @@ class ConnectionDiscovery {
             sectionPairs.push({
               sourceSectionTitle: srcSection.title,
               targetSectionTitle: candSection.title,
-              sourceRepStart: srcSection.repStart,
-              targetRepStart: candSection.repStart,
+              sourceRepStart: this._getSectionStart(srcSection, sourceVideo.transcript),
+              targetRepStart: this._getSectionStart(candSection, candidate.transcript),
               score: dotProduct
             });
           }
@@ -487,6 +512,89 @@ class ConnectionDiscovery {
     }
 
     return connections;
+  }
+
+  /**
+   * Enrich existing connections with section-level evidence.
+   * For each connection, compare sections between the two videos to find
+   * the top section pairs that explain WHY the connection exists.
+   *
+   * @param {Object} sourceVideo - Source video with `sections` array
+   * @param {Array<Connection>} connections - Existing connections to enrich
+   * @returns {Promise<Array<Connection>>} connections with sectionEvidence added
+   */
+  async enrichConnectionsWithSectionEvidence(sourceVideo, connections) {
+    if (!sourceVideo.sections || sourceVideo.sections.length === 0) return connections;
+
+    const enriched = [];
+
+    for (const conn of connections) {
+      // Skip author connections — they're purely lexical, no section evidence
+      if (conn.connectionType === 'same-author') {
+        enriched.push(conn);
+        continue;
+      }
+
+      // Get the target video
+      const targetVideo = await this.getVideoById(conn.targetVideoId);
+      if (!targetVideo || !targetVideo.sections || targetVideo.sections.length === 0) {
+        enriched.push(conn);
+        continue;
+      }
+
+      // Find top section pairs
+      const sectionPairs = [];
+
+      for (const srcSection of sourceVideo.sections) {
+        if (!srcSection.embedding || !(srcSection.embedding instanceof Float32Array)) continue;
+
+        for (const candSection of targetVideo.sections) {
+          if (!candSection.embedding || !(candSection.embedding instanceof Float32Array)) continue;
+
+          // Dot product (both normalized)
+          let dotProduct = 0;
+          const minLen = Math.min(srcSection.embedding.length, candSection.embedding.length);
+          for (let i = 0; i < minLen; i++) {
+            dotProduct += srcSection.embedding[i] * candSection.embedding[i];
+          }
+
+          if (dotProduct >= L2_CONCEPT_BRIDGE_THRESHOLD) {
+            // Extract shared concepts from section titles
+            const sourceWords = new Set(srcSection.title.toLowerCase().split(/\s+/).filter(w => w.length > 3));
+            const targetWords = new Set(candSection.title.toLowerCase().split(/\s+/).filter(w => w.length > 3));
+            const shared = [...sourceWords].filter(w => targetWords.has(w));
+
+            sectionPairs.push({
+              sourceSectionTitle: srcSection.title,
+              targetSectionTitle: candSection.title,
+              sourceRepStart: this._getSectionStart(srcSection, sourceVideo.transcript),
+              targetRepStart: this._getSectionStart(candSection, targetVideo.transcript),
+              score: dotProduct,
+              sharedConcepts: shared
+            });
+          }
+        }
+      }
+
+      // Sort by score descending, take top 3 pairs
+      sectionPairs.sort((a, b) => b.score - a.score);
+      const topPairs = sectionPairs.slice(0, 3);
+
+      if (topPairs.length > 0) {
+        conn.sectionEvidence = topPairs.map(pair => ({
+          sourceSectionTitle: pair.sourceSectionTitle,
+          targetSectionTitle: pair.targetSectionTitle,
+          sourceRepStart: pair.sourceRepStart,
+          targetRepStart: pair.targetRepStart,
+          similarityScore: pair.score,
+          sharedConcepts: pair.sharedConcepts
+        }));
+      }
+
+      enriched.push(conn);
+    }
+
+    return enriched;
   }
 
   // Helper methods (all original logic preserved)

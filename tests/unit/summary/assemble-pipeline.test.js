@@ -42,11 +42,10 @@ describe('AssemblePipeline — parseRigid salvage-tolerant JSON', () => {
   });
 });
 
-describe('buildChunks — per-chunk repStart (D0.1)', () => {
-  it('tracks repStart per chunk, not per chapter', () => {
+describe('buildChunks — per-chunk segStart/segEnd (D0.1)', () => {
+  it('tracks segStart/segEnd per chunk, not per chapter', () => {
     // A chapter with 3 segments that splits into 2 chunks.
-    // Old bug: both chunks got repStart = 0 (chapter start).
-    // New: chunk 2 gets repStart = 100 (start of the segment that began it).
+    // New: chunk 2 gets segStart = 1 (index of the segment that began it).
     const segments = [
       { start: 0, text: 'A '.repeat(2000) },
       { start: 100, text: 'B '.repeat(2000) },
@@ -55,28 +54,46 @@ describe('buildChunks — per-chunk repStart (D0.1)', () => {
     const chapters = [{ start: 0, title: 'Ch1' }];
     const chunks = buildChunks(segments, chapters);
     assert.ok(chunks.length >= 2, 'expected at least 2 chunks');
-    assert.strictEqual(chunks[0].repStart, 0, 'chunk 1 starts at 0');
-    assert.strictEqual(chunks[1].repStart, 100, 'chunk 2 starts at 100 (not 0)');
+    assert.strictEqual(chunks[0].segStart, 0, 'chunk 1 starts at index 0');
+    assert.strictEqual(chunks[0].segEnd, 1, 'chunk 1 ends at index 1');
+    assert.strictEqual(chunks[1].segStart, 1, 'chunk 2 starts at index 1 (not 0)');
+    assert.strictEqual(chunks[1].segEnd, 2, 'chunk 2 ends at index 2');
   });
 
-  it('single-chunk chapter preserves repStart = first segment start', () => {
+  it('single-chunk chapter preserves segStart/segEnd', () => {
     const segments = [
       { start: 50, text: 'Hello world. This is a test.' }
     ];
     const chapters = [{ start: 0, title: 'Ch1' }];
     const chunks = buildChunks(segments, chapters);
     assert.strictEqual(chunks.length, 1);
-    assert.strictEqual(chunks[0].repStart, 50);
+    assert.strictEqual(chunks[0].segStart, 0);
+    assert.strictEqual(chunks[0].segEnd, 1);
   });
 
-  it('no chapters: single group, repStart tracked per chunk', () => {
+  it('no chapters: single group, segStart/segEnd tracked per chunk', () => {
     const segments = [
       { start: 0, text: 'A '.repeat(2000) },
       { start: 100, text: 'B '.repeat(2000) }
     ];
     const chunks = buildChunks(segments, []);
     assert.ok(chunks.length >= 2, 'expected at least 2 chunks');
-    assert.strictEqual(chunks[0].repStart, 0);
-    assert.strictEqual(chunks[1].repStart, 100);
+    assert.strictEqual(chunks[0].segStart, 0);
+    assert.strictEqual(chunks[0].segEnd, 1);
+    assert.strictEqual(chunks[1].segStart, 1);
+    assert.strictEqual(chunks[1].segEnd, 2);
+  });
+
+  it('never splits a segment across chunks (segment-boundary invariant)', () => {
+    const segments = [
+      { start: 0, text: 'First segment text. ' },
+      { start: 10, text: 'Second segment text. ' },
+      { start: 20, text: 'Third segment text. ' }
+    ];
+    const chunks = buildChunks(segments, []);
+    for (const chunk of chunks) {
+      const expected = segments.slice(chunk.segStart, chunk.segEnd).map(s => s.text + ' ').join('').trim();
+      assert.strictEqual(chunk.text, expected, `Chunk [${chunk.segStart}:${chunk.segEnd}] must contain whole segments`);
+    }
   });
 });

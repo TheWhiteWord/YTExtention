@@ -1,0 +1,1744 @@
+{
+  "url": "https://www.youtube.com/watch?v=9qix4oDB5aw",
+  "videoId": "9qix4oDB5aw",
+  "language": "en",
+  "segments": [
+    {
+      "start": 0,
+      "end": 3.84,
+      "text": "This is one of those weeks in AI that"
+    },
+    {
+      "start": 1.8,
+      "end": 6.48,
+      "text": "felt like a year. So many things"
+    },
+    {
+      "start": 3.84,
+      "end": 8.08,
+      "text": "launched that I just have to go over all"
+    },
+    {
+      "start": 6.48,
+      "end": 11.08,
+      "text": "of them. We have ultra-fast mode for"
+    },
+    {
+      "start": 8.08,
+      "end": 13.92,
+      "text": "ChatGPT. We have Anthropic embedding"
+    },
+    {
+      "start": 11.08,
+      "end": 16.72,
+      "text": "watermarks in their output. And we have"
+    },
+    {
+      "start": 13.92,
+      "end": 18.28,
+      "text": "four separate model releases, three of"
+    },
+    {
+      "start": 16.72,
+      "end": 19.68,
+      "text": "which were open source. I'm going to go"
+    },
+    {
+      "start": 18.28,
+      "end": 22.28,
+      "text": "over all of it. The first story we're"
+    },
+    {
+      "start": 19.68,
+      "end": 24.16,
+      "text": "going over today is ultra-fast mode in"
+    },
+    {
+      "start": 22.28,
+      "end": 26.28,
+      "text": "ChatGPT. And it all starts with this"
+    },
+    {
+      "start": 24.16,
+      "end": 28.84,
+      "text": "tweet. This is by Paul Graham. Making"
+    },
+    {
+      "start": 26.28,
+      "end": 30.76,
+      "text": "your model faster is a very smart move"
+    },
+    {
+      "start": 28.84,
+      "end": 33.72,
+      "text": "when your customers are paying by the"
+    },
+    {
+      "start": 30.76,
+      "end": 35.96,
+      "text": "token. Very true. More tokens per"
+    },
+    {
+      "start": 33.72,
+      "end": 38.2,
+      "text": "second, more spend. But it is also"
+    },
+    {
+      "start": 35.96,
+      "end": 40.32,
+      "text": "extremely valuable to have really fast"
+    },
+    {
+      "start": 38.2,
+      "end": 42.36,
+      "text": "agents. And so let me show you the news."
+    },
+    {
+      "start": 40.32,
+      "end": 44.44,
+      "text": "Just a few months ago, Cerebras"
+    },
+    {
+      "start": 42.36,
+      "end": 46.12,
+      "text": "announced a partnership with OpenAI. And"
+    },
+    {
+      "start": 44.44,
+      "end": 48.92,
+      "text": "if you're not familiar with Cerebras,"
+    },
+    {
+      "start": 46.12,
+      "end": 50.4,
+      "text": "they are the fastest inference provider"
+    },
+    {
+      "start": 48.92,
+      "end": 53.08,
+      "text": "on the planet. They build their own"
+    },
+    {
+      "start": 50.4,
+      "end": 54.64,
+      "text": "custom chips. I interviewed their CEO."
+    },
+    {
+      "start": 53.08,
+      "end": 58.68,
+      "text": "This is him right here holding their"
+    },
+    {
+      "start": 54.64,
+      "end": 63.28,
+      "text": "giant wafer. And now we have GPT-5.6"
+    },
+    {
+      "start": 58.68,
+      "end": 65.44,
+      "text": "Soul running at 14 times the speed. And"
+    },
+    {
+      "start": 63.28,
+      "end": 67.96,
+      "text": "yes, of course, it's going to cost"
+    },
+    {
+      "start": 65.44,
+      "end": 70.04,
+      "text": "extra. But this is incredible. Here's an"
+    },
+    {
+      "start": 67.96,
+      "end": 71.64,
+      "text": "example of how fast it really is because"
+    },
+    {
+      "start": 70.04,
+      "end": 73.72,
+      "text": "it is stunning. Build a financial"
+    },
+    {
+      "start": 71.64,
+      "end": 76.2,
+      "text": "terminal-style dashboard for financial"
+    },
+    {
+      "start": 73.72,
+      "end": 78.64,
+      "text": "analysts. On the left, we have GPT-5.6"
+    },
+    {
+      "start": 76.2,
+      "end": 82.12,
+      "text": "Soul with Cerebras. On the right, we"
+    },
+    {
+      "start": 78.64,
+      "end": 84.44,
+      "text": "have regular Soul. And here we go. This"
+    },
+    {
+      "start": 82.12,
+      "end": 86.24,
+      "text": "is going to run at 15x speed. And just"
+    },
+    {
+      "start": 84.44,
+      "end": 88.92,
+      "text": "look how fast it's done. A minute 50"
+    },
+    {
+      "start": 86.24,
+      "end": 90.8,
+      "text": "seconds for an entire financial"
+    },
+    {
+      "start": 88.92,
+      "end": 94.08,
+      "text": "terminal. And over here on the right"
+    },
+    {
+      "start": 90.8,
+      "end": 97,
+      "text": "side, it's still going. 7 minutes. 8"
+    },
+    {
+      "start": 94.08,
+      "end": 99.44,
+      "text": "minutes. 9 minutes. And if you've used"
+    },
+    {
+      "start": 97,
+      "end": 102,
+      "text": "Codex, you know sometimes you put out a"
+    },
+    {
+      "start": 99.44,
+      "end": 104.2,
+      "text": "prompt and it lasts for 30, 60, even 90"
+    },
+    {
+      "start": 102,
+      "end": 106.08,
+      "text": "minutes. So here's the difference. 12"
+    },
+    {
+      "start": 104.2,
+      "end": 108.56,
+      "text": "minutes 20 seconds on the right side"
+    },
+    {
+      "start": 106.08,
+      "end": 111.32,
+      "text": "versus 1 minute 50 seconds. This is"
+    },
+    {
+      "start": 108.56,
+      "end": 113.24,
+      "text": "really going to change how developers"
+    },
+    {
+      "start": 111.32,
+      "end": 116.6,
+      "text": "build things. Because right now, I'm"
+    },
+    {
+      "start": 113.24,
+      "end": 118.16,
+      "text": "kicking off 10 agents in parallel"
+    },
+    {
+      "start": 116.6,
+      "end": 120.36,
+      "text": "because I know each of them is going to"
+    },
+    {
+      "start": 118.16,
+      "end": 122.44,
+      "text": "take 30 minutes. And the context"
+    },
+    {
+      "start": 120.36,
+      "end": 125.36,
+      "text": "switching to go back and forth between"
+    },
+    {
+      "start": 122.44,
+      "end": 126.92,
+      "text": "10 different agents takes a toll and"
+    },
+    {
+      "start": 125.36,
+      "end": 129.24,
+      "text": "it's actually really hard to do that"
+    },
+    {
+      "start": 126.92,
+      "end": 131.16,
+      "text": "context switching. And now because it's"
+    },
+    {
+      "start": 129.24,
+      "end": 133.16,
+      "text": "going to be running so much faster,"
+    },
+    {
+      "start": 131.16,
+      "end": 134.56,
+      "text": "maybe I'll only have two or three agents"
+    },
+    {
+      "start": 133.16,
+      "end": 136.92,
+      "text": "running at the same time and that's"
+    },
+    {
+      "start": 134.56,
+      "end": 139.64,
+      "text": "going to literally change how I work."
+    },
+    {
+      "start": 136.92,
+      "end": 142.16,
+      "text": "Right now, it's only in preview. I did"
+    },
+    {
+      "start": 139.64,
+      "end": 145.04,
+      "text": "have a chance to try it out briefly and"
+    },
+    {
+      "start": 142.16,
+      "end": 147.52,
+      "text": "it is very, very fast. And it seems like"
+    },
+    {
+      "start": 145.04,
+      "end": 150.04,
+      "text": "the bottleneck is no longer the thinking"
+    },
+    {
+      "start": 147.52,
+      "end": 152.44,
+      "text": "of the model. It's actually the tool"
+    },
+    {
+      "start": 150.04,
+      "end": 155.72,
+      "text": "calling and other things that require"
+    },
+    {
+      "start": 152.44,
+      "end": 158.24,
+      "text": "traditional code and CPUs. That's right,"
+    },
+    {
+      "start": 155.72,
+      "end": 160.84,
+      "text": "CPUs are back, baby. And now this tweet"
+    },
+    {
+      "start": 158.24,
+      "end": 163.04,
+      "text": "by Thibault who's on the Codex team from"
+    },
+    {
+      "start": 160.84,
+      "end": 165.32,
+      "text": "a couple weeks ago makes a lot more"
+    },
+    {
+      "start": 163.04,
+      "end": 168.12,
+      "text": "sense. The next generation of models"
+    },
+    {
+      "start": 165.32,
+      "end": 171.72,
+      "text": "need more than your laptop. So, we have"
+    },
+    {
+      "start": 168.12,
+      "end": 175.44,
+      "text": "massive models running at crazy speeds"
+    },
+    {
+      "start": 171.72,
+      "end": 177.4,
+      "text": "and no longer are the GPUs or in this"
+    },
+    {
+      "start": 175.44,
+      "end": 179.92,
+      "text": "case, the Cerebras chips, the"
+    },
+    {
+      "start": 177.4,
+      "end": 181.68,
+      "text": "bottleneck. It is now your computer."
+    },
+    {
+      "start": 179.92,
+      "end": 183.2,
+      "text": "Your computer can't keep up with how"
+    },
+    {
+      "start": 181.68,
+      "end": 185.08,
+      "text": "fast these large language models are"
+    },
+    {
+      "start": 183.2,
+      "end": 187.44,
+      "text": "running. So, very interesting. It seems"
+    },
+    {
+      "start": 185.08,
+      "end": 189.64,
+      "text": "like we're moving to cloud agents even"
+    },
+    {
+      "start": 187.44,
+      "end": 192.56,
+      "text": "more so than we already are. And next,"
+    },
+    {
+      "start": 189.64,
+      "end": 196.04,
+      "text": "this is crazy. Anthropic is starting to"
+    },
+    {
+      "start": 192.56,
+      "end": 198.36,
+      "text": "add watermarks to its model output. So,"
+    },
+    {
+      "start": 196.04,
+      "end": 201.36,
+      "text": "you give it a prompt, it gives you text"
+    },
+    {
+      "start": 198.36,
+      "end": 203.6,
+      "text": "back and there's a hidden watermark that"
+    },
+    {
+      "start": 201.36,
+      "end": 206.68,
+      "text": "you can't see in it. So, it can identify"
+    },
+    {
+      "start": 203.6,
+      "end": 208.16,
+      "text": "output generated by Claude models. And I"
+    },
+    {
+      "start": 206.68,
+      "end": 209.959,
+      "text": "don't even know how they're doing it."
+    },
+    {
+      "start": 208.16,
+      "end": 212.519,
+      "text": "Maybe they're adding special characters"
+    },
+    {
+      "start": 209.959,
+      "end": 215.28,
+      "text": "to the text. Maybe they're using certain"
+    },
+    {
+      "start": 212.519,
+      "end": 217.56,
+      "text": "words and certain patterns in the text."
+    },
+    {
+      "start": 215.28,
+      "end": 219.92,
+      "text": "Does that change the output? And"
+    },
+    {
+      "start": 217.56,
+      "end": 222.12,
+      "text": "Anthropic details why they have to do"
+    },
+    {
+      "start": 219.92,
+      "end": 224.32,
+      "text": "this, which is crazy because I haven't"
+    },
+    {
+      "start": 222.12,
+      "end": 226.8,
+      "text": "heard of any other AI company having to"
+    },
+    {
+      "start": 224.32,
+      "end": 231.68,
+      "text": "do this, but apparently, it's all about"
+    },
+    {
+      "start": 226.8,
+      "end": 234.2,
+      "text": "this EU AI Act Article 52, Code of"
+    },
+    {
+      "start": 231.68,
+      "end": 236.64,
+      "text": "Practice on transparency of AI-generated"
+    },
+    {
+      "start": 234.2,
+      "end": 239.52,
+      "text": "content. And so they did this to comply"
+    },
+    {
+      "start": 236.64,
+      "end": 242.28,
+      "text": "with EU regulation. And so there's just"
+    },
+    {
+      "start": 239.52,
+      "end": 245.2,
+      "text": "so much wrong with this including, why"
+    },
+    {
+      "start": 242.28,
+      "end": 247.48,
+      "text": "is the EU doing this? Why is Anthropic"
+    },
+    {
+      "start": 245.2,
+      "end": 250.84,
+      "text": "seemingly the only company doing this?"
+    },
+    {
+      "start": 247.48,
+      "end": 253.04,
+      "text": "And what are the downstream effects of"
+    },
+    {
+      "start": 250.84,
+      "end": 257.04,
+      "text": "Anthropic being able to track your"
+    },
+    {
+      "start": 253.04,
+      "end": 257.76,
+      "text": "output from their models? It just feels"
+    },
+    {
+      "start": 257.04,
+      "end": 259.68,
+      "text": "wrong."
+    },
+    {
+      "start": 257.76,
+      "end": 261.32,
+      "text": ">> So, after Matt recorded and as I was"
+    },
+    {
+      "start": 259.68,
+      "end": 263.48,
+      "text": "editing the video you're watching right"
+    },
+    {
+      "start": 261.32,
+      "end": 265.919,
+      "text": "now, Anthropic actually dropped a blog"
+    },
+    {
+      "start": 263.48,
+      "end": 268,
+      "text": "that adds some clarity to how Claude is"
+    },
+    {
+      "start": 265.919,
+      "end": 269.36,
+      "text": "going to be watermarking its outputs."
+    },
+    {
+      "start": 268,
+      "end": 271.08,
+      "text": "And the most important part about this"
+    },
+    {
+      "start": 269.36,
+      "end": 273.16,
+      "text": "blog is they go over what the actual"
+    },
+    {
+      "start": 271.08,
+      "end": 274.76,
+      "text": "watermark is going to look like. Large"
+    },
+    {
+      "start": 273.16,
+      "end": 277.04,
+      "text": "language models like Claude work by"
+    },
+    {
+      "start": 274.76,
+      "end": 278.88,
+      "text": "generating one word at a time. Each time"
+    },
+    {
+      "start": 277.04,
+      "end": 280.32,
+      "text": "the model decides on the next word, it"
+    },
+    {
+      "start": 278.88,
+      "end": 282.12,
+      "text": "chooses among a list of potential"
+    },
+    {
+      "start": 280.32,
+      "end": 284.12,
+      "text": "candidates, ultimately selecting the"
+    },
+    {
+      "start": 282.12,
+      "end": 286.04,
+      "text": "most sensible or likely based on the"
+    },
+    {
+      "start": 284.12,
+      "end": 288.88,
+      "text": "preceding text. Watermarking uses"
+    },
+    {
+      "start": 286.04,
+      "end": 291.04,
+      "text": "low-stakes choices like these to leave a"
+    },
+    {
+      "start": 288.88,
+      "end": 292.84,
+      "text": "pattern in Claude's responses. That"
+    },
+    {
+      "start": 291.04,
+      "end": 294.96,
+      "text": "pattern is undetectable to the reader,"
+    },
+    {
+      "start": 292.84,
+      "end": 296.96,
+      "text": "but is detectable to anyone who has a"
+    },
+    {
+      "start": 294.96,
+      "end": 298.52,
+      "text": "key that encodes it. When watermarking"
+    },
+    {
+      "start": 296.96,
+      "end": 300.64,
+      "text": "is used, choices are still made at"
+    },
+    {
+      "start": 298.52,
+      "end": 302.48,
+      "text": "random, but the source of the randomness"
+    },
+    {
+      "start": 300.64,
+      "end": 304.28,
+      "text": "is different. Instead of using an"
+    },
+    {
+      "start": 302.48,
+      "end": 306.16,
+      "text": "arbitrary random number generator to"
+    },
+    {
+      "start": 304.28,
+      "end": 308.48,
+      "text": "pick the next word, watermarking uses"
+    },
+    {
+      "start": 306.16,
+      "end": 310.08,
+      "text": "the key and a few words that come before"
+    },
+    {
+      "start": 308.48,
+      "end": 312,
+      "text": "to settle what word the model should"
+    },
+    {
+      "start": 310.08,
+      "end": 313.72,
+      "text": "pick. Then they go on to clarify about"
+    },
+    {
+      "start": 312,
+      "end": 315.6,
+      "text": "when the watermark will actually be"
+    },
+    {
+      "start": 313.72,
+      "end": 317.84,
+      "text": "used. The watermark only applies to"
+    },
+    {
+      "start": 315.6,
+      "end": 320.2,
+      "text": "words Claude chooses. When Claude"
+    },
+    {
+      "start": 317.84,
+      "end": 321.96,
+      "text": "proofreads text written by a person,"
+    },
+    {
+      "start": 320.2,
+      "end": 324.04,
+      "text": "what it gives back generally only has"
+    },
+    {
+      "start": 321.96,
+      "end": 326.08,
+      "text": "been lightly edited. Because nearly all"
+    },
+    {
+      "start": 324.04,
+      "end": 328.16,
+      "text": "the words are the person's, there's very"
+    },
+    {
+      "start": 326.08,
+      "end": 330.08,
+      "text": "little if anything for the watermark to"
+    },
+    {
+      "start": 328.16,
+      "end": 332,
+      "text": "attach to. The more Claude writes, the"
+    },
+    {
+      "start": 330.08,
+      "end": 333.8,
+      "text": "more decisions it has to make, and the"
+    },
+    {
+      "start": 332,
+      "end": 335.2,
+      "text": "more space there is for a watermark."
+    },
+    {
+      "start": 333.8,
+      "end": 337.4,
+      "text": "They also talk about watermarks when"
+    },
+    {
+      "start": 335.2,
+      "end": 338.76,
+      "text": "Claude writes code. In areas where there"
+    },
+    {
+      "start": 337.4,
+      "end": 340.48,
+      "text": "is an arbitrary choice between"
+    },
+    {
+      "start": 338.76,
+      "end": 342.84,
+      "text": "particular words or terms within the"
+    },
+    {
+      "start": 340.48,
+      "end": 345.24,
+      "text": "code, the watermark can be used, such as"
+    },
+    {
+      "start": 342.84,
+      "end": 347.36,
+      "text": "comments within code. But by definition,"
+    },
+    {
+      "start": 345.24,
+      "end": 349.6,
+      "text": "it will have negligible effects on the"
+    },
+    {
+      "start": 347.36,
+      "end": 351.84,
+      "text": "actual code produced. And lastly, they"
+    },
+    {
+      "start": 349.6,
+      "end": 354.28,
+      "text": "talk about user impact, which of course"
+    },
+    {
+      "start": 351.84,
+      "end": 355.96,
+      "text": "they say has no impact on the user."
+    },
+    {
+      "start": 354.28,
+      "end": 357.88,
+      "text": "Obviously, they're going to say this,"
+    },
+    {
+      "start": 355.96,
+      "end": 360.08,
+      "text": "but pretty much anytime you add anything"
+    },
+    {
+      "start": 357.88,
+      "end": 362.08,
+      "text": "to a model like guardrails or"
+    },
+    {
+      "start": 360.08,
+      "end": 364.12,
+      "text": "watermarks, it's going to affect the"
+    },
+    {
+      "start": 362.08,
+      "end": 365.88,
+      "text": "output in some way or another. And in"
+    },
+    {
+      "start": 364.12,
+      "end": 367.76,
+      "text": "fact, they actually admit this. They say"
+    },
+    {
+      "start": 365.88,
+      "end": 369.48,
+      "text": "that the word choice that is watermarked"
+    },
+    {
+      "start": 367.76,
+      "end": 371.76,
+      "text": "is still made at random, but the source"
+    },
+    {
+      "start": 369.48,
+      "end": 373.4,
+      "text": "is different, which is literally going"
+    },
+    {
+      "start": 371.76,
+      "end": 375.56,
+      "text": "to affect your output whether it's low"
+    },
+    {
+      "start": 373.4,
+      "end": 377.96,
+      "text": "stakes or not. So, will this actually"
+    },
+    {
+      "start": 375.56,
+      "end": 379.56,
+      "text": "affect Claude's outputs in the long run?"
+    },
+    {
+      "start": 377.96,
+      "end": 381.88,
+      "text": "We'll just have to see because this"
+    },
+    {
+      "start": 379.56,
+      "end": 383.04,
+      "text": "takes effect with future Claude models."
+    },
+    {
+      "start": 381.88,
+      "end": 386.16,
+      "text": "Now, back to Matt."
+    },
+    {
+      "start": 383.04,
+      "end": 388.6,
+      "text": ">> Next, so much news came out from Cursor"
+    },
+    {
+      "start": 386.16,
+      "end": 391.08,
+      "text": "and Grok and SpaceX AI, and they're all"
+    },
+    {
+      "start": 388.6,
+      "end": 394.44,
+      "text": "one company now. Cursor is now"
+    },
+    {
+      "start": 391.08,
+      "end": 396.919,
+      "text": "officially, formally part of SpaceX,"
+    },
+    {
+      "start": 394.44,
+      "end": 398.44,
+      "text": "which is really cool. This is one of the"
+    },
+    {
+      "start": 396.919,
+      "end": 400.04,
+      "text": "best acquisitions of all time, and I'm"
+    },
+    {
+      "start": 398.44,
+      "end": 403.12,
+      "text": "going to show you why. They just"
+    },
+    {
+      "start": 400.04,
+      "end": 405.04,
+      "text": "released Grok 4.6, and looking at where"
+    },
+    {
+      "start": 403.12,
+      "end": 407.52,
+      "text": "they were even just 6 months ago, this"
+    },
+    {
+      "start": 405.04,
+      "end": 409.56,
+      "text": "is a massive improvement. Now, they are"
+    },
+    {
+      "start": 407.52,
+      "end": 414,
+      "text": "very competitive at the frontier. It is"
+    },
+    {
+      "start": 409.56,
+      "end": 416.52,
+      "text": "not quite as good as GPT 5.6 Soul or"
+    },
+    {
+      "start": 414,
+      "end": 418.68,
+      "text": "Fable 5, but it is really close, and"
+    },
+    {
+      "start": 416.52,
+      "end": 422.24,
+      "text": "they are quickly gaining. So, they have"
+    },
+    {
+      "start": 418.68,
+      "end": 424.2,
+      "text": "a brand new model. It is inexpensive, $2"
+    },
+    {
+      "start": 422.24,
+      "end": 427.48,
+      "text": "per million input, $6 per million"
+    },
+    {
+      "start": 424.2,
+      "end": 430.28,
+      "text": "output. It is very fast, and it is"
+    },
+    {
+      "start": 427.48,
+      "end": 433.68,
+      "text": "powering their newest product, which"
+    },
+    {
+      "start": 430.28,
+      "end": 437.16,
+      "text": "I'll show you now. This is Grokbot, and"
+    },
+    {
+      "start": 433.68,
+      "end": 441.2,
+      "text": "it is such a fun to use. This is a"
+    },
+    {
+      "start": 437.16,
+      "end": 443.64,
+      "text": "completely new way to interact with AI."
+    },
+    {
+      "start": 441.2,
+      "end": 447.44,
+      "text": "It is basically all the power of a"
+    },
+    {
+      "start": 443.64,
+      "end": 449.76,
+      "text": "coding agent, but simplified greatly."
+    },
+    {
+      "start": 447.44,
+      "end": 451.64,
+      "text": "So, you don't see the code, you don't"
+    },
+    {
+      "start": 449.76,
+      "end": 454.64,
+      "text": "see thinking, you don't have to choose"
+    },
+    {
+      "start": 451.64,
+      "end": 456.72,
+      "text": "models or thinking efforts, and it just"
+    },
+    {
+      "start": 454.64,
+      "end": 459.64,
+      "text": "seems to work. I've been using it for"
+    },
+    {
+      "start": 456.72,
+      "end": 461.16,
+      "text": "about a week now, and I can say"
+    },
+    {
+      "start": 459.64,
+      "end": 464.16,
+      "text": "definitively I'm moving a lot of my"
+    },
+    {
+      "start": 461.16,
+      "end": 466.52,
+      "text": "workflows over to Grokbot. It has a lot"
+    },
+    {
+      "start": 464.16,
+      "end": 468.68,
+      "text": "of really cool unique features like"
+    },
+    {
+      "start": 466.52,
+      "end": 470.84,
+      "text": "every thread is actually an individual"
+    },
+    {
+      "start": 468.68,
+      "end": 473.28,
+      "text": "agent. It has a bunch of plugins that"
+    },
+    {
+      "start": 470.84,
+      "end": 475.16,
+      "text": "you can use like Slack and Google Docs"
+    },
+    {
+      "start": 473.28,
+      "end": 476.96,
+      "text": "and email and all these different things"
+    },
+    {
+      "start": 475.16,
+      "end": 479.48,
+      "text": "easily just plug into it. It does just"
+    },
+    {
+      "start": 476.96,
+      "end": 481.24,
+      "text": "work. Think of it like Open Claw but for"
+    },
+    {
+      "start": 479.48,
+      "end": 483,
+      "text": "a broader audience, a more simple"
+    },
+    {
+      "start": 481.24,
+      "end": 485.4,
+      "text": "version of Open Claw, a more polished"
+    },
+    {
+      "start": 483,
+      "end": 487.52,
+      "text": "version of Open Claw. It also allows"
+    },
+    {
+      "start": 485.4,
+      "end": 489.24,
+      "text": "agents to talk to each other which is"
+    },
+    {
+      "start": 487.52,
+      "end": 491.96,
+      "text": "really cool. So, not only can a single"
+    },
+    {
+      "start": 489.24,
+      "end": 494.36,
+      "text": "agent delegate and create other agents"
+    },
+    {
+      "start": 491.96,
+      "end": 496,
+      "text": "but it actually stores all of their"
+    },
+    {
+      "start": 494.36,
+      "end": 497.36,
+      "text": "conversations between each other. So,"
+    },
+    {
+      "start": 496,
+      "end": 499.12,
+      "text": "you can put multiple agents in a"
+    },
+    {
+      "start": 497.36,
+      "end": 501.36,
+      "text": "conversation and just let them work"
+    },
+    {
+      "start": 499.12,
+      "end": 503.48,
+      "text": "towards some goal. Really interesting,"
+    },
+    {
+      "start": 501.36,
+      "end": 505.16,
+      "text": "very flexible but very simple. I've"
+    },
+    {
+      "start": 503.48,
+      "end": 508.28,
+      "text": "really enjoyed it. Definitely try it"
+    },
+    {
+      "start": 505.16,
+      "end": 511.919,
+      "text": "out. Next, we get to the open source"
+    },
+    {
+      "start": 508.28,
+      "end": 513.88,
+      "text": "models. This week, multiple major open"
+    },
+    {
+      "start": 511.919,
+      "end": 518.24,
+      "text": "source releases happened. Let me show"
+    },
+    {
+      "start": 513.88,
+      "end": 522.08,
+      "text": "you all of them. First, we have GLM 5.3."
+    },
+    {
+      "start": 518.24,
+      "end": 524.24,
+      "text": "And yes, it is quite good. Once again,"
+    },
+    {
+      "start": 522.08,
+      "end": 526.48,
+      "text": "not at the absolute frontier. So, you"
+    },
+    {
+      "start": 524.24,
+      "end": 530.04,
+      "text": "can see on terminal bench for example, a"
+    },
+    {
+      "start": 526.48,
+      "end": 532.52,
+      "text": "huge improvement over GLM 5.2 beating"
+    },
+    {
+      "start": 530.04,
+      "end": 535.16,
+      "text": "Kimmy K3 but not quite at the level of a"
+    },
+    {
+      "start": 532.52,
+      "end": 537.08,
+      "text": "Fable or a Soul. Same thing with Deep"
+    },
+    {
+      "start": 535.16,
+      "end": 538.72,
+      "text": "Seek which is probably the most accurate"
+    },
+    {
+      "start": 537.08,
+      "end": 541.08,
+      "text": "benchmark that I have seen to help"
+    },
+    {
+      "start": 538.72,
+      "end": 543.76,
+      "text": "people really use these different models"
+    },
+    {
+      "start": 541.08,
+      "end": 547.96,
+      "text": "in coding environments. 66.9, massive"
+    },
+    {
+      "start": 543.76,
+      "end": 551.2,
+      "text": "jump from GLM 5.2 but just behind Kimmy,"
+    },
+    {
+      "start": 547.96,
+      "end": 553.4,
+      "text": "Fable and decently behind Soul. So, you"
+    },
+    {
+      "start": 551.2,
+      "end": 556.88,
+      "text": "can see across the board it is very very"
+    },
+    {
+      "start": 553.4,
+      "end": 559.96,
+      "text": "competitive, very much like Grok 4.6,"
+    },
+    {
+      "start": 556.88,
+      "end": 562.64,
+      "text": "extremely good model, very cheap, not"
+    },
+    {
+      "start": 559.96,
+      "end": 565.16,
+      "text": "quite even with these other frontier"
+    },
+    {
+      "start": 562.64,
+      "end": 568.16,
+      "text": "models. And Deep Seek released Deep Seek"
+    },
+    {
+      "start": 565.16,
+      "end": 572.76,
+      "text": "V4 Pro. Once again, here's terminal"
+    },
+    {
+      "start": 568.16,
+      "end": 577.2,
+      "text": "bench, 87.9 as compared to Kimmy K3 88"
+    },
+    {
+      "start": 572.76,
+      "end": 579.28,
+      "text": "and Fable 5 88 as well. And we can see"
+    },
+    {
+      "start": 577.2,
+      "end": 581.28,
+      "text": "it's an incredibly capable model. I'm"
+    },
+    {
+      "start": 579.28,
+      "end": 585.28,
+      "text": "going to show you the prices, very"
+    },
+    {
+      "start": 581.28,
+      "end": 587.64,
+      "text": "inexpensive, and just barely behind the"
+    },
+    {
+      "start": 585.28,
+      "end": 589.92,
+      "text": "top models like Soul and Fable. Most"
+    },
+    {
+      "start": 587.64,
+      "end": 592.08,
+      "text": "importantly, look at these prices during"
+    },
+    {
+      "start": 589.92,
+      "end": 593.84,
+      "text": "off-peak hours, which is kind of cool."
+    },
+    {
+      "start": 592.08,
+      "end": 597.36,
+      "text": "I've never really seen this off-peak"
+    },
+    {
+      "start": 593.84,
+      "end": 600.24,
+      "text": "peak. 66 cents per million input tokens"
+    },
+    {
+      "start": 597.36,
+      "end": 602.2,
+      "text": "for a Cash Mist, a dollar 98 per million"
+    },
+    {
+      "start": 600.24,
+      "end": 603.92,
+      "text": "output tokens, and then during peak"
+    },
+    {
+      "start": 602.2,
+      "end": 605.84,
+      "text": "hours, it's just about double that"
+    },
+    {
+      "start": 603.92,
+      "end": 608.56,
+      "text": "price. But, look at this. When you hit"
+    },
+    {
+      "start": 605.84,
+      "end": 610.8,
+      "text": "the cash, it is 2 cents per million"
+    },
+    {
+      "start": 608.56,
+      "end": 612.36,
+      "text": "input tokens, which is just crazy. Think"
+    },
+    {
+      "start": 610.8,
+      "end": 614.32,
+      "text": "about how many tokens you really get,"
+    },
+    {
+      "start": 612.36,
+      "end": 617.36,
+      "text": "how much context you can pack into this"
+    },
+    {
+      "start": 614.32,
+      "end": 621.24,
+      "text": "model so inexpensively. But, that's not"
+    },
+    {
+      "start": 617.36,
+      "end": 623.08,
+      "text": "it. I am so happy to report that Meta is"
+    },
+    {
+      "start": 621.24,
+      "end": 624.4,
+      "text": "getting back in the open-source game."
+    },
+    {
+      "start": 623.08,
+      "end": 626.16,
+      "text": "Maybe they never left, but they"
+    },
+    {
+      "start": 624.4,
+      "end": 628.2,
+      "text": "definitely released a few models that"
+    },
+    {
+      "start": 626.16,
+      "end": 631.16,
+      "text": "were completely closed-source. We now"
+    },
+    {
+      "start": 628.2,
+      "end": 633.92,
+      "text": "have Muse Glimmer, their latest model,"
+    },
+    {
+      "start": 631.16,
+      "end": 636.28,
+      "text": "which is open weights open-source. Now,"
+    },
+    {
+      "start": 633.92,
+      "end": 638.52,
+      "text": "this is a smaller model meant to run on"
+    },
+    {
+      "start": 636.28,
+      "end": 640.76,
+      "text": "device. It is a 30 billion parameter"
+    },
+    {
+      "start": 638.52,
+      "end": 643.32,
+      "text": "model, which is basically the size for"
+    },
+    {
+      "start": 640.76,
+      "end": 646.64,
+      "text": "fitting it on a desktop GPU. So, if you"
+    },
+    {
+      "start": 643.32,
+      "end": 647.96,
+      "text": "have like a 40 series or a 50 series,"
+    },
+    {
+      "start": 646.64,
+      "end": 649.44,
+      "text": "that's probably where you're going to be"
+    },
+    {
+      "start": 647.96,
+      "end": 651.16,
+      "text": "able to fit a 30 billion parameter"
+    },
+    {
+      "start": 649.44,
+      "end": 653.839,
+      "text": "model. Here it is on Terminal Bench,"
+    },
+    {
+      "start": 651.16,
+      "end": 655.12,
+      "text": "coming in at a 51, well below those"
+    },
+    {
+      "start": 653.839,
+      "end": 657.24,
+      "text": "other models that I just showed you."
+    },
+    {
+      "start": 655.12,
+      "end": 659.2,
+      "text": "But, this isn't meant to compete at the"
+    },
+    {
+      "start": 657.24,
+      "end": 662.48,
+      "text": "absolute frontier. This is very much"
+    },
+    {
+      "start": 659.2,
+      "end": 664.04,
+      "text": "meant for on-device AI. I'm just happy"
+    },
+    {
+      "start": 662.48,
+      "end": 666.6,
+      "text": "Meta's back in the game shipping new"
+    },
+    {
+      "start": 664.04,
+      "end": 668.28,
+      "text": "models, and especially shipping open"
+    },
+    {
+      "start": 666.6,
+      "end": 669.839,
+      "text": "models. And if you like keeping up with"
+    },
+    {
+      "start": 668.28,
+      "end": 672.2,
+      "text": "all of these types of new stories, go to"
+    },
+    {
+      "start": 669.839,
+      "end": 674.64,
+      "text": "forwardfuture.com, go subscribe. And"
+    },
+    {
+      "start": 672.2,
+      "end": 676.68,
+      "text": "last of little feature launch that I"
+    },
+    {
+      "start": 674.64,
+      "end": 680.32,
+      "text": "think went under the radar a little bit,"
+    },
+    {
+      "start": 676.68,
+      "end": 683.12,
+      "text": "Open AI launched computer history, which"
+    },
+    {
+      "start": 680.32,
+      "end": 686.44,
+      "text": "is kind of a weird name, but fine."
+    },
+    {
+      "start": 683.12,
+      "end": 688.48,
+      "text": "Basically, what it is is it records the"
+    },
+    {
+      "start": 686.44,
+      "end": 689.96,
+      "text": "things you're doing on your computer,"
+    },
+    {
+      "start": 688.48,
+      "end": 692.839,
+      "text": "and it tries to figure out ways to"
+    },
+    {
+      "start": 689.96,
+      "end": 694.48,
+      "text": "automate it. And before you throw your"
+    },
+    {
+      "start": 692.839,
+      "end": 697.48,
+      "text": "arms up and say, \"Oh my god, that is a"
+    },
+    {
+      "start": 694.48,
+      "end": 700.24,
+      "text": "privacy nightmare.\" It is opt-in only."
+    },
+    {
+      "start": 697.48,
+      "end": 701.72,
+      "text": "You can have fine-grain controls over"
+    },
+    {
+      "start": 700.24,
+      "end": 703.16,
+      "text": "what you share. So, if you only want to"
+    },
+    {
+      "start": 701.72,
+      "end": 704.32,
+      "text": "share your spreadsheets, you can do"
+    },
+    {
+      "start": 703.16,
+      "end": 706.16,
+      "text": "that. If you only want to share your"
+    },
+    {
+      "start": 704.32,
+      "end": 708.84,
+      "text": "browser, you can do that. Or, you just"
+    },
+    {
+      "start": 706.16,
+      "end": 711.6,
+      "text": "leave it off completely. And if this"
+    },
+    {
+      "start": 708.84,
+      "end": 714.48,
+      "text": "feature sounds familiar, remember back"
+    },
+    {
+      "start": 711.6,
+      "end": 717.16,
+      "text": "when Microsoft launched Recall. Recall"
+    },
+    {
+      "start": 714.48,
+      "end": 720,
+      "text": "watched everything you did, recorded it,"
+    },
+    {
+      "start": 717.16,
+      "end": 722.84,
+      "text": "and then let you easily remember things"
+    },
+    {
+      "start": 720,
+      "end": 724.56,
+      "text": "using AI. I have to admit, I was very"
+    },
+    {
+      "start": 722.84,
+      "end": 727.32,
+      "text": "excited about that feature, but"
+    },
+    {
+      "start": 724.56,
+      "end": 729.52,
+      "text": "Microsoft got absolutely destroyed upon"
+    },
+    {
+      "start": 727.32,
+      "end": 731.88,
+      "text": "launch. Everybody threw their arms up"
+    },
+    {
+      "start": 729.52,
+      "end": 733.8,
+      "text": "and said, \"This is just a security and a"
+    },
+    {
+      "start": 731.88,
+      "end": 736.08,
+      "text": "privacy nightmare. Who would want this?\""
+    },
+    {
+      "start": 733.8,
+      "end": 738.76,
+      "text": "Honestly, I would. Like, I'm okay. It"
+    },
+    {
+      "start": 736.08,
+      "end": 741.48,
+      "text": "was all stored locally. They were doing"
+    },
+    {
+      "start": 738.76,
+      "end": 743.72,
+      "text": "the LLM search locally. So, I was"
+    },
+    {
+      "start": 741.48,
+      "end": 745.64,
+      "text": "totally fine with it. And I think I'll"
+    },
+    {
+      "start": 743.72,
+      "end": 747.6,
+      "text": "probably be okay with this. I'll"
+    },
+    {
+      "start": 745.64,
+      "end": 749.96,
+      "text": "probably dip my toe in, probably try"
+    },
+    {
+      "start": 747.6,
+      "end": 752,
+      "text": "sharing a couple apps with computer"
+    },
+    {
+      "start": 749.96,
+      "end": 754.8,
+      "text": "history. But, the point is for ChatGPT"
+    },
+    {
+      "start": 752,
+      "end": 756.04,
+      "text": "to be more proactive in suggesting"
+    },
+    {
+      "start": 754.8,
+      "end": 757.6,
+      "text": "things that it can do for you,"
+    },
+    {
+      "start": 756.04,
+      "end": 759.56,
+      "text": "automations that it can set up for you."
+    },
+    {
+      "start": 757.6,
+      "end": 761.48,
+      "text": "And so, if you want to use it, please"
+    },
+    {
+      "start": 759.56,
+      "end": 762.72,
+      "text": "do. Seems like a cool feature, but of"
+    },
+    {
+      "start": 761.48,
+      "end": 765.32,
+      "text": "course, I think a lot of people are"
+    },
+    {
+      "start": 762.72,
+      "end": 767.28,
+      "text": "going to be very cautious letting"
+    },
+    {
+      "start": 765.32,
+      "end": 770.24,
+      "text": "ChatGPT record all of their computer"
+    },
+    {
+      "start": 767.28,
+      "end": 772.72,
+      "text": "use. And Alex on my team, I think summed"
+    },
+    {
+      "start": 770.24,
+      "end": 774.36,
+      "text": "it up best. OpenAI crazy new releases in"
+    },
+    {
+      "start": 772.72,
+      "end": 777.04,
+      "text": "the next few weeks. Gemini, we have"
+    },
+    {
+      "start": 774.36,
+      "end": 779.56,
+      "text": "Gemini 3.7 flash spotted, four pro"
+    },
+    {
+      "start": 777.04,
+      "end": 781.76,
+      "text": "rumors, Meta open-sourcing everything."
+    },
+    {
+      "start": 779.56,
+      "end": 783.68,
+      "text": "Anthropic Here's a watermark for you. I"
+    },
+    {
+      "start": 781.76,
+      "end": 785.88,
+      "text": "think my favorite release this week was"
+    },
+    {
+      "start": 783.68,
+      "end": 787.56,
+      "text": "Grok bot. And if you want to learn more"
+    },
+    {
+      "start": 785.88,
+      "end": 790.64,
+      "text": "about it, I made an entire video. Go"
+    },
+    {
+      "start": 787.56,
+      "end": 790.64,
+      "text": "check that out right here."
+    }
+  ],
+  "chapters": [
+    {
+      "start": 0,
+      "end": 18,
+      "title": "Intro"
+    },
+    {
+      "start": 18,
+      "end": 189,
+      "title": "ChatGPT Ultrafast"
+    },
+    {
+      "start": 189,
+      "end": 383,
+      "title": "Claude Watermarks"
+    },
+    {
+      "start": 383,
+      "end": 430,
+      "title": "xAI Cursor Acquisition"
+    },
+    {
+      "start": 430,
+      "end": 505,
+      "title": "Grok Bot"
+    },
+    {
+      "start": 505,
+      "end": 562,
+      "title": "GLM-5.3"
+    },
+    {
+      "start": 562,
+      "end": 616,
+      "title": "Deepseek-V4-Pro"
+    },
+    {
+      "start": 616,
+      "end": 671,
+      "title": "Muse Glimmer"
+    },
+    {
+      "start": 671,
+      "end": 789,
+      "title": "Chat-GPT History"
+    }
+  ]
+}

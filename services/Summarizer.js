@@ -114,9 +114,7 @@ class Summarizer {
    * @private
    */
   async _generateRSSummary(transcript, chapters, feedback = '') {
-    const segments = (transcript || []).map((s) => ({ start: s.start ?? 0, text: s.text }));
-    const videoEnd = segments.length > 0 ? segments[segments.length - 1].start + (segments[segments.length - 1].duration || 0) : 0;
-    const chunks = buildChunks(segments, chapters);
+    const chunks = buildChunks(transcript || [], chapters);
 
     const leafCap = this.leafCapMode === 'auto'
       ? computeLeafKeyPointCap(chunks.length)
@@ -143,7 +141,7 @@ class Summarizer {
       keyPoints: l.parsed?.ok ? (l.parsed.value.key_points || []) : []
     }));
     // Embedding artifact (Level 2) — faithful, not char-cut.
-    const sectionArtifact = buildSectionsArtifact(leaves, videoEnd);
+    const sectionArtifact = buildSectionsArtifact(leaves);
 
     return {
       summary: finalText,

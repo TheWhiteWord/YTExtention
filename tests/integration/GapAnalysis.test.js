@@ -49,16 +49,20 @@ const mockVideoEntryRepo = {
         title: 'Introduction',
         text: 'This section covers the basics',
         embedding: new Float32Array(768).fill(0.1),
-        repStart: 0,
-        repEnd: 120
+        segStart: 0,
+        segEnd: 10
       },
       {
         title: 'Advanced Topics',
         text: 'Deep dive into complex material',
         embedding: new Float32Array(768).fill(0.1),
-        repStart: 120,
-        repEnd: 300
+        segStart: 10,
+        segEnd: 20
       }
+    ],
+    transcript: [
+      { start: 0, end: 120, text: 'Intro segment' },
+      { start: 120, end: 300, text: 'Advanced segment' }
     ]
   }),
   getAll: async () => [
@@ -70,8 +74,8 @@ const mockVideoEntryRepo = {
           title: 'Introduction',
           text: 'This section covers the basics',
           embedding: new Float32Array(768).fill(0.1),
-          repStart: 0,
-          repEnd: 120
+          segStart: 0,
+          segEnd: 10
         }
       ]
     },
@@ -83,8 +87,8 @@ const mockVideoEntryRepo = {
           title: 'Advanced Topics',
           text: 'Deep dive into complex material',
           embedding: new Float32Array(768).fill(0.1),
-          repStart: 120,
-          repEnd: 300
+          segStart: 10,
+          segEnd: 20
         }
       ]
     }
@@ -259,9 +263,12 @@ async function runTests() {
             title: 'Basics',
             text: 'Introduction to machine learning',
             embedding: new Float32Array(768).fill(0.1),
-            repStart: 0,
-            repEnd: 100
+            segStart: 0,
+            segEnd: 10
           }
+        ],
+        transcript: [
+          { start: 0, end: 100, text: 'ML basics segment' }
         ]
       }
     ];
@@ -287,9 +294,12 @@ async function runTests() {
             title: 'Neural Networks',
             text: 'Deep learning fundamentals',
             embedding: new Float32Array(768).fill(0.1),
-            repStart: 60,
-            repEnd: 180
+            segStart: 0,
+            segEnd: 10
           }
+        ],
+        transcript: [
+          { start: 60, end: 180, text: 'Neural networks segment' }
         ]
       }
     ];
@@ -327,8 +337,8 @@ async function runTests() {
             title: 'Recipe',
             text: 'How to bake a cake',
             embedding: new Float32Array(768).fill(0.001), // Very different embedding
-            repStart: 0,
-            repEnd: 100
+            segStart: 0,
+            segEnd: 10
           }
         ]
       }
@@ -1022,12 +1032,12 @@ async function runTests() {
         videoEntryId: id,
         title: `Video ${id}`,
         aiInsights: { summary: `Summary for video ${id}` },
-        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), repStart: 0, repEnd: 120 }]
+        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), segStart: 0, segEnd: 10 }]
       }),
       getAll: async () => videoSet.map(id => ({
         videoEntryId: id,
         title: `Video ${id}`,
-        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), repStart: 0, repEnd: 120 }]
+        sections: [{ title: 'Introduction', text: 'Basics', embedding: new Float32Array(768).fill(0.1), segStart: 0, segEnd: 10 }]
       }))
     };
 

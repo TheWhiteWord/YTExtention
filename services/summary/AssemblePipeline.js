@@ -29,16 +29,12 @@ export function computeLeafKeyPointCap(leafCount) {
   return Math.max(KP_MIN, Math.min(KP_MAX, Math.round(KP_MAX_TOTAL / leafCount)));
 }
 
-// ---------- chunking (sentence-boundary, chapter-aware, NO truncation) ----------
+// ---------- chunking (segment-boundary, chapter-aware, NO truncation) ----------
 const MAX_CHUNK_CHARS = 4000; // D3 fix: full chunk to model, no 2000-char silent cut
-
-function splitSentences(text) {
-  return text.match(/[^.!?]+[.!?]+|\S[^.!?]*$/g) || [text];
-}
 
 /**
  * Group transcript segments into chapter-bounded (or single) chunks of <= MAX_CHUNK_CHARS,
- * split on sentence boundaries. Returns [{ text, chapterTitle, chapterIndex, repStart }].
+ * never splitting a segment across chunks. Returns [{ text, chapterTitle, chapterIndex, segStart, segEnd }].
  * @param {Array<{start:number,text:string}>} segments
  * @param {Array<{start:number,end?:number,title:string}>} [chapters]
  */
@@ -48,42 +44,49 @@ export function buildChunks(segments, chapters) {
     for (let i = 0; i < chapters.length; i++) {
       const ch = chapters[i];
       const end = chapters[i + 1]?.start ?? Infinity;
-      const segs = segments.filter((s) => s.start >= ch.start && s.start < end);
-      groups.push({ chapter: ch, segs });
+      const segIndices = [];
+      for (let j = 0; j < segments.length; j++) {
+        if (segments[j].start >= ch.start && segments[j].start < end) {
+          segIndices.push(j);
+        }
+      }
+      groups.push({ chapter: ch, segIndices });
     }
   } else {
-    groups.push({ chapter: null, segs: segments });
+    groups.push({ chapter: null, segIndices: segments.map((_, i) => i) });
   }
 
   const chunks = [];
   for (const g of groups) {
     let cur = '';
-    let repStart = null;
-    for (const seg of g.segs) {
-      const sentences = splitSentences(seg.text);
-      for (const sent of sentences) {
-        if (cur && (cur.length + sent.length) > MAX_CHUNK_CHARS) {
-          chunks.push({
-            text: cur.trim(),
-            chapterTitle: g.chapter?.title || null,
-            chapterIndex: g.chapter ? chapters.indexOf(g.chapter) : null,
-            repStart
-          });
-          cur = '';
-          repStart = null;
-        }
-        if (!cur && repStart === null) {
-          repStart = seg.start ?? 0;
-        }
-        cur += sent + ' ';
+    let segStart = null;
+    let segEnd = null;
+    for (const idx of g.segIndices) {
+      const seg = segments[idx];
+      const segText = seg.text + ' ';
+      if (cur && (cur.length + segText.length) > MAX_CHUNK_CHARS) {
+        chunks.push({
+          text: cur.trim(),
+          chapterTitle: g.chapter?.title || null,
+          chapterIndex: g.chapter ? chapters.indexOf(g.chapter) : null,
+          segStart,
+          segEnd: segEnd ?? segStart ?? 0
+        });
+        cur = '';
+        segStart = null;
+        segEnd = null;
       }
+      if (segStart === null) segStart = idx;
+      segEnd = idx + 1;
+      cur += segText;
     }
     if (cur.trim()) {
       chunks.push({
         text: cur.trim(),
         chapterTitle: g.chapter?.title || null,
         chapterIndex: g.chapter ? chapters.indexOf(g.chapter) : null,
-        repStart
+        segStart,
+        segEnd: segEnd ?? segStart ?? 0
       });
     }
   }
@@ -294,8 +297,8 @@ export async function assemble(sections, chapters, opts = {}) {
  *   leafCap: number|'auto'|null — explicit cap, auto (compute from leaf count), or null (off)
  *   responseFormat: schema object to forward for structured stage-1 (caller decides support)
  * @returns {Promise<{sections:Array, leaves:Array, truncated:boolean}>}
- *   sections: [{chapterTitle, chapterIndex, repStart, text}]  (feed to assemble)
- *   leaves:   [{chapterTitle, chapterIndex, repStart, parsed}]  (structured artifact; parsed null on fail)
+ *   sections: [{chapterTitle, chapterIndex, segStart, segEnd, text}]  (feed to assemble)
+ *   leaves:   [{chapterTitle, chapterIndex, segStart, segEnd, parsed}]  (structured artifact; parsed null on fail)
  */
 export async function generateRSLeaves(chunks, opts = {}) {
   const { callLLM, leafCap = 'auto', responseFormat } = opts;
@@ -320,9 +323,9 @@ export async function generateRSLeaves(chunks, opts = {}) {
       parsed.value.key_points = parsed.value.key_points.slice(0, cap);
     }
     const text = parsed.ok ? sectionToText(parsed) : content;
-    sections.push({ chapterTitle: c.chapterTitle, chapterIndex: c.chapterIndex, repStart: c.repStart, text });
+    sections.push({ chapterTitle: c.chapterTitle, chapterIndex: c.chapterIndex, segStart: c.segStart, segEnd: c.segEnd, text });
     leaves.push({
-      chapterTitle: c.chapterTitle, chapterIndex: c.chapterIndex, repStart: c.repStart,
+      chapterTitle: c.chapterTitle, chapterIndex: c.chapterIndex, segStart: c.segStart, segEnd: c.segEnd,
       parsed: parsed.ok ? parsed : null, raw: content
     });
   }
@@ -337,16 +340,14 @@ export async function generateRSLeaves(chunks, opts = {}) {
  * topic + key_points + entities. Falls back to the raw chunk text if a leaf failed to parse
  * (so embeddings never lose a section). Satisfies EmbeddingService.generateMultiLevelEmbeddings
  * (which reads section.text).
- * @param {Array<{chapterTitle?,chapterIndex?,repStart?,parsed?:{ok,value},raw:string}>} leaves
- * @param {number} videoEnd — end of the last transcript segment (start + duration); used as repEnd for the last section.
- * @returns {Array<{chapterIndex:?,title:string,text:string,entities:string[],keyPoints:string[],repStart:number,repEnd:number}>}
+ * @param {Array<{chapterTitle?,chapterIndex?,segStart?,segEnd?,parsed?:{ok,value},raw:string}>} leaves
+ * @returns {Array<{chapterIndex:?,title:string,text:string,entities:string[],keyPoints:string[],segStart:number,segEnd:number}>}
  */
-export function buildSectionsArtifact(leaves, videoEnd) {
-  const n = (leaves || []).length;
+export function buildSectionsArtifact(leaves) {
   return (leaves || [])
-    .map((l, i) => {
-      const repStart = l.repStart ?? 0;
-      const repEnd = i < n - 1 ? (leaves[i + 1].repStart ?? videoEnd) : videoEnd;
+    .map((l) => {
+      const segStart = l.segStart ?? 0;
+      const segEnd = l.segEnd ?? l.segStart ?? 0;
       if (l.parsed && l.parsed.ok && l.parsed.value) {
         const v = l.parsed.value;
         return {
@@ -355,8 +356,8 @@ export function buildSectionsArtifact(leaves, videoEnd) {
           text: sectionToText(l.parsed),
           entities: Array.isArray(v.entities) ? v.entities : [],
           keyPoints: Array.isArray(v.key_points) ? v.key_points : [],
-          repStart,
-          repEnd
+          segStart,
+          segEnd
         };
       }
       return {
@@ -365,8 +366,8 @@ export function buildSectionsArtifact(leaves, videoEnd) {
         text: l.raw || '',
         entities: [],
         keyPoints: [],
-        repStart,
-        repEnd
+        segStart,
+        segEnd
       };
     })
     .filter((s) => s.text && s.text.trim().length > 0);

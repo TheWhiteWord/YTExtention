@@ -426,10 +426,14 @@ export class DetailView {
     if (allConnections.length === 0) {
       html += '<div class="detail-empty">No connections discovered yet.</div>';
     } else {
-      // Group by target video (the "other" end of the connection)
+      // Separate concept bridges from regular connections
+      const conceptBridges = allConnections.filter(c => c.connectionType === 'concept_bridge');
+      const regularConnections = allConnections.filter(c => c.connectionType !== 'concept_bridge');
+
+      // Group regular connections by target video
       const byTarget = new Map();
       
-      for (const conn of allConnections) {
+      for (const conn of regularConnections) {
         const targetId = conn.sourceVideoId === videoId ? conn.targetVideoId : conn.sourceVideoId;
         const targetVideo = await this.sidePanel.videoRepo.findById(targetId);
         const title = targetVideo ? targetVideo.title : targetId;
@@ -438,6 +442,7 @@ export class DetailView {
           byTarget.set(targetId, {
             targetId,
             title,
+            targetVideo,
             connections: [],
             maxConfidence: 0
           });
@@ -451,6 +456,15 @@ export class DetailView {
 
       html += '<div class="detail-connections">';
       
+      // Timestamp format helper
+      const formatTimestamp = (seconds) => {
+        const secs = Number(seconds) || 0;
+        const mins = Math.floor(secs / 60);
+        const s = Math.round(secs % 60);
+        return `${String(mins).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      };
+      
+      // Render regular connection cards
       for (const entry of byTarget.values()) {
         const confidence = Math.round(entry.maxConfidence * 100);
         const badgeClass = confidence >= 80 ? 'confidence-high' : confidence >= 60 ? 'confidence-medium' : 'confidence-low';
@@ -463,7 +477,7 @@ export class DetailView {
           'leads-to': 'Prequel',
           'complementary': 'Pairs Well'
         };
-        
+
         const chips = entry.connections.map(conn => {
           const label = typeLabels[conn.connectionType] || conn.connectionType;
           return `<span class="connection-chip" data-strategy="${escapeHtml(conn.connectionType)}">${escapeHtml(label)}</span>`;
@@ -474,17 +488,106 @@ export class DetailView {
             .filter(c => c.analysis?.reasoning)
             .map(c => c.analysis.reasoning)
         );
+
+        // Check if any connection has section evidence
+        const sectionEvidence = entry.connections
+          .filter(c => c.sectionEvidence && c.sectionEvidence.length > 0)
+          .flatMap(c => c.sectionEvidence)
+          .slice(0, 3);
+
+        const hasSectionEvidence = sectionEvidence.length > 0;
+
+        // Render section evidence expandable
+        let sectionEvidenceHtml = '';
+        if (hasSectionEvidence) {
+          const items = sectionEvidence.map(ev => {
+            const targetUrl = `https://youtube.com/watch?v=${entry.targetVideo?.youtubeId || entry.targetId}?t=${ev.targetRepStart}`;
+            const sourceTime = formatTimestamp(ev.sourceRepStart);
+            const targetTime = formatTimestamp(ev.targetRepStart);
+            const shared = ev.sharedConcepts?.join(', ') || '';
+
+            return `
+              <div class="section-evidence-item">
+                <div class="connection-detail-line">
+                  "${escapeHtml(ev.sourceSectionTitle || '')}" (${sourceTime}) → "${escapeHtml(ev.targetSectionTitle || '')}" (${targetTime})
+                </div>
+                ${shared ? `<div class="connection-detail-evidence">Shared: ${escapeHtml(shared)}</div>` : ''}
+                <a href="${escapeHtml(targetUrl)}" class="connection-deep-link" target="_blank">
+                  ▶ Watch at ${targetTime}
+                </a>
+              </div>
+            `;
+          }).join('');
+
+          sectionEvidenceHtml = `
+            <div class="section-evidence-details" hidden>
+              ${items}
+            </div>
+          `;
+        }
         
         html += `
-          <div class="detail-connection-item"
+          <div class="detail-connection-item${hasSectionEvidence ? ' detail-connection-item--expandable' : ''}"
                data-video-id="${escapeHtml(entry.targetId)}"
                data-evidence="${escapeHtml(evidence)}"
                data-connection-ids="${escapeHtml(entry.connections.map(c => c.connectionId).join(','))}">
             <div class="detail-connection-item-header">
-              📹 ${escapeHtml(entry.title)}
-              <span class="confidence-badge ${badgeClass}">${confidence}%</span>
+              <a href="javascript:void(0)" class="detail-connection-title-link" data-navigate="true">📹 ${escapeHtml(entry.title)}</a>
+              <span class="detail-connection-actions">
+                <span class="confidence-badge ${badgeClass}">${confidence}%</span>
+                ${hasSectionEvidence ? '<span class="section-evidence-badge" title="Has section evidence">●</span>' : ''}
+              </span>
             </div>
             <div class="connection-chips">${chips}</div>
+            ${sectionEvidenceHtml}
+          </div>
+        `;
+      }
+
+      // Render concept bridge card (aggregated)
+      if (conceptBridges.length > 0) {
+        // Fetch all target videos for bridges first
+        const bridgeTargetVideos = await Promise.all(
+          conceptBridges.map(conn => this.sidePanel.videoRepo.findById(conn.targetVideoId).catch(() => null))
+        );
+
+        const bridgeItems = conceptBridges.map((conn, i) => {
+          const targetVideo = bridgeTargetVideos[i];
+          const youtubeId = targetVideo?.youtubeId || conn.targetVideoId;
+          const targetUrl = `https://youtube.com/watch?v=${youtubeId}?t=${conn.targetRepStart}`;
+          const sourceTime = formatTimestamp(conn.sourceRepStart);
+          const targetTime = formatTimestamp(conn.targetRepStart);
+          const rationale = conn.analysis?.reasoning || conn.metadata?.sharedConcepts?.join(', ') || '';
+          const targetTitle = targetVideo ? targetVideo.title : '';
+
+          return `
+            <div class="connection-detail-block">
+              <div class="connection-detail-line">
+                "${escapeHtml(conn.sourceSectionTitle || '')}" (${sourceTime}) → "${escapeHtml(conn.targetSectionTitle || '')}" (${targetTime})
+              </div>
+              <div class="connection-detail-target">in "${escapeHtml(targetTitle)}"</div>
+              <div class="connection-detail-evidence">
+                ${escapeHtml(rationale)}
+              </div>
+              <a href="${escapeHtml(targetUrl)}" class="connection-deep-link" target="_blank">
+                ▶ Watch at ${targetTime}
+              </a>
+            </div>
+          `;
+        }).join('');
+
+        html += `
+          <div class="detail-connection-item detail-connection-item--concept-bridge">
+            <div class="detail-connection-item-header">
+              <span class="detail-connection-title">🔗 Concept Bridges</span>
+              <span class="confidence-badge confidence-bridge">${conceptBridges.length} found</span>
+            </div>
+            <div class="connection-chips">
+              <span class="connection-chip connection-chip--bridge">Concept Bridge</span>
+            </div>
+            <div class="concept-bridge-details" hidden>
+              ${bridgeItems}
+            </div>
           </div>
         `;
       }
@@ -556,13 +659,42 @@ export class DetailView {
 
     // Connection item clicks
     document.querySelectorAll('.detail-connection-item').forEach(item => {
-      item.addEventListener('click', () => {
-        const videoId = item.dataset.videoId;
-        if (videoId) {
-          // Open detail view for the connected video
-          this.openVideoDetailView(videoId);
+      // Card click — expand section evidence or concept bridge details
+      item.addEventListener('click', (e) => {
+        // Don't handle if user clicked the title link (it has its own handler)
+        if (e.target.closest('.detail-connection-title-link')) return;
+        
+        // Concept bridge card — toggle concept bridge details
+        if (item.classList.contains('detail-connection-item--concept-bridge')) {
+          const details = item.querySelector('.concept-bridge-details');
+          if (details) {
+            const isHidden = details.hidden;
+            details.hidden = !isHidden;
+            item.classList.toggle('detail-connection-item--expanded', isHidden);
+          }
+        } else {
+          // Regular connection card — toggle section evidence
+          const sectionDetails = item.querySelector('.section-evidence-details');
+          if (sectionDetails) {
+            const isHidden = sectionDetails.hidden;
+            sectionDetails.hidden = !isHidden;
+            item.classList.toggle('detail-connection-item--expanded', isHidden);
+          }
         }
       });
+
+      // Title link click — navigate to the connected video
+      const titleLink = item.querySelector('.detail-connection-title-link');
+      if (titleLink) {
+        titleLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const videoId = item.dataset.videoId;
+          if (videoId) {
+            this.openVideoDetailView(videoId);
+          }
+        });
+      }
     });
   }
 

@@ -490,16 +490,21 @@ async function runTests() {
 
   // ---- Task 5: Section-Anchored Evidence tests ----
 
-  // Helper for section evidence tests: makeVideo with sections including repStart
+  // Helper for section evidence tests: makeVideo with sections including segStart/segEnd
   function makeVideoWithSections(id, withSections = true) {
     const video = {
       id,
       title: `Video ${id}`,
       aiInsights: { summary: `Summary for video ${id}` },
+      transcript: [
+        { start: 0, end: 125, text: 'First segment' },
+        { start: 125, end: 305, text: 'Second segment' },
+        { start: 305, end: 500, text: 'Third segment' }
+      ],
       sections: withSections ? [
-        { text: `First section of ${id} with detailed content about the topic`, title: `Intro to ${id}`, repStart: 0 },
-        { text: `Second section of ${id} diving deeper into specifics`, title: `Deep Dive ${id}`, repStart: 125 },
-        { text: `Third section of ${id} with conclusions and wrap-up thoughts`, title: `Conclusions ${id}`, repStart: 305 }
+        { text: `First section of ${id} with detailed content about the topic`, title: `Intro to ${id}`, segStart: 0, segEnd: 1 },
+        { text: `Second section of ${id} diving deeper into specifics`, title: `Deep Dive ${id}`, segStart: 1, segEnd: 2 },
+        { text: `Third section of ${id} with conclusions and wrap-up thoughts`, title: `Conclusions ${id}`, segStart: 2, segEnd: 3 }
       ] : []
     };
     return video;
@@ -702,10 +707,16 @@ async function runTests() {
       id,
       title: `Video ${id}`,
       aiInsights: { summary: `Summary for video ${id}` },
+      transcript: [
+        { start: 0, end: 120, text: 'First segment' },
+        { start: 120, end: 240, text: 'Second segment' },
+        { start: 240, end: 360, text: 'Third segment' }
+      ],
       sections: sectionEmbeddings.map((emb, i) => ({
         text: `Section ${i + 1} of ${id} with detailed content about the topic`,
         title: `Section ${i + 1} of ${id}`,
-        repStart: i * 120,
+        segStart: i,
+        segEnd: i + 1,
         embedding: emb
       }))
     };

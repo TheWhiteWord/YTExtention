@@ -376,6 +376,25 @@ export class EmbeddingStore {
   }
   
   /**
+   * Derive repStart/repEnd from segStart/segEnd indices.
+   * Reads the actual transcript timestamps — no parallel timestamp system.
+   * @private
+   * @param {Object} section - section with segStart/segEnd
+   * @param {Array<{start:number,end:number}>} transcript - video's transcript
+   * @returns {{repStart: number, repEnd: number}}
+   */
+  _getSectionTimestamps(section, transcript) {
+    const segStart = section.segStart ?? 0;
+    const segEnd = section.segEnd ?? segStart;
+    const startSeg = transcript[segStart];
+    const endSeg = transcript[segEnd - 1];
+    return {
+      repStart: startSeg?.start ?? 0,
+      repEnd: endSeg?.end ?? (endSeg?.start ?? 0)
+    };
+  }
+
+  /**
    * T018: Search video sections by semantic similarity (Level 2: Conceptual queries)
    * 
    * Phase 8 Depth 2 search: Find specific concepts within videos.
@@ -433,9 +452,10 @@ export class EmbeddingStore {
               sectionNumber: section.chapterIndex,
               sectionTitle: section.title,
               sectionText: section.text,
-              repStart: section.repStart,
-              repEnd: section.repEnd,
-              embedding: Array.isArray(section.embedding) ? new Float32Array(section.embedding) : section.embedding
+              segStart: section.segStart ?? 0,
+              segEnd: section.segEnd ?? section.segStart ?? 0,
+              embedding: Array.isArray(section.embedding) ? new Float32Array(section.embedding) : section.embedding,
+              _transcript: video.transcript || []  // carry for timestamp derivation
             });
           }
         }
@@ -450,15 +470,16 @@ export class EmbeddingStore {
     // Compute similarities
     const scored = allSections.map(section => {
       const score = this.dotProduct(queryEmbedding, section.embedding);
-      
+      const timestamps = this._getSectionTimestamps(section, section._transcript);
+
       return {
         videoId: section.videoId,
         videoTitle: section.videoTitle,
         sectionNumber: section.sectionNumber,
         sectionTitle: section.sectionTitle,
         sectionText: section.sectionText,
-        repStart: section.repStart,
-        repEnd: section.repEnd,
+        repStart: timestamps.repStart,
+        repEnd: timestamps.repEnd,
         score
       };
     });

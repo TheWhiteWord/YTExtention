@@ -53,12 +53,13 @@ class EmbeddingStorePooledTestSuite {
   async testPooledReturnsVideoLevelResults() {
     const dim = 4;
     // Two videos, each with two sections. Video 1's section 0 should score highest.
+    // segStart/segEnd are segment indices (not timestamps).
     const v1 = {
       videoEntryId: 'v1', title: 'Power Structures',
       sections: [
-        { chapterIndex: 0, title: 'Intro', text: 'intro text about gerontocracy', repStart: 0, repEnd: 100,
+        { chapterIndex: 0, title: 'Intro', text: 'intro text about gerontocracy', segStart: 0, segEnd: 1,
           embedding: new Float32Array([1, 0, 0, 0]) },
-        { chapterIndex: 1, title: 'Details', text: 'more details about governance', repStart: 100, repEnd: 200,
+        { chapterIndex: 1, title: 'Details', text: 'more details about governance', segStart: 1, segEnd: 2,
           embedding: new Float32Array([0.5, 0.5, 0, 0]) }
       ],
       transcript: [
@@ -69,7 +70,7 @@ class EmbeddingStorePooledTestSuite {
     const v2 = {
       videoEntryId: 'v2', title: 'Cooking Show',
       sections: [
-        { chapterIndex: 0, title: 'Ingredients', text: 'today we make pasta', repStart: 0, repEnd: 100,
+        { chapterIndex: 0, title: 'Ingredients', text: 'today we make pasta', segStart: 0, segEnd: 1,
           embedding: new Float32Array([0, 0, 1, 0]) }
       ],
       transcript: [
@@ -86,8 +87,8 @@ class EmbeddingStorePooledTestSuite {
     assert.ok(results[0].score > 0, 'score should be positive');
     assert.ok(results[0].matchedSection, 'matchedSection must be present');
     assert.strictEqual(results[0].matchedSection.sectionTitle, 'Intro', 'matched section should be Intro');
-    assert.strictEqual(results[0].matchedSection.repStart, 0, 'repStart from matched section');
-    assert.strictEqual(results[0].matchedSection.repEnd, 100, 'repEnd from matched section');
+    assert.strictEqual(results[0].matchedSection.repStart, 0, 'repStart derived from transcript[segStart].start');
+    assert.strictEqual(results[0].matchedSection.repEnd, 50, 'repEnd derived from transcript[segEnd-1].end');
   }
 
   async testMaxPooling() {
@@ -96,9 +97,9 @@ class EmbeddingStorePooledTestSuite {
     const v1 = {
       videoEntryId: 'v1', title: 'Test Video',
       sections: [
-        { chapterIndex: 0, title: 'High', text: 'high score section', repStart: 0, repEnd: 50,
+        { chapterIndex: 0, title: 'High', text: 'high score section', segStart: 0, segEnd: 1,
           embedding: new Float32Array([1, 0, 0, 0]) },
-        { chapterIndex: 1, title: 'Low', text: 'low score section', repStart: 50, repEnd: 100,
+        { chapterIndex: 1, title: 'Low', text: 'low score section', segStart: 1, segEnd: 2,
           embedding: new Float32Array([0.3, Math.sqrt(0.91), 0, 0]) }
       ],
       transcript: []
@@ -119,9 +120,9 @@ class EmbeddingStorePooledTestSuite {
     const v1 = {
       videoEntryId: 'v1', title: 'Test Video',
       sections: [
-        { chapterIndex: 0, title: 'A', text: 'a', repStart: 0, repEnd: 50,
+        { chapterIndex: 0, title: 'A', text: 'a', segStart: 0, segEnd: 1,
           embedding: new Float32Array([1, 0, 0, 0]) },
-        { chapterIndex: 1, title: 'B', text: 'b', repStart: 50, end: 100,
+        { chapterIndex: 1, title: 'B', text: 'b', segStart: 1, segEnd: 2,
           embedding: new Float32Array([0.3, Math.sqrt(0.91), 0, 0]) }
       ],
       transcript: []
@@ -141,7 +142,7 @@ class EmbeddingStorePooledTestSuite {
     const v1 = {
       videoEntryId: 'v1', title: 'Test Video',
       sections: [
-        { chapterIndex: 0, title: 'Matched', text: 'matched section text', repStart: 50, repEnd: 150,
+        { chapterIndex: 0, title: 'Matched', text: 'matched section text', segStart: 1, segEnd: 3,
           embedding: new Float32Array([1, 0, 0, 0]) }
       ],
       transcript: [

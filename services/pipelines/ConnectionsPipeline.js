@@ -42,7 +42,8 @@ export default class ConnectionsPipeline {
       this._updateStage(stages, 'discovery', 'in-progress', 0, 'Running analysis...', onProgress, pipelineId, startTime);
       
       // Run strategies in parallel
-      const [thematic, sequential, author, complementary, embedding] = await Promise.all([
+      // NOTE: findEmbeddingSimilarityConnections now returns {connections, candidateScores}
+      const [thematic, sequential, author, complementary, embeddingResult] = await Promise.all([
         this.connectionDiscovery.findThematicConnections(sourceVideo, candidates),
         this.connectionDiscovery.findSequentialConnections(sourceVideo, candidates),
         this.connectionDiscovery.findAuthorConnections(sourceVideo, candidates),
@@ -50,6 +51,8 @@ export default class ConnectionsPipeline {
         this.connectionDiscovery.findEmbeddingSimilarityConnections(sourceVideo, candidates)
       ]);
 
+      const embedding = embeddingResult.connections || embeddingResult;
+      
       const allConnections = [
         ...thematic,
         ...sequential,

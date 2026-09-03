@@ -116,6 +116,9 @@ class KnowledgeConnectionRepository extends BaseRepository {
         // Extended metadata (discovery strategy, scores, section pairs)
         metadata: input.metadata || null,
 
+        // Section evidence (enriched connections)
+        sectionEvidence: input.sectionEvidence || null,
+
         // Timestamps
         discoveredAt: now,
         lastAnalyzed: now

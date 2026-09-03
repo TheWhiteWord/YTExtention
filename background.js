@@ -1608,6 +1608,11 @@ export class YouTubeCollectionsBackground {
           connectionData.metadata = suggestion.metadata;
         }
 
+        // Pass through section evidence (for enriched connections)
+        if (suggestion.sectionEvidence && suggestion.sectionEvidence.length > 0) {
+          connectionData.sectionEvidence = suggestion.sectionEvidence;
+        }
+
         await this.knowledgeConnectionRepo.create(connectionData);
       }
 
@@ -1818,7 +1823,9 @@ export class YouTubeCollectionsBackground {
                 title: s.title ?? s.chapterTitle ?? null,
                 text: s.text ?? '',
                 entities: s.entities ?? [],
-                keyPoints: s.keyPoints ?? []
+                keyPoints: s.keyPoints ?? [],
+                segStart: s.segStart ?? null,
+                segEnd: s.segEnd ?? null
               }))
             : []
         };

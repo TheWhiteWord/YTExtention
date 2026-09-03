@@ -574,6 +574,152 @@ body {
   letter-spacing: 0.3px;
 }
 
+/* Concept Bridge card */
+.detail-connection-item--concept-bridge {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+  border: 1px solid #c4b5fd;
+  cursor: pointer;
+}
+
+.detail-connection-item--concept-bridge:hover {
+  border-color: #8b5cf6;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.15);
+}
+
+.detail-connection-item--expanded {
+  border-color: #8b5cf6;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.2);
+}
+
+.detail-connection-title {
+  font-weight: 600;
+  color: #6d28d9;
+}
+
+.confidence-bridge {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.connection-chip--bridge {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.concept-bridge-details {
+  margin-top: var(--yt-shelf-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--yt-shelf-space-2);
+  padding: var(--yt-shelf-space-2);
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: var(--yt-shelf-radius-sm);
+}
+
+.concept-bridge-details[hidden] {
+  display: none;
+}
+
+.connection-detail-target {
+  font-size: 11px;
+  color: var(--yt-shelf-gray-500);
+  margin-bottom: var(--yt-shelf-space-1);
+  font-style: italic;
+}
+
+/* Section Evidence on connection cards */
+.section-evidence-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--yt-shelf-primary-light);
+  color: var(--yt-shelf-primary);
+  font-size: 10px;
+  margin-left: var(--yt-shelf-space-1);
+}
+
+.section-evidence-details {
+  margin-top: var(--yt-shelf-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--yt-shelf-space-1);
+  padding: var(--yt-shelf-space-2);
+  background: var(--yt-shelf-surface-secondary);
+  border-radius: var(--yt-shelf-radius-sm);
+}
+
+.section-evidence-details[hidden] {
+  display: none;
+}
+
+.section-evidence-item {
+  padding: var(--yt-shelf-space-1) 0;
+  border-bottom: 1px solid var(--yt-shelf-gray-100);
+}
+
+.section-evidence-item:last-child {
+  border-bottom: none;
+}
+
+/* Expandable cards */
+.detail-connection-item--expandable {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.detail-connection-item--expandable:hover {
+  border-color: var(--yt-shelf-primary);
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.1);
+}
+
+.detail-connection-item--expanded {
+  border-color: var(--yt-shelf-primary);
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.15);
+}
+
+.detail-connection-title-link {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s ease;
+}
+
+.detail-connection-title-link:hover {
+  color: var(--yt-shelf-primary);
+  text-decoration: underline;
+}
+
+.connection-detail-block {
+  padding: var(--yt-shelf-space-2);
+  background: var(--yt-shelf-surface-primary);
+  border-radius: var(--yt-shelf-radius-sm);
+  font-size: var(--yt-shelf-font-size-sm);
+}
+
+.connection-detail-line {
+  font-weight: 600;
+  margin-bottom: var(--yt-shelf-space-1);
+}
+
+.connection-detail-evidence {
+  color: var(--yt-shelf-gray-500);
+  font-size: 11px;
+  margin-bottom: var(--yt-shelf-space-1);
+}
+
+.connection-deep-link {
+  color: var(--yt-shelf-primary);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.connection-deep-link:hover {
+  text-decoration: underline;
+}
+
 .detail-actions {
   display: flex;
   gap: var(--yt-shelf-space-2);

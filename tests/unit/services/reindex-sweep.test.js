@@ -101,7 +101,7 @@ class ReindexSweepTestSuite {
     const video = {
       videoEntryId: 'v1', title: 'Test',
       sections: [
-        { chapterIndex: 0, title: 'A', text: 'hello world', repStart: 0, repEnd: 100, embedding: null }
+        { chapterIndex: 0, title: 'A', text: 'hello world', segStart: 0, segEnd: 10, embedding: null }
       ]
     };
 
@@ -156,7 +156,7 @@ class ReindexSweepTestSuite {
     // Section with matching model+dim AND matching contentHash → skip re-index
     const unchangedSection = {
       chapterIndex: 0, title: 'A', text: 'unchanged text',
-      repStart: 0, repEnd: 100,
+      segStart: 0, segEnd: 10,
       embedding: this.stubEmbedding(4),
       embeddingDim: 4, embeddingModel: 'test-model',
       contentHash: EmbeddingService.hashText('unchanged text')
@@ -210,7 +210,7 @@ class ReindexSweepTestSuite {
     // Section with matching model+dim BUT contentHash mismatch → re-index
     const changedSection = {
       chapterIndex: 0, title: 'A', text: 'new text after edit',
-      repStart: 0, repEnd: 100,
+      segStart: 0, segEnd: 10,
       embedding: this.stubEmbedding(4),
       embeddingDim: 4, embeddingModel: 'test-model',
       contentHash: EmbeddingService.hashText('old text') // stale hash
