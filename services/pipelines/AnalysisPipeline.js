@@ -1090,8 +1090,9 @@ Return ONLY the query string.
     // Batch extract concepts from all videos
     const allConcepts = await this._extractConceptsBatch(domainVideos, domain);
 
-    // Flatten and deduplicate (string-based for now; Task 2 adds embedding dedup)
-    const uniqueConcepts = [...new Set(allConcepts.flat())];
+    // Flatten and cluster by embedding similarity (replaces string-based Set dedup)
+    const allExtracted = allConcepts.flat();
+    const uniqueConcepts = await this._clusterConcepts(allExtracted);
 
     // Embedding-based concept matching (replaces regex scan)
     const verifiedConcepts = await this._matchConceptsEmbeddings(uniqueConcepts, domainVideos);
@@ -1226,6 +1227,61 @@ Respond ONLY with JSON:
       }
       return allConcepts;
     }
+  }
+
+  /**
+   * Cluster concepts by embedding similarity and return canonical names.
+   * Replaces string-based dedup: "gradient descent", "SGD", "stochastic optimization"
+   * merge into one canonical concept.
+   *
+   * @param {string[]} concepts - Flat array of extracted concept strings
+   * @returns {Promise<string[]>} Array of canonical concept names (one per cluster)
+   * @private
+   */
+  async _clusterConcepts(concepts) {
+    if (concepts.length === 0) return [];
+
+    // Filter empty strings (generateEmbedding throws on empty)
+    const validConcepts = concepts.filter(c => typeof c === 'string' && c.trim().length > 0);
+    if (validConcepts.length === 0) return [];
+
+    // Generate embeddings for all concepts (serial — matches background pipeline pattern)
+    const conceptEmbeddings = [];
+    for (const concept of validConcepts) {
+      try {
+        const embedding = await this.embeddingService.generateEmbedding(concept);
+        conceptEmbeddings.push(embedding ? this.embeddingService.normalize(embedding) : null);
+      } catch {
+        conceptEmbeddings.push(null);
+      }
+    }
+
+    // Cluster by similarity (greedy: seed + merge where dot product > threshold)
+    const clusters = [];
+    const assigned = new Set();
+    const threshold = 0.88;
+
+    for (let i = 0; i < validConcepts.length; i++) {
+      if (assigned.has(i) || !conceptEmbeddings[i]) continue;
+
+      const cluster = [validConcepts[i]];
+      assigned.add(i);
+
+      for (let j = i + 1; j < validConcepts.length; j++) {
+        if (assigned.has(j) || !conceptEmbeddings[j]) continue;
+
+        const similarity = this.embeddingStore.dotProduct(conceptEmbeddings[i], conceptEmbeddings[j]);
+        if (similarity > threshold) {
+          cluster.push(validConcepts[j]);
+          assigned.add(j);
+        }
+      }
+
+      clusters.push(cluster);
+    }
+
+    // Canonical name = shortest variant (tends to be more general: "SGD" vs "stochastic gradient descent")
+    return clusters.map(cluster => cluster.sort((a, b) => a.length - b.length)[0]);
   }
 
   async _matchConceptsEmbeddings(concepts, domainVideos) {

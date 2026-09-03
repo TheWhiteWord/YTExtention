@@ -293,6 +293,97 @@ async function runTests() {
     }
   });
 
+  // Test 8: Concept clustering merges synonyms
+  await test('Concept clustering merges synonyms', async () => {
+    const concepts = ['SGD', 'gradient descent', 'stochastic gradient descent'];
+
+    // Mock: return embeddings where similar text → similar embeddings
+    // We'll use a simple hash-based mock: words share dimensions
+    const synonymDotProduct = (a, b) => {
+      // All mock embeddings are normalized Float32Array(768).fill(0.1) → dot = 768 * 0.01 / normalized
+      // Actually with normalization: 0.1 → normalized to unit length
+      // For 768 dims: sumSquares = 768 * 0.01 = 7.68, magnitude = 2.77
+      // normalized[i] = 0.1 / 2.77 = 0.036
+      // dot = 768 * (0.036)^2 = 0.997
+      // So identical embeddings give ~1.0
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
+      return sum;
+    };
+
+    const originalDotProduct = mockEmbeddingStore.dotProduct;
+    mockEmbeddingStore.dotProduct = synonymDotProduct;
+
+    const result = await pipeline._clusterConcepts(concepts);
+    mockEmbeddingStore.dotProduct = originalDotProduct;
+
+    if (result.length !== 1) throw new Error(`Expected 1 cluster, got ${result.length}`);
+    if (result[0] !== 'SGD') throw new Error(`Expected canonical 'SGD', got '${result[0]}'`);
+  });
+
+  // Test 9: Distinct concepts remain separate
+  await test('Distinct concepts remain separate', async () => {
+    const concepts = ['HTML', 'quantum computing', 'neural networks'];
+
+    // Mock: return distinct embeddings (low dot product)
+    const distinctDotProduct = (a, b) => {
+      // Return 0.5 (below 0.88 threshold) to simulate distinct concepts
+      return 0.5;
+    };
+
+    const originalDotProduct = mockEmbeddingStore.dotProduct;
+    mockEmbeddingStore.dotProduct = distinctDotProduct;
+
+    const result = await pipeline._clusterConcepts(concepts);
+    mockEmbeddingStore.dotProduct = originalDotProduct;
+
+    if (result.length !== 3) throw new Error(`Expected 3 clusters, got ${result.length}`);
+    // All three should be present
+    if (!result.includes('HTML')) throw new Error('HTML missing');
+    if (!result.includes('quantum computing')) throw new Error('quantum computing missing');
+    if (!result.includes('neural networks')) throw new Error('neural networks missing');
+  });
+
+  // Test 10: Canonical name = shortest variant
+  await test('Canonical name is shortest variant', async () => {
+    const concepts = ['stochastic gradient descent', 'SGD'];
+
+    // High similarity mock
+    const highDotProduct = () => 0.95;
+    const originalDotProduct = mockEmbeddingStore.dotProduct;
+    mockEmbeddingStore.dotProduct = highDotProduct;
+
+    const result = await pipeline._clusterConcepts(concepts);
+    mockEmbeddingStore.dotProduct = originalDotProduct;
+
+    if (result.length !== 1) throw new Error(`Expected 1 cluster, got ${result.length}`);
+    if (result[0] !== 'SGD') throw new Error(`Expected canonical 'SGD', got '${result[0]}'`);
+  });
+
+  // Test 11: Empty input returns empty array
+  await test('Empty input returns empty array', async () => {
+    const result = await pipeline._clusterConcepts([]);
+    if (!Array.isArray(result) || result.length !== 0) {
+      throw new Error(`Expected empty array, got ${JSON.stringify(result)}`);
+    }
+  });
+
+  // Test 12: Concepts with empty strings are filtered
+  await test('Empty strings are filtered', async () => {
+    const concepts = ['SGD', '', '  ', null, undefined];
+
+    const highDotProduct = () => 0.95;
+    const originalDotProduct = mockEmbeddingStore.dotProduct;
+    mockEmbeddingStore.dotProduct = highDotProduct;
+
+    const result = await pipeline._clusterConcepts(concepts);
+    mockEmbeddingStore.dotProduct = originalDotProduct;
+
+    // Only 'SGD' should survive filtering
+    if (result.length !== 1) throw new Error(`Expected 1 cluster, got ${result.length}`);
+    if (result[0] !== 'SGD') throw new Error(`Expected 'SGD', got '${result[0]}'`);
+  });
+
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
   if (passed !== total) process.exit(1);
 }
