@@ -694,6 +694,228 @@ async function runTests() {
     if (!capturedPrompt.includes('5:05')) throw new Error('Missing timestamp 5:05');
   });
 
+  // ---- Task 6: Topic-Free Divergence Inference tests ----
+
+  // Helper: make video with sections that have embeddings
+  function makeVideoWithEmbeddedSections(id, sectionEmbeddings) {
+    const video = {
+      id,
+      title: `Video ${id}`,
+      aiInsights: { summary: `Summary for video ${id}` },
+      sections: sectionEmbeddings.map((emb, i) => ({
+        text: `Section ${i + 1} of ${id} with detailed content about the topic`,
+        title: `Section ${i + 1} of ${id}`,
+        repStart: i * 120,
+        embedding: emb
+      }))
+    };
+    return video;
+  }
+
+  // Helper: create a normalized embedding with a known direction
+  function makeNormalizedEmbedding(dim, value) {
+    const arr = new Float32Array(dim).fill(value);
+    // Normalize so it's a valid embedding
+    const norm = Math.sqrt(dim * value * value);
+    for (let i = 0; i < dim; i++) arr[i] = arr[i] / norm;
+    return arr;
+  }
+
+  // Test 27: Topic-free comparison infers axes from embedding divergence
+  await test('Topic-Free: infers axes from divergence', async () => {
+    const dim = 4;
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => {
+      if (id === 'v1') {
+        return makeVideoWithEmbeddedSections('v1', [
+          makeNormalizedEmbedding(dim, 0.9),
+          makeNormalizedEmbedding(dim, 0.5),
+          makeNormalizedEmbedding(dim, 0.1)
+        ]);
+      }
+      if (id === 'v2') {
+        return makeVideoWithEmbeddedSections('v2', [
+          makeNormalizedEmbedding(dim, 0.1),
+          makeNormalizedEmbedding(dim, 0.5),
+          makeNormalizedEmbedding(dim, 0.9)
+        ]);
+      }
+      return makeVideo(id);
+    };
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: '',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    if (!capturedPrompt.includes('No explicit topic was given')) throw new Error('Expected topic-free note in prompt');
+    if (!capturedPrompt.includes('most significant differences')) throw new Error('Expected inferred axes description');
+  });
+
+  // Test 28: Topic-free note includes divergent section titles
+  await test('Topic-Free: note includes section titles', async () => {
+    const dim = 4;
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => {
+      if (id === 'v1') {
+        return makeVideoWithEmbeddedSections('v1', [
+          makeNormalizedEmbedding(dim, 0.9),
+          makeNormalizedEmbedding(dim, 0.1)
+        ]);
+      }
+      if (id === 'v2') {
+        return makeVideoWithEmbeddedSections('v2', [
+          makeNormalizedEmbedding(dim, 0.1),
+          makeNormalizedEmbedding(dim, 0.9)
+        ]);
+      }
+      return makeVideo(id);
+    };
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: '',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    // Should contain the most divergent section pair titles
+    if (!capturedPrompt.includes('Section 1 of v1')) throw new Error('Missing divergent section title from v1');
+    if (!capturedPrompt.includes('Section 2 of v2')) throw new Error('Missing divergent section title from v2');
+  });
+
+  // Test 29: Explicit topic skips inference
+  await test('Topic-Free: explicit topic skips inference', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideoWithEmbeddedSections(id, [
+      makeNormalizedEmbedding(4, 0.5)
+    ]);
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'neural networks',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    if (capturedPrompt.includes('No explicit topic was given')) throw new Error('No inference note expected when topic is provided');
+  });
+
+  // Test 30: Videos without sections produce no inferred axes
+  await test('Topic-Free: no sections → no axes', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => {
+      const video = {
+        id,
+        title: `Video ${id}`,
+        aiInsights: { summary: `Summary for video ${id}` },
+        sections: []
+      };
+      video.embedding = makeNormalizedEmbedding(4, 0.5);
+      return video;
+    };
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: '',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    if (capturedPrompt.includes('No explicit topic was given')) throw new Error('No inference note expected when no sections to infer from');
+  });
+
+  // Test 31: Topic-free uses fallback topic for grammar
+  await test('Topic-Free: fallback topic used for prompt grammar', async () => {
+    const dim = 4;
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => {
+      if (id === 'v1') {
+        return makeVideoWithEmbeddedSections('v1', [makeNormalizedEmbedding(dim, 0.9)]);
+      }
+      if (id === 'v2') {
+        return makeVideoWithEmbeddedSections('v2', [makeNormalizedEmbedding(dim, 0.1)]);
+      }
+      return makeVideo(id);
+    };
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: '',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    if (!capturedPrompt.includes('their differences and similarities')) throw new Error('Expected fallback topic in prompt');
+  });
+
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
   if (passed !== total) process.exit(1);
 }

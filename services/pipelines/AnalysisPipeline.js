@@ -562,11 +562,23 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     // Stage 3: Comparative Synthesis
     this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing comparison...', onProgress, pipelineId, 'compare', depth, startTime);
     const sectionEvidence = this._formatSectionEvidence(videoContent);
-    const content = await this._comparePerspectives(analyses, topic, synthesisFocus, sectionEvidence);
+
+    let synthesisTopic = topic;
+    let topicFreeNote = null;
+
+    if (!topic || topic.trim() === '') {
+      const axes = await this._inferComparisonAxes(videoContent, similarities);
+      if (axes) {
+        topicFreeNote = `No explicit topic was given. Based on the content, the most significant differences between "${axes.videoA}" and "${axes.videoB}" appear to be: ${axes.axes.map(a => `"${a.titleA}" vs "${a.titleB}"`).join(', ')}. Focus the comparison on these.`;
+        synthesisTopic = 'their differences and similarities';
+      }
+    }
+
+    const content = await this._comparePerspectives(analyses, synthesisTopic, synthesisFocus, sectionEvidence, topicFreeNote);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Comparison complete', onProgress, pipelineId, 'compare', depth, startTime);
 
     return {
-      title: `Comparison: ${topic}`,
+      title: synthesisTopic ? `Comparison: ${synthesisTopic}` : 'Comparison',
       content,
       sources: videoIds,
       metadata: {
@@ -726,7 +738,7 @@ Respond ONLY with JSON:
     }).filter(Boolean).join('\n\n');
   }
 
-  async _comparePerspectives(analyses, topic, synthesisFocus = null, sectionEvidence = null) {
+  async _comparePerspectives(analyses, topic, synthesisFocus = null, sectionEvidence = null, topicFreeNote = null) {
     const dimensions = ['Depth', 'Approach', 'Assumed background', 'Target audience', 'Unique contribution', 'Consensus points', 'Points of tension'];
 
     const prompt = `
@@ -742,6 +754,7 @@ ${dimensions.join(', ')}
 
 For each dimension, cite which video(s) you're drawing from.
 ${synthesisFocus ? `\n${synthesisFocus}\n` : ''}
+${topicFreeNote ? `\n${topicFreeNote}\n` : ''}
 
 Respond with a Markdown report using these exact section headers:
 ## Overview
@@ -795,6 +808,51 @@ Respond with a Markdown report using these exact section headers:
    */
   _findNearDuplicates(similarities, threshold = 0.92) {
     return similarities.filter(s => s.similarity >= threshold);
+  }
+
+  /**
+   * Infer comparison axes from embedding divergence when no topic is given.
+   * Finds the most different video pair, then identifies the most divergent
+   * section pairs between them.
+   * @param {Array<{video: Object, sections: Array}>} videos - Video content entries
+   * @param {Array<{i: number, j: number, similarity: number}>} similarities - Pairwise similarities
+   * @returns {Promise<{videoA: string, videoB: string, overallSimilarity: number, axes: Array<{titleA: string, titleB: string, similarity: number}>} | null>}
+   * @private
+   */
+  async _inferComparisonAxes(videos, similarities) {
+    const mostDifferent = similarities[0];
+    if (!mostDifferent) return null;
+
+    const videoA = videos[mostDifferent.i];
+    const videoB = videos[mostDifferent.j];
+
+    const sectionSimilarities = [];
+    for (const sectionA of (videoA.sections || [])) {
+      for (const sectionB of (videoB.sections || [])) {
+        if (sectionA.embedding && sectionB.embedding) {
+          const a = Array.isArray(sectionA.embedding) ? new Float32Array(sectionA.embedding) : sectionA.embedding;
+          const b = Array.isArray(sectionB.embedding) ? new Float32Array(sectionB.embedding) : sectionB.embedding;
+          const sim = this.embeddingStore.dotProduct(a, b);
+          sectionSimilarities.push({ sectionA, sectionB, similarity: sim });
+        }
+      }
+    }
+
+    sectionSimilarities.sort((a, b) => a.similarity - b.similarity);
+    const topDivergent = sectionSimilarities.slice(0, 3);
+
+    if (topDivergent.length === 0) return null;
+
+    return {
+      videoA: videoA.video.title,
+      videoB: videoB.video.title,
+      overallSimilarity: mostDifferent.similarity,
+      axes: topDivergent.map(d => ({
+        titleA: d.sectionA.title || 'Section',
+        titleB: d.sectionB.title || 'Section',
+        similarity: d.similarity
+      }))
+    };
   }
 
   // --- Helper Methods ---
