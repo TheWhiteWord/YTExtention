@@ -211,16 +211,32 @@ None.
 
 ## Checklist
 
-- [ ] `_comparePerspectives` uses 7 structured dimensions
-- [ ] Synthesis prompt enforces exact section headers
-- [ ] `synthesisFocus` parameter injected when provided
-- [ ] Backward compatible (no focus = works without)
-- [ ] `_executeCompare` passes `synthesisFocus` to synthesis
-- [ ] New test: output contains all 9 section headers
-- [ ] New test: synthesis focus included in prompt
-- [ ] New test: backward compatible without focus
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_comparePerspectives` uses 7 structured dimensions
+- [x] Synthesis prompt enforces exact section headers
+- [x] `synthesisFocus` parameter injected when provided
+- [x] Backward compatible (no focus = works without)
+- [x] `_executeCompare` passes `synthesisFocus` to synthesis
+- [x] New test: output contains all 9 section headers
+- [x] New test: synthesis focus included in prompt
+- [x] New test: backward compatible without focus
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
+
+---
+
+## Final Brief
+
+**Task 4 complete.** Replaced the free-form synthesis prompt in `_comparePerspectives` with a structured 7-dimension prompt that enforces exact section headers.
+
+**What changed:**
+- `services/pipelines/AnalysisPipeline.js:710-741` — `_comparePerspectives` now builds a prompt with `['Depth', 'Approach', 'Assumed background', 'Target audience', 'Unique contribution', 'Consensus points', 'Points of tension']` and enforces 9 exact `## Section` headers (Overview + 7 dimensions + Synthesis).
+- `_executeCompare` already passed `synthesisFocus` (line 564) — Task 2 wiring was already in place; no change needed there.
+- `tests/integration/ComparisonPipeline.test.js` — Updated mock to return structured output with new headers; updated 4 tests asserting on old `Similarities`/`Differences` headers; added 3 new tests (Test 17–19).
+
+**Verified:**
+- `node --check` passes.
+- All 412 tests green (incl. 3 new Task 4 tests).
+- Backward compatibility preserved: `synthesisFocus = null` path still works.
 
 ---
 

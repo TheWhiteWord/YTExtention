@@ -708,22 +708,32 @@ Respond ONLY with JSON:
   }
 
   async _comparePerspectives(analyses, topic, synthesisFocus = null) {
-    const focusLine = synthesisFocus ? `\n\n${synthesisFocus}` : '';
+    const dimensions = ['Depth', 'Approach', 'Assumed background', 'Target audience', 'Unique contribution', 'Consensus points', 'Points of tension'];
+
     const prompt = `
-    Topic: "${topic}"
-    
-    Perspectives:
-    ${analyses.map(a => `### ${a.videoTitle}\n${a.analysis}`).join('\n\n')}
-    ${focusLine}
-    
-    Compare these perspectives.
-    Create a markdown report with:
-    1. Overview
-    2. Similarities
-    3. Differences
-    4. Synthesis
-    `;
-    
+Topic: "${topic}"
+
+Video Analyses:
+${analyses.map(a => `### ${a.videoTitle}\n${a.analysis}`).join('\n\n')}
+
+Compare these video analyses on "${topic}" across these specific dimensions:
+${dimensions.join(', ')}
+
+For each dimension, cite which video(s) you're drawing from.
+${synthesisFocus ? `\n${synthesisFocus}\n` : ''}
+
+Respond with a Markdown report using these exact section headers:
+## Overview
+## Depth
+## Approach
+## Assumed background
+## Target audience
+## Unique contribution
+## Consensus points
+## Points of tension
+## Synthesis
+`;
+
     const { model, thinkingMode } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return response.content;

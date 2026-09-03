@@ -77,8 +77,8 @@ const mockAiClient = {
       }
       return { content: '[1]' };
     }
-    if (prompt.includes('Compare these perspectives')) {
-      return { content: '## Similarities\nBoth videos...\n## Differences\nVideo 1 says...' };
+    if (prompt.includes('Compare these video analyses on')) {
+      return { content: '## Overview\nBoth videos cover neural networks.\n## Depth\nVideo 1 goes deeper.\n## Approach\nVideo 1 is theoretical.\n## Assumed background\nVideo 1 assumes ML basics.\n## Target audience\nVideo 1 targets researchers.\n## Unique contribution\nVideo 1 covers backprop uniquely.\n## Consensus points\nBoth agree on gradient descent.\n## Points of tension\nThey disagree on activation functions.\n## Synthesis\nOverall, Video 1 is more rigorous.' };
     }
     return { content: 'Individual analysis content' };
   }
@@ -120,8 +120,9 @@ async function runTests() {
 
     if (result.status !== 'completed') throw new Error('Pipeline failed');
     if (result.result.sources.length !== 3) throw new Error('Expected 3 sources');
-    if (!result.result.content.includes('Similarities')) throw new Error('Missing Similarities section');
-    if (!result.result.content.includes('Differences')) throw new Error('Missing Differences section');
+    if (!result.result.content.includes('## Depth')) throw new Error('Missing Depth section');
+    if (!result.result.content.includes('## Approach')) throw new Error('Missing Approach section');
+    if (!result.result.content.includes('## Points of tension')) throw new Error('Missing Points of tension section');
   });
 
   // Test 2: Insufficient videos
@@ -358,7 +359,7 @@ async function runTests() {
     if (result.status !== 'completed') throw new Error('Pipeline failed');
     // The batch should produce 3 analyses → synthesis receives 3 videoTitles
     // Verify the synthesis prompt got all 3 video titles
-    if (!result.result.content.includes('Similarities')) throw new Error('Missing Similarities section');
+    if (!result.result.content.includes('## Depth')) throw new Error('Missing Depth section');
 
     mockVideoEntryRepo.findById = origFindById;
   });
@@ -399,7 +400,7 @@ async function runTests() {
     if (result.status !== 'completed') throw new Error('Pipeline failed');
     // Batch returned 2 analyses for 3 videos → fallback fills the 3rd
     // The synthesis prompt receives 3 analyses with valid videoTitles
-    if (!result.result.content.includes('Similarities')) throw new Error('Missing Similarities section');
+    if (!result.result.content.includes('## Depth')) throw new Error('Missing Depth section');
 
     mockVideoEntryRepo.findById = origFindById;
   });
@@ -418,9 +419,73 @@ async function runTests() {
 
     if (result.status !== 'completed') throw new Error('Pipeline failed');
     // Batch threw → caught → serial fallback ran → synthesis completed
-    if (!result.result.content.includes('Similarities')) throw new Error('Missing Similarities section');
+    if (!result.result.content.includes('## Depth')) throw new Error('Missing Depth section');
 
     mockVideoEntryRepo.findById = origFindById;
+  });
+
+  // ---- Task 4: Structured Comparison Dimensions tests ----
+
+  // Test 17: Synthesis output contains all 9 section headers
+  await test('Dimensions: Output contains all 9 section headers', async () => {
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'neural networks',
+      depth: 'quick'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    const content = result.result.content;
+    const expectedHeaders = ['## Overview', '## Depth', '## Approach', '## Assumed background', '## Target audience', '## Unique contribution', '## Consensus points', '## Points of tension', '## Synthesis'];
+    for (const header of expectedHeaders) {
+      if (!content.includes(header)) throw new Error(`Missing section header: ${header}`);
+    }
+  });
+
+  // Test 18: Synthesis focus note is included in prompt when provided
+  await test('Dimensions: Synthesis focus included in prompt', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => {
+      const dim = 4;
+      const emb = new Float32Array(dim).fill(id === 'v1' ? 0.9 : 0.1);
+      return makeVideo(id, emb);
+    };
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'test',
+      depth: 'quick'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    if (!capturedPrompt.includes('most different')) throw new Error('Expected synthesis focus note about most different videos');
+  });
+
+  // Test 19: Backward compatible — works without synthesis focus
+  await test('Dimensions: Backward compatible without focus', async () => {
+    // Videos with no embeddings → no synthesisFocus generated
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'test',
+      depth: 'quick'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!result.result.content.includes('## Overview')) throw new Error('Missing Overview section');
+    if (!result.result.content.includes('## Synthesis')) throw new Error('Missing Synthesis section');
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
