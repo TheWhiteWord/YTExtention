@@ -522,6 +522,7 @@ Respond ONLY with JSON: { "verified": [1, 3] }
 
     const stages = [
       { id: 'extract', label: 'Content Extraction', status: 'pending', progress: 0 },
+      { id: 'similarity', label: 'Similarity Check', status: 'pending', progress: 0 },
       { id: 'individual', label: 'Individual Analysis', status: 'pending', progress: 0 },
       { id: 'synthesis', label: 'Comparative Synthesis', status: 'pending', progress: 0 }
     ];
@@ -530,6 +531,28 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     this._updateStage(stages, 'extract', 'in-progress', 0, 'Extracting content from videos...', onProgress, pipelineId, 'compare', depth, startTime);
     const videoContent = await this._extractVideoContent(videoIds, topic, depth);
     this._updateStage(stages, 'extract', 'completed', 100, `Extracted content from ${videoContent.length} videos`, onProgress, pipelineId, 'compare', depth, startTime);
+
+    // Stage 1.5: Embedding Similarity Pre-Comparison (zero LLM cost)
+    this._updateStage(stages, 'similarity', 'in-progress', 0, 'Computing pairwise similarities...', onProgress, pipelineId, 'compare', depth, startTime);
+    const similarities = await this._computePairwiseSimilarities(videoContent);
+    const nearDuplicates = this._findNearDuplicates(similarities);
+    const mostDifferent = similarities[0] || null;
+    const synthesisFocus = mostDifferent
+      ? `Video ${mostDifferent.i + 1} and Video ${mostDifferent.j + 1} are most different (similarity: ${mostDifferent.similarity.toFixed(2)}). Pay particular attention to their differences.`
+      : null;
+
+    if (nearDuplicates.length > 0) {
+      onProgress({
+        pipelineId,
+        mode: 'compare',
+        depth,
+        currentStage: { id: 'similarity', label: 'Similarity Check', status: 'completed', progress: 100, details: `${nearDuplicates.length} near-duplicate pair(s) detected` },
+        allStages: [],
+        elapsedTime: Date.now() - startTime,
+        warning: `Near-duplicate videos detected (similarity ≥ 0.92). The comparison may not be informative.`
+      });
+    }
+    this._updateStage(stages, 'similarity', 'completed', 100, `${similarities.length} pair(s) scored`, onProgress, pipelineId, 'compare', depth, startTime);
 
     // Stage 2: Individual Analysis
     this._updateStage(stages, 'individual', 'in-progress', 0, 'Analyzing each video...', onProgress, pipelineId, 'compare', depth, startTime);
@@ -541,7 +564,7 @@ Respond ONLY with JSON: { "verified": [1, 3] }
 
     // Stage 3: Comparative Synthesis
     this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing comparison...', onProgress, pipelineId, 'compare', depth, startTime);
-    const content = await this._comparePerspectives(analyses, topic);
+    const content = await this._comparePerspectives(analyses, topic, synthesisFocus);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Comparison complete', onProgress, pipelineId, 'compare', depth, startTime);
 
     return {
@@ -633,12 +656,14 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     };
   }
 
-  async _comparePerspectives(analyses, topic) {
+  async _comparePerspectives(analyses, topic, synthesisFocus = null) {
+    const focusLine = synthesisFocus ? `\n\n${synthesisFocus}` : '';
     const prompt = `
     Topic: "${topic}"
     
     Perspectives:
     ${analyses.map(a => `### ${a.videoTitle}\n${a.analysis}`).join('\n\n')}
+    ${focusLine}
     
     Compare these perspectives.
     Create a markdown report with:
@@ -651,6 +676,43 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     const { model, thinkingMode } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { thinkingMode });
     return response.content;
+  }
+
+  /**
+   * Compute pairwise L1 embedding similarities between all comparison videos.
+   * Zero LLM cost — pure dot product in JavaScript.
+   * @param {Array<{video: Object}>} videos - Video content entries with .video.embedding
+   * @returns {Promise<Array<{i: number, j: number, similarity: number}>>} Sorted most-different-first
+   * @private
+   */
+  async _computePairwiseSimilarities(videos) {
+    const similarities = [];
+    for (let i = 0; i < videos.length; i++) {
+      for (let j = i + 1; j < videos.length; j++) {
+        let sim = 0;
+        const embA = videos[i].video?.embedding;
+        const embB = videos[j].video?.embedding;
+        if (embA && embB && embA.length === embB.length) {
+          const a = Array.isArray(embA) ? new Float32Array(embA) : embA;
+          const b = Array.isArray(embB) ? new Float32Array(embB) : embB;
+          sim = this.embeddingStore.dotProduct(a, b);
+        }
+        similarities.push({ i, j, similarity: sim });
+      }
+    }
+    similarities.sort((a, b) => a.similarity - b.similarity);
+    return similarities;
+  }
+
+  /**
+   * Find near-duplicate video pairs by similarity threshold.
+   * @param {Array<{i: number, j: number, similarity: number}>} similarities - Pairwise similarities
+   * @param {number} threshold - Similarity threshold (default: 0.92)
+   * @returns {Array<{i: number, j: number, similarity: number}>} Pairs above threshold
+   * @private
+   */
+  _findNearDuplicates(similarities, threshold = 0.92) {
+    return similarities.filter(s => s.similarity >= threshold);
   }
 
   // --- Helper Methods ---

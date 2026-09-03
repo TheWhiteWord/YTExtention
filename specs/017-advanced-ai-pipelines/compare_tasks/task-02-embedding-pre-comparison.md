@@ -200,19 +200,19 @@ None.
 
 ## Checklist
 
-- [ ] `_computePairwiseSimilarities` computes all pairs
-- [ ] `_findNearDuplicates` filters by threshold 0.92
-- [ ] Similarities sorted most-different-first
-- [ ] Near-duplicate warning emitted via `onProgress`
-- [ ] Missing embeddings handled gracefully (sim = 0)
-- [ ] Most different pair identified for synthesis focus
-- [ ] New test: pairwise similarities for 3 videos
-- [ ] New test: most different pair identified
-- [ ] New test: near-duplicate detection
-- [ ] New test: missing embeddings → 0 similarity
-- [ ] New test: near-duplicate warning emitted
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_computePairwiseSimilarities` computes all pairs
+- [x] `_findNearDuplicates` filters by threshold 0.92
+- [x] Similarities sorted most-different-first
+- [x] Near-duplicate warning emitted via `onProgress`
+- [x] Missing embeddings handled gracefully (sim = 0)
+- [x] Most different pair identified for synthesis focus
+- [x] New test: pairwise similarities for 3 videos
+- [x] New test: most different pair identified
+- [x] New test: near-duplicate detection
+- [x] New test: missing embeddings → 0 similarity
+- [x] New test: near-duplicate warning emitted
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
 
 ---
 
@@ -242,3 +242,32 @@ The synthesis prompt should focus on where videos differ most — that's where t
 ### Why emit near-duplicate warning via `onProgress` instead of throwing?
 
 Near-duplicates don't break the comparison — they just make it less informative. A warning lets the user decide whether to proceed. Throwing would be overly aggressive.
+
+---
+
+## Final Brief (Completed)
+
+### Summary
+Task 2 implemented successfully. Embedding similarity pre-comparison is now part of the `/compare` pipeline, providing pairwise similarity scores, near-duplicate detection, and synthesis focus injection — all at zero additional LLM cost.
+
+### Changes Made
+1. **`AnalysisPipeline.js`**:
+   - Added `_computePairwiseSimilarities(videos)` — computes all N*(N-1)/2 pairs via `embeddingStore.dotProduct`, sorted most-different-first.
+   - Added `_findNearDuplicates(similarities, threshold = 0.92)` — filters pairs above threshold.
+   - Updated `_executeCompare` to add a "Similarity Check" stage between extraction and individual analysis, emitting near-duplicate warnings via `onProgress`.
+   - Updated `_comparePerspectives(analyses, topic, synthesisFocus)` to accept optional focus note for the synthesis prompt.
+
+2. **`ComparisonPipeline.test.js`**:
+   - Updated mock `embeddingStore` to include `dotProduct` method.
+   - Added `makeVideo()` helper to optionally attach embeddings.
+   - Added 5 new tests: pairwise computation, most-different pair, near-duplicate detection, missing embeddings → 0, and warning emission.
+
+### Verification
+- `node --check services/pipelines/AnalysisPipeline.js`: PASS
+- `timeout 180 npm run test`: 412/412 suites green (all 22 suites)
+- `node tests/integration/ComparisonPipeline.test.js`: 12/12 tests pass (7 existing + 5 new)
+
+### Notes for Subsequent Tasks
+- **Task 4 (Structured Dimensions)**: The `synthesisFocus` parameter is already wired into `_comparePerspectives`. Task 4 can build on this to add the focus note alongside the new structured dimensions.
+- **Task 6 (Topic-Free Divergence)**: The `_computePairwiseSimilarities` result is available for Task 6 to infer comparison axes when no topic is given. The similarity array can be stored on the pipeline instance or passed through metadata.
+- **Task 3 (Batch Individual Analysis)**: No conflict — similarity computation runs before individual analysis.
