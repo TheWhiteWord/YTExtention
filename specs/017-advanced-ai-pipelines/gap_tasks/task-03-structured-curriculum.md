@@ -197,15 +197,18 @@ None.
 
 ## Checklist
 
-- [ ] `_generateCurriculum` generates structured curriculum
-- [ ] Curriculum organized into foundations/core/advanced
-- [ ] `_analyzeCoverage` accepts curriculum parameter
-- [ ] Coverage prompt includes curriculum reference
-- [ ] `_executeGaps` generates curriculum before coverage analysis
-- [ ] New test: curriculum generation
-- [ ] New test: coverage uses curriculum
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_generateCurriculum` generates structured curriculum
+- [x] Curriculum organized into foundations/core/advanced
+- [x] `_analyzeCoverage` accepts curriculum parameter
+- [x] Coverage prompt includes curriculum reference
+- [x] `_executeGaps` generates curriculum before coverage analysis
+- [x] New test: curriculum generation returns structured curriculum
+- [x] New test: curriculum generation failure uses fallback
+- [x] New test: coverage analysis accepts curriculum parameter
+- [x] Updated test: coverage prompt detection uses 'Reference curriculum' (was 'Compare these covered concepts')
+- [x] Updated test: llmCalls metadata = 3 (was 2)
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
 
 ---
 
@@ -221,10 +224,56 @@ None.
 
 ## Design Decisions
 
-### Why shortest name as canonical?
+### Why wrap generate() AND parse in the same try/catch?
 
-Shorter names tend to be more general ("SGD" vs "stochastic gradient descent"). The canonical name appears in the final report, so generality is preferred.
+The original brief only wrapped `_parseJSON` in try/catch, but if `aiClient.generate` itself fails (network error, model overload), the error propagates uncaught. Both are now wrapped in the same try block with a unified fallback to empty curriculum — the downstream coverage call receives an empty `{ foundations: [], core: [], advanced: [] }` and proceeds with whatever the LLM infers (graceful degradation rather than crash).
 
-### Why threshold 0.88?
+---
 
-Per the brief: "Cluster extracted concepts by embedding similarity (merge where similarity > 0.88)." This is high enough to avoid merging distinct concepts while low enough to catch synonyms.
+## Implementation Brief — Task 3 Complete
+
+### What was done
+
+**Code Analysis Findings:**
+
+1. **Old single-call prompt embedded curriculum in the comparison** — `_analyzeCoverage` asked the LLM to both imagine a typical curriculum AND compare against it in one call. The LLM would shift the reference toward what the user covers (if you know "SGD", it concludes "optimization" is well-covered). **Fix:** Split into two distinct calls — curriculum generation first (independent, cacheable), then comparison.
+
+2. **`llmCalls` metadata was 2** — Didn't account for the new curriculum generation step. **Fix:** Updated to 3 (batch extraction + curriculum + coverage).
+
+3. **`_generateCurriculum` try/catch scope was too narrow** — Only wrapped the parse, not the generate call. **Fix:** Wrapped both `generate()` and `_parseJSON()` in the same try block so network/model failures also fall back gracefully.
+
+**Implementation:**
+
+- Added `_generateCurriculum(domain)` method before `_analyzeCoverage` in `AnalysisPipeline.js`
+- Curriculum prompt asks for foundations/core/advanced JSON structure
+- Failure returns `{ foundations: [], core: [], advanced: [] }` (graceful fallback)
+- Updated `_analyzeCoverage` signature to accept `curriculum` parameter
+- New coverage prompt receives full curriculum JSON and compares covered concepts against it
+- `_executeGaps` now generates curriculum before calling coverage analysis
+- `llmCalls` changed from 2 → 3
+
+**Tests Added (3 new):**
+
+| Test | What it covers |
+|------|---------------|
+| `Curriculum generation returns structured curriculum` | Verifies foundations/core/advanced arrays exist and are populated |
+| `Curriculum generation failure uses fallback` | `generate()` throws → caught → returns empty structure |
+| `Coverage analysis accepts curriculum parameter` | Direct call with curriculum produces expected gap result |
+
+**Mock Updates:**
+- Added curriculum generation response handler (`prompt.includes('complete introductory-to-intermediate curriculum')`)
+- Changed coverage prompt detection from `'Compare these covered concepts'` to `'Reference curriculum'`
+- Updated `llmCalls` test expectation from 2 → 3
+
+### Verification
+
+```
+node --check services/pipelines/AnalysisPipeline.js → OK
+timeout 60 node tests/integration/GapAnalysis.test.js → 15/15 passed
+timeout 180 npm run test → 412/412 passed (100% success rate)
+```
+
+### Files Modified
+
+- `services/pipelines/AnalysisPipeline.js` — Added `_generateCurriculum`, updated `_analyzeCoverage` signature + prompt, updated `_executeGaps`, updated `llmCalls`
+- `tests/integration/GapAnalysis.test.js` — Added curriculum mock handler, updated coverage detection string, added 3 new tests, updated llmCalls test

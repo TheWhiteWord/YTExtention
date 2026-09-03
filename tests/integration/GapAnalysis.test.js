@@ -68,6 +68,16 @@ const mockTranscriptChunkRepo = {};
 const mockAiClient = {
   generate: async (model, prompt, options) => {
     if (options?.format === 'json') {
+      // Curriculum generation
+      if (prompt.includes('complete introductory-to-intermediate curriculum')) {
+        return {
+          content: JSON.stringify({
+            foundations: ['HTML', 'CSS', 'JavaScript Basics'],
+            core: ['React', 'State Management', 'API Integration'],
+            advanced: ['Performance Optimization', 'Server-Side Rendering']
+          })
+        };
+      }
       // Batch concept extraction
       if (prompt.includes('extract 3-5 key') || prompt.includes('Extract 3-5 key')) {
         // Check if it's a batch prompt (multiple VIDEO entries)
@@ -83,7 +93,7 @@ const mockAiClient = {
         // Single video fallback
         return { content: '["HTML", "CSS"]' };
       }
-      if (prompt.includes('Compare these covered concepts')) {
+      if (prompt.includes('Reference curriculum')) {
         return {
           content: JSON.stringify({
             wellCovered: { concepts: ['HTML'], percentage: 50 },
@@ -249,15 +259,15 @@ async function runTests() {
     if (!section.sectionTitle) throw new Error('Missing section title');
   });
 
-  // Test 6: Gaps pipeline uses 2 LLM calls (not N+1)
-  await test('Gaps pipeline uses 2 LLM calls', async () => {
+  // Test 6: Gaps pipeline uses 3 LLM calls (not N+1)
+  await test('Gaps pipeline uses 3 LLM calls', async () => {
     const result = await pipeline.execute('gaps', {
       domain: 'web development',
       depth: 'standard'
     });
 
-    if (result.result.metadata.llmCalls !== 2) {
-      throw new Error(`Expected 2 LLM calls, got ${result.result.metadata.llmCalls}`);
+    if (result.result.metadata.llmCalls !== 3) {
+      throw new Error(`Expected 3 LLM calls, got ${result.result.metadata.llmCalls}`);
     }
   });
 
@@ -365,6 +375,59 @@ async function runTests() {
     const result = await pipeline._clusterConcepts([]);
     if (!Array.isArray(result) || result.length !== 0) {
       throw new Error(`Expected empty array, got ${JSON.stringify(result)}`);
+    }
+  });
+
+  // Test 13: Curriculum generation returns structured curriculum
+  await test('Curriculum generation returns structured curriculum', async () => {
+    const curriculum = await pipeline._generateCurriculum('web development');
+
+    if (!curriculum.foundations || !Array.isArray(curriculum.foundations)) {
+      throw new Error('Missing foundations array');
+    }
+    if (!curriculum.core || !Array.isArray(curriculum.core)) {
+      throw new Error('Missing core array');
+    }
+    if (!curriculum.advanced || !Array.isArray(curriculum.advanced)) {
+      throw new Error('Missing advanced array');
+    }
+    if (curriculum.foundations.length === 0) throw new Error('Foundations should not be empty');
+  });
+
+  // Test 14: Curriculum generation failure uses fallback
+  await test('Curriculum generation failure uses fallback', async () => {
+    const originalGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('complete introductory-to-intermediate curriculum')) {
+        throw new Error('LLM failure');
+      }
+      return originalGenerate(model, prompt, options);
+    };
+
+    const curriculum = await pipeline._generateCurriculum('web development');
+
+    mockAiClient.generate = originalGenerate;
+
+    if (!curriculum.foundations || !Array.isArray(curriculum.foundations)) {
+      throw new Error('Fallback should provide foundations array');
+    }
+    if (curriculum.foundations.length !== 0) {
+      throw new Error('Fallback foundations should be empty');
+    }
+  });
+
+  // Test 15: Coverage analysis accepts curriculum
+  await test('Coverage analysis accepts curriculum parameter', async () => {
+    const curriculum = { foundations: ['HTML'], core: ['React'], advanced: ['SSR'] };
+    const concepts = ['HTML', 'CSS'];
+
+    const result = await pipeline._analyzeCoverage(concepts, 'web development', curriculum);
+
+    if (!result.wellCovered || !result.missing) {
+      throw new Error('Coverage result missing expected fields');
+    }
+    if (result.wellCovered.concepts[0] !== 'HTML') {
+      throw new Error('WellCovered should include HTML');
     }
   });
 

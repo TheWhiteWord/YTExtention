@@ -1101,7 +1101,12 @@ Return ONLY the query string.
 
     // Stage 3: Analyze Coverage
     this._updateStage(stages, 'coverage', 'in-progress', 0, 'Analyzing coverage...', onProgress, pipelineId, 'gaps', depth, startTime);
-    const coverage = await this._analyzeCoverage(verifiedConcepts, domain);
+
+    // Step 1: Generate reference curriculum
+    const curriculum = await this._generateCurriculum(domain);
+
+    // Step 2: Compare covered concepts against curriculum
+    const coverage = await this._analyzeCoverage(verifiedConcepts, domain, curriculum);
     this._updateStage(stages, 'coverage', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'gaps', depth, startTime);
 
     // Format content
@@ -1126,7 +1131,7 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
       content,
       sources: domainVideos.map(v => v.id),
       metadata: {
-        llmCalls: 2, // Batch extraction + Coverage analysis
+        llmCalls: 3, // Batch extraction + curriculum generation + coverage analysis
         coverage
       }
     };
@@ -1336,14 +1341,34 @@ Respond ONLY with JSON:
     return conceptCoverage;
   }
 
-  async _analyzeCoverage(concepts, domain) {
+  async _generateCurriculum(domain) {
+    const prompt = `
+List the key topics in a complete introductory-to-intermediate curriculum for "${domain}".
+Organize into: foundations, core topics, advanced topics.
+Be specific — name actual techniques, algorithms, concepts, not just categories.
+Return JSON: { "foundations": [], "core": [], "advanced": [] }
+`;
+
+    try {
+      const { model, thinkingMode } = await resolveTaskCall('analysis');
+      const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
+      return this._parseJSON(response.content);
+    } catch (e) {
+      console.warn('Curriculum generation failed, using fallback', e);
+      return { foundations: [], core: [], advanced: [] };
+    }
+  }
+
+  async _analyzeCoverage(concepts, domain, curriculum) {
     const prompt = `
     Domain: "${domain}"
-    Covered Concepts:
-    ${concepts.map(c => typeof c === 'string' ? c : c.concept).join(', ')}
 
-    Compare these covered concepts to a typical complete curriculum for "${domain}".
-    Identify what is well covered, partially covered, and missing.
+    Reference curriculum for ${domain}:
+    ${JSON.stringify(curriculum)}
+
+    Covered concepts (with coverage level): ${JSON.stringify(concepts)}
+
+    Identify: wellCovered, partiallyCovered, missing — mapped to curriculum sections.
 
     Return JSON:
     {
