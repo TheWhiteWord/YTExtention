@@ -16,7 +16,7 @@ import { BaseRepository } from './BaseRepository.js';
 
 class KnowledgeConnectionRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 10); // Phase 8: Added optimization indexes (v9) → v10 (studies migration)
+    super(); // Phase 8: Added optimization indexes (v9) → v10 (studies migration)
   }
 
   /**
@@ -52,8 +52,8 @@ class KnowledgeConnectionRepository extends BaseRepository {
         throw new Error('Source and target video IDs cannot be the same (no self-references)');
       }
       
-      if (!input.connectionType || !['thematic-similarity', 'thematic-embedding', 'follows-from', 'leads-to', 'same-author', 'complementary'].includes(input.connectionType)) {
-        throw new Error('Valid connection type is required (thematic-similarity, thematic-embedding, follows-from, leads-to, same-author, complementary)');
+      if (!input.connectionType || !['thematic-similarity', 'thematic-embedding', 'follows-from', 'leads-to', 'same-author', 'complementary', 'concept_bridge'].includes(input.connectionType)) {
+        throw new Error('Valid connection type is required (thematic-similarity, thematic-embedding, follows-from, leads-to, same-author, complementary, concept_bridge)');
       }
       
       if (typeof input.similarityScore !== 'number' || input.similarityScore < 0 || input.similarityScore > 1) {
@@ -106,7 +106,16 @@ class KnowledgeConnectionRepository extends BaseRepository {
           promptVersion: input.promptVersion || null,
           alternativeConnections: input.alternativeConnections || []
         },
-        
+
+        // Concept bridge fields (only populated for connectionType === 'concept_bridge')
+        sourceSectionTitle: input.sourceSectionTitle || null,
+        targetSectionTitle: input.targetSectionTitle || null,
+        sourceRepStart: input.sourceRepStart || null,
+        targetRepStart: input.targetRepStart || null,
+
+        // Extended metadata (discovery strategy, scores, section pairs)
+        metadata: input.metadata || null,
+
         // Timestamps
         discoveredAt: now,
         lastAnalyzed: now

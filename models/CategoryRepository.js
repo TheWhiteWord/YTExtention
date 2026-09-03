@@ -32,7 +32,7 @@ const CATEGORY_DEDUP_THRESHOLD = 0.85;
  */
 export class CategoryRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 10); // Phase 8: Added optimization indexes (v9) → v10 (studies migration)
+    super(); // Phase 8: Added optimization indexes (v9) → v10 (studies migration)
   }
 
   /**

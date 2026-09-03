@@ -3,11 +3,17 @@
 
 import { SimilarityMatcher } from '../algorithms/SimilarityMatcher.js';
 import { openDB } from './vendored/idb/index.js';
+import { DB_NAME, DB_SCHEMA_VERSION } from '../lib/db-schema-version.js';
 
-// DB identity must match background.js (YouTubeCollections v9, store videoEntries).
-// Opening at a lower version than an existing DB throws VersionError, so we use 9.
-const DB_NAME = 'YouTubeCollections';
-const DB_VERSION = 9;
+// DB identity must match background.js (YouTubeCollections, store videoEntries).
+// Opening at a lower version than an existing DB throws VersionError, so we use the shared constant.
+const DB_VERSION = DB_SCHEMA_VERSION;
+
+// L1 similarity bands for strategy routing
+const L1_HIGH_THRESHOLD = 0.70;      // Sequential/complementary target zone
+const L1_MEDIUM_MIN = 0.50;          // Thematic lower bound
+const L1_MEDIUM_MAX = 0.70;          // Thematic upper bound
+const L2_CONCEPT_BRIDGE_THRESHOLD = 0.78;  // Section-level concept bridge
 
 class ConnectionDiscovery {
   constructor(options = {}) {
@@ -45,34 +51,58 @@ class ConnectionDiscovery {
       const allConnections = [];
       const strategiesUsed = [];
 
-      // Stage 1: L1 embedding similarity (cheap pre-filter)
-      const embeddingConnections = await this.findEmbeddingSimilarityConnections(sourceVideo, candidates);
+      // Stage 1: L1 embedding similarity (cheap pre-filter) — all candidates
+      // This produces both connections AND per-candidate similarity scores for banded routing
+      const { connections: embeddingConnections, candidateScores } =
+        await this.findEmbeddingSimilarityConnections(sourceVideo, candidates);
       allConnections.push(...embeddingConnections);
       if (embeddingConnections.length > 0) strategiesUsed.push('embedding-similarity');
 
-      // Get candidate IDs that passed embedding threshold for expensive LLM strategies
+      // Compute bands from L1 scores
       const embeddingCandidateIds = new Set(
         embeddingConnections.map(c => c.targetVideoId)
       );
-      const embeddingCandidates = candidates.filter(c => embeddingCandidateIds.has(c.videoEntryId));
+      const highSimilarityCandidates = candidates.filter(c => embeddingCandidateIds.has(c.videoEntryId));
 
-      // Stage 2: Expensive LLM strategies on embedding-filtered candidates only
-      const sequentialConnections = await this.findSequentialConnections(sourceVideo, embeddingCandidates);
+      const mediumSimilarityCandidates = candidates.filter(c => {
+        const score = candidateScores.get(c.videoEntryId);
+        return score !== undefined && score >= L1_MEDIUM_MIN && score < L1_MEDIUM_MAX;
+      });
+
+      const lowSimilarityCandidates = candidates.filter(c => {
+        const score = candidateScores.get(c.videoEntryId);
+        return score !== undefined && score < L1_MEDIUM_MIN;
+      });
+
+      // Stage 2: Expensive LLM strategies on high-similarity band (≥0.70)
+      const sequentialConnections = await this.findSequentialConnections(sourceVideo, highSimilarityCandidates);
       allConnections.push(...sequentialConnections);
       if (sequentialConnections.length > 0) strategiesUsed.push('sequential');
 
-      const complementaryConnections = await this.findComplementaryConnections(sourceVideo, embeddingCandidates);
+      const complementaryConnections = await this.findComplementaryConnections(sourceVideo, highSimilarityCandidates);
       allConnections.push(...complementaryConnections);
       if (complementaryConnections.length > 0) strategiesUsed.push('complementary');
 
-      // Stage 3: Cheap strategies on ALL candidates
-      const thematicConnections = await this.findThematicConnections(sourceVideo, candidates);
+      // Stage 3: Thematic on medium-similarity band (0.50–0.70) — where thematic connections live
+      const thematicConnections = await this.findThematicConnections(sourceVideo, mediumSimilarityCandidates);
       allConnections.push(...thematicConnections);
       if (thematicConnections.length > 0) strategiesUsed.push('thematic');
 
+      // Author matching on ALL candidates (cheap, string-based)
       const authorConnections = await this.findAuthorConnections(sourceVideo, candidates);
       allConnections.push(...authorConnections);
       if (authorConnections.length > 0) strategiesUsed.push('author');
+
+      // Stage 4: L2 section connections (concept bridges) on low-similarity band
+      // Uses existing section embeddings — zero LLM cost
+      if (sourceVideo.sections && sourceVideo.sections.length > 0) {
+        const conceptBridgeConnections = await this.findConceptBridgeConnections(
+          sourceVideo,
+          lowSimilarityCandidates
+        );
+        allConnections.push(...conceptBridgeConnections);
+        if (conceptBridgeConnections.length > 0) strategiesUsed.push('concept-bridge');
+      }
 
       // Filter and rank connections (original algorithm)
       const filteredConnections = this.filterConnections(
@@ -155,16 +185,19 @@ class ConnectionDiscovery {
    * Uses existing video-level embeddings — no new embedding generation needed.
    * Cheap pre-filter before expensive LLM-based analysis.
    *
+   * Returns both connections AND a score map for banded strategy routing.
+   *
    * @param {Object} sourceVideo - Source video with `embedding` field
    * @param {Array<Object>} candidates - Candidate videos with `embedding` field
    * @param {number} [threshold] - Minimum similarity score
-   * @returns {Promise<Array<Connection>>}
+   * @returns {Promise<{connections: Array<Connection>, candidateScores: Map<string, number>}>}
    */
   async findEmbeddingSimilarityConnections(sourceVideo, candidates, threshold = this.embeddingSimilarityThreshold) {
     const connections = [];
+    const candidateScores = new Map();
 
     if (!sourceVideo.embedding || !(sourceVideo.embedding instanceof Float32Array)) {
-      return connections;
+      return { connections, candidateScores };
     }
 
     for (const candidate of candidates) {
@@ -179,6 +212,9 @@ class ConnectionDiscovery {
         for (let i = 0; i < minLen; i++) {
           dotProduct += sourceVideo.embedding[i] * candidate.embedding[i];
         }
+
+        // Always record the score for banded routing (even below threshold)
+        candidateScores.set(candidate.videoEntryId, dotProduct);
 
         if (dotProduct >= threshold) {
           connections.push({
@@ -203,7 +239,7 @@ class ConnectionDiscovery {
       }
     }
 
-    return connections;
+    return { connections, candidateScores };
   }
 
   /**
@@ -362,6 +398,92 @@ class ConnectionDiscovery {
       } catch (error) {
         console.error(`Error analyzing complementary connection with ${candidate.videoEntryId}:`, error);
       }
+    }
+
+    return connections;
+  }
+
+  /**
+   * Find concept bridge connections via L2 section embedding comparison.
+   * For videos that scored below L1 threshold, compare section embeddings to find
+   * concept-level connections the L1 video-level comparison missed.
+   *
+   * Produces `concept_bridge` connection type with section titles + timestamps.
+   * Uses existing L2 section embeddings — zero LLM cost.
+   *
+   * @param {Object} sourceVideo - Source video with `sections` array
+   * @param {Array<Object>} candidates - Low-similarity candidates (L1 < 0.50)
+   * @returns {Promise<Array<Connection>>}
+   */
+  async findConceptBridgeConnections(sourceVideo, candidates) {
+    const connections = [];
+    const sourceSections = sourceVideo.sections;
+
+    if (!sourceSections || sourceSections.length === 0) return connections;
+
+    for (const candidate of candidates) {
+      if (!candidate.sections || candidate.sections.length === 0) continue;
+
+      // Collect all section-pair scores for this candidate
+      const sectionPairs = [];
+
+      for (const srcSection of sourceSections) {
+        if (!srcSection.embedding || !(srcSection.embedding instanceof Float32Array)) continue;
+
+        for (const candSection of candidate.sections) {
+          if (!candSection.embedding || !(candSection.embedding instanceof Float32Array)) continue;
+
+          // Dot product (both normalized)
+          let dotProduct = 0;
+          const minLen = Math.min(srcSection.embedding.length, candSection.embedding.length);
+          for (let i = 0; i < minLen; i++) {
+            dotProduct += srcSection.embedding[i] * candSection.embedding[i];
+          }
+
+          if (dotProduct >= L2_CONCEPT_BRIDGE_THRESHOLD) {
+            sectionPairs.push({
+              sourceSectionTitle: srcSection.title,
+              targetSectionTitle: candSection.title,
+              sourceRepStart: srcSection.repStart,
+              targetRepStart: candSection.repStart,
+              score: dotProduct
+            });
+          }
+        }
+      }
+
+      if (sectionPairs.length === 0) continue;
+
+      // Sort by score descending, take top pair
+      sectionPairs.sort((a, b) => b.score - a.score);
+      const topPair = sectionPairs[0];
+
+      // Extract shared concepts from section titles (simple keyword overlap)
+      const sourceWords = new Set(topPair.sourceSectionTitle.toLowerCase().split(/\s+/).filter(w => w.length > 3));
+      const targetWords = new Set(topPair.targetSectionTitle.toLowerCase().split(/\s+/).filter(w => w.length > 3));
+      const shared = [...sourceWords].filter(w => targetWords.has(w));
+
+      connections.push({
+        targetVideoId: candidate.videoEntryId,
+        connectionType: 'concept_bridge',
+        strength: Math.round(topPair.score * 10),
+        confidence: Math.min(0.95, topPair.score),
+        rationale: shared.length > 0 ? `Shared: ${shared.join(', ')}` : 'Concept overlap between sections',
+        evidence: [`L2 section similarity: ${topPair.score.toFixed(3)}`],
+        recommendedAction: 'view-section',
+        sourceSectionTitle: topPair.sourceSectionTitle,
+        targetSectionTitle: topPair.targetSectionTitle,
+        sourceRepStart: topPair.sourceRepStart,
+        targetRepStart: topPair.targetRepStart,
+        metadata: {
+          discoveryStrategy: 'concept-bridge',
+          discoveredAt: new Date().toISOString(),
+          algorithmVersion: this.algorithmVersion,
+          similarityScore: topPair.score,
+          sectionPairsCount: sectionPairs.length,
+          sharedConcepts: shared
+        }
+      });
     }
 
     return connections;

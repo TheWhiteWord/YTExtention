@@ -5,6 +5,7 @@
 import { VideoEntryRepository } from '../models/VideoEntryRepository.js';
 import { EmbeddingService } from './EmbeddingService.js';
 import { TranscriptChunkRepository } from '../models/TranscriptChunkRepository.js';
+import { DB_NAME, DB_SCHEMA_VERSION } from '../lib/db-schema-version.js';
 
 /**
  * In-flight embedding cache keyed by videoId.
@@ -786,9 +787,14 @@ export class EmbeddingStore {
    * Open IndexedDB database (helper for chunk search)
    * @private
    */
+
+  /**
+   * Open IndexedDB database (helper for chunk search)
+   * @private
+   */
   async openDatabase() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('YouTubeCollections', 9);
+      const request = indexedDB.open(DB_NAME, DB_SCHEMA_VERSION);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

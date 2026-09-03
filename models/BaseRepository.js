@@ -2,6 +2,7 @@
 // Provides common database connection and setup logic
 
 import { IDBDatabaseWrapper } from '../lib/idb-compat.js';
+import { DB_NAME, DB_SCHEMA_VERSION } from '../lib/db-schema-version.js';
 
 /**
  * Base repository class providing common database operations
@@ -36,10 +37,10 @@ export class BaseRepository {
   /**
    * Create a new repository instance
    * 
-   * @param {string} dbName - Database name
-   * @param {number} version - Database schema version
+   * @param {string} dbName - Database name (defaults to DB_NAME)
+   * @param {number} [version=DB_SCHEMA_VERSION] - Database schema version (defaults to shared constant)
    */
-  constructor(dbName, version) {
+  constructor(dbName = DB_NAME, version = DB_SCHEMA_VERSION) {
     if (!dbName || typeof dbName !== 'string') {
       throw new Error('Database name is required and must be a string');
     }
@@ -59,6 +60,37 @@ export class BaseRepository {
    */
   async initialize() {
     await this.getDatabase();
+  }
+
+  /**
+   * Recover from a VersionError by deleting the stale database and retrying.
+   * 
+   * This handles the case where a previous session left the DB at a higher
+   * version than what we're requesting (e.g., after a downgrade or when
+   * multiple openers disagree on version).
+   * 
+   * @private
+   * @param {number} requestedVersion - The version that failed
+   * @returns {Promise<IDBDatabaseWrapper>} Fresh database connection
+   */
+  async _recoverFromVersionError(requestedVersion) {
+    console.warn(`⚠️ VersionError: requested v${requestedVersion} but DB is at a higher version. Deleting stale database...`);
+    
+    await new Promise((resolve, reject) => {
+      const deleteReq = indexedDB.deleteDatabase(this.dbName);
+      deleteReq.onsuccess = () => {
+        console.log('🗑️ Stale database deleted');
+        resolve();
+      };
+      deleteReq.onerror = () => reject(deleteReq.error);
+      deleteReq.onblocked = () => {
+        console.warn('⚠️ Delete blocked — other connections open. Closing and retrying...');
+        resolve(); // Proceed anyway; the open will fail if truly blocked
+      };
+    });
+    
+    // Retry once with the correct version
+    return this._getDatabaseNative();
   }
 
   /**
@@ -106,6 +138,14 @@ export class BaseRepository {
       const request = indexedDB.open(this.dbName, this.version);
       
       request.onerror = () => {
+        // VersionError = requested version is lower than existing. Recover by deleting.
+        if (request.error?.name === 'VersionError') {
+          console.warn(`VersionError on ${this.dbName} v${this.version}`);
+          this._recoverFromVersionError(this.version)
+            .then(resolve)
+            .catch(reject);
+          return;
+        }
         const error = new Error(`Failed to open database ${this.dbName}: ${request.error?.message || 'Unknown error'}`);
         error.cause = request.error;
         reject(error);

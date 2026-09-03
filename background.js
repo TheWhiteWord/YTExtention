@@ -2,9 +2,10 @@
 // Vanilla JavaScript - integrates ALL converted TypeScript backend services
 
 // Static imports (allowed in module-type service workers)
+import { DB_NAME, DB_SCHEMA_VERSION } from './lib/db-schema-version.js';
 import { VideoEntryRepository } from './models/VideoEntryRepository.js';
-import { CollectionRepository } from './models/CollectionRepository.js';
 import { CategoryRepository } from './models/CategoryRepository.js';
+import { CollectionRepository } from './models/CollectionRepository.js';
 import { TagRepository } from './models/TagRepository.js';
 import { StudyRepository } from './models/StudyRepository.js';
 import { AIStatusManager } from './lib/AIStatusManager.js';
@@ -454,12 +455,40 @@ export class YouTubeCollectionsBackground {
    */
   async initializeDatabase() {
     return new Promise((resolve, reject) => {
-      const dbName = 'YouTubeCollections';
-      const version = 9; // Phase 8: Added optimization indexes (v9)
+      const dbName = DB_NAME;
+      const version = DB_SCHEMA_VERSION;
       
       const request = indexedDB.open(dbName, version);
       
       request.onerror = () => {
+        // VersionError = requested version is lower than existing. Recover by deleting.
+        if (request.error?.name === 'VersionError') {
+          console.warn(`⚠️ VersionError: requested v${version} but DB is at a higher version. Deleting stale database...`);
+          const deleteReq = indexedDB.deleteDatabase(dbName);
+          deleteReq.onsuccess = () => {
+            console.log('🗑️ Stale database deleted. Retrying...');
+            // Retry once with the correct version
+            const retryReq = indexedDB.open(dbName, version);
+            retryReq.onsuccess = () => {
+              console.log('✅ Database initialized successfully (after recovery)');
+              retryReq.result.close();
+              resolve();
+            };
+            retryReq.onerror = () => {
+              console.error('❌ Database recovery failed:', retryReq.error);
+              reject(retryReq.error);
+            };
+          };
+          deleteReq.onerror = () => {
+            console.error('❌ Failed to delete stale database:', deleteReq.error);
+            reject(deleteReq.error);
+          };
+          deleteReq.onblocked = () => {
+            console.warn('⚠️ Delete blocked — other connections open. Proceeding anyway...');
+            resolve();
+          };
+          return;
+        }
         console.error('❌ Database initialization failed:', request.error);
         reject(request.error);
       };
@@ -1541,7 +1570,7 @@ export class YouTubeCollectionsBackground {
       const candidates = (await this.videoRepo.getAll())
         .filter(v => v.videoEntryId !== videoId);
 
-      // Invalidate old connections
+      // Invalidate old connections (including concept_bridge)
       await this.knowledgeConnectionRepo.deleteConnectionsForVideo(videoId);
 
       // Run discovery
@@ -1553,7 +1582,7 @@ export class YouTubeCollectionsBackground {
 
       // Persist
       for (const suggestion of result.suggestions) {
-        await this.knowledgeConnectionRepo.create({
+        const connectionData = {
           sourceVideoId: videoId,
           targetVideoId: suggestion.targetVideoId,
           connectionType: suggestion.connectionType,
@@ -1568,7 +1597,18 @@ export class YouTubeCollectionsBackground {
             confidence: suggestion.confidence,
             reasoning: suggestion.rationale
           }
-        });
+        };
+
+        // Pass through concept_bridge fields
+        if (suggestion.connectionType === 'concept_bridge') {
+          connectionData.sourceSectionTitle = suggestion.sourceSectionTitle;
+          connectionData.targetSectionTitle = suggestion.targetSectionTitle;
+          connectionData.sourceRepStart = suggestion.sourceRepStart;
+          connectionData.targetRepStart = suggestion.targetRepStart;
+          connectionData.metadata = suggestion.metadata;
+        }
+
+        await this.knowledgeConnectionRepo.create(connectionData);
       }
 
       console.log(`🔗 Persisted ${result.suggestions.length} connections for ${videoId}`);

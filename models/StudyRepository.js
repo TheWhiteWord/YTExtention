@@ -33,7 +33,7 @@ import { EmbeddingService } from '../services/EmbeddingService.js';
  */
 export class StudyRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 10);
+    super();
     this._backfillPromise = null;
   }
 

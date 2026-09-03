@@ -17,7 +17,7 @@ import { BaseRepository } from './BaseRepository.js';
 
 export class TranscriptChunkRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 10); // Phase 8: Added optimization indexes (v9) → v10 (studies migration)
+    super(); // Phase 8: Added optimization indexes (v9) → v10 (studies migration)
   }
 
   /**

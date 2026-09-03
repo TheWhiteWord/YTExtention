@@ -9,7 +9,7 @@ import { PromptTemplates } from '../services/PromptTemplates.js';
 
 class VideoEntryRepository extends BaseRepository {
   constructor() {
-    super('YouTubeCollections', 11); // v11: added byCategory index for category scoping in /analyze
+    super(); // v11: added byCategory index for category scoping in /analyze
     this.categoryRepo = new CategoryRepository();
     this.tagRepo = new TagRepository();
     this.transcriptChunkRepo = new TranscriptChunkRepository();
