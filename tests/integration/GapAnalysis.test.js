@@ -60,7 +60,35 @@ const mockVideoEntryRepo = {
         repEnd: 300
       }
     ]
-  })
+  }),
+  getAll: async () => [
+    {
+      videoEntryId: 'v1',
+      title: 'Video v1',
+      sections: [
+        {
+          title: 'Introduction',
+          text: 'This section covers the basics',
+          embedding: new Float32Array(768).fill(0.1),
+          repStart: 0,
+          repEnd: 120
+        }
+      ]
+    },
+    {
+      videoEntryId: 'v2',
+      title: 'Video v2',
+      sections: [
+        {
+          title: 'Advanced Topics',
+          text: 'Deep dive into complex material',
+          embedding: new Float32Array(768).fill(0.1),
+          repStart: 120,
+          repEnd: 300
+        }
+      ]
+    }
+  ]
 };
 
 const mockTranscriptChunkRepo = {};
@@ -696,6 +724,105 @@ async function runTests() {
     const result = await pipelineWithTags._crossReferenceTags(concepts);
 
     if (result[0].confirmedByTag !== true) throw new Error('Substring match should confirm');
+  });
+
+  // Test 26: Reclassification finds near-matches in library
+  await test('Reclassification finds near-matches in library', async () => {
+    // Mock dotProduct to return high similarity (0.85 > 0.70 threshold)
+    const originalDotProduct = mockEmbeddingStore.dotProduct;
+    mockEmbeddingStore.dotProduct = () => 0.85;
+
+    const missingConcepts = [
+      { name: 'gradient descent', priority: 'high' }
+    ];
+
+    const result = await pipeline._reclassifyMissingConcepts(missingConcepts, []);
+
+    mockEmbeddingStore.dotProduct = originalDotProduct;
+
+    if (result.length !== 1) throw new Error(`Expected 1 result, got ${result.length}`);
+    if (result[0].coverage !== 'covered_elsewhere') {
+      throw new Error(`Expected 'covered_elsewhere', got '${result[0].coverage}'`);
+    }
+    if (!result[0].nearMatches || result[0].nearMatches.length === 0) {
+      throw new Error('Expected nearMatches to be populated');
+    }
+    if (result[0].originalCoverage !== undefined) {
+      throw new Error(`Expected originalCoverage to be undefined (object input), got '${result[0].originalCoverage}'`);
+    }
+  });
+
+  // Test 27: Reclassification keeps concepts with no near-matches as missing
+  await test('Reclassification keeps concepts with no near-matches', async () => {
+    // Mock dotProduct to return low similarity (0.3 < 0.70 threshold)
+    const originalDotProduct = mockEmbeddingStore.dotProduct;
+    mockEmbeddingStore.dotProduct = () => 0.3;
+
+    const missingConcepts = [
+      { name: 'quantum computing', priority: 'high' }
+    ];
+
+    const result = await pipeline._reclassifyMissingConcepts(missingConcepts, []);
+
+    mockEmbeddingStore.dotProduct = originalDotProduct;
+
+    if (result.length !== 1) throw new Error(`Expected 1 result, got ${result.length}`);
+    if (result[0].coverage !== undefined) {
+      throw new Error(`Expected no coverage field (stays as original), got '${result[0].coverage}'`);
+    }
+    if (result[0].name !== 'quantum computing') {
+      throw new Error(`Expected name 'quantum computing', got '${result[0].name}'`);
+    }
+  });
+
+  // Test 28: Reclassification handles empty input
+  await test('Reclassification handles empty input', async () => {
+    const result = await pipeline._reclassifyMissingConcepts([], []);
+    if (!Array.isArray(result) || result.length !== 0) {
+      throw new Error(`Expected empty array, got ${JSON.stringify(result)}`);
+    }
+  });
+
+  // Test 29: Reclassification handles string concepts
+  await test('Reclassification handles string concepts', async () => {
+    // Mock dotProduct to return high similarity
+    const originalDotProduct = mockEmbeddingStore.dotProduct;
+    mockEmbeddingStore.dotProduct = () => 0.85;
+
+    const missingConcepts = ['neural networks'];
+
+    const result = await pipeline._reclassifyMissingConcepts(missingConcepts, []);
+
+    mockEmbeddingStore.dotProduct = originalDotProduct;
+
+    if (result.length !== 1) throw new Error(`Expected 1 result, got ${result.length}`);
+    if (result[0].coverage !== 'covered_elsewhere') {
+      throw new Error(`Expected 'covered_elsewhere', got '${result[0].coverage}'`);
+    }
+    if (result[0].concept !== 'neural networks') {
+      throw new Error(`Expected concept 'neural networks', got '${result[0].concept}'`);
+    }
+    if (result[0].originalCoverage !== 'absent') {
+      throw new Error(`Expected originalCoverage 'absent', got '${result[0].originalCoverage}'`);
+    }
+  });
+
+  // Test 30: Reclassification handles embedding failure gracefully
+  await test('Reclassification handles embedding failure', async () => {
+    const originalGenerate = mockEmbeddingService.generateEmbedding;
+    mockEmbeddingService.generateEmbedding = async () => null;
+
+    const missingConcepts = [{ name: 'test concept', priority: 'low' }];
+
+    const result = await pipeline._reclassifyMissingConcepts(missingConcepts, []);
+
+    mockEmbeddingService.generateEmbedding = originalGenerate;
+
+    if (result.length !== 1) throw new Error(`Expected 1 result, got ${result.length}`);
+    // Should return original concept unchanged
+    if (result[0].name !== 'test concept') {
+      throw new Error(`Expected original concept preserved, got '${result[0].name}'`);
+    }
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);

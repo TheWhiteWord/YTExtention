@@ -214,13 +214,54 @@ None.
 
 ## Checklist
 
-- [ ] `_reclassifyMissingConcepts` checks all library videos
-- [ ] Near-match threshold 0.70
-- [ ] Reclassified as "covered_elsewhere" with evidence
-- [ ] `_executeGaps` calls reclassification
-- [ ] New test: reclassification
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_reclassifyMissingConcepts` checks all library videos
+- [x] Near-match threshold 0.70
+- [x] Reclassified as "covered_elsewhere" with evidence
+- [x] `_executeGaps` calls reclassification
+- [x] New test: reclassification
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
+
+---
+
+## Final Brief
+
+### What was implemented
+
+**`_reclassifyMissingConcepts(missingConcepts, domainVideos)`** — new method added to `AnalysisPipeline.js` (after `_crossReferenceTags`, before `_updateStage`).
+
+For each concept classified as "missing" by the LLM coverage analysis:
+1. Generate embedding for the concept name
+2. Iterate ALL library videos (via `videoEntryRepo.getAll()`) — not just domain videos
+3. For each section with an embedding, compute dot product against the concept embedding
+4. If score > 0.70, record as a near-match (videoId, videoTitle, sectionTitle, score, repStart)
+5. Sort by score descending, keep top 3
+6. If any near-matches found → reclassify as `covered_elsewhere` with `originalCoverage` and `nearMatches` evidence
+7. If no near-matches → keep original concept unchanged
+
+**`_executeGaps` updated** — after `_analyzeCoverage`, calls `_reclassifyMissingConcepts` on `coverage.missing.concepts` and replaces the array with reclassified results.
+
+### Tests added (5 new, Tests 26-30)
+
+| Test | What it covers |
+|------|---------------|
+| 26 | Reclassification finds near-matches (dotProduct=0.85 > 0.70) → `covered_elsewhere` |
+| 27 | No near-matches (dotProduct=0.3 < 0.70) → concept stays unchanged |
+| 28 | Empty input returns empty array |
+| 29 | String concepts handled correctly (originalCoverage='absent') |
+| 30 | Embedding failure (null) → original concept preserved |
+
+### Files modified
+
+| File | Change |
+|------|--------|
+| `services/pipelines/AnalysisPipeline.js` | Added `_reclassifyMissingConcepts`; updated `_executeGaps` to call it |
+| `tests/integration/GapAnalysis.test.js` | Added `getAll` to `mockVideoEntryRepo`; added 5 reclassification tests |
+
+### Verification
+
+- `node --check services/pipelines/AnalysisPipeline.js` — syntax OK
+- `timeout 180 npm run test` — 412/412 pass (all suites green)
 
 ---
 

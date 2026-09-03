@@ -1115,6 +1115,11 @@ Return ONLY the query string.
     const coverage = await this._analyzeCoverage(conceptsWithTagRef, domain, curriculum);
     this._updateStage(stages, 'coverage', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'gaps', depth, startTime);
 
+    // Step 2b: Reclassify missing concepts by checking all library videos
+    const missingConcepts = coverage.missing?.concepts || [];
+    const reclassifiedMissing = await this._reclassifyMissingConcepts(missingConcepts, domainVideos);
+    coverage.missing.concepts = reclassifiedMissing;
+
     // Step 3: Organize concepts into hierarchy (levels + prerequisites)
     const hierarchy = await this._organizeConceptHierarchy(conceptsWithTagRef, domain);
 
@@ -1479,6 +1484,71 @@ Return JSON:
         matchedTag: matchingTag || null
       };
     });
+  }
+
+  /**
+   * Reclassify "missing" concepts by checking all library videos for near-matches.
+   * Concepts covered in non-domain videos are reclassified as "covered_elsewhere".
+   *
+   * @param {Array<string|Object>} missingConcepts - Concepts classified as missing
+   * @param {Array<Object>} domainVideos - Videos in the domain (unused, kept for signature consistency)
+   * @returns {Promise<Array>} Reclassified concepts (covered_elsewhere or original)
+   * @private
+   */
+  async _reclassifyMissingConcepts(missingConcepts, domainVideos) {
+    if (missingConcepts.length === 0) return [];
+
+    const allVideos = await this.videoEntryRepo.getAll();
+    const reclassified = [];
+
+    for (const concept of missingConcepts) {
+      const conceptName = typeof concept === 'string' ? concept : concept.concept || concept.name;
+      const conceptEmbedding = await this.embeddingService.generateEmbedding(conceptName);
+
+      if (!conceptEmbedding) {
+        reclassified.push(concept);
+        continue;
+      }
+
+      const normalizedConcept = this.embeddingService.normalize(conceptEmbedding);
+
+      const nearMatches = [];
+      for (const video of allVideos) {
+        for (const section of (video.sections || [])) {
+          if (section.embedding) {
+            const sectionEmbedding = Array.isArray(section.embedding)
+              ? new Float32Array(section.embedding)
+              : section.embedding;
+            const score = this.embeddingStore.dotProduct(normalizedConcept, sectionEmbedding);
+            if (score > 0.70) {
+              nearMatches.push({
+                videoId: video.videoEntryId,
+                videoTitle: video.title,
+                sectionTitle: section.title,
+                score,
+                repStart: section.repStart
+              });
+            }
+          }
+        }
+      }
+
+      nearMatches.sort((a, b) => b.score - a.score);
+      const topMatches = nearMatches.slice(0, 3);
+
+      if (topMatches.length > 0) {
+        reclassified.push({
+          ...(typeof concept === 'string' ? { concept: concept, name: concept } : concept),
+          coverage: 'covered_elsewhere',
+          originalCoverage: typeof concept === 'string' ? 'absent' : concept.coverage,
+          nearMatches: topMatches
+        });
+      } else {
+        reclassified.push(concept);
+      }
+    }
+
+    return reclassified;
   }
 
   _updateStage(stages, stageId, status, progress, details, onProgress, pipelineId, mode, depth, startTime, partialResults = null) {
