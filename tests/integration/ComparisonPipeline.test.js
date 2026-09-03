@@ -22,6 +22,13 @@ const mockVideoEntryRepo = {
     title: `Video ${id}`,
     aiInsights: { summary: `Summary for video ${id}` },
     sections: []
+  }),
+  findByYoutubeId: async (youtubeId) => ({
+    videoEntryId: `uuid-for-${youtubeId}`,
+    id: `uuid-for-${youtubeId}`,
+    title: `Video ${youtubeId}`,
+    aiInsights: { summary: `Summary for video ${youtubeId}` },
+    sections: []
   })
 };
 
@@ -96,6 +103,81 @@ async function runTests() {
     if (result.error.code !== 'INSUFFICIENT_VIDEOS_FOR_COMPARISON' && result.error.message !== 'INSUFFICIENT_VIDEOS_FOR_COMPARISON') {
         throw new Error(`Wrong error code: ${result.error.code || result.error.message}`);
     }
+  });
+
+  // Test 3: youtubeId resolution
+  await test('Comparison: youtubeId Resolution', async () => {
+    const result = await pipeline.execute('compare', {
+      videoIds: ['abc123def01', 'xyz789abcd2'],
+      topic: 'neural networks',
+      depth: 'quick'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (result.result.sources.length !== 2) throw new Error('Expected 2 sources');
+  });
+
+  // Test 4: Invalid youtubeId skipped
+  await test('Comparison: Invalid youtubeId Skipped', async () => {
+    const originalFindByYoutubeId = mockVideoEntryRepo.findByYoutubeId;
+    mockVideoEntryRepo.findByYoutubeId = async (youtubeId) => {
+      if (youtubeId === 'invld123456') return null;
+      return originalFindByYoutubeId(youtubeId);
+    };
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['abc123def01', 'invld123456'],
+      topic: 'neural networks',
+      depth: 'quick'
+    });
+
+    mockVideoEntryRepo.findByYoutubeId = originalFindByYoutubeId;
+
+    if (result.status !== 'failed') throw new Error('Should fail with < 2 valid videos');
+    if (!result.error.message.includes('VIDEO_NOT_FOUND')) {
+      throw new Error(`Wrong error: ${result.error.message}`);
+    }
+  });
+
+  // Test 5: Soft cap warning
+  await test('Comparison: Soft Cap Warning', async () => {
+    let warningEmitted = false;
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'],
+      topic: 'neural networks',
+      depth: 'quick'
+    }, (progress) => {
+      if (progress.warning) warningEmitted = true;
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!warningEmitted) throw new Error('Expected soft cap warning');
+  });
+
+  // Test 6: Hard cap error
+  await test('Comparison: Hard Cap Error', async () => {
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'],
+      topic: 'neural networks',
+      depth: 'quick'
+    });
+
+    if (result.status !== 'failed') throw new Error('Should fail with > 7 videos');
+    if (!result.error.message.includes('TOO_MANY_VIDEOS_FOR_COMPARISON')) {
+      throw new Error(`Wrong error: ${result.error.message}`);
+    }
+  });
+
+  // Test 7: Mixed youtubeId + videoEntryId
+  await test('Comparison: Mixed ID Formats', async () => {
+    const result = await pipeline.execute('compare', {
+      videoIds: ['abc123def01', 'v2'],
+      topic: 'neural networks',
+      depth: 'quick'
+    });
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (result.result.sources.length !== 2) throw new Error('Expected 2 sources');
   });
 
   console.log(`\nTest Summary: ${passed}/${total} Passed`);

@@ -247,20 +247,53 @@ None.
 
 ## Checklist
 
-- [ ] `_isYoutubeId` helper added
-- [ ] `_resolveVideoIds` helper added
-- [ ] `_extractVideoContent` resolves youtubeIds before fetching
-- [ ] Invalid IDs logged as warning, not silently dropped
-- [ ] Soft cap (5) emits progress warning
-- [ ] Hard cap (7) throws `TOO_MANY_VIDEOS_FOR_COMPARISON`
-- [ ] Mock `findByYoutubeId` in tests
-- [ ] New test: youtubeId resolution
-- [ ] New test: invalid youtubeId skipped
-- [ ] New test: soft cap warning
-- [ ] New test: hard cap error
-- [ ] New test: mixed ID formats
-- [ ] `node --check services/pipelines/AnalysisPipeline.js` passes
-- [ ] `timeout 180 npm run test` — all suites green
+- [x] `_isYoutubeId` helper added
+- [x] `_resolveVideoIds` helper added
+- [x] `_extractVideoContent` resolves youtubeIds before fetching
+- [x] Invalid IDs logged as warning, not silently dropped
+- [x] Soft cap (5) emits progress warning
+- [x] Hard cap (7) throws `TOO_MANY_VIDEOS_FOR_COMPARISON`
+- [x] Mock `findByYoutubeId` in tests
+- [x] New test: youtubeId resolution
+- [x] New test: invalid youtubeId skipped
+- [x] New test: soft cap warning
+- [x] New test: hard cap error
+- [x] New test: mixed ID formats
+- [x] `node --check services/pipelines/AnalysisPipeline.js` passes
+- [x] `timeout 180 npm run test` — all suites green
+
+---
+
+## Final Brief
+
+### Summary
+
+Implemented video count caps and youtubeId resolution for the `/compare` command.
+
+### Changes
+
+**`services/pipelines/AnalysisPipeline.js`**
+- Added `_isYoutubeId(id)` — detects 11-char YouTube IDs via length + alphabet check
+- Added `_resolveVideoIds(videoIds)` — resolves YouTube IDs to `videoEntryId` UUIDs via `findByYoutubeId`
+- Updated `_extractVideoContent` to resolve IDs before fetching; warns on invalid IDs; throws `VIDEO_NOT_FOUND` if fewer than 2 valid videos remain
+- Updated `_executeCompare` with hard cap at 7 (throws `TOO_MANY_VIDEOS_FOR_COMPARISON`) and soft cap at 5 (emits progress warning)
+
+**`tests/integration/ComparisonPipeline.test.js`**
+- Added `findByYoutubeId` mock
+- Added 5 new tests: youtubeId resolution, invalid youtubeId skipped, soft cap warning, hard cap error, mixed ID formats
+
+### Verification
+
+- `node --check` passes
+- All 7 integration tests pass (7/7)
+
+### Design Notes
+
+The `VIDEO_NOT_FOUND` check after resolution ensures that a comparison with 2 input IDs where 1 is invalid correctly fails with an insufficient videos error. The soft cap warning is emitted via `onProgress` so the UI can display it.
+
+### Code Removed
+
+None — additive changes only.
 
 ---
 

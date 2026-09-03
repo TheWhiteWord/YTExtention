@@ -495,9 +495,29 @@ Respond ONLY with JSON: { "verified": [1, 3] }
 
   async _executeCompare(params, depth, onProgress, pipelineId, startTime) {
     const { videoIds, topic } = params;
-    
+
     if (!videoIds || videoIds.length < 2) {
       throw new Error('INSUFFICIENT_VIDEOS_FOR_COMPARISON');
+    }
+
+    // Hard cap at 7
+    const HARD_CAP = 7;
+    if (videoIds && videoIds.length > HARD_CAP) {
+      throw new Error(`TOO_MANY_VIDEOS_FOR_COMPARISON: Maximum ${HARD_CAP} videos allowed. Use /analyze with videoIds for larger sets.`);
+    }
+
+    // Soft cap warning at 5
+    const SOFT_CAP = 5;
+    if (videoIds && videoIds.length > SOFT_CAP) {
+      onProgress({
+        pipelineId,
+        mode: 'compare',
+        depth,
+        currentStage: { id: 'warning', label: 'Quality Warning', status: 'in-progress', progress: 0, details: `${videoIds.length} videos — quality may degrade` },
+        allStages: [],
+        elapsedTime: Date.now() - startTime,
+        warning: `Using ${videoIds.length} videos (recommended: ≤${SOFT_CAP}). Comparison quality may degrade.`
+      });
     }
 
     const stages = [
@@ -535,10 +555,41 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     };
   }
 
+  _isYoutubeId(id) {
+    return typeof id === 'string' && id.length === 11 && /^[A-Za-z0-9_-]+$/.test(id);
+  }
+
+  async _resolveVideoIds(videoIds) {
+    const resolved = [];
+    for (const id of videoIds) {
+      if (this._isYoutubeId(id)) {
+        const video = await this.videoEntryRepo.findByYoutubeId(id);
+        if (video) {
+          resolved.push(video.videoEntryId);
+        }
+      } else {
+        resolved.push(id);
+      }
+    }
+    return resolved;
+  }
+
   async _extractVideoContent(videoIds, topic, depth) {
+    // Resolve youtubeIds to videoEntryIds
+    const resolvedIds = await this._resolveVideoIds(videoIds);
+
     // Fetch videos
-    const videos = await Promise.all(videoIds.map(id => this.videoEntryRepo.findById(id)));
+    const videos = await Promise.all(resolvedIds.map(id => this.videoEntryRepo.findById(id)));
     const validVideos = videos.filter(v => v);
+
+    if (validVideos.length < resolvedIds.length) {
+      const missing = resolvedIds.length - validVideos.length;
+      console.warn(`[Compare] ${missing} video ID(s) not found, proceeding with ${validVideos.length}`);
+    }
+
+    if (validVideos.length < 2) {
+      throw new Error('VIDEO_NOT_FOUND: Fewer than 2 valid videos found');
+    }
 
     if (depth === 'quick') {
       // Just summaries
