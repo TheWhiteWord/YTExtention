@@ -488,6 +488,212 @@ async function runTests() {
     if (!result.result.content.includes('## Synthesis')) throw new Error('Missing Synthesis section');
   });
 
+  // ---- Task 5: Section-Anchored Evidence tests ----
+
+  // Helper for section evidence tests: makeVideo with sections including repStart
+  function makeVideoWithSections(id, withSections = true) {
+    const video = {
+      id,
+      title: `Video ${id}`,
+      aiInsights: { summary: `Summary for video ${id}` },
+      sections: withSections ? [
+        { text: `First section of ${id} with detailed content about the topic`, title: `Intro to ${id}`, repStart: 0 },
+        { text: `Second section of ${id} diving deeper into specifics`, title: `Deep Dive ${id}`, repStart: 125 },
+        { text: `Third section of ${id} with conclusions and wrap-up thoughts`, title: `Conclusions ${id}`, repStart: 305 }
+      ] : []
+    };
+    return video;
+  }
+
+  // Test 20: `_formatTimestamp` formats seconds to MM:SS correctly
+  await test('Section Evidence: _formatTimestamp formats correctly', async () => {
+    const cases = [
+      { input: 0, expected: '0:00' },
+      { input: 5, expected: '0:05' },
+      { input: 65, expected: '1:05' },
+      { input: 125, expected: '2:05' },
+      { input: 305, expected: '5:05' },
+      { input: null, expected: 'unknown' },
+      { input: undefined, expected: 'unknown' }
+    ];
+
+    for (const { input, expected } of cases) {
+      const result = pipeline._formatTimestamp(input);
+      if (result !== expected) {
+        throw new Error(`_formatTimestamp(${input}): expected "${expected}", got "${result}"`);
+      }
+    }
+  });
+
+  // Test 21: Section evidence included in synthesis prompt for standard depth
+  await test('Section Evidence: included in synthesis prompt', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideoWithSections(id);
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'neural networks',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    if (!capturedPrompt.includes('Available Section Evidence:')) throw new Error('Section evidence not included in prompt');
+  });
+
+  // Test 22: Section evidence formatted with VIDEO N, § Title, and timestamp
+  await test('Section Evidence: formatted with VIDEO N, § Title, timestamp', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideoWithSections(id);
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'neural networks',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    if (!capturedPrompt.includes('VIDEO 1 ("Video v1")')) throw new Error('Missing VIDEO 1 header');
+    if (!capturedPrompt.includes('§ Intro to v1 (0:00)')) throw new Error('Missing section with timestamp');
+    if (!capturedPrompt.includes('VIDEO 2 ("Video v2")')) throw new Error('Missing VIDEO 2 header');
+  });
+
+  // Test 23: Videos without sections produce no section evidence
+  await test('Section Evidence: videos without sections produce no evidence', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideoWithSections(id, false);
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'neural networks',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    if (capturedPrompt.includes('Available Section Evidence:')) throw new Error('No section evidence expected when videos have no sections');
+  });
+
+  // Test 24: Section text truncated to 200 chars
+  await test('Section Evidence: section text truncated to 200 chars', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => {
+      const video = makeVideoWithSections(id);
+      // Make section text very long
+      video.sections[0].text = 'A'.repeat(500);
+      return video;
+    };
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    await pipeline.execute('compare', {
+      videoIds: ['v1'],
+      topic: 'neural networks',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    // Find the section line in the prompt
+    const sectionLine = capturedPrompt.split('\n').find(l => l.includes('§ Intro to v1'));
+    if (!sectionLine) throw new Error('Section line not found');
+    // After the colon and space, we should have exactly 200 chars of 'A's
+    const textAfterColon = sectionLine.split(': ').pop();
+    if (textAfterColon.length !== 200) throw new Error(`Expected 200 chars, got ${textAfterColon.length}`);
+  });
+
+  // Test 25: Backward compatible — null sectionEvidence produces no evidence block
+  await test('Section Evidence: backward compatible when no evidence', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideoWithSections(id, false);
+
+    const result = await pipeline.execute('compare', {
+      videoIds: ['v1', 'v2'],
+      topic: 'neural networks',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+
+    if (result.status !== 'completed') throw new Error('Pipeline failed');
+    if (!result.result.content.includes('## Overview')) throw new Error('Missing Overview section');
+    if (!result.result.content.includes('## Synthesis')) throw new Error('Missing Synthesis section');
+  });
+
+  // Test 26: Section evidence has correct repStart timestamps
+  await test('Section Evidence: repStart used for timestamps', async () => {
+    const origFindById = mockVideoEntryRepo.findById;
+    mockVideoEntryRepo.findById = async (id) => makeVideoWithSections(id);
+
+    let capturedPrompt = null;
+    const origGenerate = mockAiClient.generate;
+    mockAiClient.generate = async (model, prompt, options) => {
+      if (prompt.includes('Compare these video analyses on')) {
+        capturedPrompt = prompt;
+      }
+      return origGenerate(model, prompt, options);
+    };
+
+    await pipeline.execute('compare', {
+      videoIds: ['v1'],
+      topic: 'neural networks',
+      depth: 'standard'
+    });
+
+    mockVideoEntryRepo.findById = origFindById;
+    mockAiClient.generate = origGenerate;
+
+    if (!capturedPrompt) throw new Error('Synthesis prompt not captured');
+    // repStart values: 0, 125, 305 → 0:00, 2:05, 5:05
+    if (!capturedPrompt.includes('0:00')) throw new Error('Missing timestamp 0:00');
+    if (!capturedPrompt.includes('2:05')) throw new Error('Missing timestamp 2:05');
+    if (!capturedPrompt.includes('5:05')) throw new Error('Missing timestamp 5:05');
+  });
+
   console.log(`\nTest Summary: ${passed}/${total} Passed`);
   if (passed !== total) process.exit(1);
 }

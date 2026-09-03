@@ -561,7 +561,8 @@ Respond ONLY with JSON: { "verified": [1, 3] }
 
     // Stage 3: Comparative Synthesis
     this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing comparison...', onProgress, pipelineId, 'compare', depth, startTime);
-    const content = await this._comparePerspectives(analyses, topic, synthesisFocus);
+    const sectionEvidence = this._formatSectionEvidence(videoContent);
+    const content = await this._comparePerspectives(analyses, topic, synthesisFocus, sectionEvidence);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Comparison complete', onProgress, pipelineId, 'compare', depth, startTime);
 
     return {
@@ -707,7 +708,25 @@ Respond ONLY with JSON:
     }
   }
 
-  async _comparePerspectives(analyses, topic, synthesisFocus = null) {
+  _formatTimestamp(seconds) {
+    if (!seconds && seconds !== 0) return 'unknown';
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  }
+
+  _formatSectionEvidence(videoContent) {
+    return videoContent.map((vc, i) => {
+      const sections = vc.sections || [];
+      if (sections.length === 0) return null;
+
+      return `VIDEO ${i + 1} ("${vc.video.title}"):\n${sections.map((s, j) =>
+        `  § ${s.title || `Section ${j + 1}`} (${this._formatTimestamp(s.repStart)}): ${s.text.substring(0, 200)}`
+      ).join('\n')}`;
+    }).filter(Boolean).join('\n\n');
+  }
+
+  async _comparePerspectives(analyses, topic, synthesisFocus = null, sectionEvidence = null) {
     const dimensions = ['Depth', 'Approach', 'Assumed background', 'Target audience', 'Unique contribution', 'Consensus points', 'Points of tension'];
 
     const prompt = `
@@ -715,6 +734,8 @@ Topic: "${topic}"
 
 Video Analyses:
 ${analyses.map(a => `### ${a.videoTitle}\n${a.analysis}`).join('\n\n')}
+
+${sectionEvidence ? `Available Section Evidence:\n${sectionEvidence}` : ''}
 
 Compare these video analyses on "${topic}" across these specific dimensions:
 ${dimensions.join(', ')}
