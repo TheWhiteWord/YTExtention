@@ -501,7 +501,7 @@ export class DetailView {
         let sectionEvidenceHtml = '';
         if (hasSectionEvidence) {
           const items = sectionEvidence.map(ev => {
-            const targetUrl = `https://youtube.com/watch?v=${entry.targetVideo?.youtubeId || entry.targetId}?t=${ev.targetSegStart}`;
+            const targetUrl = `https://youtube.com/watch?v=${entry.targetVideo?.youtubeId || entry.targetId}&t=${ev.targetSegStart}s`;
             const sourceTime = formatTimestamp(ev.sourceSegStart);
             const targetTime = formatTimestamp(ev.targetSegStart);
             const shared = ev.sharedConcepts?.join(', ') || '';
@@ -554,7 +554,7 @@ export class DetailView {
         const bridgeItems = conceptBridges.map((conn, i) => {
           const targetVideo = bridgeTargetVideos[i];
           const youtubeId = targetVideo?.youtubeId || conn.targetVideoId;
-          const targetUrl = `https://youtube.com/watch?v=${youtubeId}?t=${conn.targetSegStart}`;
+          const targetUrl = `https://youtube.com/watch?v=${youtubeId}&t=${conn.targetSegStart}s`;
           const sourceTime = formatTimestamp(conn.sourceSegStart);
           const targetTime = formatTimestamp(conn.targetSegStart);
           const rationale = conn.analysis?.reasoning || conn.metadata?.sharedConcepts?.join(', ') || '';
