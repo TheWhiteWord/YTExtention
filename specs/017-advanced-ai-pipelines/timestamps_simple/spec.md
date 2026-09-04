@@ -1,4 +1,4 @@
-# Spec 018 — Timestamp Simplification
+\# Spec 018 — Timestamp Simplification
 
 ## Problem
 
