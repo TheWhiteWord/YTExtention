@@ -110,7 +110,7 @@ stored at the **top level** (not inside `aiInsights`). This powers L1 retrieval 
 
 | Field | Type | Used By |
 |-------|------|---------|
-| `embedding` | `Float32Array` (normalized) | L1 search, `/connections` embedding strategy |
+| `embedding` | `Float32Array` (normalized) | L1 search |
 | `embeddingModel` | string | Re-index detection |
 | `embeddingDim` | number | Re-index detection |
 | `contentHash` | string | Staleness detection |
@@ -209,7 +209,6 @@ Persisted via `StudyRepository.create()`. Studies are **independent artifacts** 
 | `/analyze` | ✅ searchSummaries | ✅ searchSections | ✅ getChunksByVideoId | ✅ findById | ✅ (filter prompt) | — |
 | `/compare` | — | ✅ focusedRetrieval | ✅ chunks | ✅ findById | — | — |
 | `/gaps` | ✅ searchSummaries | — | ✅ scanTerminology | ✅ findById | ✅ tag counts | — |
-| `/connections` | ✅ embedding strategy | — | — | ✅ findById, getAll | — | — |
 | Chat (retrieval) | ✅ searchSummaries | — | — | — | — | ✅ `search()` (text + semantic) |
 | Chat (exploration) | — | — | — | ✅ getAll | ✅ tag counts | — |
 

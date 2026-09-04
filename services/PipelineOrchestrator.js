@@ -1,7 +1,6 @@
 import { PromptTemplates } from './PromptTemplates.js';
 import ChatPipeline from './pipelines/ChatPipeline.js';
 import AnalysisPipeline from './pipelines/AnalysisPipeline.js';
-import ConnectionsPipeline from './pipelines/ConnectionsPipeline.js';
 import { resolveTaskModel, resolveTaskCall } from './AIConfiguration.js';
 
 /**
@@ -50,11 +49,6 @@ class PipelineOrchestrator {
       transcriptChunkRepo: this.transcriptChunkRepo,
       aiClient: this.aiClient,
       studyRepo: this.studyRepo
-    });
-
-    this.connectionsPipeline = new ConnectionsPipeline({
-      connectionDiscovery: this.connectionDiscovery,
-      videoEntryRepo: this.videoEntryRepo
     });
 
     if (!this.embeddingStore || !this.videoEntryRepo || !this.studyRepo || !this.aiClient || !this.ragService) {
@@ -923,8 +917,6 @@ TAGS: tag1, tag2, tag3`;
         case 'gaps':
           // Gaps uses 'domain' parameter but parseCommand returns 'topic'. Map it.
           return await this.analysisPipeline.execute('gaps', { domain: parameters.topic, depth }, onProgress);
-        case 'connections':
-          return await this.connectionsPipeline.execute(parameters.videoId, onProgress);
         default:
           return {
             status: 'failed',
@@ -1046,16 +1038,6 @@ TAGS: tag1, tag2, tag3`;
 
         if (!parameters.topic && !parameters.videoIds) {
            const error = new Error(`Command /${command} requires a topic or video IDs.`);
-           error.code = 'MISSING_PARAMETERS';
-           throw error;
-        }
-        break;
-
-      case 'connections':
-        // Format: [video-id]
-        parameters.videoId = rawParams;
-        if (!parameters.videoId) {
-           const error = new Error(`Command /${command} requires a video ID.`);
            error.code = 'MISSING_PARAMETERS';
            throw error;
         }

@@ -17,7 +17,6 @@ dispatched through `AgentTab.handleAgentExecute()` → `background.js` `case 'ex
 | `/analyze` | `/analyze [video-ids] [topic] [--depth=quick\|standard\|deep]` | `AnalysisPipeline` | Analyze a topic across the library (or specific videos). Produces a cited Markdown study. |
 | `/compare` | `/compare video1,video2 [topic] [--depth=quick\|standard\|deep]` | `AnalysisPipeline` (mode `compare`) | Compare 2+ videos on a topic. Produces a comparative Markdown report. |
 | `/gaps` | `/gaps [domain] [--depth=...]` | `AnalysisPipeline` (mode `gaps`) | Identify knowledge gaps in a domain relative to a typical curriculum. |
-| `/connections` | `/connections [video-id]` | `ConnectionsPipeline` | Generate a connection map (prerequisites, follow-ups, similar, same-author, complementary) for a video. |
 
 ### Depth Flag
 
@@ -75,7 +74,6 @@ PipelineOrchestrator.executeAgent()
       'analyze'     → AnalysisPipeline.execute('analyze', ...)
       'compare'     → AnalysisPipeline.execute('compare', ...)
       'gaps'        → AnalysisPipeline.execute('gaps', { domain: parameters.topic })
-      'connections' → ConnectionsPipeline.execute(parameters.videoId)
        │
        ▼
 Pipeline executes stages, calling:
@@ -107,14 +105,6 @@ PipelineOrchestrator
 │   ├── VideoEntryRepo (video metadata)
 │   ├── TranscriptChunkRepo (L3 chunks)
 │   └── aiClient.generate() [multiple LLM calls]
-├── ConnectionsPipeline
-│   ├── ConnectionDiscovery (5 strategies in parallel)
-│   │   ├── findThematicConnections
-│   │   ├── findSequentialConnections
-│   │   ├── findAuthorConnections
-│   │   ├── findComplementaryConnections
-│   │   └── findEmbeddingSimilarityConnections
-│   └── VideoEntryRepo
 ```
 
 ---
@@ -128,7 +118,7 @@ PipelineOrchestrator
 | `NO_VIDEOS_FOUND` | AnalysisPipeline | No embedding matches above threshold |
 | `NO_RELEVANT_VIDEOS_AFTER_FILTER` | AnalysisPipeline | LLM filter rejected all candidates |
 | `INSUFFICIENT_VIDEOS_FOR_COMPARISON` | AnalysisPipeline | `/compare` with < 2 video IDs |
-| `VIDEO_NOT_FOUND` | ConnectionsPipeline | Source video ID not in library |
+| `VIDEO_NOT_FOUND` | AnalysisPipeline | Fewer than 2 valid videos found for `/compare` |
 | `AGENT_EXECUTION_FAILED` | executeAgent catch | Unexpected exception |
 | `PIPELINE_EXECUTION_FAILED` | executeChat catch | Chat-mode unexpected exception |
 
