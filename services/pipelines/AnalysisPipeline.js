@@ -24,6 +24,7 @@ export default class AnalysisPipeline {
    * @returns {Promise<object>} AnalysisResult
    */
   async execute(mode, params, onProgress = () => {}) {
+    console.log('[AnalysisPipeline] execute() mode:', mode, 'depth:', params.depth);
     const pipelineId = crypto.randomUUID();
     const startTime = Date.now();
     const depth = params.depth || 'standard';
@@ -74,7 +75,7 @@ export default class AnalysisPipeline {
   async _executeAnalyze(params, depth, onProgress, pipelineId, startTime) {
     const { topic, videoIds, categoryId, fuzzyMatch } = params;
 
-    // Stage 0: Broad Retrieval (needed for fingerprint + cache lookup)
+    // Stage 0: Broad Retrieval
     const retrievalStage = { id: 'retrieval', label: 'Broad Retrieval', status: 'in-progress', progress: 0, details: 'Searching for relevant videos...' };
     onProgress({
       pipelineId, mode: 'analyze', depth,
@@ -99,24 +100,6 @@ export default class AnalysisPipeline {
       throw new Error('NO_VIDEOS_FOUND');
     }
 
-    // Compute fingerprint from candidates (before threshold filtering)
-    const libraryFingerprint = this._computeLibraryFingerprint(candidates, depth);
-    const cacheKey = this._buildCacheKey(topic, depth, libraryFingerprint);
-
-    // Check cache
-    const cachedResult = await this._getCachedResult(cacheKey);
-    if (cachedResult) {
-      console.log(`[AnalysisPipeline] Cache hit for key: ${cacheKey}`);
-      onProgress({
-        pipelineId, mode: 'analyze', depth,
-        currentStage: { id: 'cache', label: 'Cache Hit', status: 'completed', progress: 100, details: 'Returning cached result' },
-        allStages: [],
-        elapsedTime: Date.now() - startTime
-      });
-      return this._resultFromCache(cachedResult);
-    }
-
-    // Cache miss — run full analysis
     let result;
     if (depth === 'quick') {
       result = await this._executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates);
@@ -125,9 +108,6 @@ export default class AnalysisPipeline {
     } else {
       result = await this._executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates);
     }
-
-    // Cache the result
-    await this._cacheResult(cacheKey, result, topic, depth, libraryFingerprint);
 
     return result;
   }
@@ -202,8 +182,8 @@ export default class AnalysisPipeline {
     Format as Markdown.
     `;
 
-    const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+    const { model } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode: 'off' });
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'quick', startTime);
 
     // Stage 3: Tag Generation
@@ -236,6 +216,7 @@ export default class AnalysisPipeline {
 
     // Stage 2: Threshold Filtering (NO LLM call)
     const { filtered: relevantVideos, filterFallback } = this._filterByThreshold(candidates, 'deep');
+    console.log(`[Deep] After threshold filter (0.58): ${relevantVideos.length} videos, fallback: ${filterFallback}`);
 
     if (relevantVideos.length === 0) {
       throw new Error('NO_VIDEOS_FOUND');
@@ -244,16 +225,19 @@ export default class AnalysisPipeline {
     // Stage 3: Focused Retrieval
     this._updateStage(stages, 'focused', 'in-progress', 0, 'Extracting sections...', onProgress, pipelineId, 'analyze', 'deep', startTime);
     const videoSections = await this._focusedRetrieval(relevantVideos, topic);
+    console.log(`[Deep] Focused retrieval: ${videoSections.length} videos with sections`);
     this._updateStage(stages, 'focused', 'completed', 100, `Extracted sections`, onProgress, pipelineId, 'analyze', 'deep', startTime);
 
     // Stage 4: Deep Retrieval (Chunk Level)
     this._updateStage(stages, 'deep_retrieval', 'in-progress', 0, 'Deep diving into chunks...', onProgress, pipelineId, 'analyze', 'deep', startTime);
     const deepChunks = await this._deepRetrieval(videoSections, topic);
+    console.log(`[Deep] Deep retrieval: ${deepChunks.length} chunks from ${new Set(deepChunks.map(c => c.videoId)).size} videos`);
     this._updateStage(stages, 'deep_retrieval', 'completed', 100, `Found ${deepChunks.length} key chunks`, onProgress, pipelineId, 'analyze', 'deep', startTime);
 
     // Stage 5: Theme Organization
     this._updateStage(stages, 'themes', 'in-progress', 0, 'Organizing themes...', onProgress, pipelineId, 'analyze', 'deep', startTime);
     const themes = await this._organizeThemes(deepChunks, topic);
+    console.log(`[Deep] Themes: ${Object.keys(themes).length} themes, chunks per theme:`, Object.entries(themes).map(([t, c]) => `${t}: ${c.length}`).join(', '));
     this._updateStage(stages, 'themes', 'completed', 100, `Identified ${Object.keys(themes).length} themes`, onProgress, pipelineId, 'analyze', 'deep', startTime);
 
     // Stage 6: Multi-pass Synthesis
@@ -338,8 +322,8 @@ Respond ONLY with JSON: { "verified": [1, 3, 5] }
 (1-based indices of items that are highly relevant)
 `;
 
-    const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const verificationResponse = await this.aiClient.generate(model, verificationPrompt, { format: 'json', thinkingMode });
+    const { model } = await resolveTaskCall('analysis');
+    const verificationResponse = await this.aiClient.generate(model, verificationPrompt, { format: 'json', thinkingMode: 'off' });
 
     let verifiedItems = [];
     try {
@@ -379,9 +363,9 @@ Respond ONLY with JSON: { "verified": [1, 3] }
 (1-based indices of items that are highly relevant)
 `;
 
-      const { model, thinkingMode } = await resolveTaskCall('analysis');
+      const { model } = await resolveTaskCall('analysis');
       try {
-        const response = await this.aiClient.generate(model, verificationPrompt, { format: 'json', thinkingMode });
+        const response = await this.aiClient.generate(model, verificationPrompt, { format: 'json', thinkingMode: 'off' });
         const parsed = this._parseJSON(response.content);
         const verifiedIndices = parsed.verified || [];
         for (const idx of verifiedIndices) {
@@ -407,8 +391,9 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     Return JSON: { "Theme Name": [chunk_indices] }
     `;
 
-    const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
+    const { model } = await resolveTaskCall('analysis');
+    // Theme organization: no thinking — simple JSON classification task
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode: 'off', maxTokens: 4000 });
     try {
       const mapping = this._parseJSON(response.content);
       const themes = {};
@@ -439,7 +424,7 @@ Respond ONLY with JSON: { "verified": [1, 3] }
       `;
 
       const { model, thinkingMode } = await resolveTaskCall('analysis');
-      const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+      const response = await this.aiClient.generate(model, prompt, { thinkingMode, maxTokens: 8000 });
       const summary = `## ${theme}\n\n${response.content}`;
 
       // Emit partial result on resolution
@@ -491,8 +476,11 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     Return the full markdown.
     `;
 
-    const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+    console.log(`[Deep] Combine pass: ${themeAnalyses.length} themes, ${themeAnalyses.join('\n\n').length} chars of theme content`);
+    const { model } = await resolveTaskCall('analysis');
+    // Combine pass: no thinking — task is straightforward writing, not reasoning
+    // Thinking only eats tokens here; the hard reasoning was done in theme analysis
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode: 'off', maxTokens: 16000 });
     return response.content;
   }
 
@@ -664,7 +652,7 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     `;
     
     const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode, maxTokens: 8000 });
     return {
       videoId: videoContent.video.title,
       videoTitle: videoContent.video.title,
@@ -697,7 +685,7 @@ Respond ONLY with JSON:
     const { model, thinkingMode } = await resolveTaskCall('analysis');
 
     try {
-      const response = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode });
+      const response = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode, maxTokens: 8000 });
       const parsed = this._parseJSON(response.content);
       const analyses = parsed.analyses || [];
 
@@ -774,7 +762,7 @@ Respond with a Markdown report using these exact section headers:
 `;
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode, maxTokens: 8000 });
     return response.content;
   }
 
@@ -919,7 +907,7 @@ Respond with a Markdown report using these exact section headers:
    * @private
    */
   _filterByThreshold(candidates, depth) {
-    const thresholds = { quick: 0.70, standard: 0.65, deep: 0.58 };
+    const thresholds = { quick: 0.70, standard: 0.65, deep: 0.65 };
     const threshold = thresholds[depth] ?? 0.65;
 
     const filtered = candidates.filter(c => c.relevance >= threshold);
@@ -948,8 +936,8 @@ ${relevantVideos.map((v, i) => `${i+1}. ${v.video.title}
 Respond ONLY with JSON: { "queries": ["query1", "query2", ...] }
 `;
 
-    const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const batchResponse = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode });
+    const { model } = await resolveTaskCall('analysis');
+    const batchResponse = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode: 'off' });
 
     let refinedQueries;
     try {
@@ -974,7 +962,7 @@ Generate a search query to find relevant sections about the topic.
 Return ONLY the query string.
 `;
           try {
-            const fallbackResponse = await this.aiClient.generate(model, fallbackPrompt, { thinkingMode });
+            const fallbackResponse = await this.aiClient.generate(model, fallbackPrompt, { thinkingMode: 'off' });
             refinedQueries[i] = fallbackResponse.content.trim();
           } catch (fallbackErr) {
             console.warn(`Fallback query generation failed for video ${i}`, fallbackErr);
@@ -1010,7 +998,60 @@ Return ONLY the query string.
       // Search Chunks (Level 3) — within this video's chunks
       let topChunks = [];
       try {
-        const allChunks = await this.transcriptChunkRepo.getChunksByVideoId(item.videoId);
+        let allChunks = await this.transcriptChunkRepo.getChunksByVideoId(item.videoId);
+        // On-demand chunking: if no chunks stored, create from video transcript
+        if ((!allChunks || allChunks.length === 0) && item.video?.transcript?.length > 0) {
+          console.log(`[Pipeline] Creating transcript chunks on-demand for video ${item.videoId}`);
+          const segments = item.video.transcript;
+          const chunks = [];
+          let currentChunk = { segments: [], startTime: 0, endTime: 0, text: '' };
+          for (let i = 0; i < segments.length; i++) {
+            const seg = segments[i];
+            if (currentChunk.segments.length === 0) currentChunk.startTime = seg.start;
+            currentChunk.segments.push(seg);
+            currentChunk.endTime = seg.end || seg.start + 5;
+            currentChunk.text = currentChunk.segments.map(s => s.text).join(' ');
+            const duration = currentChunk.endTime - currentChunk.startTime;
+            if (duration >= 30 || i === segments.length - 1) {
+              chunks.push({
+                videoId: item.videoId,
+                chunkNumber: chunks.length,
+                transcriptText: currentChunk.text.trim(),
+                startTimestamp: Math.floor(currentChunk.startTime),
+                endTimestamp: Math.ceil(currentChunk.endTime),
+                embedding: null,
+                extractionDate: Date.now()
+              });
+              currentChunk = { segments: [], startTime: 0, endTime: 0, text: '' };
+            }
+          }
+          if (chunks.length > 0) {
+            // If the last chunk is too short, merge into the previous chunk
+            const lastChunk = chunks[chunks.length - 1];
+            if (lastChunk.transcriptText.length < 50 && chunks.length > 1) {
+              const prevChunk = chunks[chunks.length - 2];
+              prevChunk.transcriptText += ' ' + lastChunk.transcriptText;
+              prevChunk.endTimestamp = lastChunk.endTimestamp;
+              chunks.pop();
+            }
+          }
+          if (chunks.length > 0) {
+            const validChunks = chunks.filter(c => c.transcriptText.length >= 50);
+            if (validChunks.length > 0) {
+              const texts = validChunks.map(c => c.transcriptText);
+              const embeddings = await this.embeddingService.generateEmbeddingsForChunks(texts);
+              const chunksWithEmbeddings = validChunks.map((chunk, i) => ({
+                ...chunk,
+                embedding: embeddings[i] || null,
+                embeddingModel: embeddings[i] ? EmbeddingService.resolvedModel : null,
+                embeddingDim: embeddings[i]?.length || null
+              }));
+              await this.transcriptChunkRepo.saveChunks(item.videoId, chunksWithEmbeddings);
+              allChunks = chunksWithEmbeddings;
+              console.log(`[Pipeline] Created and embedded ${validChunks.length} chunks`);
+            }
+          }
+        }
         if (allChunks && allChunks.length > 0) {
           const chunksWithEmbeddings = allChunks.filter(c => c.embedding);
           if (chunksWithEmbeddings.length > 0) {
@@ -1069,7 +1110,7 @@ Return ONLY the query string.
     `;
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { thinkingMode });
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode, maxTokens: 8000 });
     return response.content;
   }
 
@@ -1088,25 +1129,6 @@ Return ONLY the query string.
     this._updateStage(stages, 'find', 'completed', 100, `Found ${domainVideos.length} videos`, onProgress, pipelineId, 'gaps', depth, startTime);
 
     if (domainVideos.length === 0) throw new Error('NO_VIDEOS_FOUND');
-
-    // Compute fingerprint and check cache
-    const fingerprint = await this._computeGapsFingerprint(domain, domainVideos);
-    const normalizedDomain = domain.toLowerCase().trim().replace(/\s+/g, '-');
-    const cacheKey = `gaps::${normalizedDomain}::${depth}::${fingerprint}`;
-    const cachedResult = await this._getCachedResult(cacheKey);
-
-    if (cachedResult) {
-      console.log(`[AnalysisPipeline] Gaps cache hit for key: ${cacheKey}`);
-      onProgress({
-        pipelineId,
-        mode: 'gaps',
-        depth,
-        currentStage: { id: 'cache', label: 'Cache Hit', status: 'completed', progress: 100, details: 'Returning cached result' },
-        allStages: [],
-        elapsedTime: Date.now() - startTime
-      });
-      return this._resultFromGapsCache(cachedResult);
-    }
 
     // Stage 2: Extract Concepts (batched)
     this._updateStage(stages, 'concepts', 'in-progress', 0, 'Extracting concepts...', onProgress, pipelineId, 'gaps', depth, startTime);
@@ -1195,9 +1217,6 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
       }
     };
 
-    // Cache the result
-    await this._cacheGapsResult(cacheKey, result, domain, depth, fingerprint);
-
     return result;
   }
 
@@ -1243,7 +1262,7 @@ ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     `;
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode: 'off' });
     try {
       return this._parseJSON(response.content);
     } catch (e) {
@@ -1271,7 +1290,7 @@ Respond ONLY with JSON:
 `;
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode });
+    const response = await this.aiClient.generate(model, batchPrompt, { format: 'json', thinkingMode: 'off' });
 
     try {
       const parsed = this._parseJSON(response.content);
@@ -1419,7 +1438,7 @@ Return JSON: { "foundations": [], "core": [], "advanced": [] }
 
     try {
       const { model, thinkingMode } = await resolveTaskCall('analysis');
-      const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
+      const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode: 'off' });
       return this._parseJSON(response.content);
     } catch (e) {
       console.warn('Curriculum generation failed, using fallback', e);
@@ -1448,7 +1467,7 @@ Return JSON: { "foundations": [], "core": [], "advanced": [] }
     `;
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode: 'off' });
     try {
       return this._parseJSON(response.content);
     } catch (e) {
@@ -1490,7 +1509,7 @@ Return JSON:
 
     try {
       const { model, thinkingMode } = await resolveTaskCall('analysis');
-      const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
+      const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode: 'off' });
       return this._parseJSON(response.content);
     } catch (e) {
       console.warn('Concept hierarchy organization failed', e);
@@ -1650,7 +1669,7 @@ Return JSON:
     `;
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
-    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode });
+    const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode: 'off' });
     try {
       return this._parseJSON(response.content);
     } catch (e) {
@@ -1674,186 +1693,4 @@ Return JSON:
     }
   }
 
-  // --- Cache Methods (Task 6: Result Cache with Video-Set Fingerprinting) ---
-
-  /**
-   * Build a deterministic cache key for an analysis result.
-   * @param {string} topic - Original topic string
-   * @param {string} depth - 'quick' | 'standard' | 'deep'
-   * @param {string} libraryFingerprint - Hash of contributing video IDs
-   * @returns {string} Cache key
-   * @private
-   */
-  _buildCacheKey(topic, depth, libraryFingerprint) {
-    const normalizedTopic = topic.toLowerCase().trim().replace(/\s+/g, '-');
-    return `analyze::${normalizedTopic}::${depth}::${libraryFingerprint}`;
-  }
-
-  /**
-   * Compute a fingerprint for the library state that contributed to this result.
-   * Hash only videos that scored above the retrieval threshold.
-   * @param {Array<{videoId: string, relevance: number}>} candidates - Broad retrieval results
-   * @param {string} depth - Determines the threshold
-   * @returns {string} Fingerprint hash
-   * @private
-   */
-  _computeLibraryFingerprint(candidates, depth) {
-    const thresholds = { quick: 0.70, standard: 0.65, deep: 0.58 };
-    const threshold = thresholds[depth] ?? 0.65;
-
-    // Filter to videos above threshold
-    const contributingVideos = candidates.filter(c => c.relevance >= threshold);
-
-    // Build fingerprint from videoId + contentHash pairs
-    const fingerprintParts = [];
-    for (const video of contributingVideos) {
-      const contentHash = video.video?.aiInsights?.summary
-        ? EmbeddingService.hashText(video.video.aiInsights.summary)
-        : 'no-summary';
-      fingerprintParts.push(`${video.videoId}:${contentHash}`);
-    }
-
-    // Sort for deterministic ordering
-    fingerprintParts.sort();
-
-    // Hash the concatenated parts
-    const concatenated = fingerprintParts.join('|');
-    return EmbeddingService.hashText(concatenated);
-  }
-
-  /**
-   * Check for cached analysis result.
-   * @param {string} cacheKey - Cache key
-   * @returns {Promise<Object|null>} Cached study or null
-   * @private
-   */
-  async _getCachedResult(cacheKey) {
-    try {
-      if (!this.studyRepo) return null;
-      const cached = await this.studyRepo.findByCacheKey(cacheKey);
-
-      if (!cached) return null;
-
-      // Check TTL (30 days)
-      const TTL_MS = 30 * 24 * 60 * 60 * 1000;
-      const age = Date.now() - cached.createdDate;
-      if (age > TTL_MS) {
-        console.log(`[AnalysisPipeline] Cache expired for key: ${cacheKey}`);
-        return null;
-      }
-
-      return cached;
-    } catch (e) {
-      console.warn('[AnalysisPipeline] Cache lookup failed:', e);
-      return null;
-    }
-  }
-
-  /**
-   * Store analysis result in cache.
-   * @param {string} cacheKey - Cache key
-   * @param {Object} result - Analysis result
-   * @param {string} topic - Original topic
-   * @param {string} depth - Analysis depth
-   * @param {string} libraryFingerprint - Library fingerprint
-   * @private
-   */
-  async _cacheResult(cacheKey, result, topic, depth, libraryFingerprint) {
-    try {
-      if (!this.studyRepo) return;
-      await this.studyRepo.create({
-        title: result.title,
-        content: result.content,
-        sourceVideoIds: result.sources,
-        category: null,
-        tags: result.tags,
-        metadata: {
-          type: 'analysis-cache',
-          cacheKey,
-          depth,
-          topic,
-          libraryFingerprint,
-          llmCalls: result.metadata.llmCalls,
-          cachedAt: Date.now()
-        }
-      });
-      console.log(`[AnalysisPipeline] Cached result for key: ${cacheKey}`);
-    } catch (e) {
-      console.warn('[AnalysisPipeline] Cache store failed:', e);
-    }
-  }
-
-  /**
-   * Compute a fingerprint for the gaps result that includes the domain,
-   * video IDs (above threshold), and tag taxonomy hash.
-   * Cache invalidates when new videos are added OR when the tag taxonomy changes.
-   *
-   * @param {string} domain - The domain being analyzed
-   * @param {Array<{videoEntryId: string}>} domainVideos - Videos above domain threshold
-   * @returns {Promise<string>} Fingerprint string
-   * @private
-   */
-  async _computeGapsFingerprint(domain, domainVideos) {
-    const videoIds = domainVideos.map(v => v.videoEntryId).sort();
-    const videoFingerprint = EmbeddingService.hashText(videoIds.join('|'));
-
-    const allTags = await this.tagRepo.getAll();
-    const tagNames = allTags.map(t => t.normalizedName || Tag.normalizeName(t.name || t.displayName || '')).sort();
-    const tagFingerprint = EmbeddingService.hashText(tagNames.join('|'));
-
-    return `${domain}::${videoFingerprint}::${tagFingerprint}`;
-  }
-
-  /**
-   * Store gaps analysis result in cache.
-   * @param {string} cacheKey - Cache key
-   * @param {Object} result - Gaps analysis result
-   * @param {string} domain - The domain being analyzed
-   * @param {string} depth - Analysis depth
-   * @param {string} fingerprint - Computed fingerprint
-   * @private
-   */
-  async _cacheGapsResult(cacheKey, result, domain, depth, fingerprint) {
-    try {
-      if (!this.studyRepo) return;
-      await this.studyRepo.create({
-        title: result.title,
-        content: result.content,
-        sourceVideoIds: result.sources,
-        category: null,
-        tags: ['gap-analysis'],
-        metadata: {
-          type: 'gaps-cache',
-          cacheKey,
-          depth,
-          domain,
-          fingerprint,
-          cachedAt: Date.now()
-        }
-      });
-      console.log(`[AnalysisPipeline] Cached gaps result for key: ${cacheKey}`);
-    } catch (e) {
-      console.warn('[AnalysisPipeline] Gaps cache store failed:', e);
-    }
-  }
-
-  /**
-   * Build the result object from a cached gaps study.
-   * Reuses the generic cache→result converter.
-   * @param {Object} cached - Cached study object
-   * @returns {Object} Gaps analysis result in pipeline format
-   * @private
-   */
-  _resultFromGapsCache(cached) {
-    return {
-      title: cached.title,
-      content: cached.content,
-      sources: cached.sourceVideoIds,
-      metadata: {
-        ...cached.metadata,
-        fromCache: true,
-        cachedAt: cached.metadata.cachedAt
-      }
-    };
-  }
 }

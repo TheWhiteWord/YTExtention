@@ -19,16 +19,17 @@ class ConcurrencyManager {
   }
 
   async callLLM(fn) {
-    return this._callWithSemaphore(this.llmSemaphore, fn);
+    const release = await this.llmSemaphore.acquire();
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
   }
 
   async callEmbedding(fn) {
     if (this.settings.maxConcurrentEmbed === 0) return fn(); // 0 = unlimited
-    return this._callWithSemaphore(this.embedSemaphore, fn);
-  }
-
-  async _callWithSemaphore(semaphore, fn) {
-    const release = await semaphore.acquireWithTimeout(30000); // 30s timeout
+    const release = await this.embedSemaphore.acquire();
     try {
       return await fn();
     } finally {

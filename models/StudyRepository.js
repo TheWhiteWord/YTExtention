@@ -88,6 +88,7 @@ export class StudyRepository extends BaseRepository {
    * });
    */
   async create({ title, content, sourceVideoIds, category, tags, metadata }) {
+    console.log('[StudyRepository.create] called — title:', title, 'sourceCount:', sourceVideoIds?.length, 'type:', metadata?.type || 'manual');
     this._log('create', 'Creating new study', { title, sourceCount: sourceVideoIds?.length });
 
     return this._executeWithRetry('create', async () => {

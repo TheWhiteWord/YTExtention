@@ -213,6 +213,11 @@ class AIClient {
 
     if (this.debug) console.log('[AIClient] chat:', JSON.stringify(requestBody).slice(0, 200));
 
+    // Trace: log prompt size and token limits
+    const promptChars = messages.reduce((sum, m) => sum + (m.content?.length || 0), 0);
+    const maxTokens = options.maxTokens || 'default';
+    console.log(`[AIClient] prompt: ${promptChars} chars, maxTokens: ${maxTokens}, thinking: ${thinking}`);
+
     const response = await this._fetchWithRetry(
       'chat/completions',
       () => this._headers().then(headers => ({
@@ -226,8 +231,23 @@ class AIClient {
 
     const data = await response.json();
     const message = data.choices?.[0]?.message || {};
+    const finishReason = data.choices?.[0]?.finish_reason;
+    const rawContent = message.content ?? '';
+    const responseChars = rawContent.length;
+    // Trace: log response size and finish reason
+    console.log(`[AIClient] response: ${responseChars} chars, finish_reason: ${finishReason}`);
+    if (finishReason === 'length') {
+      console.warn('[AIClient] ⚠️ Response truncated — hit max_tokens limit');
+      // Trace: when truncated, show how much was thinking vs actual content
+      const thinkStart = rawContent.indexOf('<think>');
+      const thinkEnd = rawContent.indexOf('</think>');
+      if (thinkStart !== -1) {
+        const thinkLen = thinkEnd !== -1 ? thinkEnd - thinkStart + 8 : rawContent.length - thinkStart;
+        console.warn(`[AIClient] thinking block: ~${thinkLen} chars of ${responseChars} total (${Math.round(thinkLen/responseChars*100)}%)`);
+      }
+    }
     return {
-      content: stripThinking(message.content ?? ''),
+      content: stripThinking(rawContent),
       message,           // includes tool_calls when present
       raw: data
     };

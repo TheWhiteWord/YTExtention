@@ -904,9 +904,11 @@ TAGS: tag1, tag2, tag3`;
    * @returns {Promise<Object>} AgentResult
    */
   async executeAgent(commandString, onProgress) {
+    console.log('[PipelineOrchestrator] executeAgent() called:', commandString);
     try {
       // 1. Parse command
       const { command, parameters, depth } = await this._parseCommand(commandString);
+      console.log('[PipelineOrchestrator] parsed:', command, depth);
       
       // 2. Execute specific pipeline
       switch (command) {

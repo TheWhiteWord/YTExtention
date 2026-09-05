@@ -43,6 +43,13 @@ export class AgentTab {
   }
 
   async handleAgentExecute() {
+    // Guard: prevent double-click / double-submit while a pipeline is running
+    if (this.isRunning) {
+      console.log('[AgentTab] handleAgentExecute() blocked — already running');
+      return;
+    }
+    console.log('[AgentTab] handleAgentExecute() invoked');
+
     const input = document.getElementById('agent-input');
     let command = input.value.trim();
     
@@ -89,6 +96,7 @@ export class AgentTab {
     // Save to history
     this.saveAgentCommand(command);
 
+    this.isRunning = true;
     try {
       // Execute via PipelineOrchestrator (via background)
       const response = await this.sidePanel.sendMessage({
@@ -124,6 +132,8 @@ export class AgentTab {
       if (this.progressTree) {
         this.progressTree.setFailed(error.message);
       }
+    } finally {
+      this.isRunning = false;
     }
   }
 
@@ -283,7 +293,8 @@ export class AgentTab {
   }
 
   async saveAgentResultAsStudy(result) {
-    const saveBtn = document.getElementById('save-agent-result-btn');
+    console.log('[AgentTab] saveAgentResultAsStudy() called — title:', result?.title);
+    const saveBtn = document.getElementById('agent-save-result-btn') || document.getElementById('save-agent-result-btn');
     if (saveBtn) {
       saveBtn.textContent = 'Saving...';
       saveBtn.disabled = true;

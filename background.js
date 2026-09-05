@@ -1265,6 +1265,7 @@ export class YouTubeCollectionsBackground {
           break;
 
         case 'execute-agent-command':
+          console.log('[background] execute-agent-command received:', message.payload?.command);
           // Handle agent command via PipelineOrchestrator
           if (!this.pipelineOrchestrator) {
             throw new Error('PipelineOrchestrator not initialized');
@@ -1288,6 +1289,7 @@ export class YouTubeCollectionsBackground {
           break;
 
         case 'save-study':
+          console.log('[background] save-study received:', message.payload?.title);
           // Handle saving study (e.g. from Agent Mode result)
           if (!this.pipelineOrchestrator) {
             throw new Error('PipelineOrchestrator not initialized');
