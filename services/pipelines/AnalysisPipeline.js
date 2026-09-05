@@ -143,10 +143,14 @@ export default class AnalysisPipeline {
     const tags = await this._generateTags(topic, content);
     this._updateStage(stages, 'tagging', 'completed', 100, `Generated ${tags.length} tags`, onProgress, pipelineId, 'analyze', 'standard', startTime);
 
+    // Stage 6: Category Generation
+    const category = await this._generateCategory(topic, content);
+
     return {
       title: `Analysis: ${topic}`,
       content,
       tags,
+      category,
       sources: relevantVideos.map(v => v.videoId),
       metadata: {
         llmCalls: 1 + 1 + 1, // Batch-refine + Synthesis + Tagging
@@ -191,13 +195,17 @@ export default class AnalysisPipeline {
     const tags = await this._generateTags(topic, response.content);
     this._updateStage(stages, 'tagging', 'completed', 100, `Generated ${tags.length} tags`, onProgress, pipelineId, 'analyze', 'quick', startTime);
 
+    // Stage 4: Category Generation
+    const category = await this._generateCategory(topic, response.content);
+
     return {
       title: `Quick Analysis: ${topic}`,
       content: response.content,
       tags,
+      category,
       sources: candidates.slice(0, 5).map(c => c.videoId),
       metadata: {
-        llmCalls: 2, // Synthesis + Tagging
+        llmCalls: 3, // Batch individual analysis (1) + Synthesis (1) + Category (1)
         chunkCount: 0
       }
     };
@@ -250,13 +258,19 @@ export default class AnalysisPipeline {
     const tags = await this._generateTags(topic, content);
     this._updateStage(stages, 'tagging', 'completed', 100, `Generated ${tags.length} tags`, onProgress, pipelineId, 'analyze', 'deep', startTime);
 
+    // Stage 8: Category Generation
+    this._updateStage(stages, 'category', 'in-progress', 0, 'Generating category...', onProgress, pipelineId, 'analyze', 'deep', startTime);
+    const category = await this._generateCategory(topic, content);
+    this._updateStage(stages, 'category', 'completed', 100, `Generated category: ${category || 'none'}`, onProgress, pipelineId, 'analyze', 'deep', startTime);
+
     return {
       title: `Deep Analysis: ${topic}`,
       content,
       tags,
+      category,
       sources: relevantVideos.map(v => v.videoId),
       metadata: {
-        llmCalls: 1 + 1 + 1 + Object.keys(themes).length + 1 + 1, // batch-refine + batch-verify + theme-org + N-themes + combine + tag
+        llmCalls: 1 + 1 + 1 + Object.keys(themes).length + 1 + 1 + 1, // batch-refine + batch-verify + theme-org + N-themes + combine + tag + category
         chunkCount: deepChunks.length,
         themes: Object.keys(themes),
         filterFallback
@@ -568,12 +582,20 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     const content = await this._comparePerspectives(analyses, synthesisTopic, synthesisFocus, sectionEvidence, topicFreeNote);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Comparison complete', onProgress, pipelineId, 'compare', depth, startTime);
 
+    // Stage 4: Category Generation
+    const category = await this._generateCategory(synthesisTopic || topic, content);
+
+    // Stage 5: Tag Generation
+    const tags = await this._generateTags(synthesisTopic || topic, content);
+
     return {
       title: synthesisTopic ? `Comparison: ${synthesisTopic}` : 'Comparison',
       content,
+      tags,
+      category,
       sources: videoIds,
       metadata: {
-        llmCalls: 2, // Batch individual analysis (1) + Synthesis (1)
+        llmCalls: 4, // Batch individual analysis (1) + Synthesis (1) + Category (1) + Tag (1)
         comparisonDimensions: null // TODO: Implement deep comparison dimensions
       }
     };
@@ -1206,12 +1228,16 @@ ${hierarchy.prerequisites.map(p => `- **${p.before}** → **${p.after}**`).join(
 ${coverage.recommendations || 'Consider adding videos on the missing topics.'}
     `;
 
+    // Stage 4: Category Generation
+    const category = await this._generateCategory(domain, content);
+
     const result = {
       title: `Gap Analysis: ${domain}`,
       content,
+      category,
       sources: domainVideos.map(v => v.id),
       metadata: {
-        llmCalls: 4, // Batch extraction + curriculum generation + coverage analysis + concept hierarchy
+        llmCalls: 5, // Batch extraction + curriculum generation + coverage analysis + concept hierarchy + category
         coverage,
         hierarchy
       }
@@ -1657,6 +1683,26 @@ Return JSON:
     });
   }
 
+  async _generateCategory(topic, content) {
+    const prompt = `
+    Topic: "${topic}"
+    Content:
+    ${content.substring(0, 1000)}... (truncated)
+    
+    Suggest ONE category that best describes this analysis.
+    Return ONLY a category name (e.g., "Philosophy", "Science", "Technology").
+    `;
+
+    const { model } = await resolveTaskCall('analysis');
+    const response = await this.aiClient.generate(model, prompt, { thinkingMode: 'off' });
+    try {
+      return response.content.trim().replace(/['"]/g, '');
+    } catch (e) {
+      console.warn('Category generation failed', e);
+      return null;
+    }
+  }
+
   async _generateTags(topic, content) {
     const prompt = `
     Topic: "${topic}"
@@ -1668,7 +1714,7 @@ Return JSON:
     Example: ["Machine Learning", "Neural Networks", "Deep Learning"]
     `;
 
-    const { model, thinkingMode } = await resolveTaskCall('analysis');
+    const { model } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode: 'off' });
     try {
       return this._parseJSON(response.content);
