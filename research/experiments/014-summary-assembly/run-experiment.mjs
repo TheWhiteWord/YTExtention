@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const SAMPLES_DIR = join(__dirname, 'samples');
+const SAMPLES_DIR = join(__dirname, '../../fixtures/summary');
 const RESULTS_DIR = join(__dirname, 'results');
 
 // The experiment targets the OpenAI-compatible endpoint on 8000 (proven to serve qwen-4b chat).

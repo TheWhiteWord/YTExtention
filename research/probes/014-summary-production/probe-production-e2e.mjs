@@ -1,6 +1,6 @@
 // probe-production-e2e.mjs — STANDALONE e2e probe (spec 014, Task 6). NOT part of `npm run test`.
 //
-// Boundary: lives under specs/014.../experiment/ (mirrors probe-assembly.mjs). Drives the REAL
+// Boundary: lives under research/probes/014-summary-production/ (mirrors probe-assembly.mjs). Drives the REAL
 // production Summarizer (services/Summarizer.js) against the live qwen-4b endpoint so we can
 // confirm the ported path produces the same class of output as the experiment reference, with NO
 // word-target and faithfulness preserved. Writes to results/probe-production-e2e/<sample>/.
@@ -22,7 +22,7 @@ import { saveActiveProfile } from '../../../services/ProviderProfile.js';
 import { Summarizer } from '../../../services/Summarizer.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const SAMPLES_DIR = join(__dirname, 'samples');
+const SAMPLES_DIR = join(__dirname, '../../fixtures/summary');
 const OUT = join(__dirname, 'results', 'probe-production-e2e');
 
 const BASE_URL = 'http://127.0.0.1:8000';

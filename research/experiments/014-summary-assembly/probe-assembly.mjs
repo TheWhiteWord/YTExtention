@@ -1,6 +1,6 @@
 // probe-assembly.mjs — STANDALONE experiment harness for spec 014. NOT part of `npm run test`.
 //
-// Boundary (do not violate): this file lives under specs/014.../experiment/ and is run ONLY via
+// Boundary (do not violate): this file lives under research/experiments/014-summary-assembly/ and is run ONLY via
 // `npm run experiment` (or `node probe-assembly.mjs`). It must NEVER be imported by tests/run-all.js
 // or any suite under tests/ — it drives the live model endpoint, regenerates result artifacts, and
 // self-exits; pulling it into the unit/integration suite would make `npm run test` non-hermetic,

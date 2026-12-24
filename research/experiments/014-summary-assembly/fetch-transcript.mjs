@@ -1,6 +1,6 @@
 // fetch-transcript.mjs — standalone transcript/chapters fetcher for the 014 experiment.
 //
-// CONTAINED: lives under specs/014.../experiment/. No chrome.*, no test-suite coupling.
+// CONTAINED: lives under research/experiments/014-summary-assembly/. No chrome.*, no test-suite coupling.
 //
 // Output shape (matches what Summarizer receives in prod — see
 // youtubeTranscriptSource.js:51-59):
@@ -16,7 +16,7 @@
 // Chapters also via yt-dlp (same {start,end,title} shape the app's DOM scraper yields).
 //
 // Usage: node fetch-transcript.mjs <youtube-url> [outName]
-//   outName defaults to <videoId>.json, written to ./samples/
+//   outName defaults to <videoId>.json, written to research/fixtures/summary/
 
 import { spawnSync } from 'node:child_process';
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const SAMPLES_DIR = join(__dirname, 'samples');
+const SAMPLES_DIR = join(__dirname, '../../fixtures/summary');
 const RE_YOUTUBE = /(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/i;
 
 function extractVideoId(url) {

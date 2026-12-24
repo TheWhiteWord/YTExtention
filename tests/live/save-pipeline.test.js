@@ -8,7 +8,7 @@
 // Run it manually to verify the save flow works end-to-end.
 //
 // Usage: node tests/live/save-pipeline.test.js [sampleName]
-//   sampleName: file under specs/014-summary-pipeline-assemble/experiment/samples/ (default: rock-vs-water)
+//   sampleName: file under tests/live/samples/ (default: rock-vs-water)
 // Exits 0 on success, 1 on failure. Self-exits (never hangs).
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';

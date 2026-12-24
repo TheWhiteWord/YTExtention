@@ -1,6 +1,6 @@
 // AssemblePipeline.js — RS-leaf + recursive-assemble summary pipeline (spec 014)
 //
-// Ported from specs/014-summary-pipeline-assemble/experiment/run-experiment.mjs (the reference
+// Ported from research/experiments/014-summary-assembly/run-experiment.mjs (the reference
 // implementation, empirically validated on the live qwen-4b endpoint). Framework-free: no
 // chrome.*, no hardcoded endpoint, no direct fetch. Every model call goes through an injected
 // `callLLM`, so production passes its aiClient-bound wrapper and the experiment passes its chat().

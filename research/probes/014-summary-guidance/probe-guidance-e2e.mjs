@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const sample = join(__dirname, 'samples', 'short-5min.json');
+const sample = join(__dirname, '../../fixtures/summary', 'short-5min.json');
 await saveActiveProfile({ preset: 'custom', baseUrl: 'http://127.0.0.1:8000', model: 'qwen-4b' });
 
 // Capture calls to prove feedback lands exactly once at the final merge (not in per-block merges).

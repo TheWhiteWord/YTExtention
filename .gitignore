@@ -55,3 +55,7 @@ web-ext-artifacts/
 
 # Spec 014 experiment — self-regenerated harness outputs (recreated by `npm run experiment`)
 specs/014-summary-pipeline-assemble/experiment/results/
+
+# Research harness outputs
+research/**/results/
+research/evals/015-transcript-index/evaluation-report.txt

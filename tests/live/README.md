@@ -25,9 +25,9 @@ node tests/live/concurrency.test.js
 ## Adding a new sample
 
 ```bash
-cd /media/theww/AI/Projects/Plugins/Chrome/YTExtention/specs/014-summary-pipeline-assemble/experiment
+cd /media/theww/AI/Projects/Plugins/Chrome/YTExtention/research/experiments/014-summary-assembly
 node fetch-transcript.mjs <youtube-url> <name>
-mv samples/<name>.json ../../../../tests/live/samples/
+mv ../../../fixtures/summary/<name>.json ../../../../tests/live/samples/
 ```
 
 ## Exit codes

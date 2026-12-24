@@ -11,7 +11,7 @@
 // ONLY if the gap is material. This file is STANDALONE — not registered in
 // tests/run-all.js (invoked via `npm run eval:transcript-index`).
 //
-// Run: node specs/015_A-embedding-redesign/eval/transcript-index-evaluation.mjs
+// Run: node research/evals/015-transcript-index/transcript-index-evaluation.mjs
 
 import { setupMockIDB } from '../../../tests/mocks/idb-mock.js';
 import { EmbeddingStore } from '../../../services/EmbeddingStore.js';
@@ -336,7 +336,7 @@ async function runEvaluation() {
   // Write report to file
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const reportPath = path.resolve('specs/015_A-embedding-redesign/eval/evaluation-report.txt');
+  const reportPath = path.resolve('research/evals/015-transcript-index/evaluation-report.txt');
   fs.writeFileSync(reportPath, log.join('\n') + '\n');
   console.log(`\nReport written to: ${reportPath}`);
 
