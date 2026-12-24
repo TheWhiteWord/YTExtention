@@ -92,6 +92,24 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 # All 2000+ lines of logic preserved! 🎉
 ```
 
+### 🔄 Temporary Update Helper (Development Only)
+
+This is a local, temporary convenience for developing the unpacked extension — not a distribution/update mechanism for end users. The helper is a host-side process outside the extension/repo (currently `~/.local/bin/yt-update-helper`); extension JS can't run git or write the extension folder, and keeping the helper outside the update target means the update can't overwrite the updater. This path/config is local to the current dev machine and is not committed or distributed.
+
+Run it in a terminal and leave it open:
+
+```bash
+~/.local/bin/yt-update-helper
+```
+
+If the executable bit is missing: `python3 ~/.local/bin/yt-update-helper`. It listens on `http://127.0.0.1:8765` and writes `~/.config/yt-update/config.json` (first use registers the loaded extension ID/path; later uses reuse it). Make sure the repo is on `main` with a clean tree (merge/commit/push to `origin/main` first), then:
+
+1. Open the extension side panel → **Settings** → **Updates**.
+2. Click **Update plugin**.
+3. The helper fast-forwards the loaded extension folder to `origin/main`; the extension reloads, and YouTube tabs reload if `content.js`/`content-scripts/` changed.
+
+If the helper isn't running, the button says so. This is temporary/dev-only: for release use the Chrome Web Store (auto-updates for users) or a packaged native helper; don't ship this helper/button to store users.
+
 ## 📺 Enhanced Save Workflow
 
 ### Prerequisites
