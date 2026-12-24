@@ -1,5 +1,7 @@
 import { PRESETS, listSavedEndpoints, saveCustomEndpoint, deleteCustomEndpoint, validateEndpointSecurity } from '../services/ProviderProfile.js';
 
+const UPDATER_URL = 'http://127.0.0.1:8765';
+
 export class SettingsTab {
   constructor(sidePanel) {
     this.sidePanel = sidePanel;
@@ -52,6 +54,11 @@ export class SettingsTab {
     const refreshBtn = document.getElementById('refreshConnectionsBtn');
     if (refreshBtn) {
       refreshBtn.addEventListener('click', () => this.handleRefreshConnections());
+    }
+
+    const updatePluginBtn = document.getElementById('updatePluginBtn');
+    if (updatePluginBtn) {
+      updatePluginBtn.addEventListener('click', () => this.handleUpdatePlugin());
     }
 
     // Performance section (spec 017 Task 0)
@@ -689,6 +696,68 @@ export class SettingsTab {
     } catch (error) {
       console.error('Error clearing cache:', error);
       this.sidePanel.showError('Failed to clear cache');
+    }
+  }
+
+  async handleUpdatePlugin() {
+    const btn = document.getElementById('updatePluginBtn');
+    const status = document.getElementById('updatePluginStatus');
+    if (!btn || !status) return;
+
+    const originalLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ Updating…';
+    status.textContent = 'Contacting updater…';
+
+    try {
+      const response = await fetch(`${UPDATER_URL}/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+        cache: 'no-store'
+      });
+
+      let result;
+      try {
+        result = await response.json();
+      } catch (_) {
+        throw new Error(`Updater returned HTTP ${response.status} with a non-JSON response`);
+      }
+
+      if (!result.ok) {
+        throw new Error(result.error || `Updater failed (HTTP ${response.status})`);
+      }
+
+      if (!result.updated) {
+        status.textContent = `Already up to date (${result.newCommit.slice(0, 7)}).`;
+        btn.textContent = originalLabel;
+        btn.disabled = false;
+        return;
+      }
+
+      status.textContent = `Updated to ${result.newCommit.slice(0, 7)}. Reloading…`;
+
+      if (result.contentChanged) {
+        status.textContent = 'Updated. Reloading YouTube tabs…';
+        const tabs = await chrome.tabs.query({ url: 'https://www.youtube.com/*' });
+        for (const tab of tabs) {
+          try {
+            await chrome.tabs.reload(tab.id);
+          } catch (_) {
+            // Tab may have closed; ignore.
+          }
+        }
+      }
+
+      // Give the UI a moment to show the message before the reload.
+      setTimeout(() => chrome.runtime.reload(), 600);
+    } catch (error) {
+      const message = error instanceof TypeError
+        ? 'Updater not running. Start it in a terminal: ~/.local/bin/yt-update-helper'
+        : error.message;
+      status.textContent = `Update failed: ${message}`;
+      btn.textContent = originalLabel;
+      btn.disabled = false;
     }
   }
 }
