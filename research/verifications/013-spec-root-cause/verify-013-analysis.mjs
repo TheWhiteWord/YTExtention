@@ -1,10 +1,15 @@
 // Standalone verification of Spec 013 root-cause analysis.
+// Run: node research/verifications/013-spec-root-cause/verify-013-analysis.mjs
 // NOT part of the test suite. Confirms, against the real PreviewDataTransformer:
 //  - current SaveTab payload shape -> transformed.transcript === null, status 'pending' -> clobber fires
 //  - fixed payload shape (transcript + completed insights) -> transformed.transcript set, status 'complete' -> clobber skipped
-import { PreviewDataTransformer } from './lib/PreviewDataTransformer.js';
-import { readFileSync } from 'fs';
+import { PreviewDataTransformer } from '../../../lib/PreviewDataTransformer.js';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(__dirname, '../../..');
 const tf = new PreviewDataTransformer();
 let pass = 0, fail = 0;
 const ok = (name, cond) => { (cond ? pass++ : fail++); console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); };
@@ -58,7 +63,7 @@ ok("A: guard (1293) FIRES (status 'offline' != 'complete') -> processVideoWithAI
 ok('B: guard (1293) does NOT fire -> processVideoWithAI skipped', guardFires(B) === false);
 
 // Confirm processVideoWithAI no longer builds a title-only prompt (P3) — read real source
-const bg = readFileSync('./background.js', 'utf8');
+const bg = readFileSync(join(repoRoot, 'background.js'), 'utf8');
 ok('processVideoWithAI: title-only prompt removed', !bg.includes('Analyze this YouTube video'));
 ok('processVideoWithAI: routes through Summarizer.generateSummary', bg.includes('this.summarizer.generateSummary'));
 ok('processVideoWithAI: surfaces failure via aiStatusManager error status', bg.includes("status: 'error'") && bg.includes('Summarization failed'));

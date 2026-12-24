@@ -1,6 +1,7 @@
 // Standalone P1 verification — mirrors the REAL SaveTab save logic (handlePreviewSave),
 // not the preview-modal input object. Confirms the plumbing fix carries transcript + completed
 // insights into the save payload so the post-save auto-call guard does NOT fire.
+// Run: node research/verifications/013-spec-root-cause/verify-013-p1.mjs
 // NOT part of the test suite.
 
 // Reproduce the edited handlePreviewSave aiInsights construction (SaveTab.js ~345)

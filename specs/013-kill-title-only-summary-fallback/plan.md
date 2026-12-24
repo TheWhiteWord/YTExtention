@@ -19,7 +19,7 @@ Two linked defects, both confirmed in code:
 - At save (`background.js:saveVideo`): `1210 if (transformed.transcript)` false → no chunks; and
   `transformed.aiInsights.processingStatus` — SaveTab hardcodes `'pending'` but
   `_transformAIInsights` Case 2 forces it to `'offline'` when `summary` is falsy (verified by
-  verify-013-analysis.mjs). Either way `!== 'complete'`.
+  research/verifications/013-spec-root-cause/verify-013-analysis.mjs). Either way `!== 'complete'`.
 
 **Defect 2 — silent post-save auto-run of the legacy title-only path, which clobbers.**
 - `background.js:1293`: `if (transformed.aiInsights?.processingStatus !== 'complete')` → true →

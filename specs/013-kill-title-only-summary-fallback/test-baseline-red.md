@@ -61,9 +61,9 @@ Re-running the suite reproduces the same set; do not re-triage unless a NEW fail
 
 ## Green checks that ARE meaningful for 013 (bounded — run these, NOT the full suite)
 - `node --check background.js && node --check tests/run-all.js && node --check tests/unit/background/regenerate-ai-field.test.js && node --check tests/unit/models/data-models.test.js`
-- `verify-013-analysis.mjs` (13/13): transformer plumbing + title-only prompt removed + routes
+- `research/verifications/013-spec-root-cause/verify-013-analysis.mjs` (13/13): transformer plumbing + title-only prompt removed + routes
   through Summarizer + surfaces failure.
-- `verify-013-p1.mjs` (9/9): save payload carries transcript + completed insights; guard will not fire.
+- `research/verifications/013-spec-root-cause/verify-013-p1.mjs` (9/9): save payload carries transcript + completed insights; guard will not fire.
 - `tests/unit/background/regenerate-ai-field.test.js` (8/8): real handler — summary/category/tags
   regen, no-model friendly failure, missing-entry + invalid-field throws, transcript (not
   description) reaches Summarizer, model resolved from `resolveModel()`.
