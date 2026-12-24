@@ -59,3 +59,11 @@ specs/014-summary-pipeline-assemble/experiment/results/
 # Research harness outputs
 research/**/results/
 research/evals/015-transcript-index/evaluation-report.txt
+
+# Local-only working folders (not shared)
+.archive/
+.github/
+.hermes/
+.specify/
+docs/
+specs/
