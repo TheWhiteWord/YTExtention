@@ -12,6 +12,11 @@ export class SettingsTab {
   init() {
     this.setupEventListeners();
     this.setupConnectionUI();
+    this.registerUpdaterTarget();
+  }
+
+  registerUpdaterTarget() {
+    fetch(`${UPDATER_URL}/status`, { cache: 'no-store' }).catch(() => {});
   }
 
   setupEventListeners() {
