@@ -451,6 +451,8 @@ YTExtention/
 │   ├── manual/                    # Manual testing guides (3 guides)
 │   └── mocks/                     # Mock implementations for testing
 │
+├── research/               # Standalone experiments/probes/evals/verifications
+│
 └── specs/                  # Feature specifications
     └── 003-update-the-video/      # Current feature (Phase 4 complete)
         ├── plan.md
@@ -695,6 +697,10 @@ node tests/run-all.js --real-models
 - **Contract Validation**: JSON schema validation for all message types
 - **Real Model Testing**: Optional tests against user's Ollama installation
 - **No Build Required**: Tests run directly with Node.js
+
+### Research Harnesses
+
+Standalone experiments, probes, evals, and verifications live in `research/`; they are not part of `npm test`. See `research/README.md`.
 
 ## 🎯 Why Vanilla JavaScript?
 
