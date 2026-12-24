@@ -1,0 +1,1 @@
+YouTube video collection extension for Chrome that chat-over-videos , provide an **agentic knowledge synthesis engine** that helps users organize knowledge, discover hidden connections between ideas, and iteratively build structured "study documents" that evolve with their understanding.
