@@ -1,6 +1,0 @@
-- OpenAI paused frontier AI training to prioritize alignment and safety investments as model capabilities increase.
-- The pause allows research teams to harden all system components before restarting with full command.
-- This decision reflects OpenAI's commitment to directing resources where they matter most during recursive self-improvement.
-- The process involves a discovery-driven debate within the safety team rather than a pre-set numerical goal.
-- Clear principles were established by the safety team to determine when it is safe to resume training.
-- Sam Altman acknowledged that OpenAI has not historically made such critical decisions as efficiently as they are now.

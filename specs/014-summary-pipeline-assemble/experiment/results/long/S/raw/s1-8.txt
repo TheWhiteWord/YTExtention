@@ -1,3 +1,0 @@
-- The speaker congratulates Codeex on reaching 20 million users, attributing the rapid growth to a mission of building highly efficient models accessible to everyone from product managers to sales teams.
-- Unlike competitors such as Anthropic, OpenAI focuses on community-driven transparency and distributing technology broadly rather than treating it solely as an internal accelerator.
-- The speaker emphasizes that OpenAI's approach is grounded in caring about the world and ensuring powerful AI tools are safe and easy for diverse audiences to use immediately.

@@ -1,8 +1,0 @@
-- **TOPIC:** Anthropic's strategy for balancing compute capacity planning, algorithmic self-improvement, and efficiency gains across their AI infrastructure.
-- **KEY POINTS:**
-  - Soul announced an 80% price drop for Luna alongside a reduction in Terra pricing following significant compute capacity planning.
-  - OpenAI previously faced scrutiny regarding its heavy investment in compute, which Anthropic views as a strategic bet on future research and model capabilities.
-  - The company is leveraging advanced frontier models to rapidly re-engineer their stack, achieving roughly 60% faster speeds compared to three months ago.
-  - Efficiency improvements are driven by both algorithmic gains and strategic planning rather than just margin optimization or reduced compute usage.
-  - Internal resource allocation separates funding for research versus product, but recent efficiency gains allowed Anthropic to increase throughput without expanding their compute envelope.
-  - The organization commits to sharing all cost and speed efficiencies with customers rather than retaining them as internal profit.

@@ -1,8 +1,0 @@
-- **Topic:** Building OpenAI's culture of rapid iteration, self-disruption, and user-centric innovation.
-- **Key Points:**
-    - Conviction to iterate quickly from user feedback and willingness to disrupt established products are critical practices for maintaining an innovative culture.
-    - The company prioritizes investing in new research ideas over reallocating resources from main revenue streams, even when it requires shifting focus away from the current "main gig."
-    - Unlike Google's planned approach, OpenAI relies on forward-looking experimentation rather than waiting for established plans to mature or for benchmarks to reveal capabilities.
-    - The launch of advanced voice models has fundamentally changed product usage by enabling natural conversations and highly efficient dictation with tool access.
-    - Founders must remain open-eyed about future trends to position their companies correctly, as the trajectory of AI does not wait for established quarterly goals.
-    - Continuous discovery through hands-on model interaction often reveals new capabilities that shift how teams think about and build their products.

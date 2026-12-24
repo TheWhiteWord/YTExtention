@@ -1,8 +1,0 @@
-TOPIC: The strategic merger of ChatGPT and Codex into a unified, adaptive super agent.
-
-*   OpenAI is merging ChatGPT and Codex to create a single "personal super capable agent" that serves as the foundation for future models.
-*   This unified technology utilizes the same multimodal harness to handle diverse tasks ranging from coding to non-technical interactions with high efficiency.
-*   The system features an adaptive interface that tailors its presentation based on individual user needs rather than fixed categories like "coder" or "designer."
-*   Instead of a singular dropdown menu for product selection, the agent provides one consistent interface customized dynamically for every unique user.
-*   The ultimate goal is a personalized AGI where both technical experts and non-technical users, such as family members, utilize the same underlying tool with different configurations.
-*   Each individual will connect the agent to specific tools and ideas in their life, allowing it to continuously evolve to maximize personal benefit.

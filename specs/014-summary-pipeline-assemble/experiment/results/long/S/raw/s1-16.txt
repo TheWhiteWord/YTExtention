@@ -1,6 +1,0 @@
-- TOPIC: Reassuring the broader audience about AI's future efficiency and accessibility.
-- KEY POINTS:
-  - The speaker emphasizes building with Chhatri to prioritize broad access, utility, and cost-efficiency for daily life.
-  - Luna is highlighted as a smaller, incredibly efficient model that was once at the frontier but is now significantly cheaper to run.
-  - Similar to Reply's free mode, Luna operates in a free tier to demonstrate how ubiquitous access to incredible intelligence becomes possible through continuous optimization.
-  - The speaker asserts that current frontier technology will become much cheaper and more efficient within six months as efficiency improves over time.

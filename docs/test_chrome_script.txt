@@ -1,3 +1,0 @@
-google-chrome-stable --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
-  --user-data-dir=$HOME/.hermes/chrome-debug \
-  --load-extension=/path/to/extension --no-first-run --no-default-browser-check
