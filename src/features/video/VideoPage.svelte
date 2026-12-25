@@ -1,5 +1,6 @@
 <script lang="ts">
   import StatePanel from '../../shared/ui/StatePanel.svelte';
+  import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import VideoDetailView from './VideoDetailView.svelte';
   import VideoEditDialog from './VideoEditDialog.svelte';
   import DeleteVideoDialog from './DeleteVideoDialog.svelte';
@@ -104,12 +105,7 @@
 </script>
 
 <div class="video-page">
-  {#if sampleMode}
-    <p class="sample-banner" role="status">
-      Design sample — not real data. This mode is for layout review only. Deleting removes the video
-      from this sample preview only.
-    </p>
-  {/if}
+  <NoticeSlot text={notice ?? ''} duration={2000} />
 
   {#if detail.status === 'idle' || detail.status === 'loading'}
     <StatePanel state="loading" title="Loading video" description="Preparing the video." />
@@ -185,7 +181,6 @@
   }
 
   .video-page-header,
-  .sample-banner,
   .empty-state {
     width: min(1200px, 100%);
     margin: 0 auto;
@@ -263,28 +258,6 @@
     color: #566666;
     cursor: not-allowed;
     background: #e6e0d3;
-  }
-
-  .notice {
-    margin: 0 0 var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    color: #1d2f30;
-    font-size: var(--font-size-sm);
-    background: #f3efe2;
-    border: 2px solid #1d2f30;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
-  }
-
-  .sample-banner {
-    margin-bottom: 16px;
-    padding: 12px 16px;
-    color: #1d2f30;
-    font-size: 13px;
-    background: #f3efe2;
-    border: 2px solid #1d2f30;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
   }
 
   .empty-state {

@@ -4,7 +4,7 @@
     backgroundColor = '#f3efe2',
     borderColor = '#1d2f30',
     textColor = '#1d2f30',
-    duration = 4000,
+    duration = 2000,
     role = 'status',
   }: {
     text: string;

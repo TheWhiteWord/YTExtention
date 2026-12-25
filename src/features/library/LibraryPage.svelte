@@ -1,6 +1,6 @@
 <script lang="ts">
   import StatePanel from '../../shared/ui/StatePanel.svelte';
-  import AutoDismissNotice from '../../shared/ui/AutoDismissNotice.svelte';
+  import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import type { LibraryVideo } from './model';
   import LibraryResults from './LibraryResults.svelte';
   import type { LibraryState } from './state/library';
@@ -43,15 +43,9 @@
   </header>
 
   <main class="library-main" id="library-main">
-    {#if deletedId}
-      <AutoDismissNotice text="Video deleted." backgroundColor="#dda596" duration={4000} />
-    {/if}
+    <NoticeSlot text={deletedId ? 'Video deleted.' : ''} duration={2000} />
 
     {#if sampleMode}
-      <p class="sample-banner" role="status">
-        Design sample — not real data. This mode is for layout review only. Deleting a sample video
-        removes it from this preview only.
-      </p>
       {#if visibleSampleVideos.length > 0}
         <LibraryResults videos={visibleSampleVideos} {sampleMode} />
       {:else}
@@ -168,17 +162,6 @@
     width: min(1200px, 100%);
     margin: 0 auto;
     padding: 0 var(--space-5) var(--space-8);
-  }
-
-  .sample-banner {
-    margin: 0 0 var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    color: #1d2f30;
-    background: #f3efe2;
-    border: 2px solid #1d2f30;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
-    font-size: var(--font-size-sm);
   }
 
   .partial-note {

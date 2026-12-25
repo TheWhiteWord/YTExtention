@@ -33,12 +33,12 @@ describe('StudyPageEntry', () => {
     expect(loadMock).toHaveBeenCalledWith('study-1');
   });
 
-  it('renders the labeled design sample in dev', async () => {
+  it('renders the design sample without a sample banner', async () => {
     window.history.replaceState({}, '', '/study.html?study=study-1&sample=library');
 
     render(StudyPageEntry);
 
-    expect(await screen.findByText(/Design sample — not real data/)).toBeTruthy();
+    expect(screen.queryByText(/Design sample — not real data/)).toBeNull();
     expect(await screen.findByText('Attention, compared')).toBeTruthy();
     expect(loadMock).not.toHaveBeenCalled();
   });

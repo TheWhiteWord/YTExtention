@@ -33,12 +33,12 @@ describe('LibraryPageEntry', () => {
     expect(loadMock).toHaveBeenCalledOnce();
   });
 
-  it('renders the labeled design sample in dev', async () => {
+  it('renders the design sample in dev without a sample banner', async () => {
     window.history.replaceState({}, '', '/library.html?sample=library');
 
     render(LibraryPageEntry);
 
-    expect(await screen.findByText(/Design sample — not real data/)).toBeTruthy();
+    expect(screen.queryByText(/Design sample — not real data/)).toBeNull();
     expect(await screen.findByText('Notes on context windows')).toBeTruthy();
     expect(loadMock).not.toHaveBeenCalled();
   });

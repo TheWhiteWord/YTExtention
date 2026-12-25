@@ -8,12 +8,12 @@ afterEach(() => {
 });
 
 describe('SettingsPageEntry', () => {
-  it('renders the labeled design sample', async () => {
+  it('renders the design sample without a sample banner', async () => {
     window.history.pushState({}, '', '/settings.html?sample=library');
     render(SettingsPageEntry);
 
     await waitFor(() => expect(screen.getByText('Home server')).toBeTruthy());
-    expect(screen.getByText(/Design sample — not real data/)).toBeTruthy();
+    expect(screen.queryByText(/Design sample — not real data/)).toBeNull();
     expect(screen.getByText('Cloud endpoint')).toBeTruthy();
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
   });

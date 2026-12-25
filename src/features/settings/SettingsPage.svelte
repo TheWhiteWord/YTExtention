@@ -1,5 +1,6 @@
 <script lang="ts">
   import StatePanel from '../../shared/ui/StatePanel.svelte';
+  import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import ProviderDialog from './ProviderDialog.svelte';
   import ProviderCard from './ProviderCard.svelte';
   import DeleteProviderDialog from './DeleteProviderDialog.svelte';
@@ -256,11 +257,11 @@
   </header>
 
   <main class="settings-main">
-    {#if sampleMode}
-      <p class="sample-banner" role="status">
-        Design sample — not real data. This mode is for layout review only. Changes do not persist.
-      </p>
-    {/if}
+    <NoticeSlot
+      text={feedback?.message ?? ''}
+      tone={feedback?.tone === 'error' ? 'error' : 'success'}
+      duration={2000}
+    />
 
     {#if settingsState.status === 'loading'}
       <StatePanel
@@ -346,15 +347,6 @@
           </div>
         {/if}
       </section>
-
-      {#if feedback}
-        <p
-          class="feedback {feedback.tone === 'error' ? 'error' : ''}"
-          role={feedback.tone === 'error' ? 'alert' : 'status'}
-        >
-          {feedback.message}
-        </p>
-      {/if}
     {/if}
   </main>
 
@@ -456,17 +448,6 @@
     gap: var(--space-4);
   }
 
-  .sample-banner {
-    margin: 0;
-    padding: var(--space-3) var(--space-4);
-    color: #1d2f30;
-    background: #f3efe2;
-    border: 2px solid #1d2f30;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
-    font-size: var(--font-size-sm);
-  }
-
   .provider-panel {
     display: flex;
     flex-direction: column;
@@ -547,22 +528,6 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 360px));
     gap: var(--space-3);
     justify-content: start;
-  }
-
-  .feedback {
-    margin: 0;
-    padding: var(--space-3) var(--space-4);
-    color: #1d2f30;
-    background: #f3efe2;
-    border: 2px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-  }
-
-  .feedback.error {
-    color: #7d2b24;
-    background: #f0d9d4;
   }
 
   @media (max-width: 620px) {

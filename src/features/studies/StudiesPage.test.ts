@@ -112,10 +112,10 @@ describe('StudiesPage', () => {
     expect(screen.getByText('Some content is available, but it may be incomplete.')).toBeTruthy();
   });
 
-  it('renders the labeled design sample in sample mode', () => {
+  it('renders the design sample in sample mode without a sample banner', () => {
     renderPage({ status: 'loading' }, true);
 
-    expect(screen.getByText(/Design sample — not real data/)).toBeTruthy();
+    expect(screen.queryByText(/Design sample — not real data/)).toBeNull();
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(screen.getByText('Design review synthesis')).toBeTruthy();
     expect(

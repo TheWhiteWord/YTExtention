@@ -1,5 +1,6 @@
 <script lang="ts">
   import StatePanel from '../../shared/ui/StatePanel.svelte';
+  import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import StudiesResults from './StudiesResults.svelte';
   import type { StudySummary } from './model';
   import type { StudiesState } from './state/studies';
@@ -36,11 +37,9 @@
   </header>
 
   <main class="studies-main" id="studies-main">
-    {#if sampleMode}
-      <p class="sample-banner" role="status">
-        Design sample — not real data. This mode is for layout review only.
-      </p>
+    <NoticeSlot text="" duration={2000} />
 
+    {#if sampleMode}
       {#if sampleStudies.length > 0}
         <StudiesResults studies={sampleStudies} {sampleMode} />
       {:else}
@@ -174,17 +173,6 @@
     width: min(1200px, 100%);
     margin: 0 auto;
     padding: 0 var(--space-5) var(--space-8);
-  }
-
-  .sample-banner {
-    margin: 0 0 var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    color: #1d2f30;
-    background: #f3efe2;
-    border: 2px solid #1d2f30;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
-    font-size: var(--font-size-sm);
   }
 
   .partial-note {

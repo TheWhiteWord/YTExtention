@@ -32,6 +32,24 @@ describe('AutoDismissNotice', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('defaults to a two-second auto-dismiss', async () => {
+    vi.useFakeTimers();
+
+    render(AutoDismissNotice, { props: { text: 'Saved.' } });
+
+    expect(screen.getByRole('status')).toBeTruthy();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1999);
+    });
+    expect(screen.getByRole('status')).toBeTruthy();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('renders nothing for empty text', () => {
     render(AutoDismissNotice, { props: { text: '' } });
 

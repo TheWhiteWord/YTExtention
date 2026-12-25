@@ -114,7 +114,7 @@ describe('LibraryPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
-  it('removes a deleted sample card and hides the notice after four seconds', async () => {
+  it('removes a deleted sample card and hides the notice after two seconds', async () => {
     vi.useFakeTimers();
 
     renderPage({ status: 'idle' }, true, 'sample-1');
@@ -124,7 +124,7 @@ describe('LibraryPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(5);
 
     await act(async () => {
-      vi.advanceTimersByTime(4000);
+      vi.advanceTimersByTime(2000);
     });
 
     expect(screen.queryByText('Video deleted.')).toBeNull();
@@ -134,7 +134,7 @@ describe('LibraryPage', () => {
   it('renders the design sample only in sample mode', () => {
     renderPage({ status: 'idle' }, true);
 
-    expect(screen.getByText(/Design sample — not real data/)).toBeTruthy();
+    expect(screen.queryByText(/Design sample — not real data/)).toBeNull();
     expect(screen.getAllByRole('article')).toHaveLength(6);
     const videoLink = screen
       .getAllByRole('link')

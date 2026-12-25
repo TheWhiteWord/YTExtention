@@ -152,7 +152,9 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use Cloud endpoint' }));
 
     await waitFor(() => expect(useProviderMock).toHaveBeenCalledWith('cloud-endpoint'));
-    expect(await screen.findByText('Now using Cloud endpoint.')).toBeTruthy();
+    const notice = await screen.findByText('Now using Cloud endpoint.');
+    expect(notice.style.backgroundColor).toBe('rgb(228, 239, 223)');
+    expect(notice.style.borderColor).toBe('rgb(93, 122, 93)');
   });
 
   it('runs a connection test and reports the result', async () => {
