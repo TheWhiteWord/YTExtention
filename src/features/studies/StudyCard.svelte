@@ -56,11 +56,8 @@
     <p class="summary">
       Study from {study.sourceCount}
       {study.sourceCount === 1 ? 'video' : 'videos'}
+      {#if hasMissingSource}<span class="warning">· One source is unavailable.</span>{/if}
     </p>
-
-    {#if hasMissingSource}
-      <p class="warning">One source is unavailable.</p>
-    {/if}
 
     <div class="meta">
       <span>v{study.version}</span>
@@ -153,6 +150,10 @@
 
   .channels,
   .summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: baseline;
     margin: 0;
     color: var(--color-muted);
     font-size: 12px;
@@ -161,9 +162,7 @@
   }
 
   .warning {
-    margin: 0;
     color: #7d2b24;
-    font-size: 12px;
     font-weight: 700;
   }
 

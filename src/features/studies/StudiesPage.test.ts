@@ -53,7 +53,10 @@ describe('StudiesPage', () => {
     expect(screen.getByText('attention')).toBeTruthy();
     expect(screen.getAllByText('retrieval').length).toBeGreaterThan(0);
     expect(screen.getByText('v3')).toBeTruthy();
-    expect(screen.getByText('One source is unavailable.')).toBeTruthy();
+    const retrievalSummary = screen
+      .getAllByText(/Study from 2 videos/)
+      .find((node) => node.textContent?.includes('One source is unavailable.'));
+    expect(retrievalSummary).toBeTruthy();
     expect(screen.queryByText('Design sample')).toBeNull();
   });
 
