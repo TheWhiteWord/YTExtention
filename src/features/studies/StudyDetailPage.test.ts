@@ -20,18 +20,26 @@ describe('StudyDetailPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Attention, compared' })).toBeTruthy();
     expect(screen.getByText('machine learning')).toBeTruthy();
+    expect(screen.queryByText('Category')).toBeNull();
     expect(screen.getByText('v3')).toBeTruthy();
     expect(screen.getByText('Content')).toBeTruthy();
     expect(screen.getByText('Key themes')).toBeTruthy();
     expect(screen.getByText('Attention as a routing problem')).toBeTruthy();
     expect(screen.getByText('Source videos')).toBeTruthy();
+    expect(screen.getAllByRole('article')).toHaveLength(5);
     expect(screen.getByRole('link', { name: 'Attention fundamentals' })?.getAttribute('href')).toBe(
       'https://www.youtube.com/watch?v=sample-1',
     );
-    expect(screen.getAllByText('Sample Channel').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ml').length).toBeGreaterThan(0);
+    expect(screen.getByText('10 min')).toBeTruthy();
+    expect(screen.getByText('8 min')).toBeTruthy();
+    expect(screen.getByText('15 min')).toBeTruthy();
+    expect(screen.getByText('12 min')).toBeTruthy();
     expect(screen.getByText('Tags')).toBeTruthy();
     expect(screen.getByText('attention')).toBeTruthy();
-    expect(screen.getByText('Read-only view')).toBeTruthy();
+    expect(screen.getByText('Version')).toBeTruthy();
+    expect(screen.getByText('Created')).toBeTruthy();
+    expect(screen.getByText('Updated')).toBeTruthy();
     expect(screen.queryByText(/Primary source:/)).toBeNull();
   });
 
@@ -39,7 +47,7 @@ describe('StudyDetailPage', () => {
     renderPage({ status: 'success', study: sampleStudyDetails['study-2']! }, false);
 
     expect(screen.getByText('Source unavailable')).toBeTruthy();
-    expect(screen.getByText('missing-source')).toBeTruthy();
+    expect(screen.getByText('Unknown duration')).toBeTruthy();
     expect(screen.getByText('v1')).toBeTruthy();
   });
 

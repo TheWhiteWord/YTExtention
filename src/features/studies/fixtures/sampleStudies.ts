@@ -18,6 +18,7 @@ export const sampleStudies: readonly StudySummary[] = [
         channelName: 'Sample Channel',
         durationSeconds: 612,
         watchStatus: 'watched',
+        collectionIds: ['ml'],
       },
       {
         youtubeId: 'sample-2',
@@ -26,6 +27,7 @@ export const sampleStudies: readonly StudySummary[] = [
         channelName: 'Sample Channel',
         durationSeconds: 486,
         watchStatus: 'watching',
+        collectionIds: ['ml'],
       },
       {
         youtubeId: 'sample-3',
@@ -34,6 +36,7 @@ export const sampleStudies: readonly StudySummary[] = [
         channelName: 'Sample Channel',
         durationSeconds: 900,
         watchStatus: 'unwatched',
+        collectionIds: ['design'],
       },
       {
         youtubeId: 'sample-4',
@@ -42,6 +45,7 @@ export const sampleStudies: readonly StudySummary[] = [
         channelName: 'Sample Research',
         durationSeconds: 720,
         watchStatus: 'unwatched',
+        collectionIds: ['research'],
       },
     ],
     sourceCount: 4,
@@ -62,6 +66,7 @@ export const sampleStudies: readonly StudySummary[] = [
         channelName: 'Sample Channel',
         durationSeconds: 486,
         watchStatus: 'watching',
+        collectionIds: ['ml'],
       },
       {
         youtubeId: 'missing-source',
@@ -70,6 +75,7 @@ export const sampleStudies: readonly StudySummary[] = [
         channelName: null,
         durationSeconds: null,
         watchStatus: 'unknown',
+        collectionIds: [],
       },
     ],
     sourceCount: 2,
@@ -90,6 +96,7 @@ export const sampleStudies: readonly StudySummary[] = [
         channelName: 'Sample Design',
         durationSeconds: 540,
         watchStatus: 'watched',
+        collectionIds: ['design'],
       },
       {
         youtubeId: 'sample-6',
@@ -98,6 +105,7 @@ export const sampleStudies: readonly StudySummary[] = [
         channelName: 'Sample Research',
         durationSeconds: 1200,
         watchStatus: 'watching',
+        collectionIds: ['research'],
       },
     ],
     sourceCount: 2,

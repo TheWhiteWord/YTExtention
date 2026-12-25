@@ -24,8 +24,10 @@ In scope for the first slice:
   names, version/update, and a clear empty/long/missing-source state.
 - A study search bar filtering by title, tags, source titles, and channel names,
   with no-results/clear-search.
-- Full-page individual study reader: metadata, source videos, content, version
+- Full-page study reader: metadata, source videos, content, version
   display, back to the Studies list, and loading/error/empty states.
+- Source videos render as compact cards with thumbnail, title, collection tag, and
+  duration, wrapping to a new row when they do not fit.
 - Study cards link to the individual route (sample query in dev).
 - Safe Markdown rendering with `marked` + DOMPurify; export/version history remain
   deferred until the backend contract supports them.
@@ -93,6 +95,7 @@ type StudySource = {
   channelName?: string | null;
   durationSeconds?: number | null;
   watchStatus?: 'unwatched' | 'watching' | 'watched' | 'unknown';
+  collectionIds?: readonly string[];
 };
 
 type StudySummary = {
@@ -154,8 +157,8 @@ source IDs must not be rewritten by the UI.
 - Sample: 3+ studies with multiple sources, one missing source, one empty-content
   or short-content case; cards show count/version; links use the sample query.
 - Individual: `/study.html` loading/not-connected/error/empty/success; back to
-  list; metadata, source links, missing-source labels, tags, safe Markdown
-  rendering (script removed, links get `target`/`rel`), and sample entry/routing.
+  list; metadata, source cards with collection/duration, missing-source labels,
+  tags, safe Markdown rendering, and sample entry/routing.
 - Markdown: headings/lists render, raw HTML is stripped, and external links open
   safely.
 - Video detail: study pills are links in sample mode and production links use the

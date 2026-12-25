@@ -7,6 +7,7 @@ export interface StudySource {
   channelName: string | null;
   durationSeconds: number | null;
   watchStatus: StudyWatchStatus;
+  collectionIds: readonly string[];
 }
 
 export interface StudySummary {
@@ -79,6 +80,7 @@ function normalizeSource(value: unknown): StudySource | null {
     channelName: optionalString(value.channelName ?? value.channelTitle),
     durationSeconds: optionalNumber(value.durationSeconds ?? value.duration),
     watchStatus: normalizeWatchStatus(value.watchStatus),
+    collectionIds: stringArray(value.collectionIds ?? value.collections),
   };
 }
 
