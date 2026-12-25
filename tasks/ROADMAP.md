@@ -1,0 +1,77 @@
+# UI Roadmap — 018 redesign
+
+Source: `specs/018-ui redesign/implementation-spec.md`, section 5.
+Rule: one page at a time. A page is done when its real data path, required states,
+keyboard/screen-reader behavior, and cleanup are verified.
+
+## Target order
+
+| Order | Work | Status |
+|---|---|---|
+| 1 | Environment/skeleton | done |
+| 2 | Minimal functional shell | current shell exists; only Library/Video Detail are built |
+| 3 | Library list (read-only) | done |
+| 4 | Library detail (read-only) | done |
+| 5 | Library interactions/editing | **next** |
+| 6 | Save flow | not started |
+| 7 | Studies and Settings | not started |
+| 8 | Unified Chat/Agent | last |
+| 9 | Cutover/cleanup | later |
+
+The implementation spec puts **Studies/Settings at Phase 7** and **unified Chat/Agent at
+Phase 8 (last)**. The older `HANDOFF.md` suggested a different order; treat the
+implementation spec as authoritative unless the user reorders it.
+
+## Phase 5 — Library interactions/editing (next)
+
+- Wire the disabled Edit/Delete controls on `/video.html`; define contracts first.
+- Edit core entry data, delete with confirmation/feedback, and handle unsaved changes.
+- Preserve list/filter/selection behavior where applicable.
+- This is the first real data-changing slice; do not start with Studies/Settings.
+
+## Phase 6 — Save flow
+
+- Rebuild the Save flow with the current steps/outcomes and states.
+- Cover generation/progress/cancel, validation, duplicates, no-transcript, failure/partial,
+  and close-during-generation.
+- Remove old preview/save behavior only after the new path passes its matrix.
+
+## Phase 7 — Studies and Settings
+
+### Studies list
+
+- Full-page Studies view/tab, distinct from Videos.
+- Study cards with source thumbnails/count/version; empty/long/missing-source states.
+- Links from video-detail study pills to the individual study route.
+
+### Individual study
+
+- Full-page study reader: metadata, sources/videos, content, export/version behavior.
+- Back restores the Studies list; loading/error/empty states.
+- Creation/actions from Chat/Agent can stay later until the reader and bridge exist.
+
+### Settings
+
+Settings are broad; split them instead of doing one giant pass:
+
+1. Connection/provider/endpoint status and basic preferences.
+2. Data import/export and stats.
+3. Updates, troubleshooting, and advanced/settings controls.
+4. Destructive actions with confirmations; clear AI-offline/invalid-endpoint states.
+
+The legacy `SettingsTab`/background actions are reference material; the new UI still
+needs bridge commands and a parity decision for every setting.
+
+## Dependencies/notes
+
+- Studies need a `studies.list`/`studies.get` bridge contract, a study DTO, and a full-page
+  route; the current study chip is a non-link.
+- Settings need settings/provider/connection/import-export/stats commands and real
+  backend parity; the current bridge is a not-connected stub.
+- Production data is not connected; dev samples are layout-only. Real Chrome unpacked
+  load remains unverified.
+
+## Current caveat
+
+The new UI has a full-page Library and Video Detail, but the side panel is still the
+chat-only placeholder. Studies and Settings are not built in the new UI yet.

@@ -1,6 +1,8 @@
-# Phase 4 — Chat/Agent and panel-to-Library navigation (proposed)
+# Phase 8 — Unified Chat/Agent (deferred)
 
-Status: not started. This is the next proposed slice; adjust scope before implementation.
+Status: deferred. Per the 018 implementation spec, this is Phase 8 (last), after
+Studies/Settings (Phase 7). It is not the next slice. The older `tasks/phase_4` label
+is a working draft; use `tasks/ROADMAP.md` for the current order.
 
 ## Why
 

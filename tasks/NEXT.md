@@ -6,10 +6,10 @@ Latest feature commit: `7c23f8f` — fix: right-align study chip and remove Vide
 
 ## Where things stand
 
-- **Phase 1 — toolchain/shell:** complete. Build, check, lint, format, tests, manifest wiring.
+- **Phase 1 — toolchain/shell:** complete.
 - **Phase 2 — general Library:** complete. Full-page Library, search, states, dev-only sample, production not-connected.
 - **Phase 3 — read-only video detail:** complete. `/video.html`, detail DTO/bridge, dev-only sample, library drill-down, action row, stacked summary/notes, right-aligned study chip.
-- **Phase 4 — Chat/Agent:** not started. The side panel is still the chat-only placeholder.
+- **Phase 4 — Chat/Agent:** deferred. Per the 018 spec it is Phase 8 (last), after Studies/Settings. The side panel is still the chat-only placeholder.
 
 Current verification:
 
@@ -21,31 +21,31 @@ Current verification:
 
 - Production data is **not connected**. The built Library and Video pages show honest `not-connected` states; the dev samples are layout-only and absent from the production bundles.
 - Edit/Delete on the detail page are disabled placeholders until their contracts are wired.
-- Study navigation is not wired yet.
+- Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).
 - The side panel has no real chat/Agent implementation yet; it says “Chat is not built yet.”
 
-## Next task
+## Roadmap / next work
 
-**Phase 4 — Chat/Agent for the side panel**, then the panel’s Open Library button.
+Read `tasks/ROADMAP.md`. The implementation spec order is:
 
-The side panel is the remaining placeholder. The recommended order is Chat first, because the panel-to-Library button is a small addition once Chat has a stable shell.
+1. **Library interactions/editing** — next. Wire Edit/Delete, persistence, confirmation, unsaved changes.
+2. **Save flow** — after Library editing.
+3. **Studies and Settings** — after Save. Studies list + individual study viewer, then Settings slices.
+4. **Unified Chat/Agent** — last (spec Phase 8), after an IA decision.
+5. Cutover/cleanup.
 
-Start with a narrow slice:
-
-1. Define the chat contract/state and the first conversation UI: message list, input, and honest loading/not-connected/error states.
-2. Use the existing typed bridge; do not invent fake replies or fake transcripts.
-3. Add component/model tests and verify at 360/1440.
-4. After Chat is stable, add the panel button that opens the full-page Library.
-
-Do not start by wiring Edit/Delete, real backend endpoints, or study navigation; those are separate slices.
+The earlier note that Chat/Agent should be next was based on the Phase 2 “later” note and
+is superseded by the 018 implementation spec, which puts Studies/Settings at Phase 7 and
+Chat/Agent at Phase 8.
 
 ## Start tomorrow
 
-1. Read `tasks/phase_4/plan.md` and this handoff.
-2. Inspect `src/features/chat/SidePanel.svelte` and `src/shared/bridge/protocol.ts`.
-3. Create/choose the first Chat slice before writing UI; decide whether the first step is contract/state or a minimal message shell.
-4. Run `npm run verify:ui` after each slice; use `http://127.0.0.1:5173/sidepanel.html` for dev and `http://127.0.0.1:4173/sidepanel.html` for the built preview.
+1. Read `tasks/ROADMAP.md` and this handoff.
+2. Start with **Library editing**: inspect the detail action row, decide Edit/Delete contracts,
+   and implement a narrow first slice (probably Edit first, then Delete with confirmation).
+3. Add tests and verify at 1440/360 with `npm run verify:ui`.
+4. Do not start Studies/Settings or Chat/Agent yet; they are later in the spec.
 
 Useful commands:
 
