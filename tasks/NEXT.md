@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-25
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `2f3d7db` — feat: provider settings with editable cards and popups
+Latest feature commit: `6ece93d` — feat: add reserved auto-dismiss notice slots
 
 ## Where things stand
 
@@ -15,8 +15,10 @@ Latest feature commit: `2f3d7db` — feat: provider settings with editable cards
   read-only dev samples / production not-connected slices. The first Settings slice
   is built: a Provider panel with an add button, capped provider cards, active-card
   styling, edit/delete popups, and Use for non-active providers. Ollama was removed
-  as a preset/default; users create a provider first. Data, stats, updates, and
-  destructive data actions remain later slices.
+  as a preset/default; users create a provider first. Transient feedback uses a shared
+  notice slot at the top of every page: it reserves 44px with no visible box, auto-dismisses
+  after two seconds, and does not move content. Sample banners were removed from all pages.
+  Data, stats, updates, and destructive data actions remain later slices.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
   user-reordered working order; it is a prerequisite for Save. The side panel is
   still the chat-only placeholder.
@@ -24,8 +26,8 @@ Latest feature commit: `2f3d7db` — feat: provider settings with editable cards
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **121/121 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API
-  + 2 notice + 16 studies + 3 Markdown + 6 study reader + 3 study entry + 28 settings
+  **124/124 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API
+  + 5 notice/slot + 16 studies + 3 Markdown + 6 study reader + 3 study entry + 28 settings
   + 2 bridge/entry).
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
@@ -37,6 +39,11 @@ Current verification:
   without deleting; add opens a blank popup and saving a new provider in sample mode adds a
   third card and activates it. `/settings.html` without `?sample` shows the honest
   not-connected state. The production settings bundle contains no fixture provider text.
+  All pages now use a 44px transparent notice slot at the top; sample banners are gone.
+  The Settings switch notice appears in pale green at the top of the reserved slot, and the
+  provider panel top stayed at 170.375px before, during, and after the notice. Library’s
+  “Video deleted.” notice lives in its slot and the first list card stayed at 219.97px /
+  241.19px after auto-dismiss.
 
 ## Important caveats
 
@@ -59,11 +66,10 @@ Current verification:
   state, honest errors, and a return to the Library with a “Video deleted.” notice.
   Production surfaces the not-connected bridge error. The dev sample performs a
   local preview deletion, filters the card, and auto-dismisses the notice after
-  four seconds. Studies are not deleted or modified, collections lose only the
+  two seconds. Studies are not deleted or modified, collections lose only the
   video membership, and inline edits survive a canceled delete. The notice is the
-  shared fit-content `AutoDismissNotice`; delete uses the Watch on YouTube red
-  `#dda596`. The contract is recorded
-  in `tasks/phase_3/delete-contract.md`.
+  shared reserved `NoticeSlot`; success notices use pale green and errors pale red.
+  The contract is recorded in `tasks/phase_3/delete-contract.md`.
 - Study cards link to the individual reader; video-detail study pills are still
   not links. Export/version history are not wired; the reader is read-only and
   displays version plus a read-only footer.
