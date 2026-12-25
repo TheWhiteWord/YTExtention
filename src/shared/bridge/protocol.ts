@@ -1,0 +1,23 @@
+export type BridgeErrorCode =
+  'BRIDGE_NOT_CONNECTED' | 'INVALID_REQUEST' | 'REQUEST_FAILED' | 'CANCELLED';
+
+export type BridgeResult<T> =
+  { ok: true; data: T } | { ok: false; error: { code: BridgeErrorCode; message: string } };
+
+export type BridgeCommand = 'library.list' | 'video.get' | 'studies.list' | 'settings.get';
+
+export type BridgeStatus = 'stub' | 'connected' | 'error';
+
+export type AppEvent =
+  | { type: 'started'; id: string; label: string }
+  | { type: 'stage'; id: string; label: string; progress?: number }
+  | { type: 'partial'; id: string; payload: unknown }
+  | { type: 'completed'; id: string; payload: unknown }
+  | { type: 'failed'; id: string; message: string }
+  | { type: 'cancelled'; id: string };
+
+export interface Bridge {
+  readonly status: BridgeStatus;
+  request<T>(command: BridgeCommand, payload?: unknown): Promise<BridgeResult<T>>;
+  subscribeEvents(handler: (event: AppEvent) => void): () => void;
+}

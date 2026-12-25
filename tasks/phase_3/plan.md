@@ -1,0 +1,68 @@
+# Phase 3 — Video Detail (read-only drill-down)
+
+Status: implemented and verified. A real production endpoint is still needed; the
+production bridge intentionally reports not-connected instead of inventing data.
+
+## Scope
+
+A full-page read-only video detail view reached by a drill-down from the general Library.
+The page shows title/channel/duration/watch status, thumbnail, summary, notes, and study
+usage when the source supplies them. The mockup's right-hand chat panel stays out of
+scope: no `Summarize`, `Find related`, ask input, or chat panel on the Library/detail
+page. Editing/deletion and Save remain out of scope. Production data is not faked.
+
+## Architecture
+
+- `src/video.html` + `src/main-video.ts` mount `VideoPageEntry`.
+- `VideoPageEntry` reads the `video` id, chooses the dev-only dynamic sample when
+  `?sample=library` is present, and otherwise loads through the production bridge.
+- `VideoPage` owns the loading/not-connected/empty/error/success states and the back
+  link to the Library.
+- `VideoDetailView` is the read-only layout: dark teal canvas, white title, off-white
+  cards, thumbnail, watch link, study pills.
+- `video.get` is a typed bridge command. The production stub returns `not-connected`;
+  the dev sample is dynamically imported only under `import.meta.env.DEV`.
+- Library cards link to `/video.html?video=<id>`; sample Library links add
+  `&sample=library`.
+
+Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
+`src/shared/bridge/protocol.ts`, `src/features/library/LibraryVideoCard.svelte`,
+`src/features/library/LibraryPage.svelte`, `src/features/library/LibraryPage.test.ts`.
+
+## Task List
+
+### Task 1 — Detail page/contract
+
+- [x] Add `VideoDetail`, `normalizeVideoDetail`, `video.get`, and a detail page/entry.
+- [x] Add loading/not-connected/empty/error/success states; production stub returns
+      not-connected.
+- [x] Add the read-only layout, thumbnail, summary, notes, study usage, watch link, and
+      back link.
+
+### Task 2 — Library drill-down and tests
+
+- [x] Link cards to the detail page (with sample query in dev sample mode).
+- [x] Add model/component/entry tests; 9 new UI tests.
+
+### Task 3 — Docs and verification
+
+- [x] Update README/UI preview and the video design implementation record.
+- [x] Run full verification and production-leakage/browser checks.
+
+## Verification
+
+- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
+  42/42 UI tests pass (33 Library + 9 detail/model/entry).
+- `npm test`: legacy suite 417/417 passes.
+- Dev sample detail at 1440: title/channel/duration, thumbnail, summary/notes/study,
+  Watch on YouTube, All videos back link, no chat panel/actions; 360 single column,
+  no horizontal scroll.
+- Built `/video.html?video=sample-1` is not-connected; production video bundle contains
+  no sample detail text; built Library links carry no sample query.
+
+## Open Questions
+
+1. Real detail endpoint/summary/notes/study data ownership; map real records before
+   relying on the sample.
+2. Study link behavior and whether study navigation is part of the later phase.
+3. Real Chrome unpacked load and presentation remain manual/unverified.

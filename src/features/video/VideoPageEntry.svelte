@@ -1,0 +1,57 @@
+<script lang="ts">
+  import VideoPage from './VideoPage.svelte';
+  import {
+    initialVideoDetailState,
+    loadVideoDetailState,
+    type VideoDetailState,
+  } from './state/video';
+
+  const params = new URLSearchParams(window.location.search);
+  const videoId = params.get('video') ?? '';
+  const sampleMode = import.meta.env.DEV && params.has('sample');
+
+  let detail: VideoDetailState = $state(
+    sampleMode ? initialVideoDetailState : { status: 'loading' },
+  );
+  let retryToken = $state(0);
+
+  $effect(() => {
+    if (sampleMode) {
+      void import('./fixtures/sampleVideoDetails').then((module) => {
+        const found = module.findSampleVideoDetail(videoId);
+        detail = found ? { status: 'success', video: found } : { status: 'empty' };
+      });
+      return;
+    }
+
+    const token = retryToken;
+    let cancelled = false;
+
+    void loadVideoDetailState(videoId)
+      .then((next) => {
+        if (!cancelled && token === retryToken) {
+          detail = next;
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled && token === retryToken) {
+          detail = {
+            status: 'error',
+            message: error instanceof Error ? error.message : 'The video could not be loaded.',
+            retryable: true,
+          };
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  function retry() {
+    detail = { status: 'loading' };
+    retryToken += 1;
+  }
+</script>
+
+<VideoPage state={detail} {sampleMode} onRetry={retry} />

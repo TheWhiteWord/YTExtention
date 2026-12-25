@@ -219,6 +219,7 @@ body {
 }
 
 .video-card {
+  color: #1d2f30;
   background: var(--yt-shelf-surface-primary);
   border: 1px solid var(--yt-shelf-gray-100);
   border-radius: var(--yt-shelf-radius-md);

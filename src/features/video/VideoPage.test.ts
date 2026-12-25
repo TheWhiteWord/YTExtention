@@ -1,0 +1,101 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import VideoPage from './VideoPage.svelte';
+import { sampleVideoDetails } from './fixtures/sampleVideoDetails';
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('VideoPage', () => {
+  it('renders the selected video and its detail content', () => {
+    const onRetry = vi.fn();
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        state: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry,
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: 'Attention fundamentals' })).toBeTruthy();
+    expect(screen.getByText(/Design sample: an introduction to attention/)).toBeTruthy();
+    expect(
+      screen.getByText(/Design sample note: review the query\/key\/value example/),
+    ).toBeTruthy();
+    expect(screen.getByText('Used in 1 study')).toBeTruthy();
+    expect(screen.getByText('Attention, compared')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Watch on YouTube' }).getAttribute('href')).toBe(
+      'https://www.youtube.com/watch?v=sample-1',
+    );
+    expect(screen.getByRole('link', { name: /All videos/ }).getAttribute('href')).toBe(
+      './library.html',
+    );
+    expect(screen.queryByText('Summarize')).toBeNull();
+    expect(screen.queryByText('Find related')).toBeNull();
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it('shows an empty state with a back link', () => {
+    render(VideoPage, {
+      props: {
+        state: { status: 'empty' },
+        sampleMode: false,
+        onRetry: vi.fn(),
+      },
+    });
+
+    expect(screen.getByText('No video selected')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Back to library/ }).getAttribute('href')).toBe(
+      './library.html',
+    );
+  });
+
+  it('shows a not-connected state and retries', () => {
+    const onRetry = vi.fn();
+
+    render(VideoPage, {
+      props: {
+        state: {
+          status: 'not-connected',
+          message: 'The video data source is not connected yet.',
+        },
+        sampleMode: false,
+        onRetry,
+      },
+    });
+
+    expect(screen.getByText('Video is not connected')).toBeTruthy();
+    expect(screen.getByText('The video data source is not connected yet.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('shows an error state and retries when retryable', () => {
+    const onRetry = vi.fn();
+
+    render(VideoPage, {
+      props: {
+        state: {
+          status: 'error',
+          message: 'The video request failed.',
+          retryable: true,
+        },
+        sampleMode: false,
+        onRetry,
+      },
+    });
+
+    expect(screen.getByText('Could not load video')).toBeTruthy();
+    expect(screen.getByText('The video request failed.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+});

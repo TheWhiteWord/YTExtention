@@ -1,8 +1,10 @@
-# YouTube Knowledge Shelf - Vanilla JavaScript Chrome Extension
+# YouTube Knowledge Shelf
 
-� **A Chrome extension for curating YouTube videos with AI-powered insights using local Ollama**
+**A Chrome extension for curating YouTube videos with AI-powered insights using local Ollama**
 
 Build your personal knowledge library from YouTube content with automatic AI-powered organization, smart categorization, and connection discovery.
+
+> **Current status:** The new side panel is chat-only. The Library is a separate full-page view at `dist/library.html`, and video detail is a separate full-page view at `dist/video.html`. The manifest loads `dist/sidepanel.html` after `npm run build`. The original `sidepanel.html` and its workflow are kept as a legacy reference for development comparison, not as the default or a compatibility path. See the Phase 1 runbook and `tasks/ui-preview.md`.
 
 ## ✨ Key Features
 
@@ -30,11 +32,11 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
 
 ### **🏗️ Technical Excellence**
 
-- **Zero Build Complexity**: Pure vanilla JavaScript - edit and reload instantly
+- **Built Side Panel**: TypeScript + Vite + Svelte with a dev server, HMR, type checking, tests, and a production build
 - **Local-First AI**: All processing via Ollama (127.0.0.1:11434) - your data never leaves your machine
 - **Offline Support**: Full functionality without internet (after initial video save)
 - **Repository Pattern**: Clean architecture with BaseRepository for all data operations
-- **IndexedDB v3 Schema**: Consolidated database with proper indexes and relationships
+- **IndexedDB Schema v12**: Consolidated database with proper indexes and relationships
 
 ## 🚀 Quick Start
 
@@ -63,34 +65,49 @@ Build your personal knowledge library from YouTube content with automatic AI-pow
    cd YTExtention
    ```
 
-2. **Load extension in Chrome**
+2. **Build the new side panel**
+   ```bash
+   npm install
+   npm run build
+   ```
+   This creates `dist/sidepanel.html`, `dist/library.html`, and `dist/video.html` plus hashed assets.
+
+3. **Load extension in Chrome**
    - Open Chrome → `chrome://extensions/`
    - Enable **Developer Mode** (toggle in top-right)
-   - Click **"Load unpacked"** → Select this project folder
-   - Extension icon appears in toolbar
+   - Click **"Load unpacked"** → Select this project folder (the root containing `manifest.json`)
+   - The manifest points to `dist/sidepanel.html`.
 
-3. **Verify Ollama connection**
-   - Click extension icon on any YouTube video
-   - Green indicator = Ollama connected ✅
-   - Red indicator = Ollama not detected (install/start Ollama)
+4. **Open the side panel**
+   - Click the extension icon and open the side panel.
+   - You should see the chat-only side panel. The Library is a separate full-page view at `/library.html`; it is not embedded in the side panel. The video detail page is `/video.html`, and video cards on the Library link to it.
+   - The original UI is at root `sidepanel.html` for reference only; the manifest does not use it.
+   - See the Phase 1 runbook for details and the temporary legacy switch.
 
-4. **Save your first video**
-   - Navigate to any YouTube video
-   - Click extension icon
-   - Fill in collection, add tags/notes (optional)
-   - Click "Save Video" - AI analysis happens automatically!
+The AI/backend features remain in the legacy implementation; the new shell is the UI foundation.
 
 ## 💡 Development Workflow
 
+### New side panel
 ```bash
-# Zero build complexity - all services converted to vanilla JS!
-1. Edit JavaScript files directly
-2. Save changes  
-3. Click reload button in Chrome extensions page
-4. Test your converted TypeScript functionality
-
-# All 2000+ lines of logic preserved! 🎉
+npm run dev
 ```
+Open `http://127.0.0.1:5173/sidepanel.html` for the chat-only panel and
+`http://127.0.0.1:5173/library.html` for the full-page Library. The Library sample
+is at `http://127.0.0.1:5173/library.html?sample=library`; from there, a card opens
+`http://127.0.0.1:5173/video.html?sample=library&video=sample-1`.
+(`?sample=library`) is dev-only and clearly labeled. Svelte, TypeScript, and CSS changes update live via HMR.
+
+For the built extension:
+```bash
+npm run build
+```
+Then reload the extension in `chrome://extensions/`.
+
+### Backend and content scripts
+The existing backend, services, and YouTube content integration remain vanilla JavaScript. Edit them and reload the extension; they do not need the Vite build.
+
+See `tasks/ui-preview.md` for the VS Code/browser preview workflow.
 
 ### 🔄 Temporary Update Helper (Development Only)
 
@@ -409,12 +426,28 @@ Run these tests after any changes to save workflow components.
 
 ```
 YTExtention/
-├── manifest.json           # Chrome Extension Manifest V3 configuration
+├── manifest.json           # Chrome Extension Manifest V3 (side panel: dist/sidepanel.html)
 ├── background.js           # Service worker (AI processing coordinator)
-├── sidepanel.html          # Main UI (Library, Collections, Settings)
-├── sidepanel.js            # Side panel logic and event handlers
-├── content.js              # YouTube page integration (not currently used)
-│
+├── src/                    # New side panel and full-page Library (TypeScript + Vite + Svelte)
+│   ├── app/styles/         # Tokens, base, self-hosted fonts
+│   ├── features/chat/      # Chat-only side panel
+│   ├── features/library/   # Library DTO/bridge/state/general page
+│   ├── features/video/     # Video detail DTO/bridge/state/page and sample fixture
+│   ├── shared/bridge/      # Typed bridge contract and stub
+│   ├── sidepanel.html      # Side-panel entry
+│   ├── library.html        # Full-page Library entry
+│   ├── video.html         # Full-page video detail entry
+│   ├── main.ts             # Side-panel mount entry
+│   ├── main-library.ts     # Library mount entry
+│   └── main-video.ts       # Video detail mount entry
+├── dist/                   # Built new UI (generated; gitignored)
+│   ├── sidepanel.html
+│   ├── library.html
+│   ├── video.html
+│   └── assets/
+├── sidepanel.html          # Legacy UI (reference only; not the manifest default)
+├── sidepanel.js            # Legacy side panel logic and event handlers
+├── content.js              # YouTube page integration
 ├── models/                 # Data access layer (Repository pattern)
 │   ├── BaseRepository.js           # Abstract base class for all repositories
 │   ├── VideoEntryRepository.js     # Video CRUD with AI insights
@@ -441,7 +474,7 @@ YTExtention/
 ├── lib/                    # Shared utilities
 │   ├── idb-compat.js              # IndexedDB wrapper for compatibility
 │   ├── simple-idb.js              # Simplified IDB interface
-│   ├── DatabaseMigration.js       # Schema v2 → v3 migration logic
+│   ├── DatabaseMigration.js       # IndexedDB schema migration logic
 │   ├── messaging.js               # Extension message routing
 │   ├── AIStatusManager.js         # AI processing status tracking
 │   ├── KeyboardShortcuts.js       # Keyboard navigation
@@ -615,9 +648,9 @@ export class CategoryRepository extends BaseRepository {
 - ✅ Easy testing with mock database
 - ✅ Browser and Node.js compatible
 
-### Database Schema (v3)
+### Database Schema (legacy v3 reference)
 
-**Consolidated Database**: `YouTubeCollections` (version 3)
+**Consolidated Database**: `YouTubeCollections` (legacy version 3; current schema is v12 with additional stores)
 
 **Object Stores:**
 
@@ -720,26 +753,15 @@ node tests/run-all.js --real-models
 
 Standalone experiments, probes, evals, and verifications live in `research/`; they are not part of `npm test`. See `research/README.md`.
 
-## 🎯 Why Vanilla JavaScript?
+## 🧱 Implementation Areas
 
-### ✅ Advantages
+### New side panel
+- **TypeScript + Vite + Svelte** for type checking, a dev server with HMR, tests, linting/formatting, and a production build.
+- **Typed bridge** between the UI and the extension backend; the current bridge is a stub with a clear not-connected result.
 
-- **Zero build complexity** - edit and reload instantly
-- **No dependencies** - nothing to break or update
-- **Tiny bundle size** - faster loading and execution
-- **Direct debugging** - no source maps or compilation issues
-- **Future-proof** - works with any Chrome version
-- **Learning friendly** - pure web technologies
-
-### 🚫 No More
-
-- ❌ Build tools (Vite, Webpack, etc.)
-- ❌ TypeScript compilation
-- ❌ React/framework overhead  
-- ❌ npm dependency hell
-- ❌ Configuration files
-- ❌ Bundle analysis
-- ❌ Hot reload complexity
+### Backend and content scripts
+- The existing backend, services, and YouTube content integration remain **vanilla JavaScript**.
+- They do not need the Vite build; reload the extension after changes.
 
 ## 🔧 Development Guide
 
@@ -753,18 +775,16 @@ Standalone experiments, probes, evals, and verifications live in `research/`; th
    ollama pull qwen3:4b  # Recommended model
    ```
 
-2. **Load extension in developer mode**
-
+2. **Build and load the extension**
    ```bash
-   # Chrome → chrome://extensions/
-   # Enable "Developer Mode"
-   # Click "Load unpacked" → select project folder
+   npm install
+   npm run build
    ```
+   Then Chrome → `chrome://extensions/` → Enable Developer Mode → Load unpacked → select the project root.
 
 3. **Make changes**
-   - Edit any `.js` file directly
-   - Changes take effect immediately
-   - Click "Reload" button in chrome://extensions/ if needed
+   - New UI: edit `src/`, run `npm run dev` for HMR, or run `npm run build` and reload the extension.
+   - Backend/content scripts: edit the vanilla JS files and reload the extension; they do not need the Vite build.
 
 ### Common Development Tasks
 
@@ -1001,13 +1021,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 For production:
 
 ```bash
-# Use the build script (excludes dev files)
+# Build the new side panel and include dist/ in the package
+npm run build
+
+# Or build and print load instructions
 ./build-extension.sh
 
-# Or manually zip
+# Or manually zip the extension root, including dist/
 zip -r youtube-knowledge-shelf.zip . \
   -x "*.git*" "node_modules/*" "tests/*" "specs/*" ".specify/*" ".archive/*"
 ```
+
+The manifest points to `dist/sidepanel.html`, so the built `dist/` directory must be included in the package. The root `sidepanel.html` is legacy reference material.
 
 Upload the zip file to Chrome Web Store or distribute directly.
 
@@ -1182,7 +1207,8 @@ Phase 7 provides the foundation for Phase 8, which will add:
 
 This extension is built for simplicity. When contributing:
 
-- Keep it vanilla - no frameworks or build tools
+- Keep backend/content changes in vanilla JavaScript unless a change crosses into the new UI
+- New UI changes: TypeScript + Svelte, following the frontend conventions and the relevant phase plan under `tasks/phase_*/plan.md`
 - Use modern JavaScript (ES2020+)
 - Follow Chrome extension best practices
 - Test in latest Chrome version
@@ -1204,4 +1230,4 @@ MIT License - feel free to modify and distribute!
 
 ---
 
-**Built with ❤️ and vanilla JavaScript** 🍦
+**Built with a vanilla JS backend and a TypeScript/Vite/Svelte side panel** 🍦

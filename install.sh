@@ -1,9 +1,8 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# YouTube Collections Extension - Vanilla JavaScript
-# Quick Installation Guide
+# YouTube Collections Extension - quick installation
 
-echo "🚀 YouTube Collections Extension - Vanilla JavaScript Installation"
+echo "🚀 YouTube Knowledge Shelf - Installation"
 echo "================================================================="
 echo ""
 
@@ -13,7 +12,13 @@ if [ ! -f "manifest.json" ]; then
     exit 1
 fi
 
-echo "✅ Extension files detected!"
+if [ ! -f "dist/sidepanel.html" ] || [ ! -f "dist/library.html" ]; then
+    echo "❌ Error: dist/sidepanel.html or dist/library.html not found."
+    echo "   Run 'npm install' and 'npm run build' first, then try again."
+    exit 1
+fi
+
+echo "✅ Extension files, built side panel, and full-page Library detected!"
 echo ""
 
 # Check Chrome installation
@@ -33,6 +38,10 @@ echo "3. Enable 'Developer mode' (toggle in top-right)"
 echo "4. Click 'Load unpacked'"
 echo "5. Select this directory: $(pwd)"
 echo ""
+echo "ℹ️  The manifest points to dist/sidepanel.html; the Library and video detail are separate full-page extension pages at dist/library.html and dist/video.html."
+echo "ℹ️  The root sidepanel.html is the legacy reference UI. The new side panel is chat-only."
+echo "ℹ️  The new side panel is a UI shell; use tasks/ui-preview.md for the development preview."
+echo ""
 
 echo "🧠 Optional - AI Features (Ollama):"
 echo "1. Install Ollama: https://ollama.ai"
@@ -40,15 +49,7 @@ echo "2. Run: ollama serve"
 echo "3. Install a model: ollama pull llama3.2:3b"
 echo ""
 
-echo "✨ Features Available:"
-echo "• Save YouTube videos to collections"
-echo "• AI-powered insights and summaries (with Ollama)"
-echo "• Watch progress tracking"
-echo "• Smart search and filtering"
-echo "• Offline-first storage"
-echo ""
-
-echo "🎯 All TypeScript code successfully converted to vanilla JavaScript!"
-echo "💡 Zero build tools required - edit and reload instantly"
+echo "🛠️  The extension backend remains the existing vanilla JavaScript implementation."
+echo "   The new side panel uses TypeScript + Vite + Svelte."
 echo ""
 echo "Happy video collecting! 📺✨"

@@ -1,31 +1,27 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# Chrome Extension Setup Script
-# No build needed - vanilla JavaScript extension!
+# Builds the new side panel and explains how to load the unpacked extension.
 
-echo "� YouTube Collections Extension - Vanilla JavaScript"
+set -euo pipefail
+
+echo "YouTube Knowledge Shelf - build"
 echo ""
-echo "✨ No build step required! This extension uses vanilla JavaScript."
+
+if ! command -v npm >/dev/null 2>&1; then
+  echo "❌ npm not found. Install Node.js 22+ and try again."
+  exit 1
+fi
+
+npm run build
+
 echo ""
-echo "📁 Project structure:"
-echo "   popup.html + popup.js    → Extension popup"
-echo "   sidepanel.html → Main interface (Library, Collections, Chat, Settings)"
-echo "   background.js            → Service worker"
-echo "   content.js              → YouTube page script"
-echo "   manifest.json           → Extension config"
+echo "✅ Built dist/sidepanel.html, dist/library.html, and dist/video.html plus hashed assets."
 echo ""
-echo "� To load in Chrome:"
-echo "1. Open Chrome and go to chrome://extensions/"
-echo "2. Enable 'Developer Mode' (toggle in top-right)"
-echo "3. Click 'Load unpacked'"
-echo "4. Select THIS folder (not a dist folder!)"
-echo "5. After making changes, just click reload button in Chrome"
+echo "To load in Chrome:"
+echo "1. Open chrome://extensions/."
+echo "2. Enable Developer Mode."
+echo "3. Click 'Load unpacked'."
+echo "4. Select the repository root (the folder containing manifest.json), not dist/."
+echo "5. The manifest points to dist/sidepanel.html."
 echo ""
-echo "💡 Development workflow:"
-echo "   Edit JavaScript files → Save → Reload extension in Chrome → Test"
-echo "   ⚡ Instant development - no build step needed!"
-echo ""
-echo "📦 Dependencies:"
-echo "   • idb.js (IndexedDB library) - loaded from CDN or local copy"
-echo "   • Native Chrome APIs"
-echo "   • Modern JavaScript (ES2020+)"
+echo "The root sidepanel.html is the legacy reference UI and is not the default."
