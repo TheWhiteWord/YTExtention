@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `a588f43` — refactor: refine studies cards and add search
+Latest feature commit: `40b66c1` — fix: use shared studies search placeholder
 
 ## Where things stand
 
