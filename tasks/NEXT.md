@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `46f7499` — feat: edit summary and notes in the video dialog
+Latest feature commit: `4477564` — feat: add inline section editing and trim popup fields
 
 ## Where things stand
 
