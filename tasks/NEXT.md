@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `cbdc22d` — fix: keep the section card box while editing
+Latest feature commit: `71da7e0` — docs: draft video delete contract
 
 ## Where things stand
 
