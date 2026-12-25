@@ -116,6 +116,19 @@
 </div>
 
 <style>
+  .detail-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    color: #1d2f30;
+    background: #f3efe2;
+    border: 2px solid #1d2f30;
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow);
+  }
+
   .detail-card-head {
     display: flex;
     width: 100%;
@@ -126,6 +139,8 @@
 
   .detail-card-head h2 {
     margin: 0;
+    font-size: 18px;
+    line-height: 1.2;
   }
 
   .section-edit-button {
@@ -149,6 +164,12 @@
 
   .section-edit-icon {
     display: block;
+  }
+
+  .section-value {
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 1.4;
   }
 
   .section-form {

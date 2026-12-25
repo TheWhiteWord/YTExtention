@@ -113,7 +113,8 @@ The panel is separate from the page. Do not place chat actions on the page. A st
   Delete, Watch on YouTube; Edit is now wired to a modal dialog with prefill for title,
   watch status, dirty tracking, no discard prompt for simple edits, and a typed
   `video.update` save. Summary/notes moved to inline pencil editing; the popup has
-  no section fields. Category and tags show a “Not wired yet” note and are excluded
+  no section fields. The section component owns the card box, so it persists in view
+  and edit modes. Category and tags show a “Not wired yet” note and are excluded
   from the save; Delete remains a disabled placeholder. Summary, notes, and study
   cards stack vertically. Production detail defaults to not-connected, the production
   bundle contains no sample detail text, and the full-page UI suite is 53/53 with the

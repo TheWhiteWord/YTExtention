@@ -25,7 +25,8 @@ Current verification:
   edited inline with pencil buttons at the right end of their card headers. The study
   card has no edit control. Category/tags are “Not wired yet” and excluded from saves.
   There is no discard prompt; saves use a partial `video.update` and the stub returns
-  not-connected, so they show an honest error and leave the old value in place.
+  not-connected, so they show an honest error and leave the old value in place. The
+  section component owns the `.detail-card` box, so it persists while editing.
 - Delete remains a disabled placeholder until its contract exists.
 - Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).

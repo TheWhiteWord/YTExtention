@@ -62,10 +62,12 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 ### Task 5 — Inline section editing
 
 - [x] Add `EditableDetailSection` with a pencil button, textarea, Save/Cancel, and
-      partial `video.update` saves for Summary and My notes.
+      partial `video.update` saves for Summary and My notes. The component owns the
+      `.detail-card` box, so it persists while editing.
 - [x] Render pencil buttons at the right end of the Summary/My notes card headers;
       the study card has no edit control. Add component/page tests for prefill, save,
-      cancel, and read-only study behavior. 53/53 UI tests.
+      cancel, read-only study behavior, and the same card element in view/edit.
+      53/53 UI tests.
 
 ### Task 3 — Docs and verification
 
@@ -87,7 +89,8 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
   category/tags not-wired note; not-connected save leaves the page unchanged.
 - Inline sections: Summary/My notes pencils at the right end of card headers; textarea
   prefill; Save/Cancel; partial save; study card has no edit control; not-connected
-  save leaves the old section visible.
+  save leaves the old section visible; the same `.detail-card` element and box styles
+  persist from view into edit (browser computed-style check).
 
 ## Open Questions
 

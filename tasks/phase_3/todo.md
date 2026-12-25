@@ -11,9 +11,10 @@ Status: implemented and verified.
 - [x] Top action row in mockup order; Edit wired, Delete remains a disabled placeholder.
 - [x] Edit popup: title and watch status only; summary/notes removed from the popup.
 - [x] Inline section editing: pencil buttons on Summary and My notes, save through a
-      partial `video.update`, study card stays read-only. Category/tags remain a
-      “Not wired yet” note. The stub returns not-connected, so saves show an honest
-      error instead of pretending they worked.
+      partial `video.update`, study card stays read-only. The `.detail-card` box is
+      owned by the section component and persists in view and edit modes. Category/tags
+      remain a “Not wired yet” note. The stub returns not-connected, so saves show an
+      honest error instead of pretending they worked.
 - [ ] Delete wiring remains open; real detail endpoint/data also remain open.
 - [ ] Study navigation remains open.
 - [ ] Real Chrome unpacked load remains manual/unverified.
@@ -31,6 +32,6 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 Verify: `npm run verify:ui` (53/53); `npm test` (417/417); action row at 1440 in
 mockup order with Edit enabled and Delete disabled; popup prefill/dirty/not-connected
 with title/watch status only; no popup section fields; inline Summary/My notes pencil
-and save behavior; no discard prompt; category/tags not-wired note; summary/notes/study
-stacked; built detail not-connected; no sample detail in the production bundle; dev
-sample 1440/360 checks.
+and save behavior; card box persists in view and edit; no discard prompt;
+category/tags not-wired note; summary/notes/study stacked; built detail not-connected;
+no sample detail in the production bundle; dev sample 1440/360 checks.

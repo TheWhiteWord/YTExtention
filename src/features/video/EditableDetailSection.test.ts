@@ -20,10 +20,13 @@ describe('EditableDetailSection', () => {
       },
     });
 
+    const viewCard = screen.getByText('Old summary').closest('.detail-card');
+
     fireEvent.click(screen.getByRole('button', { name: 'Edit Summary' }));
 
     const textarea = (await waitFor(() => screen.getByLabelText('Summary editor'))) as HTMLElement;
     expect((textarea as HTMLTextAreaElement).value).toBe('Old summary');
+    expect(textarea.closest('.detail-card')).toBe(viewCard);
 
     fireEvent.input(textarea, { target: { value: 'New summary' } });
     fireEvent.submit(
