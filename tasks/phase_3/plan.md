@@ -12,18 +12,21 @@ scope: no `Summarize`, `Find related`, ask input, or chat panel on the Library/d
 page. The top action row is ← All videos, Edit, Delete, Watch on YouTube; Edit opens a
 popup with title and watch status only. Summary and My notes are edited inline via
 pencil buttons at the right end of their card headers; the study card stays read-only.
-Category and tags show a “Not wired yet” note and are excluded from saves. Delete remains
-a disabled placeholder until its contract is added. Watch is live. Delete remains out
-of scope. Production data is not faked.
+Category and tags show a “Not wired yet” note and are excluded from saves. Delete is
+wired to the stub: confirmation, pending/errors, sample disabled, and a Library
+return with a notice; a real delete endpoint remains open. Watch is live. Production
+data is not faked.
 
-## Delete contract (proposed)
+## Delete contract (implemented)
 
-A contract has been drafted at [`delete-contract.md`](./delete-contract.md) but is
-not implemented. It proposes `video.delete` with `{ videoId }`, a success result
-with `deleted`, an idempotent no-op for an already-missing video, cascade cleanup
-for transcript chunks/connections/index rows, and studies left intact. It also
-proposes confirmation, pending state, honest errors, and a return to the Library.
-The decisions are pending review before any UI or bridge change.
+[`delete-contract.md`](./delete-contract.md) was approved and implemented. It adds
+`video.delete` with `{ videoId }`, a typed `deleteVideoDetail` wrapper, a success
+result with `deleted`, an idempotent no-op for an already-missing video, and honest
+not-connected/backend errors. The dialog confirms, pending state prevents double
+submits, success returns to the Library with a `deleted` notice, the design sample
+disables Delete, and studies are left untouched. The video entry plus transcript
+chunks, knowledge connections, tag/category usage, and derived index cleanup belong
+to the real backend contract; the stub still returns not-connected.
 
 ## Architecture
 
@@ -53,7 +56,8 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 - [x] Add the read-only layout, thumbnail, summary, notes, study usage, watch link, and
       back link.
 - [x] Add the top action row in the mockup order: ← All videos, Edit, Delete,
-      Watch on YouTube; Edit is wired, Delete is a disabled placeholder.
+      Watch on YouTube; Edit is wired, Delete is wired to the stub and disabled in
+      the design sample.
 
 ### Task 2 — Library drill-down and tests
 
@@ -66,7 +70,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
       not-connected errors, and a typed `video.update` path. The popup no longer
       contains summary/notes fields; category/tags are shown as not wired and not saved.
 - [x] Wire Edit in `VideoPage`; add tests for prefill, blank title, no-discard close,
-      and not-connected save. 53/53 UI tests.
+      and not-connected save. 64/64 UI tests.
 
 ### Task 5 — Inline section editing
 
@@ -76,7 +80,17 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 - [x] Render pencil buttons at the right end of the Summary/My notes card headers;
       the study card has no edit control. Add component/page tests for prefill, save,
       cancel, read-only study behavior, and the same card element in view/edit.
-      53/53 UI tests.
+      64/64 UI tests.
+
+### Task 6 — Delete
+
+- [x] Add `video.delete` to the bridge contract and a typed `deleteVideoDetail`
+      wrapper. Add `DeleteVideoDialog` with confirmation, pending state, error
+      feedback, and a study-safe warning. Wire Delete in `VideoPage`; production
+      returns the honest not-connected error, while the design sample disables it.
+      Success closes the dialog, returns to the Library with a `deleted` notice,
+      and leaves studies untouched. Add API/page/library tests.
+      64/64 UI tests.
 
 ### Task 3 — Docs and verification
 
@@ -86,20 +100,25 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 ## Verification
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  53/53 UI tests pass (33 Library + 20 detail/model/entry/action/edit/dialog/section).
+  64/64 UI tests pass (35 Library + 29 detail/model/entry/action/edit/dialog/section/API).
 - `npm test`: legacy suite 417/417 passes.
 - Dev sample detail at 1440: title/channel/duration, thumbnail, summary/notes/study,
   Watch on YouTube, All videos back link, no chat panel/actions; 360 single column,
   no horizontal scroll.
 - Action row at 1440: ← All videos, Edit, Delete, Watch on YouTube on one aligned line;
-  Edit enabled with dialog, Delete disabled; summary/notes/study stacked; production video
-  bundle has no sample detail text; built Library links carry no sample query.
+  Edit enabled with dialog, Delete disabled in the design sample; summary/notes/study
+  stacked; production video bundle has no sample detail text; built Library links carry
+  no sample query.
 - Edit popup: title/watch status prefill; no summary/notes fields; no discard prompt;
   category/tags not-wired note; not-connected save leaves the page unchanged.
 - Inline sections: Summary/My notes pencils at the right end of card headers; textarea
   prefill; Save/Cancel; partial save; study card has no edit control; not-connected
   save leaves the old section visible; the same `.detail-card` element and box styles
   persist from view into edit (browser computed-style check).
+- Delete: confirmation/Cancel makes no request; Confirm calls `video.delete` once;
+  success returns to the Library with `Video deleted.`; not-connected keeps the page
+  and dialog open; sample mode disables Delete; inline edits survive a canceled
+  delete; API success/no-op/error shapes tested.
 
 ## Open Questions
 

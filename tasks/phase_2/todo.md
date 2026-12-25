@@ -60,7 +60,8 @@ Result:
 - Built `/video.html?video=sample-1` is not-connected; the production video bundle has
   no sample detail text; built Library links carry no sample query.
 - Dev action row at 1440: ← All videos, Edit, Delete, Watch on YouTube on one aligned
-  line; Edit/Delete disabled; summary/notes/study stacked.
+  line; Edit enabled, Delete wired to the stub and disabled in the design sample;
+  summary/notes/study stacked.
 - Side-by-side review: Library left, chat panel right; the page has no chat panel and
   the panel has no Library nav.
 

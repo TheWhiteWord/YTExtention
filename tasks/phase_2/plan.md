@@ -157,7 +157,8 @@ Status: done.
   Watch on YouTube, All videos back link, no chat panel/actions; 360 single column,
   no horizontal scroll.
 - Dev action row at 1440: ← All videos, Edit, Delete, Watch on YouTube on one aligned
-  line; Edit/Delete disabled; summary/notes/study stacked.
+  line; Edit enabled, Delete wired to the stub and disabled in the design sample;
+  summary/notes/study stacked.
 - Built `/video.html?video=sample-1` is not-connected; the production video bundle has
   no sample detail text; built Library links carry no sample query.
 

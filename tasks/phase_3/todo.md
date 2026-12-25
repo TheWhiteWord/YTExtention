@@ -8,16 +8,19 @@ Status: implemented and verified.
 - [x] Dev-only sample detail; production default not-connected, no fake data.
 - [x] No chat panel or chat actions (`Summarize`, `Find related`, ask).
 - [x] Library cards drill down to the detail; back returns to the Library.
-- [x] Top action row in mockup order; Edit wired, Delete remains a disabled placeholder.
+- [x] Top action row in mockup order; Edit wired, Delete wired to the stub and
+      disabled in the design sample.
 - [x] Edit popup: title and watch status only; summary/notes removed from the popup.
 - [x] Inline section editing: pencil buttons on Summary and My notes, save through a
       partial `video.update`, study card stays read-only. The `.detail-card` box is
       owned by the section component and persists in view and edit modes. Category/tags
       remain a “Not wired yet” note. The stub returns not-connected, so saves show an
       honest error instead of pretending they worked.
-- [ ] Delete contract drafted at `tasks/phase_3/delete-contract.md`; review the five
-      decisions before wiring the UI or bridge.
-- [ ] Delete wiring remains open; real detail endpoint/data also remain open.
+- [x] Delete contract approved and implemented: `video.delete` + typed wrapper,
+      `DeleteVideoDialog`, confirmation/pending/errors, success return to the Library
+      with a notice, sample disabled, studies untouched, inline edits preserved on
+      cancel. 64/64 UI tests.
+- [ ] Real detail endpoint/data and a real delete backend also remain open.
 - [ ] Study navigation remains open.
 - [ ] Real Chrome unpacked load remains manual/unverified.
 
@@ -31,9 +34,11 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 `src/features/library/LibraryVideoCard.svelte`, `src/features/library/LibraryPage.svelte`,
 `tasks/phase_3/plan.md`.
 
-Verify: `npm run verify:ui` (53/53); `npm test` (417/417); action row at 1440 in
-mockup order with Edit enabled and Delete disabled; popup prefill/dirty/not-connected
-with title/watch status only; no popup section fields; inline Summary/My notes pencil
-and save behavior; card box persists in view and edit; no discard prompt;
-category/tags not-wired note; summary/notes/study stacked; built detail not-connected;
-no sample detail in the production bundle; dev sample 1440/360 checks.
+Verify: `npm run verify:ui` (64/64); `npm test` (417/417); action row at 1440 in
+mockup order with Edit enabled and Delete disabled in the design sample; popup
+prefill/dirty/not-connected with title/watch status only; no popup section fields;
+inline Summary/My notes pencil and save behavior; card box persists in view and edit;
+no discard prompt; category/tags not-wired note; summary/notes/study stacked; built
+detail not-connected; delete confirmation/no-request-on-cancel/success return/not-connected
+error/sample disable/inline-edit preservation; no sample detail in the production
+bundle; dev sample 1440/360 checks.

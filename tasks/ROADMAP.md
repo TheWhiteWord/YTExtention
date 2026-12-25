@@ -12,7 +12,7 @@ keyboard/screen-reader behavior, and cleanup are verified.
 | 2 | Minimal functional shell | current shell exists; only Library/Video Detail are built |
 | 3 | Library list (read-only) | done |
 | 4 | Library detail (read-only) | done |
-| 5 | Library interactions/editing | **next** |
+| 5 | Library interactions/editing | **in progress:** Edit + Delete wired to the stub; real backend open |
 | 6 | Save flow | not started |
 | 7 | Studies and Settings | not started |
 | 8 | Unified Chat/Agent | last |
@@ -25,8 +25,9 @@ implementation spec as authoritative unless the user reorders it.
 ## Phase 5 — Library interactions/editing (next)
 
 - Edit is wired on `/video.html`: popup for title/watch status, inline pencil editing
-  for Summary/My notes, and a read-only study card; Delete remains a disabled
-  placeholder until its contract is defined.
+  for Summary/My notes, and a read-only study card. Delete is wired to the stub:
+  confirmation, pending/errors, sample disabled, and a Library return with a notice;
+  a real delete endpoint remains open.
 - Edit core entry data, delete with confirmation/feedback, and handle unsaved changes.
 - Preserve list/filter/selection behavior where applicable.
 - This is the first real data-changing slice; do not start with Studies/Settings.

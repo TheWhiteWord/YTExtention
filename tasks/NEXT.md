@@ -2,21 +2,30 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `71da7e0` — docs: draft video delete contract
+Latest feature commit: `14748d9` — feat: wire video delete with confirmation and library return
 
 ## Where things stand
 
 - **Phase 1 — toolchain/shell:** complete.
 - **Phase 2 — general Library:** complete. Full-page Library, search, states, dev-only sample, production not-connected.
-- **Phase 3 — video detail:** complete for read-only layout, library drill-down, and
-  Edit. Delete remains a disabled placeholder pending its contract.
-- **Phase 4 — Chat/Agent:** deferred. Per the 018 spec it is Phase 8 (last), after Studies/Settings. The side panel is still the chat-only placeholder.
+- **Phase 3 — video detail:** complete for read-only layout, library drill-down,
+  Edit, and Delete wired to the stub. Delete is disabled in the design sample and
+  shows the honest not-connected error in production; a real backend endpoint is
+  still open.
+- **Phase 4 — Chat/Agent:** deferred. Per the 018 spec it is Phase 8 (last), after
+  Studies/Settings. The side panel is still the chat-only placeholder.
 
 Current verification:
 
-- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds, **53/53 UI tests** (33 Library + 20 detail/model/entry/action/edit/dialog/section).
+- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
+  **64/64 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API).
 - `npm test`: legacy suite **417/417** passes.
-- Browser checks at 1440/360 pass for Library and Video Detail, including the action row and study chip. The popup was checked in the browser harness (title/watch only, no section fields); the inline Summary editor was checked for prefill, the not-connected save error, and cancel/back to the old value.
+- Browser checks at 1440/360 pass for Library and Video Detail, including the action
+  row and study chip. The popup was checked in the browser harness (title/watch only,
+  no section fields); the inline Summary editor was checked for prefill, the
+  not-connected save error, and cancel/back to the old value. Delete was checked in
+  the design sample (disabled) and the library deletion notice; the success/no-op
+  flows are covered by unit tests because the stub is not connected.
 
 ## Important caveats
 
@@ -27,8 +36,12 @@ Current verification:
   There is no discard prompt; saves use a partial `video.update` and the stub returns
   not-connected, so they show an honest error and leave the old value in place. The
   section component owns the `.detail-card` box, so it persists while editing.
-- Delete remains a disabled placeholder; a contract has been drafted at
-  `tasks/phase_3/delete-contract.md` and is awaiting review.
+- Delete is wired: `video.delete` + typed wrapper, a confirmation dialog, pending
+  state, honest errors, and a return to the Library with a “Video deleted.” notice.
+  The design sample disables Delete; production surfaces the not-connected bridge
+  error. Studies are not deleted or modified, collections lose only the video
+  membership, and inline edits survive a canceled delete. The contract is recorded
+  in `tasks/phase_3/delete-contract.md`.
 - Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).
 - The side panel has no real chat/Agent implementation yet; it says “Chat is not built yet.”
@@ -37,8 +50,8 @@ Current verification:
 
 Read `tasks/ROADMAP.md`. The implementation spec order is:
 
-1. **Library interactions/editing** — Delete is the remaining detail-page edit action.
-   Wire Delete with confirmation/feedback, persistence, and unsaved changes.
+1. **Library interactions/editing** — Delete is wired; remaining work is the real
+   endpoint/data and the Save flow.
 2. **Save flow** — after Library editing.
 3. **Studies and Settings** — after Save. Studies list + individual study viewer, then Settings slices.
 4. **Unified Chat/Agent** — last (spec Phase 8), after an IA decision.
@@ -51,9 +64,8 @@ Chat/Agent at Phase 8.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Start with **Delete**: read `tasks/phase_3/delete-contract.md`, review its five
-   decisions, then implement a narrow first slice (confirmation, feedback,
-   return to the Library, honest not-connected error).
+2. Start with the **Save flow**: define its states and persistence path before
+   rebuilding the UI.
 3. Add tests and verify at 1440/360 with `npm run verify:ui`.
 4. Do not start Studies/Settings or Chat/Agent yet; they are later in the spec.
 
