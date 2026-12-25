@@ -1,8 +1,7 @@
 # Next Session Handoff — 2026-12-25
 
 Branch: `design/018-ui-redesign`
-Working tree: clean
-Latest feature commit: `d26b683` — fix: keep missing-source notice inline
+Latest feature commit: `2f3d7db` — feat: provider settings with editable cards and popups
 
 ## Where things stand
 
@@ -13,7 +12,11 @@ Latest feature commit: `d26b683` — fix: keep missing-source notice inline
   sample and shows the honest not-connected error in production; a real backend
   endpoint is still open.
 - **Phase 7 — Studies:** list and individual study reader built and verified as
-  read-only dev samples / production not-connected slices. Settings is next.
+  read-only dev samples / production not-connected slices. The first Settings slice
+  is built: a Provider panel with an add button, capped provider cards, active-card
+  styling, edit/delete popups, and Use for non-active providers. Ollama was removed
+  as a preset/default; users create a provider first. Data, stats, updates, and
+  destructive data actions remain later slices.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
   user-reordered working order; it is a prerequisite for Save. The side panel is
   still the chat-only placeholder.
@@ -21,27 +24,31 @@ Latest feature commit: `d26b683` — fix: keep missing-source notice inline
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **97/97 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API + 2 notice + 16 studies + 3 Markdown + 6 study reader + 3 study entry).
-- `npm test`: legacy suite **417/417** passes.
+  **121/121 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API
+  + 2 notice + 16 studies + 3 Markdown + 6 study reader + 3 study entry + 28 settings
+  + 2 bridge/entry).
+- `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
-  row and study chip. `/studies.html?sample=library` shows 3 study cards with titles
-  above rectangular thumbnails, tags, channel details, and the search bar; it also
-  shows the four-source count, the missing-source warning, and the sample Library
-  back link. `/study.html?study=study-1&sample=library` shows metadata, sanitised
-  Markdown, compact source cards with collection/duration, tags, and the
-  version/created/updated footer; `study-2` labels the missing source. `/study.html?study=study-1`
-  production shows the honest not-connected state. 360px has no horizontal
-  overflow. `/studies.html` shows the honest not-connected state. The popup was checked in
-  the browser harness (title/watch only, no section fields); the inline Summary
-  editor was checked for prefill, the not-connected save error, and
-  cancel/back to the old value. Delete was checked in the sample by driving the
-  dialog: it returned to the sample Library with 5 cards and the notice, and the
-  notice disappeared after four seconds; the production not-connected path is
-  covered by unit tests because the stub is not connected.
+  row and study chip. `/settings.html?sample=library` shows the Provider panel with a
+  circular add button, two 360px cards at 1440 / two 300px cards at 360, the active card
+  in a distinct peach background, Endpoint/Model/Embedding/Status lines, edit/delete icon
+  buttons, and a Use button only on the inactive provider. The edit popup opens prefilled
+  with no visible “Edit provider” heading; delete opens a confirmation and cancel closes it
+  without deleting; add opens a blank popup and saving a new provider in sample mode adds a
+  third card and activates it. `/settings.html` without `?sample` shows the honest
+  not-connected state. The production settings bundle contains no fixture provider text.
 
 ## Important caveats
 
-- Production data is **not connected**. The built Library and Video pages show honest `not-connected` states; the dev samples are layout-only and absent from the production bundles.
+- Production data is **not connected**. The built Library and Video pages show honest
+  `not-connected` states; the dev samples are layout-only and absent from the production
+  bundles.
+- The Settings provider bridge commands are implemented in `background.js` and the typed
+  API, but there is no live extension/background session in this environment. The
+  production page without a bridge shows the honest not-connected state; save/delete/test
+  paths are covered by component tests with a mocked API, and sample mode uses labeled
+  local previews. A real Chrome unpacked load and a live background round-trip remain
+  unverified.
 - Edit is wired: the popup has title/watch status only; Summary and My notes are
   edited inline with pencil buttons at the right end of their card headers. The study
   card has no edit control. Category/tags are “Not wired yet” and excluded from saves.
@@ -69,8 +76,10 @@ Read `tasks/ROADMAP.md`. The user-reordered working order is:
 
 1. **Library interactions/editing** — Delete is wired; remaining work is the real
    endpoint/data.
-2. **Studies and Settings** — the list and individual reader are built; next is
-   Settings slices from `phase_7/settings-contract.md`.
+2. **Studies and Settings** — the list, individual reader, and the first provider
+   settings slice are built; next are the remaining Settings slices from
+   `phase_7/settings-contract.md` (data, stats, updates/troubleshooting, destructive
+   data actions).
 3. **Unified Chat/Agent** — after Studies/Settings; it is a prerequisite for Save.
 4. **Save flow** — after Chat/Agent, because Save depends on the chat panel. The
    contract is drafted in `tasks/phase_6/save-contract.md`; implementation is not
