@@ -1,0 +1,110 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import StudiesPage from './StudiesPage.svelte';
+import { sampleStudies } from './fixtures/sampleStudies';
+import type { StudiesState } from './state/studies';
+
+afterEach(() => {
+  cleanup();
+});
+
+function renderPage(state: StudiesState, sampleMode = false, studies = sampleStudies) {
+  const onRetry = vi.fn();
+  render(StudiesPage, {
+    props: {
+      state,
+      sampleMode,
+      sampleStudies: studies,
+      onRetry,
+    },
+  });
+  return onRetry;
+}
+
+describe('StudiesPage', () => {
+  it('renders a not-connected state without sample data', () => {
+    renderPage({
+      status: 'not-connected',
+      message: 'The studies data source is not connected yet.',
+    });
+
+    expect(screen.getByText('Studies not connected')).toBeTruthy();
+    expect(screen.getByText('The studies data source is not connected yet.')).toBeTruthy();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.queryByText('Design sample')).toBeNull();
+  });
+
+  it('renders a loading state without cards', () => {
+    renderPage({ status: 'loading' });
+
+    expect(screen.getByText('Loading Studies')).toBeTruthy();
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('renders a success list with study metadata and source count', () => {
+    renderPage({ status: 'success', items: sampleStudies, total: 3 });
+
+    expect(screen.getByRole('heading', { name: 'Studies' })).toBeTruthy();
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(screen.getByText('Attention, compared')).toBeTruthy();
+    expect(screen.getByText('Study from 4 videos')).toBeTruthy();
+    expect(screen.getByText('v3')).toBeTruthy();
+    expect(screen.getByText('One source is unavailable.')).toBeTruthy();
+    expect(screen.queryByText('Design sample')).toBeNull();
+  });
+
+  it('renders an empty state', () => {
+    renderPage({ status: 'empty' });
+
+    expect(screen.getByText('Nothing here yet')).toBeTruthy();
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('renders an error state and retries when retryable', () => {
+    const onRetry = renderPage({
+      status: 'error',
+      message: 'The studies request failed.',
+      retryable: true,
+    });
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.getByText('The studies request failed.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('renders partial results with a completeness note', () => {
+    renderPage({
+      status: 'partial',
+      items: sampleStudies.slice(0, 2),
+      total: 2,
+      message: 'The last page could not be loaded.',
+    });
+
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(screen.getByText('Some content is available, but it may be incomplete.')).toBeTruthy();
+  });
+
+  it('renders the labeled design sample in sample mode', () => {
+    renderPage({ status: 'loading' }, true);
+
+    expect(screen.getByText(/Design sample — not real data/)).toBeTruthy();
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(screen.getByText('Design review synthesis')).toBeTruthy();
+    expect(screen.queryByText('Studies not connected')).toBeNull();
+  });
+
+  it('links back to the real or sample Library', () => {
+    renderPage({ status: 'loading' }, false);
+    expect(screen.getByRole('link', { name: 'Videos' })?.getAttribute('href')).toBe(
+      './library.html',
+    );
+
+    cleanup();
+    renderPage({ status: 'loading' }, true);
+    expect(screen.getByRole('link', { name: 'Videos' })?.getAttribute('href')).toBe(
+      './library.html?sample=library',
+    );
+  });
+});

@@ -33,7 +33,9 @@
 
     <nav class="library-nav" aria-label="Library sections">
       <span class="nav-item active" aria-current="page">Videos</span>
-      <button type="button" disabled aria-label="Studies (not built yet)">Studies</button>
+      <a class="nav-item" href={sampleMode ? './studies.html?sample=library' : './studies.html'}>
+        Studies
+      </a>
       <button type="button" disabled aria-label="Settings (not built yet)">Settings</button>
     </nav>
   </header>
@@ -138,7 +140,8 @@
   }
 
   .nav-item,
-  .library-nav button {
+  .library-nav button,
+  .library-nav a {
     padding: 8px 14px;
     font: inherit;
     font-size: var(--font-size-sm);

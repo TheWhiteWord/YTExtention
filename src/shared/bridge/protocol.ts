@@ -5,7 +5,13 @@ export type BridgeResult<T> =
   { ok: true; data: T } | { ok: false; error: { code: BridgeErrorCode; message: string } };
 
 export type BridgeCommand =
-  'library.list' | 'video.get' | 'video.update' | 'video.delete' | 'studies.list' | 'settings.get';
+  | 'library.list'
+  | 'video.get'
+  | 'video.update'
+  | 'video.delete'
+  | 'studies.list'
+  | 'studies.get'
+  | 'settings.get';
 
 export type BridgeStatus = 'stub' | 'connected' | 'error';
 

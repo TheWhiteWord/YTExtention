@@ -47,10 +47,10 @@ lifetime during generation, and success destination.
 
 ## Phase 7 — Studies and Settings (next)
 
-Start with the Studies list + individual viewer; Settings slices come after. The
-current behavior/bridge/data/test contracts are in `phase_7/studies-contract.md` and
-`phase_7/settings-contract.md`. The first practical slice is a read-only Studies
-list/viewer with a dev sample and honest production not-connected states.
+Status: the Studies list page is built and verified as a read-only dev sample /
+production not-connected slice. The individual study viewer and Settings are next.
+Contracts: `phase_7/studies-contract.md`, `phase_7/settings-contract.md`; task plan:
+`phase_7/plan.md`.
 
 ### Studies list
 

@@ -55,8 +55,10 @@ describe('LibraryPage', () => {
     expect(screen.getByRole('heading', { name: 'My shelf' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Videos' })).toBeNull();
     expect(screen.getAllByRole('article')).toHaveLength(3);
-    const links = screen.getAllByRole('link');
-    expect(links[0]?.getAttribute('href')).toBe('./video.html?video=sample-1');
+    const videoLink = screen
+      .getAllByRole('link')
+      .find((link) => link.getAttribute('href')?.startsWith('./video.html?video=sample-1'));
+    expect(videoLink?.getAttribute('href')).toBe('./video.html?video=sample-1');
     expect(screen.getByText('Attention fundamentals')).toBeTruthy();
     expect(screen.getAllByText('Sample Channel')).toHaveLength(3);
     expect(screen.getByText('10 min')).toBeTruthy();
@@ -134,11 +136,26 @@ describe('LibraryPage', () => {
 
     expect(screen.getByText(/Design sample — not real data/)).toBeTruthy();
     expect(screen.getAllByRole('article')).toHaveLength(6);
-    const links = screen.getAllByRole('link');
-    expect(links[0]?.getAttribute('href')).toBe('./video.html?video=sample-1&sample=library');
+    const videoLink = screen
+      .getAllByRole('link')
+      .find((link) => link.getAttribute('href')?.startsWith('./video.html?video=sample-1'));
+    expect(videoLink?.getAttribute('href')).toBe('./video.html?video=sample-1&sample=library');
     expect(screen.getByText('Notes on context windows')).toBeTruthy();
     expect(screen.queryByText('Library not connected')).toBeNull();
     expect(screen.getByRole('searchbox', { name: 'Search videos' })).toBeTruthy();
+  });
+
+  it('links Studies to the studies page, including the sample query in dev', () => {
+    renderPage({ status: 'success', items: sampleLibraryVideos.slice(0, 2), total: 2 });
+    expect(screen.getByRole('link', { name: 'Studies' })?.getAttribute('href')).toBe(
+      './studies.html',
+    );
+
+    cleanup();
+    renderPage({ status: 'idle' }, true);
+    expect(screen.getByRole('link', { name: 'Studies' })?.getAttribute('href')).toBe(
+      './studies.html?sample=library',
+    );
   });
 
   it('filters the list and clears the search', async () => {
