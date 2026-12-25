@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { VideoDetail, VideoDetailUpdate } from './model';
+  import type { VideoDetail, VideoDetailPatch } from './model';
 
   let {
     video,
@@ -7,7 +7,7 @@
     onClose,
   }: {
     video: VideoDetail;
-    onSave: (patch: VideoDetailUpdate) => Promise<{ ok: true } | { ok: false; message: string }>;
+    onSave: (patch: VideoDetailPatch) => Promise<{ ok: true } | { ok: false; message: string }>;
     onClose: () => void;
   } = $props();
 
@@ -15,20 +15,11 @@
   let title = $state(video.title);
   // svelte-ignore state_referenced_locally
   let watchStatus = $state(video.watchStatus);
-  // svelte-ignore state_referenced_locally
-  let summary = $state(video.summary ?? '');
-  // svelte-ignore state_referenced_locally
-  let notes = $state(video.notes ?? '');
   let saving = $state(false);
   let error = $state<string | null>(null);
   let dialog = $state<{ showModal(): void; close(): void } | null>(null);
 
-  const dirty = $derived(
-    title !== video.title ||
-      watchStatus !== video.watchStatus ||
-      summary !== (video.summary ?? '') ||
-      notes !== (video.notes ?? ''),
-  );
+  const dirty = $derived(title !== video.title || watchStatus !== video.watchStatus);
   const watchOptions = [
     { value: 'unwatched', label: 'Not started' },
     { value: 'watching', label: 'In progress' },
@@ -63,8 +54,6 @@
       const result = await onSave({
         title: title.trim(),
         watchStatus,
-        summary: summary.trim() ? summary : null,
-        notes: notes.trim() ? notes : null,
       });
       if (result.ok) {
         onClose();
@@ -114,16 +103,6 @@
           <option value={option.value}>{option.label}</option>
         {/each}
       </select>
-    </div>
-
-    <div class="edit-field edit-field--textarea">
-      <label for="edit-summary">Summary</label>
-      <textarea id="edit-summary" bind:value={summary} rows="5" disabled={saving}></textarea>
-    </div>
-
-    <div class="edit-field edit-field--textarea">
-      <label for="edit-notes">My notes</label>
-      <textarea id="edit-notes" bind:value={notes} rows="6" disabled={saving}></textarea>
     </div>
 
     <section class="edit-note" aria-labelledby="edit-categorization-title">
@@ -237,7 +216,6 @@
   }
 
   .edit-field input,
-  .edit-field textarea,
   .edit-field select {
     width: 100%;
     padding: 10px 12px;
@@ -248,13 +226,7 @@
     border-radius: var(--radius-sm);
   }
 
-  .edit-field textarea {
-    min-height: 120px;
-    resize: vertical;
-  }
-
   .edit-field input:disabled,
-  .edit-field textarea:disabled,
   .edit-field select:disabled {
     background: #e6e0d3;
     cursor: not-allowed;

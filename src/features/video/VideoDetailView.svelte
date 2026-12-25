@@ -1,8 +1,18 @@
 <script lang="ts">
   import type { VideoDetail } from './model';
+  import EditableDetailSection from './EditableDetailSection.svelte';
   import { formatDuration, watchStatusLabel } from '../library/format';
 
-  let { video }: { video: VideoDetail } = $props();
+  type SectionId = 'summary' | 'notes';
+  type SectionSaveResult = { ok: true } | { ok: false; message: string };
+
+  let {
+    video,
+    onUpdateSection,
+  }: {
+    video: VideoDetail;
+    onUpdateSection: (section: SectionId, value: string) => Promise<SectionSaveResult>;
+  } = $props();
 </script>
 
 <article class="video-detail">
@@ -39,15 +49,23 @@
   </section>
 
   <section class="detail-grid">
-    <div class="detail-card">
-      <h2>Summary</h2>
-      <p>{video.summary ?? 'No summary yet.'}</p>
-    </div>
+    <EditableDetailSection
+      id="summary"
+      title="Summary"
+      value={video.summary}
+      emptyLabel="No summary yet."
+      rows={5}
+      onSave={(value) => onUpdateSection('summary', value)}
+    />
 
-    <div class="detail-card">
-      <h2>My notes</h2>
-      <p>{video.notes ?? 'No notes yet.'}</p>
-    </div>
+    <EditableDetailSection
+      id="notes"
+      title="My notes"
+      value={video.notes}
+      emptyLabel="No notes yet."
+      rows={6}
+      onSave={(value) => onUpdateSection('notes', value)}
+    />
 
     <div class="detail-card detail-card--wide">
       <div class="detail-study-head">

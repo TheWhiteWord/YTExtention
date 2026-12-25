@@ -13,7 +13,7 @@ describe('VideoEditDialog', () => {
     throw new Error('Expected the sample detail fixture to contain a video.');
   }
 
-  it('sends summary and notes with the edited fields', async () => {
+  it('sends title and watch status only', async () => {
     const onSave = vi.fn().mockResolvedValue({ ok: true });
     const onClose = vi.fn();
 
@@ -28,50 +28,32 @@ describe('VideoEditDialog', () => {
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
 
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
-    fireEvent.input(screen.getByLabelText('Summary'), { target: { value: 'New summary' } });
-    fireEvent.input(screen.getByLabelText('My notes'), { target: { value: 'New notes' } });
-
-    await waitFor(() =>
-      expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe('New summary'),
-    );
+    fireEvent.change(screen.getByLabelText('Watch status'), { target: { value: 'watched' } });
 
     fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
 
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith({
         title: 'Renamed',
-        watchStatus: sampleVideo.watchStatus,
-        summary: 'New summary',
-        notes: 'New notes',
+        watchStatus: 'watched',
       }),
     );
   });
 
-  it('sends null for cleared summary and notes', async () => {
-    const onSave = vi.fn().mockResolvedValue({ ok: true });
-
+  it('does not expose section fields in the popup', async () => {
     render(VideoEditDialog, {
       props: {
         video: sampleVideo,
-        onSave,
+        onSave: vi.fn(),
         onClose: vi.fn(),
       },
     });
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
-    fireEvent.input(screen.getByLabelText('Summary'), { target: { value: '' } });
-    fireEvent.input(screen.getByLabelText('My notes'), { target: { value: '' } });
 
-    fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
-
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({
-        title: sampleVideo.title,
-        watchStatus: sampleVideo.watchStatus,
-        summary: null,
-        notes: null,
-      }),
-    );
+    expect(screen.queryByLabelText('Summary')).toBeNull();
+    expect(screen.queryByLabelText('My notes')).toBeNull();
+    expect(screen.getByText(/Category and tag editing/)).toBeTruthy();
   });
 
   it('closes without a discard prompt after a dirty edit', async () => {

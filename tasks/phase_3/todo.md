@@ -9,11 +9,11 @@ Status: implemented and verified.
 - [x] No chat panel or chat actions (`Summarize`, `Find related`, ask).
 - [x] Library cards drill down to the detail; back returns to the Library.
 - [x] Top action row in mockup order; Edit wired, Delete remains a disabled placeholder.
-- [x] Edit wired: modal opens, prefills title, watch status, summary, and notes;
-      dirty guard; no discard prompt for simple edits; save through the typed
-      `video.update` command. Category and tags show “Not wired yet” and are excluded
-      from the save. The stub still returns not-connected, so a save in
-      production/dev-without-bridge shows an error instead of pretending it worked.
+- [x] Edit popup: title and watch status only; summary/notes removed from the popup.
+- [x] Inline section editing: pencil buttons on Summary and My notes, save through a
+      partial `video.update`, study card stays read-only. Category/tags remain a
+      “Not wired yet” note. The stub returns not-connected, so saves show an honest
+      error instead of pretending they worked.
 - [ ] Delete wiring remains open; real detail endpoint/data also remain open.
 - [ ] Study navigation remains open.
 - [ ] Real Chrome unpacked load remains manual/unverified.
@@ -28,8 +28,9 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 `src/features/library/LibraryVideoCard.svelte`, `src/features/library/LibraryPage.svelte`,
 `tasks/phase_3/plan.md`.
 
-Verify: `npm run verify:ui` (49/49); `npm test` (417/417); action row at 1440 in
-mockup order with Edit enabled and Delete disabled; edit dialog prefill/dirty/
-not-connected and summary/notes payload behavior; no discard prompt; category/tags
-not-wired note; summary/notes/study stacked; built detail not-connected; no sample
-detail in the production bundle; dev sample 1440/360 checks.
+Verify: `npm run verify:ui` (53/53); `npm test` (417/417); action row at 1440 in
+mockup order with Edit enabled and Delete disabled; popup prefill/dirty/not-connected
+with title/watch status only; no popup section fields; inline Summary/My notes pencil
+and save behavior; no discard prompt; category/tags not-wired note; summary/notes/study
+stacked; built detail not-connected; no sample detail in the production bundle; dev
+sample 1440/360 checks.

@@ -111,12 +111,13 @@ The panel is separate from the page. Do not place chat actions on the page. A st
   dev-only sample fixture. Library cards link to `/video.html?video=<id>` (with
   `&sample=library` in dev sample mode). The top action row is ← All videos, Edit,
   Delete, Watch on YouTube; Edit is now wired to a modal dialog with prefill for title,
-  watch status, summary, and notes, dirty tracking, no discard prompt for simple edits,
-  and a typed `video.update` save. Category and tags show a “Not wired yet” note and are
-  excluded from the save; Delete remains a disabled placeholder. Summary, notes, and
-  study cards stack vertically. Production detail defaults to not-connected, the
-  production bundle contains no sample detail text, and the full-page UI suite is 49/49
-  with the legacy suite at 417/417.
+  watch status, dirty tracking, no discard prompt for simple edits, and a typed
+  `video.update` save. Summary/notes moved to inline pencil editing; the popup has
+  no section fields. Category and tags show a “Not wired yet” note and are excluded
+  from the save; Delete remains a disabled placeholder. Summary, notes, and study
+  cards stack vertically. Production detail defaults to not-connected, the production
+  bundle contains no sample detail text, and the full-page UI suite is 53/53 with the
+  legacy suite at 417/417.
 - Video detail is a separate Phase 3 drill-down, implemented after the general Library.
 - Do not restore the old preview as the base; the two-entry model is the source of truth.
 

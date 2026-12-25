@@ -1,5 +1,5 @@
 import { bridge } from '../../../shared/bridge/bridge';
-import { normalizeVideoDetail, type VideoDetail, type VideoDetailUpdate } from '../model';
+import { normalizeVideoDetail, type VideoDetail, type VideoDetailPatch } from '../model';
 
 export type VideoDetailLoadResult =
   | { ok: true; video: VideoDetail }
@@ -30,7 +30,7 @@ export type VideoDetailUpdateResult =
 
 export async function updateVideoDetail(
   videoId: string,
-  patch: VideoDetailUpdate,
+  patch: VideoDetailPatch,
 ): Promise<VideoDetailUpdateResult> {
   const result = await bridge.request<unknown>('video.update', { videoId, patch });
 

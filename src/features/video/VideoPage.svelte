@@ -3,7 +3,7 @@
   import VideoDetailView from './VideoDetailView.svelte';
   import VideoEditDialog from './VideoEditDialog.svelte';
   import { updateVideoDetail } from './api/video';
-  import type { VideoDetail, VideoDetailUpdate } from './model';
+  import type { VideoDetail, VideoDetailPatch } from './model';
   import type { VideoDetailState } from './state/video';
 
   let {
@@ -29,7 +29,7 @@
   );
 
   async function saveVideo(
-    patch: VideoDetailUpdate,
+    patch: VideoDetailPatch,
   ): Promise<{ ok: true } | { ok: false; message: string }> {
     const video = detail.status === 'success' ? detail.video : null;
     if (!video) {
@@ -40,6 +40,29 @@
     if (result.ok) {
       onUpdated?.(result.video);
       notice = 'Video updated.';
+      return { ok: true };
+    }
+
+    return { ok: false, message: result.message };
+  }
+
+  async function updateSection(
+    section: 'summary' | 'notes',
+    value: string,
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const video = detail.status === 'success' ? detail.video : null;
+    if (!video) {
+      return { ok: false, message: 'The video is not available.' };
+    }
+
+    const patch: VideoDetailPatch =
+      section === 'summary'
+        ? { summary: value.trim() ? value : null }
+        : { notes: value.trim() ? value : null };
+
+    const result = await updateVideoDetail(video.id, patch);
+    if (result.ok) {
+      onUpdated?.(result.video);
       return { ok: true };
     }
 
@@ -98,7 +121,7 @@
     {#if notice}
       <p class="notice" role="status">{notice}</p>
     {/if}
-    <VideoDetailView video={detail.video} />
+    <VideoDetailView video={detail.video} onUpdateSection={updateSection} />
     {#if editing}
       <VideoEditDialog video={detail.video} onSave={saveVideo} onClose={() => (editing = false)} />
     {/if}

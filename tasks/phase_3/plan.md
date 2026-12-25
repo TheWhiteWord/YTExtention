@@ -9,11 +9,12 @@ A full-page read-only video detail view reached by a drill-down from the general
 The page shows title/channel/duration/watch status, thumbnail, summary, notes, and study
 usage when the source supplies them. The mockup's right-hand chat panel stays out of
 scope: no `Summarize`, `Find related`, ask input, or chat panel on the Library/detail
-page. The top action row is ← All videos, Edit, Delete, Watch on YouTube; Edit is wired to a
-dialog with prefill for title, watch status, summary, and notes, dirty tracking, and
-no discard prompt for simple edits. Category and tags show a “Not wired yet” note and
-are excluded from the save; Delete remains a disabled placeholder until its contract
-is added. Watch is live. Delete remains out of scope. Production data is not faked.
+page. The top action row is ← All videos, Edit, Delete, Watch on YouTube; Edit opens a
+popup with title and watch status only. Summary and My notes are edited inline via
+pencil buttons at the right end of their card headers; the study card stays read-only.
+Category and tags show a “Not wired yet” note and are excluded from saves. Delete remains
+a disabled placeholder until its contract is added. Watch is live. Delete remains out
+of scope. Production data is not faked.
 
 ## Architecture
 
@@ -52,11 +53,19 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 
 ### Task 4 — Edit dialog
 
-- [x] Add `VideoEditDialog` with title/watch-status/summary/notes fields, dirty
-      tracking, not-connected errors, and a typed `video.update` path. No discard
-      prompt for simple edits; category/tags are shown as not wired and not saved.
-- [x] Wire Edit in `VideoPage`; add tests for prefill, blank title, summary/notes
-      payload, cleared fields, no-discard close, and not-connected save. 49/49 UI tests.
+- [x] Add `VideoEditDialog` with title/watch-status fields, dirty tracking,
+      not-connected errors, and a typed `video.update` path. The popup no longer
+      contains summary/notes fields; category/tags are shown as not wired and not saved.
+- [x] Wire Edit in `VideoPage`; add tests for prefill, blank title, no-discard close,
+      and not-connected save. 53/53 UI tests.
+
+### Task 5 — Inline section editing
+
+- [x] Add `EditableDetailSection` with a pencil button, textarea, Save/Cancel, and
+      partial `video.update` saves for Summary and My notes.
+- [x] Render pencil buttons at the right end of the Summary/My notes card headers;
+      the study card has no edit control. Add component/page tests for prefill, save,
+      cancel, and read-only study behavior. 53/53 UI tests.
 
 ### Task 3 — Docs and verification
 
@@ -66,7 +75,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 ## Verification
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  49/49 UI tests pass (33 Library + 16 detail/model/entry/action/edit/dialog).
+  53/53 UI tests pass (33 Library + 20 detail/model/entry/action/edit/dialog/section).
 - `npm test`: legacy suite 417/417 passes.
 - Dev sample detail at 1440: title/channel/duration, thumbnail, summary/notes/study,
   Watch on YouTube, All videos back link, no chat panel/actions; 360 single column,
@@ -74,9 +83,11 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 - Action row at 1440: ← All videos, Edit, Delete, Watch on YouTube on one aligned line;
   Edit enabled with dialog, Delete disabled; summary/notes/study stacked; production video
   bundle has no sample detail text; built Library links carry no sample query.
-- Edit dialog: title/watch status/summary/notes prefill; no discard prompt; category/tags
-  not-wired note; save payload includes summary/notes and null clears; not-connected save
-  leaves the page unchanged.
+- Edit popup: title/watch status prefill; no summary/notes fields; no discard prompt;
+  category/tags not-wired note; not-connected save leaves the page unchanged.
+- Inline sections: Summary/My notes pencils at the right end of card headers; textarea
+  prefill; Save/Cancel; partial save; study card has no edit control; not-connected
+  save leaves the old section visible.
 
 ## Open Questions
 

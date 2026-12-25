@@ -13,6 +13,8 @@ export interface VideoDetail extends LibraryVideo {
 
 export type VideoDetailUpdate = Pick<VideoDetail, 'title' | 'watchStatus' | 'summary' | 'notes'>;
 
+export type VideoDetailPatch = Partial<VideoDetailUpdate>;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -24,8 +24,9 @@ implementation spec as authoritative unless the user reorders it.
 
 ## Phase 5 — Library interactions/editing (next)
 
-- Edit is wired on `/video.html` (dialog, dirty guard, `video.update`); Delete remains
-  a disabled placeholder until its contract is defined.
+- Edit is wired on `/video.html`: popup for title/watch status, inline pencil editing
+  for Summary/My notes, and a read-only study card; Delete remains a disabled
+  placeholder until its contract is defined.
 - Edit core entry data, delete with confirmation/feedback, and handle unsaved changes.
 - Preserve list/filter/selection behavior where applicable.
 - This is the first real data-changing slice; do not start with Studies/Settings.

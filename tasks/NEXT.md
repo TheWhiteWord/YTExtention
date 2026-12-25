@@ -14,17 +14,18 @@ Latest feature commit: `46f7499` — feat: edit summary and notes in the video d
 
 Current verification:
 
-- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds, **49/49 UI tests** (33 Library + 16 detail/model/entry/action/edit/dialog).
+- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds, **53/53 UI tests** (33 Library + 20 detail/model/entry/action/edit/dialog/section).
 - `npm test`: legacy suite **417/417** passes.
-- Browser checks at 1440/360 pass for Library and Video Detail, including the action row and study chip. The edit dialog was checked in the browser harness: textareas, no discard prompt, and the honest not-connected save error.
+- Browser checks at 1440/360 pass for Library and Video Detail, including the action row and study chip. The popup was checked in the browser harness (title/watch only, no section fields); the inline Summary editor was checked for prefill, the not-connected save error, and cancel/back to the old value.
 
 ## Important caveats
 
 - Production data is **not connected**. The built Library and Video pages show honest `not-connected` states; the dev samples are layout-only and absent from the production bundles.
-- Edit is wired: dialog prefill for title, watch status, summary, and notes; dirty
-  guard; no discard prompt (simple edits); typed `video.update` save. Category and
-  tags are shown as “Not wired yet” and excluded from the save. The stub returns
-  not-connected, so a save shows an honest error.
+- Edit is wired: the popup has title/watch status only; Summary and My notes are
+  edited inline with pencil buttons at the right end of their card headers. The study
+  card has no edit control. Category/tags are “Not wired yet” and excluded from saves.
+  There is no discard prompt; saves use a partial `video.update` and the stub returns
+  not-connected, so they show an honest error and leave the old value in place.
 - Delete remains a disabled placeholder until its contract exists.
 - Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).

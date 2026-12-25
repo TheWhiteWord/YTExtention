@@ -45,6 +45,58 @@ describe('VideoPage', () => {
     expect(onRetry).not.toHaveBeenCalled();
   });
 
+  it('offers inline section editing and keeps the study card read-only', () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry: vi.fn(),
+      },
+    });
+
+    expect(screen.getAllByRole('button', { name: /^(Edit Summary|Edit My notes)$/ })).toHaveLength(
+      2,
+    );
+
+    const studyHeading = screen.getByText('Used in 1 study');
+    const studyCard = studyHeading.closest('.detail-card');
+    expect(studyCard?.querySelector('button')).toBeNull();
+  });
+
+  it('opens an inline section editor and reports a not-connected save', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry: vi.fn(),
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Summary' }));
+
+    const textarea = (await waitFor(() => screen.getByLabelText('Summary editor'))) as HTMLElement;
+    expect((textarea as HTMLTextAreaElement).value).toBe(sampleVideo.summary ?? '');
+
+    fireEvent.input(textarea, { target: { value: 'Inline summary' } });
+    fireEvent.submit(textarea.closest('form') as HTMLFormElement);
+
+    await waitFor(() => expect(screen.getByText(/bridge is not connected/i)).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByLabelText('Summary editor')).toBeNull());
+    expect(screen.getByText(/Design sample: an introduction/)).toBeTruthy();
+  });
+
   it('puts the video actions in the mockup order', () => {
     const sampleVideo = sampleVideoDetails[0];
     if (!sampleVideo) {
