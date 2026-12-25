@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `dd9ed61` — fix: make entire study card openable
+Latest feature commit: `2730f06` — feat: refine study header and source cards
 
 ## Where things stand
 
@@ -28,10 +28,10 @@ Current verification:
   above rectangular thumbnails, tags, channel details, and the search bar; it also
   shows the four-source count, the missing-source warning, and the sample Library
   back link. `/study.html?study=study-1&sample=library` shows metadata, sanitised
-  Markdown, four source links, tags, and a read-only footer; `study-2` labels the
-  missing source. `/study.html?study=study-1` production shows the honest
-  not-connected state. 360px has no horizontal overflow. `/studies.html` shows the
-  honest not-connected state. The popup was checked in
+  Markdown, compact source cards with collection/duration, tags, and the
+  version/created/updated footer; `study-2` labels the missing source. `/study.html?study=study-1`
+  production shows the honest not-connected state. 360px has no horizontal
+  overflow. `/studies.html` shows the honest not-connected state. The popup was checked in
   the browser harness (title/watch only, no section fields); the inline Summary
   editor was checked for prefill, the not-connected save error, and
   cancel/back to the old value. Delete was checked in the sample by driving the
