@@ -22,7 +22,6 @@
     </div>
 
     <div class="detail-heading">
-      <p class="detail-eyebrow">Video</p>
       <h1>{video.title}</h1>
       <p class="detail-subtitle">
         {video.channelName} · {formatDuration(video.durationSeconds)} ·
@@ -51,16 +50,23 @@
     </div>
 
     <div class="detail-card detail-card--wide">
-      <h2>
-        {video.studies.length === 1 ? 'Used in 1 study' : `Used in ${video.studies.length} studies`}
-      </h2>
-      {#if video.studies.length > 0}
+      <div class="detail-study-head">
+        <h2>
+          {video.studies.length === 1
+            ? 'Used in 1 study'
+            : `Used in ${video.studies.length} studies`}
+        </h2>
+        {#if video.studies.length === 1}
+          <span class="study-pill">{video.studies[0]?.title}</span>
+        {/if}
+      </div>
+      {#if video.studies.length > 1}
         <ul class="study-list">
           {#each video.studies as study (study.id)}
             <li><span class="study-pill">{study.title}</span></li>
           {/each}
         </ul>
-      {:else}
+      {:else if video.studies.length === 0}
         <p>No studies yet.</p>
       {/if}
     </div>
@@ -115,13 +121,6 @@
     gap: 8px;
   }
 
-  .detail-eyebrow {
-    margin: 0;
-    color: #d9e7e1;
-    font-size: 13px;
-    font-weight: 700;
-  }
-
   .detail-heading h1 {
     margin: 0;
     color: #ffffff;
@@ -174,6 +173,15 @@
     margin: 0;
     font-size: 18px;
     line-height: 1.2;
+  }
+
+  .detail-study-head {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 
   .detail-card p {

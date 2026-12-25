@@ -30,6 +30,10 @@ describe('VideoPage', () => {
     ).toBeTruthy();
     expect(screen.getByText('Used in 1 study')).toBeTruthy();
     expect(screen.getByText('Attention, compared')).toBeTruthy();
+    expect(screen.queryByText('Video')).toBeNull();
+    const studyHeading = screen.getByText('Used in 1 study');
+    const studyPill = screen.getByText('Attention, compared');
+    expect(studyHeading.closest('.detail-study-head')?.contains(studyPill)).toBe(true);
     expect(screen.getByRole('link', { name: 'Watch on YouTube' }).getAttribute('href')).toBe(
       'https://www.youtube.com/watch?v=sample-1',
     );
