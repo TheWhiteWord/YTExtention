@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `6297ee3` — feat: add studies list page
+Latest feature commit: `a588f43` — refactor: refine studies cards and add search
 
 ## Where things stand
 
@@ -21,12 +21,13 @@ Latest feature commit: `6297ee3` — feat: add studies list page
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **83/83 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API + 2 notice + 14 studies + 1 Library nav).
+  **84/84 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API + 2 notice + 15 studies + 1 Library nav).
 - `npm test`: legacy suite **417/417** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
-  row and study chip. `/studies.html?sample=library` shows 3 study cards, the
-  four-source count, the missing-source warning, and the sample Library back link;
-  `/studies.html` shows the honest not-connected state. The popup was checked in
+  row and study chip. `/studies.html?sample=library` shows 3 study cards with titles
+  above rectangular thumbnails, tags, channel details, and the search bar; it also
+  shows the four-source count, the missing-source warning, and the sample Library
+  back link. `/studies.html` shows the honest not-connected state. The popup was checked in
   the browser harness (title/watch only, no section fields); the inline Summary
   editor was checked for prefill, the not-connected save error, and
   cancel/back to the old value. Delete was checked in the sample by driving the
