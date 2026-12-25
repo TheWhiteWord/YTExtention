@@ -27,7 +27,8 @@ Current verification:
   There is no discard prompt; saves use a partial `video.update` and the stub returns
   not-connected, so they show an honest error and leave the old value in place. The
   section component owns the `.detail-card` box, so it persists while editing.
-- Delete remains a disabled placeholder until its contract exists.
+- Delete remains a disabled placeholder; a contract has been drafted at
+  `tasks/phase_3/delete-contract.md` and is awaiting review.
 - Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).
 - The side panel has no real chat/Agent implementation yet; it says “Chat is not built yet.”
@@ -50,8 +51,9 @@ Chat/Agent at Phase 8.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Start with **Delete**: inspect the detail action row, define the delete contract,
-   and implement a narrow first slice (confirmation, feedback, refresh/redirect).
+2. Start with **Delete**: read `tasks/phase_3/delete-contract.md`, review its five
+   decisions, then implement a narrow first slice (confirmation, feedback,
+   return to the Library, honest not-connected error).
 3. Add tests and verify at 1440/360 with `npm run verify:ui`.
 4. Do not start Studies/Settings or Chat/Agent yet; they are later in the spec.
 

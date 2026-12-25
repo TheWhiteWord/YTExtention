@@ -16,6 +16,15 @@ Category and tags show a “Not wired yet” note and are excluded from saves. D
 a disabled placeholder until its contract is added. Watch is live. Delete remains out
 of scope. Production data is not faked.
 
+## Delete contract (proposed)
+
+A contract has been drafted at [`delete-contract.md`](./delete-contract.md) but is
+not implemented. It proposes `video.delete` with `{ videoId }`, a success result
+with `deleted`, an idempotent no-op for an already-missing video, cascade cleanup
+for transcript chunks/connections/index rows, and studies left intact. It also
+proposes confirmation, pending state, honest errors, and a return to the Library.
+The decisions are pending review before any UI or bridge change.
+
 ## Architecture
 
 - `src/video.html` + `src/main-video.ts` mount `VideoPageEntry`.

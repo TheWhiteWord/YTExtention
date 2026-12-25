@@ -15,6 +15,8 @@ Status: implemented and verified.
       owned by the section component and persists in view and edit modes. Category/tags
       remain a “Not wired yet” note. The stub returns not-connected, so saves show an
       honest error instead of pretending they worked.
+- [ ] Delete contract drafted at `tasks/phase_3/delete-contract.md`; review the five
+      decisions before wiring the UI or bridge.
 - [ ] Delete wiring remains open; real detail endpoint/data also remain open.
 - [ ] Study navigation remains open.
 - [ ] Real Chrome unpacked load remains manual/unverified.
