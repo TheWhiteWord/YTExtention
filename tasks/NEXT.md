@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `d83f89c` — docs: draft save flow contract
+Latest feature commit: `7dcfb6a` — docs: reorder studies/settings before save
 
 ## Where things stand
 
