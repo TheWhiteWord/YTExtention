@@ -11,7 +11,7 @@ export interface VideoDetail extends LibraryVideo {
   studies: readonly VideoStudy[];
 }
 
-export type VideoDetailUpdate = Pick<VideoDetail, 'title' | 'watchStatus'>;
+export type VideoDetailUpdate = Pick<VideoDetail, 'title' | 'watchStatus' | 'summary' | 'notes'>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

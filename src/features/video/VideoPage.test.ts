@@ -104,7 +104,7 @@ describe('VideoPage', () => {
     await waitFor(() => expect(screen.getByText('Title cannot be empty.')).toBeTruthy());
   });
 
-  it('asks before discarding dirty edits', async () => {
+  it('closes without a discard prompt after a dirty edit', async () => {
     const sampleVideo = sampleVideoDetails[0];
     if (!sampleVideo) {
       throw new Error('Expected the sample detail fixture to contain a video.');
@@ -123,10 +123,8 @@ describe('VideoPage', () => {
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    await waitFor(() => expect(screen.getByText('Discard changes?')).toBeTruthy());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
-    await waitFor(() => expect(screen.queryByText('Discard changes?')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText('Discard changes?')).toBeNull();
   });
 
   it('reports a not-connected save instead of pretending it succeeded', async () => {

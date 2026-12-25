@@ -15,12 +15,20 @@
   let title = $state(video.title);
   // svelte-ignore state_referenced_locally
   let watchStatus = $state(video.watchStatus);
+  // svelte-ignore state_referenced_locally
+  let summary = $state(video.summary ?? '');
+  // svelte-ignore state_referenced_locally
+  let notes = $state(video.notes ?? '');
   let saving = $state(false);
   let error = $state<string | null>(null);
-  let confirmingDiscard = $state(false);
   let dialog = $state<{ showModal(): void; close(): void } | null>(null);
 
-  const dirty = $derived(title !== video.title || watchStatus !== video.watchStatus);
+  const dirty = $derived(
+    title !== video.title ||
+      watchStatus !== video.watchStatus ||
+      summary !== (video.summary ?? '') ||
+      notes !== (video.notes ?? ''),
+  );
   const watchOptions = [
     { value: 'unwatched', label: 'Not started' },
     { value: 'watching', label: 'In progress' },
@@ -34,15 +42,6 @@
   });
 
   function requestClose() {
-    if (dirty && !saving) {
-      confirmingDiscard = true;
-      return;
-    }
-    onClose();
-  }
-
-  function discard() {
-    confirmingDiscard = false;
     onClose();
   }
 
@@ -61,7 +60,12 @@
     error = null;
 
     try {
-      const result = await onSave({ title: title.trim(), watchStatus });
+      const result = await onSave({
+        title: title.trim(),
+        watchStatus,
+        summary: summary.trim() ? summary : null,
+        notes: notes.trim() ? notes : null,
+      });
       if (result.ok) {
         onClose();
       } else {
@@ -112,24 +116,41 @@
       </select>
     </div>
 
+    <div class="edit-field edit-field--textarea">
+      <label for="edit-summary">Summary</label>
+      <textarea id="edit-summary" bind:value={summary} rows="5" disabled={saving}></textarea>
+    </div>
+
+    <div class="edit-field edit-field--textarea">
+      <label for="edit-notes">My notes</label>
+      <textarea id="edit-notes" bind:value={notes} rows="6" disabled={saving}></textarea>
+    </div>
+
+    <section class="edit-note" aria-labelledby="edit-categorization-title">
+      <div class="edit-note-head">
+        <h3 id="edit-categorization-title">Category and tags</h3>
+        <span class="note-badge">Not wired yet</span>
+      </div>
+      <p>
+        Current collections:
+        {#if video.collectionIds.length > 0}
+          <span class="note-tags">
+            {#each video.collectionIds as collectionId (collectionId)}
+              <span class="note-tag">{collectionId}</span>
+            {/each}
+          </span>
+        {:else}
+          none
+        {/if}
+      </p>
+      <p class="edit-note-hint">
+        Category and tag editing will be added in a later update; these values are not part of this
+        save.
+      </p>
+    </section>
+
     {#if error}
       <p class="edit-error" id="edit-error" role="alert">{error}</p>
-    {/if}
-
-    {#if confirmingDiscard}
-      <div class="discard-confirm" aria-labelledby="discard-title">
-        <p id="discard-title">Discard changes?</p>
-        <div class="discard-actions">
-          <button
-            class="secondary-button"
-            type="button"
-            onclick={() => (confirmingDiscard = false)}
-          >
-            Keep editing
-          </button>
-          <button class="danger-button" type="button" onclick={discard}>Discard</button>
-        </div>
-      </div>
     {/if}
 
     <div class="edit-actions">
@@ -216,6 +237,7 @@
   }
 
   .edit-field input,
+  .edit-field textarea,
   .edit-field select {
     width: 100%;
     padding: 10px 12px;
@@ -226,7 +248,13 @@
     border-radius: var(--radius-sm);
   }
 
+  .edit-field textarea {
+    min-height: 120px;
+    resize: vertical;
+  }
+
   .edit-field input:disabled,
+  .edit-field textarea:disabled,
   .edit-field select:disabled {
     background: #e6e0d3;
     cursor: not-allowed;
@@ -239,25 +267,65 @@
     font-weight: 700;
   }
 
-  .discard-confirm {
+  .edit-note {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--space-3);
+    background: #fffdf7;
+    border: 2px dashed #1d2f30;
+    border-radius: var(--radius-sm);
+  }
+
+  .edit-note-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    background: #fffdf7;
-    border: 2px solid #1d2f30;
-    border-radius: var(--radius-sm);
+    gap: 8px;
   }
 
-  .discard-confirm p {
+  .edit-note h3 {
     margin: 0;
     font-size: var(--font-size-sm);
-    font-weight: 700;
   }
 
-  .discard-actions,
+  .edit-note p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    line-height: 1.4;
+  }
+
+  .note-badge {
+    padding: 2px 8px;
+    color: #1d2f30;
+    font-size: 11px;
+    font-weight: 700;
+    background: #e6e0d3;
+    border: 1px solid #1d2f30;
+    border-radius: 999px;
+  }
+
+  .note-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: 6px;
+  }
+
+  .note-tag {
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #f3efe2;
+    border: 1px solid #1d2f30;
+    border-radius: 999px;
+  }
+
+  .edit-note-hint {
+    color: #5b6b68;
+  }
+
   .edit-actions {
     display: flex;
     flex-wrap: wrap;
@@ -266,8 +334,7 @@
   }
 
   .secondary-button,
-  .primary-button,
-  .danger-button {
+  .primary-button {
     padding: 9px 14px;
     font: inherit;
     font-size: var(--font-size-sm);
@@ -287,17 +354,8 @@
     background: #dda596;
   }
 
-  .danger-button {
-    color: #fffdf7;
-    background: #8d241c;
-  }
-
   .secondary-button:hover:not(:disabled),
   .primary-button:hover:not(:disabled) {
     background: #f3efe2;
-  }
-
-  .danger-button:hover {
-    background: #6f1c16;
   }
 </style>

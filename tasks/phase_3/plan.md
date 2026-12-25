@@ -10,9 +10,10 @@ The page shows title/channel/duration/watch status, thumbnail, summary, notes, a
 usage when the source supplies them. The mockup's right-hand chat panel stays out of
 scope: no `Summarize`, `Find related`, ask input, or chat panel on the Library/detail
 page. The top action row is ← All videos, Edit, Delete, Watch on YouTube; Edit is wired to a
-dialog with prefill, dirty guard, and the typed `video.update` bridge command, while
-Delete remains a disabled placeholder until its contract is added. Watch is live.
-Delete and Save remain out of scope. Production data is not faked.
+dialog with prefill for title, watch status, summary, and notes, dirty tracking, and
+no discard prompt for simple edits. Category and tags show a “Not wired yet” note and
+are excluded from the save; Delete remains a disabled placeholder until its contract
+is added. Watch is live. Delete remains out of scope. Production data is not faked.
 
 ## Architecture
 
@@ -51,10 +52,11 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 
 ### Task 4 — Edit dialog
 
-- [x] Add `VideoEditDialog` with title/watch-status fields, dirty tracking, discard
-      confirmation, not-connected errors, and a typed `video.update` path.
-- [x] Wire Edit in `VideoPage`; add tests for prefill, blank title, discard confirmation,
-      and not-connected save. 46/46 UI tests.
+- [x] Add `VideoEditDialog` with title/watch-status/summary/notes fields, dirty
+      tracking, not-connected errors, and a typed `video.update` path. No discard
+      prompt for simple edits; category/tags are shown as not wired and not saved.
+- [x] Wire Edit in `VideoPage`; add tests for prefill, blank title, summary/notes
+      payload, cleared fields, no-discard close, and not-connected save. 49/49 UI tests.
 
 ### Task 3 — Docs and verification
 
@@ -64,7 +66,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 ## Verification
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  46/46 UI tests pass (33 Library + 13 detail/model/entry/action/edit).
+  49/49 UI tests pass (33 Library + 16 detail/model/entry/action/edit/dialog).
 - `npm test`: legacy suite 417/417 passes.
 - Dev sample detail at 1440: title/channel/duration, thumbnail, summary/notes/study,
   Watch on YouTube, All videos back link, no chat panel/actions; 360 single column,
@@ -72,6 +74,9 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 - Action row at 1440: ← All videos, Edit, Delete, Watch on YouTube on one aligned line;
   Edit enabled with dialog, Delete disabled; summary/notes/study stacked; production video
   bundle has no sample detail text; built Library links carry no sample query.
+- Edit dialog: title/watch status/summary/notes prefill; no discard prompt; category/tags
+  not-wired note; save payload includes summary/notes and null clears; not-connected save
+  leaves the page unchanged.
 
 ## Open Questions
 

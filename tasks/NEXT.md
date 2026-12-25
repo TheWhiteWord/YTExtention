@@ -14,15 +14,17 @@ Latest feature commit: `0ce7560` — feat: wire video edit dialog through typed 
 
 Current verification:
 
-- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds, **46/46 UI tests** (33 Library + 13 detail/model/entry/action/edit).
+- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds, **49/49 UI tests** (33 Library + 16 detail/model/entry/action/edit/dialog).
 - `npm test`: legacy suite **417/417** passes.
-- Browser checks at 1440/360 pass for Library and Video Detail, including the action row and study chip.
+- Browser checks at 1440/360 pass for Library and Video Detail, including the action row, study chip, and the edit dialog textareas.
 
 ## Important caveats
 
 - Production data is **not connected**. The built Library and Video pages show honest `not-connected` states; the dev samples are layout-only and absent from the production bundles.
-- Edit is wired: dialog prefill, dirty guard, discard confirmation, and a typed
-  `video.update` save. The stub returns not-connected, so a save shows an honest error.
+- Edit is wired: dialog prefill for title, watch status, summary, and notes; dirty
+  guard; no discard prompt (simple edits); typed `video.update` save. Category and
+  tags are shown as “Not wired yet” and excluded from the save. The stub returns
+  not-connected, so a save shows an honest error.
 - Delete remains a disabled placeholder until its contract exists.
 - Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).
