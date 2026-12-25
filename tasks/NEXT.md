@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `7dcfb6a` — docs: reorder studies/settings before save
+Latest feature commit: `07def50` — docs: add studies/settings contracts
 
 ## Where things stand
 
