@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `07def50` — docs: add studies/settings contracts
+Latest feature commit: `6297ee3` — feat: add studies list page
 
 ## Where things stand
 
@@ -12,22 +12,27 @@ Latest feature commit: `07def50` — docs: add studies/settings contracts
   Edit, and Delete wired to the stub. Delete uses a local preview in the design
   sample and shows the honest not-connected error in production; a real backend
   endpoint is still open.
-- **Phase 4/8 — Chat/Agent:** next after Studies/Settings under the user-reordered
-  working order; it is a prerequisite for Save. The side panel is still the
-  chat-only placeholder.
+- **Phase 7 — Studies list:** page built and verified as a read-only dev sample /
+  production not-connected slice. The individual study viewer and Settings are next.
+- **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
+  user-reordered working order; it is a prerequisite for Save. The side panel is
+  still the chat-only placeholder.
 
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **68/68 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API + 2 notice).
+  **83/83 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API + 2 notice + 14 studies + 1 Library nav).
 - `npm test`: legacy suite **417/417** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
-  row and study chip. The popup was checked in the browser harness (title/watch only,
-  no section fields); the inline Summary editor was checked for prefill, the
-  not-connected save error, and cancel/back to the old value. Delete was checked in
-  the sample by driving the dialog: it returned to the sample Library with 5 cards
-  and the notice, and the notice disappeared after four seconds; the production
-  not-connected path is covered by unit tests because the stub is not connected.
+  row and study chip. `/studies.html?sample=library` shows 3 study cards, the
+  four-source count, the missing-source warning, and the sample Library back link;
+  `/studies.html` shows the honest not-connected state. The popup was checked in
+  the browser harness (title/watch only, no section fields); the inline Summary
+  editor was checked for prefill, the not-connected save error, and
+  cancel/back to the old value. Delete was checked in the sample by driving the
+  dialog: it returned to the sample Library with 5 cards and the notice, and the
+  notice disappeared after four seconds; the production not-connected path is
+  covered by unit tests because the stub is not connected.
 
 ## Important caveats
 
@@ -57,8 +62,9 @@ Read `tasks/ROADMAP.md`. The user-reordered working order is:
 
 1. **Library interactions/editing** — Delete is wired; remaining work is the real
    endpoint/data.
-2. **Studies and Settings** — next. Studies list + individual study viewer, then
-   Settings slices.
+2. **Studies and Settings** — the Studies list page is built; next is the
+   individual study viewer, then Settings slices from
+   `phase_7/settings-contract.md`.
 3. **Unified Chat/Agent** — after Studies/Settings; it is a prerequisite for Save.
 4. **Save flow** — after Chat/Agent, because Save depends on the chat panel. The
    contract is drafted in `tasks/phase_6/save-contract.md`; implementation is not
@@ -71,8 +77,8 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Start with **Studies and Settings**: first the Studies list/individual viewer
-   using `phase_7/studies-contract.md`, then Settings slices from
+2. Continue **Studies**: build the individual study viewer from
+   `phase_7/studies-contract.md`, then Settings slices from
    `phase_7/settings-contract.md`.
 3. After Studies/Settings, build the Chat/Agent panel; Save stays parked until it
    exists.
