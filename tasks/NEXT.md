@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `0ce7560` — feat: wire video edit dialog through typed update bridge
+Latest feature commit: `46f7499` — feat: edit summary and notes in the video dialog
 
 ## Where things stand
 
@@ -16,7 +16,7 @@ Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds, **49/49 UI tests** (33 Library + 16 detail/model/entry/action/edit/dialog).
 - `npm test`: legacy suite **417/417** passes.
-- Browser checks at 1440/360 pass for Library and Video Detail, including the action row, study chip, and the edit dialog textareas.
+- Browser checks at 1440/360 pass for Library and Video Detail, including the action row and study chip. The edit dialog was checked in the browser harness: textareas, no discard prompt, and the honest not-connected save error.
 
 ## Important caveats
 
