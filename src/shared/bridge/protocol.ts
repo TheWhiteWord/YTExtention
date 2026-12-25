@@ -11,7 +11,11 @@ export type BridgeCommand =
   | 'video.delete'
   | 'studies.list'
   | 'studies.get'
-  | 'settings.get';
+  | 'settings.get'
+  | 'settings.saveProvider'
+  | 'settings.deleteProvider'
+  | 'settings.useProvider'
+  | 'settings.testProvider';
 
 export type BridgeStatus = 'stub' | 'connected' | 'error';
 

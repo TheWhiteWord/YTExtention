@@ -21,7 +21,14 @@ import { Summarizer } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
 import { AIClient } from './services/AIClient.js';
 import { EndpointHealthMonitor } from './services/EndpointHealthMonitor.js';
-import { getActiveProfile, saveActiveProfile, deleteCustomEndpoint, validateEndpointSecurity } from './services/ProviderProfile.js';
+import {
+  getActiveProfile,
+  saveActiveProfile,
+  deleteCustomEndpoint,
+  saveCustomEndpoint,
+  listSavedEndpoints,
+  validateEndpointSecurity,
+} from './services/ProviderProfile.js';
 import { resolveTaskModel, getTimeout } from './services/AIConfiguration.js';
 import { RAGService } from './services/RAGService.js';
 import { ConnectionDiscovery } from './services/ConnectionDiscovery.js';
@@ -30,7 +37,7 @@ import { initConcurrencyManager, concurrencyManager } from './services/Concurren
 /**
  * Session-only embedding cache for performance optimization
  * Cleared on Service Worker restart
- * 
+ *
  * Architecture Note (Phase 7 - Semantic Search Foundation):
  * - Cache key: videoEntryId (string)
  * - Cache value: Float32Array[768] embedding
@@ -44,10 +51,10 @@ const embeddingCache = new Map(); // videoEntryId -> Float32Array
 /**
  * Get embeddings from cache or database (cache-first strategy)
  * Used by EmbeddingStore.findSimilar() for performance optimization
- * 
+ *
  * @param {Array<string>} videoIds - Video IDs to load embeddings for
  * @returns {Promise<Map<string, Float32Array>>} Map of videoId -> embedding
- * 
+ *
  * @example
  * const embeddings = await getEmbeddingsWithCache(['video1', 'video2']);
  * for (const [id, embedding] of embeddings) {
@@ -57,7 +64,7 @@ const embeddingCache = new Map(); // videoEntryId -> Float32Array
 export async function getEmbeddingsWithCache(videoIds) {
   const result = new Map();
   const toLoad = [];
-  
+
   // Check cache first
   for (const id of videoIds) {
     if (embeddingCache.has(id)) {
@@ -66,21 +73,23 @@ export async function getEmbeddingsWithCache(videoIds) {
       toLoad.push(id);
     }
   }
-  
+
   // Load missing embeddings from database
   if (toLoad.length > 0) {
     try {
       const repository = new VideoEntryRepository();
       const videos = await repository.getAll();
-      
+
       if (toLoad.length > 0) {
-        console.log(`📦 Cached ${result.size - (videoIds.length - toLoad.length)} embeddings from database (cache size: ${embeddingCache.size})`);
+        console.log(
+          `📦 Cached ${result.size - (videoIds.length - toLoad.length)} embeddings from database (cache size: ${embeddingCache.size})`,
+        );
       }
     } catch (error) {
       console.error('❌ Failed to load embeddings from database:', error);
     }
   }
-  
+
   return result;
 }
 
@@ -128,15 +137,15 @@ export class YouTubeCollectionsBackground {
       enableRuntimeBridge: true,
       autoBroadcast: true,
       autoCleanup: true,
-      immediateSnapshotOnSubscribe: false
+      immediateSnapshotOnSubscribe: false,
     });
     this.activeProcessing = new Map();
 
     this.aiStatusManager.updateOllamaStatus({
       connected: null,
-      message: 'Checking AI availability...'
+      message: 'Checking AI availability...',
     });
-    
+
     console.log('🎯 YouTube Collections Background Service Worker Started!');
     this.init();
   }
@@ -148,21 +157,21 @@ export class YouTubeCollectionsBackground {
       return;
     }
     console.log('🎯 YouTube Collections loaded');
-    
+
     // Set up message listeners FIRST
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       this.handleMessage(message, sender, sendResponse)
         .then(() => {})
-        .catch(error => {
+        .catch((error) => {
           console.error('❌ Message handler error:', error.message);
           try {
             sendResponse({ success: false, error: error.message });
           } catch (e) {}
         });
-      
+
       return true;
     });
-    
+
     // Initialize repositories
     await this.initializeRepositories();
 
@@ -171,7 +180,7 @@ export class YouTubeCollectionsBackground {
 
     // Set up context menus
     this.setupContextMenus();
-    
+
     // Keep service worker alive
     this.setupKeepAlive();
 
@@ -183,7 +192,7 @@ export class YouTubeCollectionsBackground {
       const prefs = await this.getPreferences();
       initConcurrencyManager({
         maxConcurrentLLM: prefs.maxConcurrentLLM ?? 1,
-        maxConcurrentEmbed: prefs.maxConcurrentEmbed ?? (prefs.isLocal ? 4 : 0)
+        maxConcurrentEmbed: prefs.maxConcurrentEmbed ?? (prefs.isLocal ? 4 : 0),
       });
     } catch (_) {
       // Preferences unavailable — ConcurrencyManager keeps its safe defaults
@@ -232,21 +241,32 @@ export class YouTubeCollectionsBackground {
           // merge with feedback) WITHOUT re-running extraction. Full leaf coverage, no truncation.
           // The prior summary prose is intentionally NOT fed back in (leaves are the source of
           // truth). Leaves are not rewritten — they stay faithful to the video.
-          console.log('[REGEN] Primary route: regenerating summary from saved RS leaves', { count: savedSections.length });
+          console.log('[REGEN] Primary route: regenerating summary from saved RS leaves', {
+            count: savedSections.length,
+          });
           try {
             const revised = await this.summarizer.regenerateFromLeaves(
-              savedSections, feedback || '', source.chapters
+              savedSections,
+              feedback || '',
+              source.chapters,
             );
             console.log('[REGEN] Primary route succeeded (summary regenerated from RS leaves)');
             return {
-              partial: { summary: revised, summaryConfidence: source.aiInsights?.summaryConfidence ?? 0.8, processingStatus: 'complete' },
-              value: revised
+              partial: {
+                summary: revised,
+                summaryConfidence: source.aiInsights?.summaryConfidence ?? 0.8,
+                processingStatus: 'complete',
+              },
+              value: revised,
             };
           } catch (leafErr) {
             // Primary route broken — log loudly and fall back to the full transcript pipeline.
             // The fallback is kept (per decision), but it is ANNOUNCED so it cannot silently mask
             // the real defect the way the unsolicited e0463a2 fallback originally did.
-            console.warn('[REGEN] Primary RS-leaves route FAILED — falling back to full transcript pipeline:', leafErr?.message || leafErr);
+            console.warn(
+              '[REGEN] Primary RS-leaves route FAILED — falling back to full transcript pipeline:',
+              leafErr?.message || leafErr,
+            );
           }
         }
         // Fallback: leaves were never persisted (e.g. entry saved before sections became
@@ -262,45 +282,61 @@ export class YouTubeCollectionsBackground {
         {
           ...source,
           transcript: source.transcript,
-          chapters: source.chapters
+          chapters: source.chapters,
         },
-        { feedback: feedback || null }
+        { feedback: feedback || null },
       );
       return {
         partial: {
           summary: summaryResult.summary,
           summaryConfidence: summaryResult.summaryConfidence,
-          processingStatus: 'complete'
+          processingStatus: 'complete',
         },
-        value: summaryResult.summary
+        value: summaryResult.summary,
       };
     } else if (field === 'category') {
-      const existingCategories = (await this.categoryRepo.getAll()).map(c => c.name);
+      const existingCategories = (await this.categoryRepo.getAll()).map((c) => c.name);
       // Reuse the existing feedback-aware prompt when the user gave regeneration instructions;
       // otherwise fall back to the standard category prompt (no-feedback path unchanged).
       const categoryPrompt = feedback
-        ? this.promptTemplates.generateRegenerationPrompt('category', source,
-            source.aiInsights?.suggestedCategory || source.aiInsights?.suggestedCategoryId || '', feedback,
-            { summary: source.aiInsights?.summary || '', existingCategories })
+        ? this.promptTemplates.generateRegenerationPrompt(
+            'category',
+            source,
+            source.aiInsights?.suggestedCategory || source.aiInsights?.suggestedCategoryId || '',
+            feedback,
+            { summary: source.aiInsights?.summary || '', existingCategories },
+          )
         : this.promptTemplates.generateCategoryPrompt(source, {
             summary: source.aiInsights?.summary || '',
-            existingCategories
+            existingCategories,
           });
-      const categoryResponse = await this.aiClient.generate(model, categoryPrompt, { temperature: 0.3 });
-      const suggestedCategory = this.promptTemplates.parseCategoryResponse(categoryResponse.content);
-      return { partial: { suggestedCategory, processingStatus: 'complete' }, value: suggestedCategory };
+      const categoryResponse = await this.aiClient.generate(model, categoryPrompt, {
+        temperature: 0.3,
+      });
+      const suggestedCategory = this.promptTemplates.parseCategoryResponse(
+        categoryResponse.content,
+      );
+      return {
+        partial: { suggestedCategory, processingStatus: 'complete' },
+        value: suggestedCategory,
+      };
     } else if (field === 'tags') {
-      const existingTags = (await this.tagRepo.getAll()).map(t => t.name);
+      const existingTags = (await this.tagRepo.getAll()).map((t) => t.name);
       const tagsPrompt = feedback
-        ? this.promptTemplates.generateRegenerationPrompt('tags', source,
-            source.aiInsights?.generatedTags || [], feedback,
-            { summary: source.aiInsights?.summary || '', existingTags, maxTags: 8 })
+        ? this.promptTemplates.generateRegenerationPrompt(
+            'tags',
+            source,
+            source.aiInsights?.generatedTags || [],
+            feedback,
+            { summary: source.aiInsights?.summary || '', existingTags, maxTags: 8 },
+          )
         : this.promptTemplates.generateTagsPrompt(source, {
             summary: source.aiInsights?.summary || '',
-            category: source.aiInsights?.suggestedCategoryId || source.aiInsights?.suggestedCategory || '',
+            category:
+              source.aiInsights?.suggestedCategoryId || source.aiInsights?.suggestedCategory || '',
             existingTags,
             userTags: [],
-            maxTags: 8
+            maxTags: 8,
           });
       const tagsResponse = await this.aiClient.generate(model, tagsPrompt, { temperature: 0.5 });
       const generatedTags = this.promptTemplates.parseTagsResponse(tagsResponse.content);
@@ -336,11 +372,19 @@ export class YouTubeCollectionsBackground {
     // being pre-set (it defaults to null). No model configured ⇒ surface a clear failure.
     const selectedModel = await this.resolveModel();
     if (!selectedModel) {
-      return { success: false, error: 'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.' };
+      return {
+        success: false,
+        error:
+          'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.',
+      };
     }
     this.summarizer.model = selectedModel;
 
-    const { partial, value } = await this._generateSingleField(entry, { field, feedback, model: selectedModel });
+    const { partial, value } = await this._generateSingleField(entry, {
+      field,
+      feedback,
+      model: selectedModel,
+    });
 
     const updatedEntry = await this.videoRepo.updateAIInsights(videoEntryId, partial);
 
@@ -358,7 +402,7 @@ export class YouTubeCollectionsBackground {
             embedding: normalized,
             embeddingModel: EmbeddingService.resolvedModel,
             embeddingDim: normalized.length,
-            contentHash: newHash
+            contentHash: newHash,
           });
           console.log(`✅ L1 embedding regenerated (${normalized.length} dims)`);
         } else {
@@ -387,19 +431,19 @@ export class YouTubeCollectionsBackground {
         newValue: value,
         updatedEntry: {
           aiInsights: updatedEntry.aiInsights,
-          uiMetadata: updatedEntry.uiMetadata
-        }
-      }
+          uiMetadata: updatedEntry.uiMetadata,
+        },
+      },
     };
   }
 
   async initializeRepositories() {
     try {
       console.log('🔄 Creating repository instances...');
-      
+
       // Initialize database schema first
       await this.initializeDatabase();
-      
+
       // Create repository instances
       this.videoRepo = new VideoEntryRepository();
       this.collectionRepo = new CollectionRepository();
@@ -407,17 +451,17 @@ export class YouTubeCollectionsBackground {
       this.tagRepo = new TagRepository();
       this.transcriptChunkRepo = new TranscriptChunkRepository();
       this.knowledgeConnectionRepo = new KnowledgeConnectionRepository();
-      
+
       // Initialize Phase 008 services for multi-level embeddings
       this.embeddingService = EmbeddingService;
-      
+
       // Initialize Pipeline Orchestrator (Phase 9)
       this.studyRepo = new StudyRepository();
       this.aiClient = new AIClient();
       this.ragService = new RAGService();
       this.connectionDiscovery = new ConnectionDiscovery();
       this.embeddingStore = new EmbeddingStore({ embeddingService: this.embeddingService });
-      
+
       // Initialize Summarizer and PromptTemplates for extensive AI processing
       this.summarizer = new Summarizer();
       this.promptTemplates = new PromptTemplates();
@@ -432,11 +476,10 @@ export class YouTubeCollectionsBackground {
         aiClient: this.aiClient,
         ragService: this.ragService,
         embeddingService: this.embeddingService,
-        transcriptChunkRepo: this.transcriptChunkRepo
+        transcriptChunkRepo: this.transcriptChunkRepo,
       });
-      
+
       console.log('✅ Services initialized: EmbeddingService, PipelineOrchestrator');
-      
     } catch (error) {
       console.error('❌ Repository initialization failed:', error);
       this.videoRepo = null;
@@ -457,13 +500,15 @@ export class YouTubeCollectionsBackground {
     return new Promise((resolve, reject) => {
       const dbName = DB_NAME;
       const version = DB_SCHEMA_VERSION;
-      
+
       const request = indexedDB.open(dbName, version);
-      
+
       request.onerror = () => {
         // VersionError = requested version is lower than existing. Recover by deleting.
         if (request.error?.name === 'VersionError') {
-          console.warn(`⚠️ VersionError: requested v${version} but DB is at a higher version. Deleting stale database...`);
+          console.warn(
+            `⚠️ VersionError: requested v${version} but DB is at a higher version. Deleting stale database...`,
+          );
           const deleteReq = indexedDB.deleteDatabase(dbName);
           deleteReq.onsuccess = () => {
             console.log('🗑️ Stale database deleted. Retrying...');
@@ -492,20 +537,20 @@ export class YouTubeCollectionsBackground {
         console.error('❌ Database initialization failed:', request.error);
         reject(request.error);
       };
-      
+
       request.onsuccess = () => {
         console.log('✅ Database initialized successfully');
         request.result.close();
         resolve();
       };
-      
+
       request.onupgradeneeded = (event) => {
         console.log('🔧 Database schema upgrade needed:', event.oldVersion, '→', event.newVersion);
         const db = event.target.result;
         const oldVersion = event.oldVersion;
         const newVersion = event.newVersion;
         const transaction = event.target.transaction;
-        
+
         // Create videoEntries store
         if (!db.objectStoreNames.contains('videoEntries')) {
           const store = db.createObjectStore('videoEntries', { keyPath: 'videoEntryId' });
@@ -518,7 +563,7 @@ export class YouTubeCollectionsBackground {
           store.createIndex('byLastViewed', 'uiMetadata.lastViewed');
           console.log('✅ VideoEntries store created');
         }
-        
+
         // Create collections store
         if (!db.objectStoreNames.contains('collections')) {
           const store = db.createObjectStore('collections', { keyPath: 'collectionId' });
@@ -528,7 +573,7 @@ export class YouTubeCollectionsBackground {
           store.createIndex('byLevel', 'hierarchy.level');
           console.log('✅ Collections store created');
         }
-        
+
         // Create categories store
         if (!db.objectStoreNames.contains('categories')) {
           const store = db.createObjectStore('categories', { keyPath: 'categoryId' });
@@ -538,7 +583,7 @@ export class YouTubeCollectionsBackground {
           store.createIndex('byCreatedBy', 'createdBy');
           console.log('✅ Categories store created');
         }
-        
+
         // Create tags store
         if (!db.objectStoreNames.contains('tags')) {
           const store = db.createObjectStore('tags', { keyPath: 'tagId' });
@@ -548,7 +593,7 @@ export class YouTubeCollectionsBackground {
           store.createIndex('byCreatedBy', 'createdBy');
           console.log('✅ Tags store created');
         }
-        
+
         // Create userQueries store
         if (!db.objectStoreNames.contains('userQueries')) {
           const store = db.createObjectStore('userQueries', { keyPath: 'queryId' });
@@ -557,7 +602,7 @@ export class YouTubeCollectionsBackground {
           store.createIndex('byCreatedAt', 'createdAt');
           console.log('✅ UserQueries store created');
         }
-        
+
         // Create knowledgeConnections store
         if (!db.objectStoreNames.contains('knowledgeConnections')) {
           const store = db.createObjectStore('knowledgeConnections', { keyPath: 'connectionId' });
@@ -567,28 +612,30 @@ export class YouTubeCollectionsBackground {
           store.createIndex('byType', 'connectionType');
           console.log('✅ KnowledgeConnections store created');
         }
-        
+
         // Create uiState store
         if (!db.objectStoreNames.contains('uiState')) {
           const store = db.createObjectStore('uiState', { keyPath: 'userId' });
           store.createIndex('byLastActive', 'lastActive');
           console.log('✅ UIState store created');
         }
-        
+
         // Create preferences store
         if (!db.objectStoreNames.contains('preferences')) {
           db.createObjectStore('preferences', { keyPath: 'id' });
           console.log('✅ Preferences store created');
         }
-        
+
         // Phase 8: Conversational Chat stores
         // v7→v8 migration: Add studies store, ensure all stores exist
         if (oldVersion < 8) {
-          console.log(`🔄 Migrating v${oldVersion}→v8: Adding studies store and ensuring all stores...`);
+          console.log(
+            `🔄 Migrating v${oldVersion}→v8: Adding studies store and ensuring all stores...`,
+          );
         }
-        
+
         // Ensure all stores exist (idempotent - checks before creating)
-        
+
         if (!db.objectStoreNames.contains('conversations')) {
           const store = db.createObjectStore('conversations', { keyPath: 'sessionId' });
           store.createIndex('createdAt', 'createdAt', { unique: false });
@@ -596,7 +643,7 @@ export class YouTubeCollectionsBackground {
           store.createIndex('lastMessageAt', 'lastMessageAt', { unique: false });
           console.log('✅ Conversations store created (Phase 8)');
         }
-        
+
         if (!db.objectStoreNames.contains('messages')) {
           const store = db.createObjectStore('messages', { keyPath: 'messageId' });
           store.createIndex('sessionId', 'sessionId', { unique: false });
@@ -604,14 +651,16 @@ export class YouTubeCollectionsBackground {
           store.createIndex('senderType', 'senderType', { unique: false });
           console.log('✅ Messages store created (Phase 8)');
         }
-        
+
         if (!db.objectStoreNames.contains('transcriptChunks')) {
-          const store = db.createObjectStore('transcriptChunks', { keyPath: ['videoId', 'chunkNumber'] });
+          const store = db.createObjectStore('transcriptChunks', {
+            keyPath: ['videoId', 'chunkNumber'],
+          });
           store.createIndex('videoId', 'videoId', { unique: false });
           store.createIndex('extractionDate', 'extractionDate', { unique: false });
           console.log('✅ TranscriptChunks store created (Phase 8)');
         }
-        
+
         // Create studies store (Phase 8)
         if (!db.objectStoreNames.contains('studies')) {
           const store = db.createObjectStore('studies', { keyPath: 'studyId' });
@@ -624,20 +673,20 @@ export class YouTubeCollectionsBackground {
         // Phase 8: Optimization Indexes (v9)
         if (oldVersion < 9) {
           console.log('🔄 Migrating to v9: Adding optimization indexes...');
-          
+
           if (transaction) {
             const store = transaction.objectStore('videoEntries');
-            
+
             if (!store.indexNames.contains('byTitle')) {
               store.createIndex('byTitle', 'title');
               console.log('✅ Created byTitle index');
             }
-            
+
             if (!store.indexNames.contains('byCreatedAt')) {
               store.createIndex('byCreatedAt', 'createdAt');
               console.log('✅ Created byCreatedAt index');
             }
-            
+
             if (!store.indexNames.contains('byTags')) {
               store.createIndex('byTags', 'tags', { multiEntry: true });
               console.log('✅ Created byTags index');
@@ -645,10 +694,10 @@ export class YouTubeCollectionsBackground {
           } else {
             console.warn('⚠️ Cannot add indexes: transaction missing');
           }
-          
+
           console.log('✅ Migration to v9 complete!');
         }
-        
+
         console.log('✅ Database schema setup complete');
       };
     });
@@ -681,13 +730,13 @@ export class YouTubeCollectionsBackground {
         case 'update-video': {
           // Update existing video entry
           const { videoEntryId, updates } = message.payload;
-          
+
           if (!videoEntryId) {
             throw new Error('Missing videoEntryId for update-video');
           }
 
           console.log(`🔄 Updating video entry: ${videoEntryId}`);
-          
+
           try {
             // Use VideoEntryRepository to update the entry
             const updatedVideo = await this.videoRepo.update(videoEntryId, {
@@ -695,7 +744,7 @@ export class YouTubeCollectionsBackground {
               aiInsights: updates.aiInsights,
               userInputs: updates.userInputs,
               collections: updates.userInputs?.collections || [],
-              lastModified: new Date().toISOString()
+              lastModified: new Date().toISOString(),
             });
 
             console.log(`✅ Video updated successfully:`, updatedVideo.title);
@@ -706,15 +755,15 @@ export class YouTubeCollectionsBackground {
               this._runConnectionsDiscovery(videoEntryId);
             }
 
-            sendResponse({ 
-              success: true, 
-              video: updatedVideo 
+            sendResponse({
+              success: true,
+              video: updatedVideo,
             });
           } catch (error) {
             console.error(`❌ Failed to update video:`, error);
             sendResponse({
               success: false,
-              error: error.message
+              error: error.message,
             });
           }
           break;
@@ -729,17 +778,17 @@ export class YouTubeCollectionsBackground {
           const collections = await this.getCollections();
           const collectionsResponse = {
             success: true,
-            collections: JSON.parse(JSON.stringify(collections))
+            collections: JSON.parse(JSON.stringify(collections)),
           };
-          sendResponse(collectionsResponse)
+          sendResponse(collectionsResponse);
           break;
 
         case 'get-videos':
           const videos = await this.getVideos(message.payload?.collectionId);
           // Deep clone to ensure serializable (Chrome structured cloning requirement)
-          const videosResponse = { 
-            success: true, 
-            videos: JSON.parse(JSON.stringify(videos))
+          const videosResponse = {
+            success: true,
+            videos: JSON.parse(JSON.stringify(videos)),
           };
           sendResponse(videosResponse);
           break;
@@ -749,20 +798,20 @@ export class YouTubeCollectionsBackground {
           if (!videoId) {
             throw new Error('Missing videoId for get-video-details');
           }
-          
+
           // Use repository to find video by ID (handles both UUID and YouTube ID if needed)
           // Try UUID first
           let videoDetails = await this.videoRepo.findById(videoId);
-          
+
           // If not found, try by YouTube ID
           if (!videoDetails) {
             videoDetails = await this.videoRepo.findByYoutubeId(videoId);
           }
-          
+
           if (videoDetails) {
-            sendResponse({ 
-              success: true, 
-              video: JSON.parse(JSON.stringify(videoDetails)) 
+            sendResponse({
+              success: true,
+              video: JSON.parse(JSON.stringify(videoDetails)),
             });
           } else {
             sendResponse({ success: false, error: 'Video not found' });
@@ -771,7 +820,10 @@ export class YouTubeCollectionsBackground {
         }
 
         case 'search-videos':
-          const searchResults = await this.searchVideos(message.payload?.query, message.payload?.filters);
+          const searchResults = await this.searchVideos(
+            message.payload?.query,
+            message.payload?.filters,
+          );
           sendResponse({ success: true, results: searchResults });
           break;
 
@@ -779,128 +831,137 @@ export class YouTubeCollectionsBackground {
           // Generate AI insights for preview modal before saving
           const videoMetadata = message.payload?.videoMetadata;
           const userContext = message.payload?.userContext || {};
-          
+
           if (!videoMetadata) {
             throw new Error('Missing videoMetadata for generate-preview-insights');
           }
 
           const processingId = `preview-${videoMetadata.youtubeId}-${Date.now()}`;
-          
+
           // Helper to send progress updates
           const sendProgress = (message) => {
-            chrome.runtime.sendMessage({
-              kind: 'ai-progress',
-              payload: { message }
-            }).catch(() => {}); // Ignore errors if sidepanel closed
+            chrome.runtime
+              .sendMessage({
+                kind: 'ai-progress',
+                payload: { message },
+              })
+              .catch(() => {}); // Ignore errors if sidepanel closed
           };
 
           // Check if AI endpoint is available
           try {
-             sendProgress('Checking AI availability...');
-             const availableModels = await this.getOllamaModels();
-             if (!availableModels || availableModels.length === 0) {
-                throw new Error('AI endpoint not connected or no models available');
-             }
-             
-             // 1. Enrich metadata with transcript if missing
-             let transcript = videoMetadata.transcript;
-             if (!transcript) {
-               console.log('📝 Transcript not in metadata — fetching from tab...');
-               sendProgress('Fetching video transcript...');
-               transcript = await this._fetchTranscriptFromTab(videoMetadata.youtubeId);
-               if (transcript) {
-                 console.log(`✅ Fetched transcript with ${transcript.length} segments`);
-                 videoMetadata.transcript = transcript;
-                 sendProgress(`Transcript fetched (${transcript.length} segments)...`);
-               } else {
-                 console.log('⚠️ Could not fetch transcript — summary requires a transcript, skipping summary');
-                 sendProgress('Transcript unavailable — no summary generated');
-               }
-             }
+            sendProgress('Checking AI availability...');
+            const availableModels = await this.getOllamaModels();
+            if (!availableModels || availableModels.length === 0) {
+              throw new Error('AI endpoint not connected or no models available');
+            }
 
-             // 2. Generate Summary using Summarizer (Extensive Implementation)
-             // The initial "AI guidance (optional)" field (userContext.naturalInput) is threaded into
-             // the summary ONLY, via the SAME mechanism as regenerate feedback: generateSummary passes
-             // it as `feedback` into assemble(), which applies it exactly once at the final merge
-             // (Step 3 replay from the RS leaves). Category/tags below receive the (guidance-shaped)
-             // summary as context but NEVER the raw guidance string, per design.
-             console.log('🧠 Generating extensive summary...');
-             sendProgress('Generating smart summary...');
-             const summaryResult = await this.summarizer.generateSummary(videoMetadata, {
-               feedback: userContext.naturalInput || null
-             });
-             const summary = summaryResult.summary;
-             console.log('✅ Summary generated');
+            // 1. Enrich metadata with transcript if missing
+            let transcript = videoMetadata.transcript;
+            if (!transcript) {
+              console.log('📝 Transcript not in metadata — fetching from tab...');
+              sendProgress('Fetching video transcript...');
+              transcript = await this._fetchTranscriptFromTab(videoMetadata.youtubeId);
+              if (transcript) {
+                console.log(`✅ Fetched transcript with ${transcript.length} segments`);
+                videoMetadata.transcript = transcript;
+                sendProgress(`Transcript fetched (${transcript.length} segments)...`);
+              } else {
+                console.log(
+                  '⚠️ Could not fetch transcript — summary requires a transcript, skipping summary',
+                );
+                sendProgress('Transcript unavailable — no summary generated');
+              }
+            }
 
-             // 3. Generate Category using PromptTemplates
-             console.log('🏷️ Generating category...');
-             sendProgress('Analyzing category...');
-             // Get existing categories for context
-             const existingCategories = await this.categoryRepo.getAll();
-             const categoryNames = existingCategories.map(c => c.name);
-             
-             const categoryPrompt = this.promptTemplates.generateCategoryPrompt(videoMetadata, {
-               summary: summary,
-               existingCategories: categoryNames
-             });
-             
-             const categoryResponse = await this.aiClient.generate(this.summarizer.model, categoryPrompt, {
-               temperature: 0.3
-             });
-             
-             const suggestedCategoryName = this.promptTemplates.parseCategoryResponse(categoryResponse.content);
-             console.log(`✅ Category suggested: ${suggestedCategoryName}`);
+            // 2. Generate Summary using Summarizer (Extensive Implementation)
+            // The initial "AI guidance (optional)" field (userContext.naturalInput) is threaded into
+            // the summary ONLY, via the SAME mechanism as regenerate feedback: generateSummary passes
+            // it as `feedback` into assemble(), which applies it exactly once at the final merge
+            // (Step 3 replay from the RS leaves). Category/tags below receive the (guidance-shaped)
+            // summary as context but NEVER the raw guidance string, per design.
+            console.log('🧠 Generating extensive summary...');
+            sendProgress('Generating smart summary...');
+            const summaryResult = await this.summarizer.generateSummary(videoMetadata, {
+              feedback: userContext.naturalInput || null,
+            });
+            const summary = summaryResult.summary;
+            console.log('✅ Summary generated');
 
-             // 4. Generate Tags using PromptTemplates
-             console.log('🏷️ Generating tags...');
-             sendProgress('Generating relevant tags...');
-             // Get existing tags for context
-             const existingTags = await this.tagRepo.getAll();
-             const tagNames = existingTags.map(t => t.name);
-             
-             const tagsPrompt = this.promptTemplates.generateTagsPrompt(videoMetadata, {
-               summary: summary,
-               category: suggestedCategoryName,
-               existingTags: tagNames,
-               userTags: userContext.naturalInput ? [] : [], // Could extract from natural input
-               maxTags: 8
-             });
-             
-             const tagsResponse = await this.aiClient.generate(this.summarizer.model, tagsPrompt, {
-               temperature: 0.5
-             });
-             
-             const suggestedTagNames = this.promptTemplates.parseTagsResponse(tagsResponse.content);
-             console.log(`✅ Tags suggested: ${suggestedTagNames.join(', ')}`);
+            // 3. Generate Category using PromptTemplates
+            console.log('🏷️ Generating category...');
+            sendProgress('Analyzing category...');
+            // Get existing categories for context
+            const existingCategories = await this.categoryRepo.getAll();
+            const categoryNames = existingCategories.map((c) => c.name);
 
-             const insights = {
-               summary: summary,
-               // 014: structured RS sections[] artifact (Level-2 embeddings). Replaces the lossy
-               // the faithful RS leaves through to entry.sections (embedding-independent).
-               sections: summaryResult.sections || null,
-               suggestedCategory: null, // ID is unknown, pass name to be handled by UI
-               suggestedCategoryName: suggestedCategoryName,
-               generatedTags: [], // IDs are unknown
-               suggestedTagNames: suggestedTagNames,
-               confidence: summaryResult.summaryConfidence || 0.8,
-               processingStatus: 'complete',
-               ollamaModel: this.summarizer.model,
-               metadata: summaryResult.metadata
-             };
+            const categoryPrompt = this.promptTemplates.generateCategoryPrompt(videoMetadata, {
+              summary: summary,
+              existingCategories: categoryNames,
+            });
 
-              sendResponse({ 
-                success: true, 
-                insights,
-                processingId,
-                transcript: transcript // Return transcript so UI can store it
-              });
+            const categoryResponse = await this.aiClient.generate(
+              this.summarizer.model,
+              categoryPrompt,
+              {
+                temperature: 0.3,
+              },
+            );
 
+            const suggestedCategoryName = this.promptTemplates.parseCategoryResponse(
+              categoryResponse.content,
+            );
+            console.log(`✅ Category suggested: ${suggestedCategoryName}`);
+
+            // 4. Generate Tags using PromptTemplates
+            console.log('🏷️ Generating tags...');
+            sendProgress('Generating relevant tags...');
+            // Get existing tags for context
+            const existingTags = await this.tagRepo.getAll();
+            const tagNames = existingTags.map((t) => t.name);
+
+            const tagsPrompt = this.promptTemplates.generateTagsPrompt(videoMetadata, {
+              summary: summary,
+              category: suggestedCategoryName,
+              existingTags: tagNames,
+              userTags: userContext.naturalInput ? [] : [], // Could extract from natural input
+              maxTags: 8,
+            });
+
+            const tagsResponse = await this.aiClient.generate(this.summarizer.model, tagsPrompt, {
+              temperature: 0.5,
+            });
+
+            const suggestedTagNames = this.promptTemplates.parseTagsResponse(tagsResponse.content);
+            console.log(`✅ Tags suggested: ${suggestedTagNames.join(', ')}`);
+
+            const insights = {
+              summary: summary,
+              // 014: structured RS sections[] artifact (Level-2 embeddings). Replaces the lossy
+              // the faithful RS leaves through to entry.sections (embedding-independent).
+              sections: summaryResult.sections || null,
+              suggestedCategory: null, // ID is unknown, pass name to be handled by UI
+              suggestedCategoryName: suggestedCategoryName,
+              generatedTags: [], // IDs are unknown
+              suggestedTagNames: suggestedTagNames,
+              confidence: summaryResult.summaryConfidence || 0.8,
+              processingStatus: 'complete',
+              ollamaModel: this.summarizer.model,
+              metadata: summaryResult.metadata,
+            };
+
+            sendResponse({
+              success: true,
+              insights,
+              processingId,
+              transcript: transcript, // Return transcript so UI can store it
+            });
           } catch (error) {
             console.error('❌ Failed to generate preview insights:', error);
-            sendResponse({ 
-              success: false, 
+            sendResponse({
+              success: false,
               error: error.message,
-              processingId
+              processingId,
             });
           }
           break;
@@ -950,7 +1011,11 @@ export class YouTubeCollectionsBackground {
           try {
             const selectedModel = await this.resolveModel();
             if (!selectedModel) {
-              sendResponse({ success: false, error: 'Generation failed: no AI model configured. Set a provider profile / endpoint first.' });
+              sendResponse({
+                success: false,
+                error:
+                  'Generation failed: no AI model configured. Set a provider profile / endpoint first.',
+              });
               break;
             }
             // For summary, set the resolved model on the Summarizer (matches the proven
@@ -975,10 +1040,12 @@ export class YouTubeCollectionsBackground {
                 // the full extracted context (same as post-save reads from the saved entry).
                 sections: videoMetadata.aiInsights?.sections || null,
                 suggestedCategoryId: videoMetadata.aiInsights?.suggestedCategoryId || null,
-                suggestedCategory: videoMetadata.aiInsights?.suggestedCategory || null
-              }
+                suggestedCategory: videoMetadata.aiInsights?.suggestedCategory || null,
+              },
             };
-            console.log(`🔍 generate-ai-field: transcript present=${!!source.transcript}, segments=${source.transcript?.length}, model=${selectedModel}`);
+            console.log(
+              `🔍 generate-ai-field: transcript present=${!!source.transcript}, segments=${source.transcript?.length}, model=${selectedModel}`,
+            );
 
             // Guard against a hung generation (e.g. endpoint stall) so the preview wheel can
             // never spin forever — race the generation against the profile's configured generate
@@ -988,13 +1055,18 @@ export class YouTubeCollectionsBackground {
             const withTimeout = (promise, ms, label) =>
               Promise.race([
                 promise,
-                new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms/1000)}s`)), ms))
+                new Promise((_, reject) =>
+                  setTimeout(
+                    () => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)),
+                    ms,
+                  ),
+                ),
               ]);
 
             const { value } = await withTimeout(
               this._generateSingleField(source, { field, feedback, model: selectedModel }),
               genTimeoutMs,
-              `${field} generation`
+              `${field} generation`,
             );
             console.log(`✅ ${field} generated for preview:`, value);
             sendResponse({ success: true, newValue: value });
@@ -1016,7 +1088,7 @@ export class YouTubeCollectionsBackground {
             ...(message.payload?.options || {}),
             processingId,
             trigger: message.payload?.trigger || message.source || 'manual',
-            source: message.source || message.kind || 'popup'
+            source: message.source || message.kind || 'popup',
           };
 
           const insights = await this.generateInsightsWithConvertedServices(videoId, options);
@@ -1072,13 +1144,17 @@ export class YouTubeCollectionsBackground {
             let reachable = false;
             try {
               reachable = await new AIClient({ profile }).isAvailable();
-            } catch (_) { reachable = false; }
+            } catch (_) {
+              reachable = false;
+            }
             const endpointLabel = profile.activeEndpointId
               ? `saved endpoint ${profile.activeEndpointId}`
-              : (profile.preset || 'custom');
-            console.log(`[ProviderProfile] Saved active endpoint — preset: ${profile.preset}, ` +
-              `baseUrl: ${profile.baseUrl}, reachable: ${reachable ? 'yes' : 'no'}` +
-              (profile.activeEndpointId ? ` (${endpointLabel})` : ''));
+              : profile.preset || 'custom';
+            console.log(
+              `[ProviderProfile] Saved active endpoint — preset: ${profile.preset}, ` +
+                `baseUrl: ${profile.baseUrl}, reachable: ${reachable ? 'yes' : 'no'}` +
+                (profile.activeEndpointId ? ` (${endpointLabel})` : ''),
+            );
             sendResponse({ success: true, profile, reachable });
           } catch (error) {
             console.error('[ProviderProfile] Save failed:', error.message);
@@ -1095,7 +1171,13 @@ export class YouTubeCollectionsBackground {
             if (!sec.ok) throw new Error(sec.reason);
             // Localhost origins are granted via fixed host_permissions (FR-6).
             const client = new AIClient({
-              profile: { preset: 'custom', baseUrl, apiKey: apiKey || '', model: '', embedModel: '' }
+              profile: {
+                preset: 'custom',
+                baseUrl,
+                apiKey: apiKey || '',
+                model: '',
+                embedModel: '',
+              },
             });
             const { models } = await client.listModels();
             sendResponse({ success: true, models });
@@ -1108,8 +1190,140 @@ export class YouTubeCollectionsBackground {
         case 'delete-saved-endpoint': {
           try {
             const deleted = await deleteCustomEndpoint(message.payload?.id);
-            console.log(`[ProviderProfile] Deleted saved endpoint ${message.payload?.id}: ${deleted ? 'ok' : 'not found'}`);
+            console.log(
+              `[ProviderProfile] Deleted saved endpoint ${message.payload?.id}: ${deleted ? 'ok' : 'not found'}`,
+            );
             sendResponse({ success: true, deleted });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'settings.get': {
+          try {
+            const [profile, endpoints] = await Promise.all([
+              getActiveProfile(),
+              listSavedEndpoints(),
+            ]);
+            sendResponse({ success: true, data: { activeProfile: profile, endpoints } });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'settings.saveProvider': {
+          try {
+            const payload = message.payload || {};
+            const sec = validateEndpointSecurity(payload.baseUrl || '', payload.apiKey || '');
+            if (!sec.ok) {
+              sendResponse({ success: false, error: sec.reason });
+              break;
+            }
+
+            const endpoint = await saveCustomEndpoint({
+              id: payload.id,
+              name: payload.name,
+              baseUrl: payload.baseUrl,
+              apiKey: payload.apiKey || '',
+              model: payload.model || '',
+              embedModel: payload.embedModel || '',
+            });
+            const profile = await saveActiveProfile({
+              preset: 'custom',
+              baseUrl: endpoint.baseUrl,
+              apiKey: endpoint.apiKey,
+              model: endpoint.model,
+              embedModel: endpoint.embedModel,
+              activeEndpointId: endpoint.id,
+            });
+
+            let reachable = false;
+            try {
+              reachable = await new AIClient({ profile }).isAvailable();
+            } catch (_) {
+              reachable = false;
+            }
+
+            sendResponse({ success: true, data: { reachable } });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'settings.useProvider': {
+          try {
+            const endpoints = await listSavedEndpoints();
+            const endpoint = endpoints.find((item) => item.id === message.payload?.id);
+            if (!endpoint) {
+              sendResponse({ success: false, error: 'Saved provider not found.' });
+              break;
+            }
+
+            const profile = await saveActiveProfile({
+              preset: 'custom',
+              baseUrl: endpoint.baseUrl,
+              apiKey: endpoint.apiKey,
+              model: endpoint.model,
+              embedModel: endpoint.embedModel,
+              activeEndpointId: endpoint.id,
+            });
+            sendResponse({ success: true, data: { profile } });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'settings.deleteProvider': {
+          try {
+            const deleted = await deleteCustomEndpoint(message.payload?.id);
+            if (deleted) {
+              const profile = await getActiveProfile();
+              if (profile.activeEndpointId === message.payload?.id) {
+                await saveActiveProfile({
+                  preset: 'custom',
+                  baseUrl: '',
+                  apiKey: '',
+                  model: '',
+                  embedModel: '',
+                  activeEndpointId: null,
+                });
+              }
+            }
+            sendResponse({ success: true, data: { deleted } });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'settings.testProvider': {
+          try {
+            const payload = message.payload || {};
+            const sec = validateEndpointSecurity(payload.baseUrl || '', payload.apiKey || '');
+            if (!sec.ok) {
+              sendResponse({ success: false, error: sec.reason });
+              break;
+            }
+
+            const profile = {
+              preset: 'custom',
+              baseUrl: payload.baseUrl,
+              apiKey: payload.apiKey || '',
+              model: payload.model || '',
+              embedModel: payload.embedModel || '',
+              activeEndpointId: null,
+            };
+            let reachable = false;
+            try {
+              reachable = await new AIClient({ profile }).isAvailable();
+            } catch (_) {
+              reachable = false;
+            }
+            sendResponse({ success: true, data: { reachable } });
           } catch (error) {
             sendResponse({ success: false, error: error.message });
           }
@@ -1135,7 +1349,7 @@ export class YouTubeCollectionsBackground {
           sendResponse({
             success: true,
             data: this.aiStatusManager ? this.aiStatusManager.getSnapshot() : null,
-            source: 'background'
+            source: 'background',
           });
           break;
 
@@ -1143,7 +1357,7 @@ export class YouTubeCollectionsBackground {
           if (this.aiStatusManager) {
             this.aiStatusManager.applySnapshot(message.data || {}, {
               broadcast: false,
-              source: message.source || 'ui'
+              source: message.source || 'ui',
             });
           }
           sendResponse({ success: true });
@@ -1170,12 +1384,12 @@ export class YouTubeCollectionsBackground {
             id: 'test_' + Date.now(),
             title: 'Test Video',
             channelTitle: 'Test Channel',
-            description: 'This is a test video for AI processing'
+            description: 'This is a test video for AI processing',
           };
           const testResult = await this.processVideoWithAI(testVideo, {
             processingId: `diagnostic-${Date.now()}`,
             trigger: 'diagnostic',
-            source: 'background'
+            source: 'background',
           });
           sendResponse({ success: true, result: testResult });
           break;
@@ -1183,11 +1397,9 @@ export class YouTubeCollectionsBackground {
         case 'test-ai-direct': {
           // Direct inference probe against the active provider profile (spec 010)
           try {
-            const result = await this.aiClient.generate(
-              await resolveTaskModel(),
-              'Test prompt',
-              { maxTokens: 10 }
-            );
+            const result = await this.aiClient.generate(await resolveTaskModel(), 'Test prompt', {
+              maxTokens: 10,
+            });
             console.log('✅ Direct AI test successful:', result.content?.substring(0, 100));
             sendResponse({ success: true, result: 'Direct test worked' });
           } catch (error) {
@@ -1217,7 +1429,7 @@ export class YouTubeCollectionsBackground {
             success: true,
             totalConnections: stats.total,
             connectedVideos: stats.connectedVideos,
-            aiDiscovery: preferences.aiDiscovery !== false  // default true
+            aiDiscovery: preferences.aiDiscovery !== false, // default true
           });
           break;
         }
@@ -1245,22 +1457,24 @@ export class YouTubeCollectionsBackground {
           if (!this.pipelineOrchestrator) {
             throw new Error('PipelineOrchestrator not initialized');
           }
-          
+
           const { message: userMessage, context } = message.payload;
-          
+
           // Execute chat with streaming callback
           const chatResult = await this.pipelineOrchestrator.executeChat(
-            userMessage, 
+            userMessage,
             context,
             (chunk) => {
               // Stream chunk back to sidepanel
-              chrome.runtime.sendMessage({
-                kind: 'chat-stream-chunk',
-                payload: { chunk }
-              }).catch(() => {}); // Ignore if sidepanel closed
-            }
+              chrome.runtime
+                .sendMessage({
+                  kind: 'chat-stream-chunk',
+                  payload: { chunk },
+                })
+                .catch(() => {}); // Ignore if sidepanel closed
+            },
           );
-          
+
           sendResponse({ success: true, result: chatResult });
           break;
 
@@ -1270,21 +1484,20 @@ export class YouTubeCollectionsBackground {
           if (!this.pipelineOrchestrator) {
             throw new Error('PipelineOrchestrator not initialized');
           }
-          
+
           const { command } = message.payload;
-          
+
           // Execute agent command with progress callback
-          const agentResult = await this.pipelineOrchestrator.executeAgent(
-            command,
-            (progress) => {
-              // Send progress update back to sidepanel
-              chrome.runtime.sendMessage({
+          const agentResult = await this.pipelineOrchestrator.executeAgent(command, (progress) => {
+            // Send progress update back to sidepanel
+            chrome.runtime
+              .sendMessage({
                 kind: 'agent-progress',
-                payload: progress
-              }).catch(() => {}); // Ignore if sidepanel closed
-            }
-          );
-          
+                payload: progress,
+              })
+              .catch(() => {}); // Ignore if sidepanel closed
+          });
+
           sendResponse({ success: true, result: agentResult });
           break;
 
@@ -1294,7 +1507,7 @@ export class YouTubeCollectionsBackground {
           if (!this.pipelineOrchestrator) {
             throw new Error('PipelineOrchestrator not initialized');
           }
-          
+
           // Convert videoEntryId UUIDs → YouTube IDs for study independence (D7)
           const payload = { ...message.payload };
           if (payload.sourceVideoIds && payload.sourceVideoIds.length > 0) {
@@ -1304,12 +1517,14 @@ export class YouTubeCollectionsBackground {
               if (video?.youtubeId) {
                 youtubeIds.push(video.youtubeId);
               } else {
-                console.warn(`[save-study] videoEntryId ${entryId} not found or missing youtubeId — skipping`);
+                console.warn(
+                  `[save-study] videoEntryId ${entryId} not found or missing youtubeId — skipping`,
+                );
               }
             }
             payload.sourceVideoIds = youtubeIds;
           }
-          
+
           const studyResult = await this.pipelineOrchestrator.saveStudy(payload);
           sendResponse(studyResult);
           break;
@@ -1324,8 +1539,8 @@ export class YouTubeCollectionsBackground {
               connected: reachable,
               status: {
                 ollama: { connected: reachable },
-                summary: { state: reachable ? 'idle' : 'offline' }
-              }
+                summary: { state: reachable ? 'idle' : 'offline' },
+              },
             });
           } catch (probeError) {
             sendResponse({ success: true, connected: false, status: null });
@@ -1347,13 +1562,13 @@ export class YouTubeCollectionsBackground {
             sendResponse({ success: false, error: 'Missing videoId' });
             return;
           }
-          
+
           try {
             const existingEntry = await this.videoRepo.findByYoutubeId(videoId);
-            sendResponse({ 
-              success: true, 
+            sendResponse({
+              success: true,
               saved: !!existingEntry,
-              entryId: existingEntry ? existingEntry.videoEntryId : null
+              entryId: existingEntry ? existingEntry.videoEntryId : null,
             });
           } catch (error) {
             console.error('Error checking video saved status:', error);
@@ -1381,7 +1596,7 @@ export class YouTubeCollectionsBackground {
             id: 'save-youtube-video',
             title: 'Save to Collections',
             contexts: ['page'],
-            documentUrlPatterns: ['*://www.youtube.com/watch*']
+            documentUrlPatterns: ['*://www.youtube.com/watch*'],
           });
         });
 
@@ -1391,7 +1606,7 @@ export class YouTubeCollectionsBackground {
             chrome.action.openPopup();
           }
         });
-        
+
         console.log('✅ Context menus set up successfully');
       } else {
         console.log('⚠️ contextMenus API not available - skipping context menu setup');
@@ -1413,7 +1628,9 @@ export class YouTubeCollectionsBackground {
         try {
           await Promise.race([
             this.repositoryInitPromise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error('Repository init timeout')), 5000),
+            ),
           ]);
           saveLogger.success('Repositories initialized');
         } catch (error) {
@@ -1486,12 +1703,13 @@ export class YouTubeCollectionsBackground {
           const summaryEmbedding = await EmbeddingService.generateEmbedding(summary);
           const normalizedSummaryEmbedding = EmbeddingService.normalize(summaryEmbedding);
           const summaryHash = EmbeddingService.hashText(summary);
-          console.log(`✅ L1 summary embedding generated (${normalizedSummaryEmbedding.length} dims)`);
+          console.log(
+            `✅ L1 summary embedding generated (${normalizedSummaryEmbedding.length} dims)`,
+          );
 
           // Generate L2 section embeddings (includes contentHash per section)
-          const sectionEmbeddings = sections.length > 0
-            ? await EmbeddingService.generateSectionEmbeddings(sections)
-            : [];
+          const sectionEmbeddings =
+            sections.length > 0 ? await EmbeddingService.generateSectionEmbeddings(sections) : [];
 
           // Attach embeddings to sections
           const sectionsWithEmbeddings = sections.map((section, i) => ({
@@ -1499,7 +1717,7 @@ export class YouTubeCollectionsBackground {
             embedding: sectionEmbeddings[i] || undefined,
             embeddingModel: sectionEmbeddings[i] ? EmbeddingService.resolvedModel : undefined,
             embeddingDim: sectionEmbeddings[i] ? sectionEmbeddings[i].length : undefined,
-            contentHash: sectionEmbeddings[i] ? EmbeddingService.hashText(section.text) : undefined
+            contentHash: sectionEmbeddings[i] ? EmbeddingService.hashText(section.text) : undefined,
           }));
 
           embeddingData = {
@@ -1525,7 +1743,7 @@ export class YouTubeCollectionsBackground {
 
       // 7. Connection discovery (if enabled)
       const preferences = await this.getPreferences();
-      const aiDiscoveryEnabled = preferences.aiDiscovery !== false;  // default true
+      const aiDiscoveryEnabled = preferences.aiDiscovery !== false; // default true
 
       if (aiDiscoveryEnabled) {
         saveLogger.info('🔗', 'Running connection discovery...');
@@ -1543,7 +1761,9 @@ export class YouTubeCollectionsBackground {
         saveLogger.success('Post-save validation passed');
       }
 
-      saveLogger.success(`Video saved successfully: ${entry.title}`, { videoEntryId: entry.videoEntryId });
+      saveLogger.success(`Video saved successfully: ${entry.title}`, {
+        videoEntryId: entry.videoEntryId,
+      });
       saveLogger.groupEnd();
 
       // No silent post-save AI re-run. The preview already produced (or failed to produce) the
@@ -1551,7 +1771,6 @@ export class YouTubeCollectionsBackground {
       // re-triggers are the explicit regenerate / library-analyze actions, which surface failures.
 
       return { success: true, entry };
-
     } catch (error) {
       saveLogger.error('❌', 'Save workflow failed', error.message);
       saveLogger.groupEnd();
@@ -1569,8 +1788,7 @@ export class YouTubeCollectionsBackground {
       const sourceVideo = await this.videoRepo.findById(videoId);
       if (!sourceVideo) return;
 
-      const candidates = (await this.videoRepo.getAll())
-        .filter(v => v.videoEntryId !== videoId);
+      const candidates = (await this.videoRepo.getAll()).filter((v) => v.videoEntryId !== videoId);
 
       // Invalidate old connections (including concept_bridge)
       await this.knowledgeConnectionRepo.deleteConnectionsForVideo(videoId);
@@ -1579,7 +1797,7 @@ export class YouTubeCollectionsBackground {
       const result = await this.connectionDiscovery.discoverConnections({
         sourceVideoId: videoId,
         maxSuggestions: 10,
-        minConfidence: 0.5
+        minConfidence: 0.5,
       });
 
       // Persist
@@ -1593,12 +1811,12 @@ export class YouTubeCollectionsBackground {
           relationship: {
             strength: suggestion.strength,
             direction: 'bidirectional',
-            topicOverlap: suggestion.metadata?.commonThemes || []
+            topicOverlap: suggestion.metadata?.commonThemes || [],
           },
           analysis: {
             confidence: suggestion.confidence,
-            reasoning: suggestion.rationale
-          }
+            reasoning: suggestion.rationale,
+          },
         };
 
         // Pass through concept_bridge fields
@@ -1633,7 +1851,7 @@ export class YouTubeCollectionsBackground {
   async _refreshAllConnections() {
     const videos = await this.videoRepo.getAll();
     let totalConnections = 0;
-    
+
     for (const video of videos) {
       try {
         await this._runConnectionsDiscovery(video.videoEntryId);
@@ -1641,16 +1859,14 @@ export class YouTubeCollectionsBackground {
         console.warn(`⚠️ Failed to discover connections for ${video.videoEntryId}:`, error.message);
       }
     }
-    
+
     // Get final count
     const stats = await this.knowledgeConnectionRepo.getStats();
     return {
       videosProcessed: videos.length,
-      totalConnections: stats.total
+      totalConnections: stats.total,
     };
   }
-
-
 
   // OLD DATABASE HELPER METHODS REMOVED
   // Removed: getAllFromStore(), getFromStore(), putInStore()
@@ -1665,16 +1881,20 @@ export class YouTubeCollectionsBackground {
           try {
             await Promise.race([
               this.repositoryInitPromise,
-              new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
+              new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('Repository init timeout')), 5000),
+              ),
             ]);
           } catch (error) {
             console.error('❌ Repository initialization failed:', error);
             throw new Error('VideoEntryRepository not initialized. Please reload the extension.');
           }
         }
-        
+
         if (!this.videoRepo) {
-          throw new Error('VideoEntryRepository not initialized. Please wait for extension to fully load.');
+          throw new Error(
+            'VideoEntryRepository not initialized. Please wait for extension to fully load.',
+          );
         }
       }
 
@@ -1682,17 +1902,17 @@ export class YouTubeCollectionsBackground {
 
       // Use repository ONLY - it handles enrichment internally
       let videos = await this.videoRepo.getAll();
-      
+
       // Filter by collection if specified (v3 schema uses collections array)
       if (collectionId) {
-        videos = videos.filter(video => 
-          video.collections && video.collections.includes(collectionId)
+        videos = videos.filter(
+          (video) => video.collections && video.collections.includes(collectionId),
         );
         console.log(`✅ Filtered to ${videos.length} videos in collection ${collectionId}`);
       } else {
         console.log(`✅ Loaded ${videos.length} total videos from repository`);
       }
-      
+
       return videos;
     } catch (error) {
       console.error('Error getting videos:', error);
@@ -1709,7 +1929,7 @@ export class YouTubeCollectionsBackground {
       console.warn('⚠️ Cannot save insights: missing repo or videoId');
       return;
     }
-    
+
     try {
       await this.videoRepo.update(videoId, {
         aiInsights: {
@@ -1717,12 +1937,15 @@ export class YouTubeCollectionsBackground {
           summaryGeneratedAt: insights.generatedAt,
           ollamaModel: insights.model,
           processingStatus: 'complete',
-          lastProcessed: new Date().toISOString()
-        }
+          lastProcessed: new Date().toISOString(),
+        },
       });
       console.log('✨ AI insights saved for video:', videoId);
     } catch (err) {
-      console.warn('⚠️ Could not update video entry with insights (might be a test video):', err.message);
+      console.warn(
+        '⚠️ Could not update video entry with insights (might be a test video):',
+        err.message,
+      );
     }
   }
 
@@ -1744,7 +1967,7 @@ export class YouTubeCollectionsBackground {
         stage: 'initializing',
         videoEntryId: videoId,
         title: videoEntry?.title,
-        metadata: { trigger: triggerSource }
+        metadata: { trigger: triggerSource },
       });
 
       // Check AI endpoint availability and get available models
@@ -1756,7 +1979,7 @@ export class YouTubeCollectionsBackground {
           status: 'offline',
           progress: 0,
           currentTask: 'connectOllama',
-          message: 'AI offline. Start your AI endpoint to resume analysis.'
+          message: 'AI offline. Start your AI endpoint to resume analysis.',
         });
         return null;
       }
@@ -1766,11 +1989,11 @@ export class YouTubeCollectionsBackground {
         status: 'processing',
         progress: 20,
         currentTask: 'selectModel',
-        message: `Selecting optimal model from ${availableModels.length} options.`
+        message: `Selecting optimal model from ${availableModels.length} options.`,
       });
 
-      console.log('🎯 Available AI models:', availableModels.map(m => m.name).join(', '));
-      
+      console.log('🎯 Available AI models:', availableModels.map((m) => m.name).join(', '));
+
       // Select model from the active provider profile (spec 010: one
       // user-configured workhorse, no hardcoded Qwen/Lexi/Gemma names).
       const selectedModel = await resolveTaskModel();
@@ -1780,9 +2003,9 @@ export class YouTubeCollectionsBackground {
         status: 'processing',
         progress: 30,
         currentTask: 'preparePrompt',
-        message: `Preparing AI prompt for ${selectedModel}.`
+        message: `Preparing AI prompt for ${selectedModel}.`,
       });
-      
+
       // Continue with AI processing
 
       // Build a transcript-only summary via the shared Summarizer (never title-only).
@@ -1795,16 +2018,16 @@ export class YouTubeCollectionsBackground {
           status: 'processing',
           progress: 45,
           currentTask: 'requestAnalysis',
-          message: `Generating transcript summary from ${this.summarizer.model}.`
+          message: `Generating transcript summary from ${this.summarizer.model}.`,
         });
 
         const summaryResult = await this.summarizer.generateSummary(
           {
             ...videoEntry,
             transcript: videoEntry.transcript,
-            chapters: videoEntry.chapters
+            chapters: videoEntry.chapters,
           },
-          { feedback: context.feedback }
+          { feedback: context.feedback },
         );
 
         insights = {
@@ -1813,7 +2036,7 @@ export class YouTubeCollectionsBackground {
           summaryConfidence: summaryResult.summaryConfidence,
           generatedAt: new Date().toISOString(),
           model: this.summarizer.model,
-          modelInfo: availableModels.find(m => m.name === this.summarizer.model),
+          modelInfo: availableModels.find((m) => m.name === this.summarizer.model),
           // 014: persist the faithful RS leaves so post-save regen replays Step 3 from them
           // (not the lossy SemanticChunker char-cut). Normalize to the shape assemble() reads
           // (chapterTitle) while keeping the artifact fields (title/text) intact. generateSummary
@@ -1827,9 +2050,9 @@ export class YouTubeCollectionsBackground {
                 entities: s.entities ?? [],
                 keyPoints: s.keyPoints ?? [],
                 segStart: s.segStart,
-                segEnd: s.segEnd
+                segEnd: s.segEnd,
               }))
-            : []
+            : [],
         };
       } catch (summaryError) {
         const msg = `Summarization failed: ${summaryError.message}`;
@@ -1840,81 +2063,82 @@ export class YouTubeCollectionsBackground {
           progress: 0,
           error: { message: summaryError.message },
           currentTask: 'summarize',
-          message: msg
+          message: msg,
         });
         // Do NOT overwrite an existing summary. The user can regenerate (which re-runs this path).
         return null;
       }
 
+      this.aiStatusManager?.handleProcessingUpdate({
+        processingId,
+        status: 'processing',
+        progress: 85,
+        currentTask: 'storeResults',
+        message: 'Storing AI insights...',
+      });
+
+      await this._saveInsightsToVideo(videoId, insights);
+      console.log('✨ AI insights saved for:', videoEntry.title);
+      console.log('📊 Summary preview:', insights.summary?.substring(0, 150) + '...');
+
+      // Generate multi-level embeddings after summary is saved
+      try {
         this.aiStatusManager?.handleProcessingUpdate({
           processingId,
           status: 'processing',
-          progress: 85,
-          currentTask: 'storeResults',
-          message: 'Storing AI insights...'
+          progress: 90,
+          currentTask: 'generateEmbeddings',
+          message: 'Generating semantic embeddings...',
         });
 
-        await this._saveInsightsToVideo(videoId, insights);
-        console.log('✨ AI insights saved for:', videoEntry.title);
-        console.log('📊 Summary preview:', insights.summary?.substring(0, 150) + '...');
-
-        // Generate multi-level embeddings after summary is saved
-        try {
-          this.aiStatusManager?.handleProcessingUpdate({
-            processingId,
-            status: 'processing',
-            progress: 90,
-            currentTask: 'generateEmbeddings',
-            message: 'Generating semantic embeddings...'
-          });
-
-          // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings) — same rationale
-          // as the save path: regen needs these leaves even if the embedding call below fails.
-          // Must go through update() (top-level entry.sections); updateAIInsights drops sections.
-          const sections = insights.sections || [];
-          await this.videoRepo.update(videoEntry.videoEntryId, { sections: sections.map((s) => ({
+        // Persist the raw RS leaves UNCONDITIONALLY (decoupled from embeddings) — same rationale
+        // as the save path: regen needs these leaves even if the embedding call below fails.
+        // Must go through update() (top-level entry.sections); updateAIInsights drops sections.
+        const sections = insights.sections || [];
+        await this.videoRepo.update(videoEntry.videoEntryId, {
+          sections: sections.map((s) => ({
             ...s,
-            embedding: undefined
-          })) });
-
-          // One embedding pass over sections only (no summary per D0, no chunks per D0.1)
-          const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(sections);
-
-          // Attach embeddings + persist in a single update
-          const sectionsWithEmbeddings = sections.map((section, i) => ({
-            ...section,
-            embedding: sectionEmbeddings[i]
-          }));
-          await this.videoRepo.update(videoEntry.videoEntryId, {
-            sections: sectionsWithEmbeddings
-          });
-          console.log(`✅ ${sectionEmbeddings.length} section embeddings saved`);
-        } catch (embeddingError) {
-          console.error('❌ Error generating embeddings:', embeddingError);
-          // Don't fail the entire process for embedding errors
-        }
-
-        this.aiStatusManager?.handleProcessingUpdate({
-          processingId,
-          status: 'complete',
-          progress: 100,
-          completedAt: Date.now(),
-          results: {
-            aiInsights: this.formatInsightsForManager(insights)
-          },
-          metadata: {
-            trigger: triggerSource,
-            durationMs: Date.now() - startTime,
-            model: selectedModel
-          },
-          message: 'AI analysis complete.'
+            embedding: undefined,
+          })),
         });
-        
-        // Save insights directly to video entry
-        await this._saveInsightsToVideo(videoId, insights);
 
-        return insights;
+        // One embedding pass over sections only (no summary per D0, no chunks per D0.1)
+        const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(sections);
 
+        // Attach embeddings + persist in a single update
+        const sectionsWithEmbeddings = sections.map((section, i) => ({
+          ...section,
+          embedding: sectionEmbeddings[i],
+        }));
+        await this.videoRepo.update(videoEntry.videoEntryId, {
+          sections: sectionsWithEmbeddings,
+        });
+        console.log(`✅ ${sectionEmbeddings.length} section embeddings saved`);
+      } catch (embeddingError) {
+        console.error('❌ Error generating embeddings:', embeddingError);
+        // Don't fail the entire process for embedding errors
+      }
+
+      this.aiStatusManager?.handleProcessingUpdate({
+        processingId,
+        status: 'complete',
+        progress: 100,
+        completedAt: Date.now(),
+        results: {
+          aiInsights: this.formatInsightsForManager(insights),
+        },
+        metadata: {
+          trigger: triggerSource,
+          durationMs: Date.now() - startTime,
+          model: selectedModel,
+        },
+        message: 'AI analysis complete.',
+      });
+
+      // Save insights directly to video entry
+      await this._saveInsightsToVideo(videoId, insights);
+
+      return insights;
     } catch (error) {
       console.error('❌ Error processing AI insights:', error);
       this.aiStatusManager?.handleProcessingUpdate({
@@ -1922,7 +2146,7 @@ export class YouTubeCollectionsBackground {
         status: 'error',
         progress: 0,
         error: { message: error.message },
-        message: `AI processing failed: ${error.message}`
+        message: `AI processing failed: ${error.message}`,
       });
       throw error;
     } finally {
@@ -1937,7 +2161,7 @@ export class YouTubeCollectionsBackground {
       directionalSummaries: {},
       confidence: insights.confidence ?? 0.75,
       lastProcessed: insights.generatedAt || new Date().toISOString(),
-      ollamaModel: insights.model || null
+      ollamaModel: insights.model || null,
     };
 
     if (insights.summary) {
@@ -1986,13 +2210,13 @@ export class YouTubeCollectionsBackground {
       videoEntryId: videoEntry.id,
       title: videoEntry.title,
       currentTask: 'queue',
-      message: 'Preparing AI analysis request...'
+      message: 'Preparing AI analysis request...',
     });
-    
+
     return await this.processVideoWithAI(videoEntry, {
       processingId,
       trigger: options.trigger || options.source || 'manual',
-      source: options.source || 'background'
+      source: options.source || 'background',
     });
   }
 
@@ -2001,26 +2225,24 @@ export class YouTubeCollectionsBackground {
       console.log('� Searching videos...');
 
       const allVideos = await this.getAllFromStore('videoEntries');
-      
+
       if (!query) return allVideos;
-      
+
       const queryLower = query.toLowerCase();
-      const results = allVideos.filter(video => 
-        video.title.toLowerCase().includes(queryLower) ||
-        video.channelTitle.toLowerCase().includes(queryLower) ||
-        video.tags.some(tag => tag.toLowerCase().includes(queryLower))
+      const results = allVideos.filter(
+        (video) =>
+          video.title.toLowerCase().includes(queryLower) ||
+          video.channelTitle.toLowerCase().includes(queryLower) ||
+          video.tags.some((tag) => tag.toLowerCase().includes(queryLower)),
       );
 
       console.log(`📊 Found ${results.length} matching videos`);
       return results;
-
     } catch (error) {
       console.error('❌ Error searching videos:', error);
       throw error;
     }
   }
-
-
 
   async getCollections() {
     try {
@@ -2032,7 +2254,9 @@ export class YouTubeCollectionsBackground {
           try {
             await Promise.race([
               this.repositoryInitPromise,
-              new Promise((_, reject) => setTimeout(() => reject(new Error('Repository init timeout')), 5000))
+              new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('Repository init timeout')), 5000),
+              ),
             ]);
             console.log('✅ Repository initialization complete');
           } catch (error) {
@@ -2040,9 +2264,11 @@ export class YouTubeCollectionsBackground {
             throw new Error('CollectionRepository not initialized. Please reload the extension.');
           }
         }
-        
+
         if (!this.collectionRepo) {
-          throw new Error('CollectionRepository not initialized. Please wait for extension to fully load.');
+          throw new Error(
+            'CollectionRepository not initialized. Please wait for extension to fully load.',
+          );
         }
       }
 
@@ -2060,7 +2286,6 @@ export class YouTubeCollectionsBackground {
 
       console.log(`✅ Loaded ${collections.length} collections from repository`);
       return collections;
-
     } catch (error) {
       console.error('❌ Error getting collections:', error);
       throw error; // Don't silently return empty array - force caller to handle error
@@ -2078,11 +2303,10 @@ export class YouTubeCollectionsBackground {
       const collection = await this.collectionRepo.create({
         name: data.name,
         description: data.description || '',
-        color: data.color || '#3B82F6'
+        color: data.color || '#3B82F6',
       });
       console.log('✅ Collection created:', collection.name);
       return collection;
-
     } catch (error) {
       console.error('❌ Error creating collection:', error);
       throw error;
@@ -2096,10 +2320,12 @@ export class YouTubeCollectionsBackground {
       // re-extracts the new video. Chrome.tabs.onUpdated does NOT fire for
       // YouTube's in-page watch-page navigations, so this is the only reliable
       // signal that the displayed video changed.
-      chrome.runtime.sendMessage({
-        kind: 'video-detected',
-        payload: { videoId: videoData?.youtubeId, extractionMethod: videoData?.extractionMethod }
-      }).catch(() => {}); // Ignore if sidepanel closed
+      chrome.runtime
+        .sendMessage({
+          kind: 'video-detected',
+          payload: { videoId: videoData?.youtubeId, extractionMethod: videoData?.extractionMethod },
+        })
+        .catch(() => {}); // Ignore if sidepanel closed
     } catch (error) {
       console.error('❌ Error handling video detection:', error);
     }
@@ -2111,9 +2337,13 @@ export class YouTubeCollectionsBackground {
       if (video) {
         await this.videoRepo.update(video.videoEntryId, {
           watchPercent: progressData.progress,
-          watchStatus: progressData.progress < 20 ? 'unwatched' : 
-                      progressData.progress < 90 ? 'in-progress' : 'watched',
-          lastWatchedAt: new Date().toISOString()
+          watchStatus:
+            progressData.progress < 20
+              ? 'unwatched'
+              : progressData.progress < 90
+                ? 'in-progress'
+                : 'watched',
+          lastWatchedAt: new Date().toISOString(),
         });
       }
     } catch (error) {
@@ -2125,7 +2355,9 @@ export class YouTubeCollectionsBackground {
     try {
       const videos = await this.videoRepo.getAll();
       const collections = await this.collectionRepo.getAll();
-      const insights = videos.filter(v => v.aiInsights?.summary && v.aiInsights.summary.trim().length > 0);
+      const insights = videos.filter(
+        (v) => v.aiInsights?.summary && v.aiInsights.summary.trim().length > 0,
+      );
 
       // Get real connection count from store
       const connectionStats = await this.knowledgeConnectionRepo.getStats();
@@ -2135,7 +2367,7 @@ export class YouTubeCollectionsBackground {
         videos: videos.length,
         collections: collections.length,
         insights: insights.length,
-        connections: totalConnections
+        connections: totalConnections,
       };
     } catch (error) {
       console.error('Error getting statistics:', error);
@@ -2143,12 +2375,13 @@ export class YouTubeCollectionsBackground {
     }
   }
 
-
   async getTierStatus() {
     try {
       // Silent: EndpointHealthMonitor owns the visible status during bootstrap.
       const models = await this.getOllamaModels({ silent: true });
-      const availableModels = Array.isArray(models) ? models.map(model => model.name || model) : [];
+      const availableModels = Array.isArray(models)
+        ? models.map((model) => model.name || model)
+        : [];
 
       let currentTier = 1;
       let ollamaAvailable = false;
@@ -2165,25 +2398,25 @@ export class YouTubeCollectionsBackground {
       this.aiStatusManager?.updateTierStatus({
         currentTier,
         tierLabel,
-        ollamaAvailable
+        ollamaAvailable,
       });
 
       return {
         currentTier,
         ollamaAvailable,
-        availableModels
+        availableModels,
       };
     } catch (error) {
       console.error('Error getting tier status:', error);
       this.aiStatusManager?.updateTierStatus({
         currentTier: 1,
         tierLabel: this.getTierLabel(1),
-        ollamaAvailable: false
+        ollamaAvailable: false,
       });
       return {
         currentTier: 1,
         ollamaAvailable: false,
-        availableModels: []
+        availableModels: [],
       };
     }
   }
@@ -2207,7 +2440,7 @@ export class YouTubeCollectionsBackground {
           maxConcurrentLLM: 1,
           maxConcurrentEmbed: 0,
           healthCheckTimeout: 5000,
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
         };
         await db.put('preferences', preferences);
       }
@@ -2224,7 +2457,7 @@ export class YouTubeCollectionsBackground {
       const updated = {
         ...existing,
         ...newPreferences,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
       };
       const db = await this.videoRepo.getDatabase();
       await db.put('preferences', updated);
@@ -2239,7 +2472,9 @@ export class YouTubeCollectionsBackground {
     try {
       const videos = await this.videoRepo.getAll();
       const collections = await this.collectionRepo.getAll();
-      const insights = videos.filter(v => v.aiInsights?.summary && v.aiInsights.summary.trim().length > 0);
+      const insights = videos.filter(
+        (v) => v.aiInsights?.summary && v.aiInsights.summary.trim().length > 0,
+      );
       const preferences = await this.getPreferences();
 
       return {
@@ -2247,12 +2482,12 @@ export class YouTubeCollectionsBackground {
           version: '1.0',
           exportedAt: new Date().toISOString(),
           totalVideos: videos.length,
-          totalCollections: collections.length
+          totalCollections: collections.length,
         },
         videos,
         collections,
         insights,
-        preferences
+        preferences,
       };
     } catch (error) {
       console.error('Error exporting data:', error);
@@ -2263,7 +2498,7 @@ export class YouTubeCollectionsBackground {
   async importData(importPayload) {
     try {
       const { data } = importPayload;
-      
+
       if (!data || !data.metadata) {
         throw new Error('Invalid import data format');
       }
@@ -2309,7 +2544,7 @@ export class YouTubeCollectionsBackground {
       if (!this.videoRepo) {
         throw new Error('VideoEntryRepository not initialized');
       }
-      
+
       await this.videoRepo.delete(videoId);
       console.log('✅ Video deleted from database:', videoId);
     } catch (error) {
@@ -2322,13 +2557,12 @@ export class YouTubeCollectionsBackground {
     try {
       // Clear any cached data (for now, just log)
       console.log('🧹 Cache cleared (placeholder implementation)');
-      
+
       // Could clear specific caches like:
       // - YouTube extractor cache
       // - AI processing cache
       // - Thumbnail cache
       // But preserve user data (videos, collections, etc.)
-      
     } catch (error) {
       console.error('Error clearing cache:', error);
       throw error;
@@ -2342,26 +2576,28 @@ export class YouTubeCollectionsBackground {
     try {
       // Universal model list on the active provider profile (spec 010)
       const { models: modelList } = await this.aiClient.listModels();
-      const models = modelList.map(m => ({ name: m.id || m.name }));
+      const models = modelList.map((m) => ({ name: m.id || m.name }));
       if (!silent) console.log(`✅ AI endpoint: ${models.length} models available`);
 
       if (!silent) {
         this.aiStatusManager?.updateOllamaStatus({
           connected: true,
-          models: models.map(model => model.name || model),
+          models: models.map((model) => model.name || model),
           latency: Date.now() - startTime,
-          message: models.length ? `AI connected • ${models.length} models available.` : 'AI connected. No models detected.',
-          raw: modelList
+          message: models.length
+            ? `AI connected • ${models.length} models available.`
+            : 'AI connected. No models detected.',
+          raw: modelList,
         });
       }
-      
+
       return models;
     } catch (error) {
       if (!silent) {
         this.aiStatusManager?.updateOllamaStatus({
           connected: false,
           message: 'AI offline',
-          raw: { error: error.message }
+          raw: { error: error.message },
         });
       }
       console.error('[ProviderProfile] Failed to get AI endpoint models:', error);
@@ -2386,7 +2622,7 @@ export class YouTubeCollectionsBackground {
         try {
           await chrome.sidePanel.setOptions({
             tabId,
-            enabled: true
+            enabled: true,
           });
         } catch (error) {
           console.log('SidePanel API not available or already configured');
@@ -2398,22 +2634,22 @@ export class YouTubeCollectionsBackground {
   setupKeepAlive() {
     // Keep service worker alive (every 30 seconds)
     chrome.alarms.create('keepAlive', { periodInMinutes: 0.5 });
-    
+
     chrome.alarms.onAlarm.addListener((alarm) => {
       if (alarm.name === 'keepAlive') {
         this.getPreferences().catch(() => {});
       }
     });
-    
+
     // Handle service worker events
     chrome.runtime.onStartup.addListener(() => {
       // Service worker started
     });
-    
+
     chrome.runtime.onInstalled.addListener(() => {
       // Extension installed/updated
     });
-    
+
     // Keep worker alive (silent heartbeat)
     setInterval(() => {}, 25000);
   }
@@ -2429,7 +2665,9 @@ export class YouTubeCollectionsBackground {
     // ACTIVE provider profile via aiClient.listModels and emits connected/
     // disconnected with retry/backoff; it drives the dot indicator directly.
     if (this._healthMonitor) {
-      try { this._healthMonitor.stop(); } catch (_) {}
+      try {
+        this._healthMonitor.stop();
+      } catch (_) {}
     }
     this._healthMonitor = new EndpointHealthMonitor();
     this._healthMonitor.addEventListener('connected', () => {
@@ -2442,10 +2680,10 @@ export class YouTubeCollectionsBackground {
     this._healthMonitor.addEventListener('busy', (event) => {
       this.aiStatusManager?.updateOllamaStatus({
         connected: true,
-        message: `AI busy (queue: ${event?.data?.queue ?? 0})`
+        message: `AI busy (queue: ${event?.data?.queue ?? 0})`,
       });
     });
-    this._healthMonitor.start().catch(error => {
+    this._healthMonitor.start().catch((error) => {
       console.error('[HealthMonitor] start failed:', error);
     });
   }
@@ -2454,31 +2692,31 @@ export class YouTubeCollectionsBackground {
     if (!bytes) return 'unknown size';
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i];
+    return Math.round((bytes / Math.pow(1024, i)) * 100) / 100 + ' ' + sizes[i];
   }
 
   async getOllamaInfo() {
     try {
       const models = await this.getOllamaModels();
       if (!models) {
-        return { 
-          available: false, 
-          error: 'AI endpoint not reachable — check Settings → AI Connection'
+        return {
+          available: false,
+          error: 'AI endpoint not reachable — check Settings → AI Connection',
         };
       }
 
       const selectedModel = models[0]?.name || null;
-      
+
       // Categorize models
       const categories = {
         summarization: [],
         general: [],
-        code: [], 
+        code: [],
         embedding: [],
-        other: []
+        other: [],
       };
 
-      models.forEach(model => {
+      models.forEach((model) => {
         const name = model.name.toLowerCase();
         if (name.includes('embed')) {
           categories.embedding.push(model);
@@ -2498,17 +2736,16 @@ export class YouTubeCollectionsBackground {
         selectedModel,
         totalModels: models.length,
         categories,
-        allModels: models.map(m => ({
+        allModels: models.map((m) => ({
           name: m.name,
           size: m.size ? this.formatBytes(m.size) : 'unknown',
-          modified: m.modified_at
-        }))
+          modified: m.modified_at,
+        })),
       };
-
     } catch (error) {
-      return { 
-        available: false, 
-        error: error.message 
+      return {
+        available: false,
+        error: error.message,
       };
     }
   }
@@ -2521,7 +2758,11 @@ export class YouTubeCollectionsBackground {
   extractTakeaways(text) {
     const matches = text.match(/(?:takeaway|key.*point)[\s\S]*?(\n[-•*].*?)(?=\n\n|\d\.)/gi);
     if (matches) {
-      return matches[0].split(/\n[-•*]/).slice(1).map(t => t.trim()).filter(t => t);
+      return matches[0]
+        .split(/\n[-•*]/)
+        .slice(1)
+        .map((t) => t.trim())
+        .filter((t) => t);
     }
     return [];
   }
@@ -2529,7 +2770,10 @@ export class YouTubeCollectionsBackground {
   extractTags(text) {
     const match = text.match(/tag[s]?[:\s]*(.*?)(?=\n\n|\d\.|question)/is);
     if (match) {
-      return match[1].split(/[,\n]/).map(t => t.trim().replace(/^[-•*]\s*/, '')).filter(t => t);
+      return match[1]
+        .split(/[,\n]/)
+        .map((t) => t.trim().replace(/^[-•*]\s*/, ''))
+        .filter((t) => t);
     }
     return [];
   }
@@ -2537,7 +2781,11 @@ export class YouTubeCollectionsBackground {
   extractQuestions(text) {
     const matches = text.match(/question[\s\S]*?(\n[-•*].*?)(?=\n\n|$)/gi);
     if (matches) {
-      return matches[0].split(/\n[-•*]/).slice(1).map(q => q.trim()).filter(q => q);
+      return matches[0]
+        .split(/\n[-•*]/)
+        .slice(1)
+        .map((q) => q.trim())
+        .filter((q) => q);
     }
     return [];
   }
@@ -2558,18 +2806,32 @@ export class YouTubeCollectionsBackground {
         return null;
       }
       const response = await new Promise((resolve) => {
-        chrome.tabs.sendMessage(activeTab.id, { kind: 'fetch-transcript-inpage', payload: { videoId } }, (resp) => {
-          if (chrome.runtime.lastError) resolve({ success: false, error: chrome.runtime.lastError.message });
-          else resolve(resp || { success: false });
-        });
+        chrome.tabs.sendMessage(
+          activeTab.id,
+          { kind: 'fetch-transcript-inpage', payload: { videoId } },
+          (resp) => {
+            if (chrome.runtime.lastError)
+              resolve({ success: false, error: chrome.runtime.lastError.message });
+            else resolve(resp || { success: false });
+          },
+        );
       });
-      if (response && response.success && response.data && response.data.segments && response.data.segments.length > 0) {
+      if (
+        response &&
+        response.success &&
+        response.data &&
+        response.data.segments &&
+        response.data.segments.length > 0
+      ) {
         // Callers expect `videoMetadata.transcript` = array of {start,end,text}.
         return response.data.segments;
       }
       return null;
     } catch (error) {
-      console.warn('Transcript fetch failed (no fallback — summaries require a transcript):', error.message);
+      console.warn(
+        'Transcript fetch failed (no fallback — summaries require a transcript):',
+        error.message,
+      );
       return null;
     }
   }
@@ -2595,7 +2857,7 @@ export class YouTubeCollectionsBackground {
       }
 
       // Identify sections needing re-index
-      const needsReindex = video.sections.map(s => {
+      const needsReindex = video.sections.map((s) => {
         if (!s.embedding) return true;
         if (resolvedDim !== null && s.embeddingDim !== resolvedDim) return true;
         if (resolvedModel !== null && s.embeddingModel !== resolvedModel) return true;
@@ -2618,7 +2880,7 @@ export class YouTubeCollectionsBackground {
               embedding: normalized,
               embeddingModel: EmbeddingService.resolvedModel,
               embeddingDim: normalized.length,
-              contentHash: currentSummaryHash
+              contentHash: currentSummaryHash,
             });
             console.log(`✅ L1 re-embedded for video ${video.videoEntryId} (content changed)`);
           } catch (e) {
@@ -2636,11 +2898,12 @@ export class YouTubeCollectionsBackground {
       // Re-embed the raw RS leaves (sections without embeddings) via the unified pipeline.
       // Strip embeddings so generateSectionEmbeddings re-embeds from .text.
       const sectionsToReembed = video.sections.map((s, i) =>
-        needsReindex[i] ? { ...s, embedding: undefined } : s
+        needsReindex[i] ? { ...s, embedding: undefined } : s,
       );
 
       try {
-        const sectionEmbeddings = await EmbeddingService.generateSectionEmbeddings(sectionsToReembed);
+        const sectionEmbeddings =
+          await EmbeddingService.generateSectionEmbeddings(sectionsToReembed);
         const sectionsWithEmbeddings = video.sections.map((section, i) => {
           if (!needsReindex[i]) return section;
           return {
@@ -2648,7 +2911,7 @@ export class YouTubeCollectionsBackground {
             embedding: sectionEmbeddings[i],
             embeddingModel: EmbeddingService.resolvedModel,
             embeddingDim: sectionEmbeddings[i].length,
-            contentHash: EmbeddingService.hashText(section.text)
+            contentHash: EmbeddingService.hashText(section.text),
           };
         });
         await this.videoRepo.update(video.videoEntryId, { sections: sectionsWithEmbeddings });
@@ -2671,7 +2934,6 @@ export class YouTubeCollectionsBackground {
 
     return { processed, total };
   }
-
 }
 
 // Initialize background service

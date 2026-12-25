@@ -26,16 +26,6 @@ const KEY_PROVIDER_PROFILE = 'aiProviderProfile';
  * endpoints are stored separately and merged into the selectable list.
  */
 export const PRESETS = {
-  ollama: {
-    label: 'Ollama (local)',
-    baseUrl: 'http://127.0.0.1:11434',
-    apiKey: '',
-    model: '',
-    embedModel: 'nomic-embed-text',
-    enhancedDetection: false,
-    builtin: true,
-    isLocal: true
-  },
   lmstudio: {
     label: 'LM Studio (local)',
     baseUrl: 'http://127.0.0.1:1234',
@@ -44,7 +34,7 @@ export const PRESETS = {
     embedModel: '',
     enhancedDetection: false,
     builtin: true,
-    isLocal: true
+    isLocal: true,
   },
   custom: {
     label: 'Custom endpoint',
@@ -54,8 +44,8 @@ export const PRESETS = {
     embedModel: '',
     enhancedDetection: false,
     builtin: true,
-    isLocal: false
-  }
+    isLocal: false,
+  },
 };
 
 /**
@@ -81,13 +71,12 @@ export function validateEndpointSecurity(baseUrl, apiKey) {
     return { ok: true };
   }
   const isLocal =
-    parsed.hostname === 'localhost' ||
-    parsed.hostname === '127.0.0.1' ||
-    parsed.hostname === '::1';
+    parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '::1';
   if (parsed.protocol === 'http:' && !isLocal) {
     return {
       ok: false,
-      reason: 'An API key is configured but the endpoint is not HTTPS. Use an https:// URL (localhost is allowed) to avoid sending the key in plaintext.'
+      reason:
+        'An API key is configured but the endpoint is not HTTPS. Use an https:// URL (localhost is allowed) to avoid sending the key in plaintext.',
     };
   }
   return { ok: true };
@@ -96,7 +85,7 @@ export function validateEndpointSecurity(baseUrl, apiKey) {
 // Legacy presets that may exist in stored profiles/saved endpoints.
 // Recognized for migration, never offered in the UI.
 const RETIRED_PRESETS = {
-  toolbox: { baseUrl: 'http://127.0.0.1:8000' }
+  toolbox: { baseUrl: 'http://127.0.0.1:8000' },
 };
 
 /**
@@ -112,7 +101,7 @@ export function getDefaultProfile() {
     apiKey: '',
     model: '',
     embedModel: '',
-    activeEndpointId: null
+    activeEndpointId: null,
   };
 }
 
@@ -131,7 +120,7 @@ function fallbackStorage() {
     },
     async set(obj) {
       for (const [k, v] of Object.entries(obj)) _memoryStore.set(k, v);
-    }
+    },
   };
 }
 
@@ -140,7 +129,9 @@ function storage() {
     if (typeof chrome !== 'undefined' && chrome?.storage?.local) {
       return chrome.storage.local;
     }
-  } catch (_) { /* non-extension context */ }
+  } catch (_) {
+    /* non-extension context */
+  }
   return fallbackStorage();
 }
 
@@ -191,7 +182,7 @@ export async function saveActiveProfile(partial) {
     model: current.model,
     embedModel: current.embedModel,
     activeEndpointId: current.activeEndpointId || null,
-    embeddingReindexNeeded: false
+    embeddingReindexNeeded: false,
   };
   for (const key of Object.keys(next)) {
     if (partial[key] !== undefined) {
@@ -249,7 +240,7 @@ export async function applyPreset(presetName, overrides = {}) {
       baseUrl: '',
       apiKey: '',
       model: '',
-      embedModel: ''
+      embedModel: '',
     };
     await storage().set({ [KEY_PROVIDER_PROFILE]: next });
     return next;
@@ -261,7 +252,7 @@ export async function applyPreset(presetName, overrides = {}) {
     apiKey: '',
     model: preset.model,
     embedModel: preset.embedModel,
-    ...overrides
+    ...overrides,
   });
 }
 
@@ -310,11 +301,11 @@ export async function saveCustomEndpoint(entry) {
     baseUrl: String(entry.baseUrl).trim().replace(/\/+$/, '').replace(/\/v1$/, ''),
     apiKey: (entry.apiKey || '').trim(),
     model: (entry.model || '').trim(),
-    embedModel: (entry.embedModel || '').trim()
+    embedModel: (entry.embedModel || '').trim(),
   };
   let saved;
   if (entry.id) {
-    const idx = list.findIndex(e => e.id === entry.id);
+    const idx = list.findIndex((e) => e.id === entry.id);
     if (idx === -1) throw new Error(`Unknown saved endpoint: ${entry.id}`);
     saved = { ...list[idx], ...clean, updatedAt: now };
     list[idx] = saved;
@@ -322,7 +313,7 @@ export async function saveCustomEndpoint(entry) {
     saved = {
       id: `saved_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       ...clean,
-      createdAt: now
+      createdAt: now,
     };
     list.push(saved);
   }
@@ -338,7 +329,7 @@ export async function saveCustomEndpoint(entry) {
  */
 export async function deleteCustomEndpoint(id) {
   const list = await listSavedEndpoints();
-  const next = list.filter(e => e.id !== id);
+  const next = list.filter((e) => e.id !== id);
   if (next.length === list.length) return false;
   await storage().set({ [KEY_SAVED_ENDPOINTS]: next });
   return true;
@@ -348,5 +339,5 @@ export const __testing__ = {
   KEY_PROVIDER_PROFILE,
   KEY_SAVED_ENDPOINTS,
   RETIRED_PRESETS,
-  _fallbackStorage: fallbackStorage
+  _fallbackStorage: fallbackStorage,
 };

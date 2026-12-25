@@ -29,7 +29,9 @@
     <nav class="studies-nav" aria-label="Library sections">
       <a class="nav-item" href={libraryHref}>Videos</a>
       <span class="nav-item active" aria-current="page">Studies</span>
-      <button type="button" disabled aria-label="Settings (not built yet)">Settings</button>
+      <a class="nav-item" href={sampleMode ? './settings.html?sample=library' : './settings.html'}>
+        Settings
+      </a>
     </nav>
   </header>
 
@@ -141,7 +143,6 @@
   }
 
   .nav-item,
-  .studies-nav button,
   .studies-nav a {
     padding: 8px 14px;
     font: inherit;
@@ -155,8 +156,7 @@
     cursor: pointer;
   }
 
-  .nav-item.active,
-  .studies-nav button:disabled {
+  .nav-item.active {
     color: #566666;
     background: #f3efe2;
   }

@@ -17,6 +17,8 @@ export default tseslint.config(
       globals: {
         URLSearchParams: 'readonly',
         window: 'readonly',
+        document: 'readonly',
+        HTMLDialogElement: 'readonly',
       },
     },
   },

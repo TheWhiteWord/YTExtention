@@ -82,7 +82,7 @@ class ProviderProfileTestSuite {
     this.assert('override applied on top of preset', overridden.model === 'qwen-4b');
     this.assert('preset field still lmstudio', overridden.preset === 'lmstudio');
 
-    await applyPreset('ollama'); // restore default-ish state
+    await applyPreset('lmstudio');
   }
 
   async test_allPresetsHaveRequiredShape() {

@@ -36,7 +36,9 @@
       <a class="nav-item" href={sampleMode ? './studies.html?sample=library' : './studies.html'}>
         Studies
       </a>
-      <button type="button" disabled aria-label="Settings (not built yet)">Settings</button>
+      <a class="nav-item" href={sampleMode ? './settings.html?sample=library' : './settings.html'}>
+        Settings
+      </a>
     </nav>
   </header>
 
@@ -140,7 +142,6 @@
   }
 
   .nav-item,
-  .library-nav button,
   .library-nav a {
     padding: 8px 14px;
     font: inherit;
@@ -153,8 +154,7 @@
     cursor: pointer;
   }
 
-  .nav-item.active,
-  .library-nav button:disabled {
+  .nav-item.active {
     color: #566666;
     background: #f3efe2;
   }
@@ -162,15 +162,6 @@
   .nav-item.active {
     color: #1d2f30;
     background: #dda596;
-  }
-
-  .library-nav button:not(:disabled) {
-    color: #1d2f30;
-  }
-
-  .library-nav button:disabled {
-    cursor: not-allowed;
-    opacity: 1;
   }
 
   .library-main {

@@ -1,4 +1,10 @@
-import { PRESETS, listSavedEndpoints, saveCustomEndpoint, deleteCustomEndpoint, validateEndpointSecurity } from '../services/ProviderProfile.js';
+import {
+  PRESETS,
+  listSavedEndpoints,
+  saveCustomEndpoint,
+  deleteCustomEndpoint,
+  validateEndpointSecurity,
+} from '../services/ProviderProfile.js';
 
 const UPDATER_URL = 'http://127.0.0.1:8765';
 
@@ -25,10 +31,10 @@ export class SettingsTab {
       'defaultDirection',
       'insightDepth',
       'defaultCollection',
-      'connectionSensitivity'
+      'connectionSensitivity',
     ];
 
-    inputs.forEach(id => {
+    inputs.forEach((id) => {
       const element = document.getElementById(id);
       if (element) {
         element.addEventListener('change', () => this.savePreferences());
@@ -67,8 +73,13 @@ export class SettingsTab {
     }
 
     // Performance section (spec 017 Task 0)
-    const perfInputs = ['aiIsLocal', 'aiMaxConcurrentLLM', 'aiMaxConcurrentEmbed', 'aiHealthCheckTimeout'];
-    perfInputs.forEach(id => {
+    const perfInputs = [
+      'aiIsLocal',
+      'aiMaxConcurrentLLM',
+      'aiMaxConcurrentEmbed',
+      'aiHealthCheckTimeout',
+    ];
+    perfInputs.forEach((id) => {
       const element = document.getElementById(id);
       if (element) {
         element.addEventListener('change', () => this.savePreferences());
@@ -90,7 +101,10 @@ export class SettingsTab {
     refreshBtn?.addEventListener('click', () => this.refreshModelList());
     connectBtn?.addEventListener('click', () => this.testAndSaveConnection());
     deleteBtn?.addEventListener('click', () => this.deleteSelectedSavedEndpoint());
-    addBtn?.addEventListener('click', () => { presetSelect.value = ''; this.enterCreateMode(); });
+    addBtn?.addEventListener('click', () => {
+      presetSelect.value = '';
+      this.enterCreateMode();
+    });
     baseUrlInput?.addEventListener('input', () => this.onBaseUrlChanged(baseUrlInput.value));
 
     this.loadConnectionSettings();
@@ -187,8 +201,11 @@ export class SettingsTab {
     }
     if (value.startsWith('saved:')) {
       const id = value.slice(6);
-      const saved = (await listSavedEndpoints()).find(e => e.id === id);
-      if (!saved) { this.updateDeleteVisibility(); return; }
+      const saved = (await listSavedEndpoints()).find((e) => e.id === id);
+      if (!saved) {
+        this.updateDeleteVisibility();
+        return;
+      }
       // Clear first so no stale manual value from a prior endpoint lingers.
       this.resetFormFields();
       document.getElementById('aiBaseUrl').value = saved.baseUrl;
@@ -228,7 +245,7 @@ export class SettingsTab {
       const response = await this.sidePanel.sendMessage({
         kind: 'delete-saved-endpoint',
         payload: { id },
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
       if (!response?.success) throw new Error(response?.error || 'Delete failed');
 
@@ -246,7 +263,7 @@ export class SettingsTab {
       // Profile lives in chrome.storage; read it via the background worker
       const response = await this.sidePanel.sendMessage({
         kind: 'get-provider-profile',
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
       const profile = response?.profile;
       if (!profile) {
@@ -265,7 +282,7 @@ export class SettingsTab {
       document.getElementById('aiEmbedModel').value = profile.embedModel || '';
       // Rehydrate the saved endpoint's name so it doesn't regress to placeholder
       if (profile.activeEndpointId) {
-        const saved = (await listSavedEndpoints()).find(e => e.id === profile.activeEndpointId);
+        const saved = (await listSavedEndpoints()).find((e) => e.id === profile.activeEndpointId);
         document.getElementById('aiSavedName').value = saved?.name || '';
         document.getElementById('aiSaveNameRow').style.display = '';
       } else {
@@ -301,14 +318,17 @@ export class SettingsTab {
     const status = document.getElementById('aiSettingsFeedback');
     const select = document.getElementById('aiChatModel');
     const baseUrl = document.getElementById('aiBaseUrl').value.trim();
-    if (!baseUrl) { this.setStatus('Enter a base URL first', false); return; }
+    if (!baseUrl) {
+      this.setStatus('Enter a base URL first', false);
+      return;
+    }
 
     try {
       status.textContent = 'Fetching models…';
       const response = await this.sidePanel.sendMessage({
         kind: 'list-provider-models',
         payload: { baseUrl, apiKey: document.getElementById('aiApiKey').value.trim() },
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
       if (!response?.success) throw new Error(response?.error || 'Fetch failed');
 
@@ -332,20 +352,29 @@ export class SettingsTab {
     const manual = document.getElementById('aiChatModelManual').value.trim();
     const model = manual || document.getElementById('aiChatModel').value;
 
-    if (!baseUrl) { this.setStatus('Base URL is required', false); return; }
+    if (!baseUrl) {
+      this.setStatus('Base URL is required', false);
+      return;
+    }
 
     // Embeddings Model is required (spec 015): naming it keeps the embedding
     // dimension known up front so a model swap never silently breaks search.
     // The background throws the same message at embed time, but catching it
     // here gives instant feedback before the connection is saved.
     const embedModel = document.getElementById('aiEmbedModel').value.trim();
-    if (!embedModel) { this.setStatus('Embeddings Model is required', false); return; }
+    if (!embedModel) {
+      this.setStatus('Embeddings Model is required', false);
+      return;
+    }
 
     // Early guard: refuse to send an API key over plaintext http:// to a remote
     // host (the background enforces the same rule, but feedback here is instant).
     const apiKey = document.getElementById('aiApiKey').value.trim();
     const sec = validateEndpointSecurity(baseUrl, apiKey);
-    if (!sec.ok) { this.setStatus(sec.reason, false); return; }
+    if (!sec.ok) {
+      this.setStatus(sec.reason, false);
+      return;
+    }
 
     // Creating a new custom endpoint (placeholder selected or explicit create mode)
     // requires a name (Amendment A5).
@@ -359,17 +388,25 @@ export class SettingsTab {
     // Saved custom entry selected? Update it in place under its existing name.
     if (presetRaw.startsWith('saved:')) {
       const id = presetRaw.slice(6);
-      const saved = (await listSavedEndpoints()).find(e => e.id === id);
+      const saved = (await listSavedEndpoints()).find((e) => e.id === id);
       try {
         this.setStatus('Testing connection…');
         await saveCustomEndpoint({
-          id, name: saved?.name || nameInput || 'Custom',
+          id,
+          name: saved?.name || nameInput || 'Custom',
           baseUrl,
           apiKey: document.getElementById('aiApiKey').value.trim(),
           model,
-          embedModel
+          embedModel,
         });
-        await this.activateProfile({ preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, embedModel, activeEndpointId: id });
+        await this.activateProfile({
+          preset: 'custom',
+          baseUrl,
+          apiKey: document.getElementById('aiApiKey').value.trim(),
+          model,
+          embedModel,
+          activeEndpointId: id,
+        });
         return;
       } catch (error) {
         this.setStatus(`Save failed: ${error.message}`, false);
@@ -385,24 +422,29 @@ export class SettingsTab {
           baseUrl,
           apiKey: document.getElementById('aiApiKey').value.trim(),
           model,
-          embedModel
+          embedModel,
         });
-        await this.activateProfile(
-          { preset: 'custom', baseUrl, apiKey: document.getElementById('aiApiKey').value.trim(), model, embedModel, activeEndpointId: savedEntry.id }
-        );
+        await this.activateProfile({
+          preset: 'custom',
+          baseUrl,
+          apiKey: document.getElementById('aiApiKey').value.trim(),
+          model,
+          embedModel,
+          activeEndpointId: savedEntry.id,
+        });
       } catch (error) {
         this.setStatus(`Save failed: ${error.message}`, false);
       }
       return;
     }
 
-    // Shipped preset (ollama/lmstudio) — activate directly, no saved endpoint.
+    // Shipped preset (lmstudio) — activate directly, no saved endpoint.
     const profile = {
       preset: presetRaw,
       baseUrl,
       apiKey: document.getElementById('aiApiKey').value.trim(),
       model,
-      embedModel
+      embedModel,
     };
     try {
       this.setStatus('Testing connection…');
@@ -414,11 +456,14 @@ export class SettingsTab {
 
   /** Push the profile to the background worker and report reachability. */
   async activateProfile(profile, savedEntryId = null) {
-    const payload = { ...profile, activeEndpointId: savedEntryId || profile.activeEndpointId || null };
+    const payload = {
+      ...profile,
+      activeEndpointId: savedEntryId || profile.activeEndpointId || null,
+    };
     const response = await this.sidePanel.sendMessage({
       kind: 'save-provider-profile',
       payload,
-      source: 'sidepanel'
+      source: 'sidepanel',
     });
     if (!response?.success) throw new Error(response?.error || 'Save failed');
 
@@ -442,7 +487,7 @@ export class SettingsTab {
       // Load preferences
       const response = await this.sidePanel.sendMessage({
         kind: 'get-preferences',
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
 
       if (response && response.success) {
@@ -453,7 +498,6 @@ export class SettingsTab {
       // Load stats
       await this.loadStats();
       await this.loadConnectionsStatus();
-
     } catch (error) {
       console.error('Error loading settings:', error);
       this.sidePanel.showError('Failed to load settings');
@@ -467,10 +511,10 @@ export class SettingsTab {
       'defaultDirection',
       'insightDepth',
       'defaultCollection',
-      'connectionSensitivity'
+      'connectionSensitivity',
     ];
 
-    inputs.forEach(id => {
+    inputs.forEach((id) => {
       const element = document.getElementById(id);
       if (element && preferences[id]) {
         element.value = preferences[id];
@@ -480,7 +524,7 @@ export class SettingsTab {
     // AI Discovery toggle
     const aiDiscoveryToggle = document.getElementById('aiDiscoveryToggle');
     if (aiDiscoveryToggle) {
-      aiDiscoveryToggle.checked = preferences.aiDiscovery !== false;  // default true
+      aiDiscoveryToggle.checked = preferences.aiDiscovery !== false; // default true
     }
 
     // Performance section (spec 017 Task 0)
@@ -508,14 +552,16 @@ export class SettingsTab {
         // Performance section (spec 017 Task 0)
         isLocal: document.getElementById('aiIsLocal')?.checked ?? true,
         maxConcurrentLLM: parseInt(document.getElementById('aiMaxConcurrentLLM')?.value, 10) || 1,
-        maxConcurrentEmbed: parseInt(document.getElementById('aiMaxConcurrentEmbed')?.value, 10) || 0,
-        healthCheckTimeout: parseInt(document.getElementById('aiHealthCheckTimeout')?.value, 10) || 5000
+        maxConcurrentEmbed:
+          parseInt(document.getElementById('aiMaxConcurrentEmbed')?.value, 10) || 0,
+        healthCheckTimeout:
+          parseInt(document.getElementById('aiHealthCheckTimeout')?.value, 10) || 5000,
       };
 
       const response = await this.sidePanel.sendMessage({
         kind: 'save-preferences',
         payload: newPreferences,
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
 
       if (response && response.success) {
@@ -533,7 +579,7 @@ export class SettingsTab {
   async handleRefreshConnections() {
     const btn = document.getElementById('refreshConnectionsBtn');
     const status = document.getElementById('connectionsStatus');
-    
+
     if (btn) {
       btn.disabled = true;
       btn.textContent = '⏳ Refreshing...';
@@ -543,7 +589,7 @@ export class SettingsTab {
     try {
       const response = await this.sidePanel.sendMessage({
         kind: 'refresh-connections',
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
 
       if (response && response.success) {
@@ -572,7 +618,7 @@ export class SettingsTab {
     try {
       const response = await this.sidePanel.sendMessage({
         kind: 'get-connections-status',
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
 
       if (response && response.success) {
@@ -590,12 +636,12 @@ export class SettingsTab {
     try {
       const response = await this.sidePanel.sendMessage({
         kind: 'get-stats',
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
 
       if (response && response.success && response.data) {
         const stats = response.data;
-        
+
         const setStat = (id, value) => {
           const el = document.getElementById(id);
           if (el) el.textContent = value;
@@ -615,11 +661,13 @@ export class SettingsTab {
     try {
       const response = await this.sidePanel.sendMessage({
         kind: 'export-data',
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
 
       if (response && response.success && response.data) {
-        const blob = new Blob([JSON.stringify(response.data, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify(response.data, null, 2)], {
+          type: 'application/json',
+        });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -628,7 +676,7 @@ export class SettingsTab {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-        
+
         this.sidePanel.showSuccess('Data exported successfully');
       } else {
         throw new Error(response?.error || 'Export failed');
@@ -643,7 +691,7 @@ export class SettingsTab {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json';
-    
+
     input.onchange = async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -653,11 +701,11 @@ export class SettingsTab {
         reader.onload = async (event) => {
           try {
             const data = JSON.parse(event.target.result);
-            
+
             const response = await this.sidePanel.sendMessage({
               kind: 'import-data',
               payload: data,
-              source: 'sidepanel'
+              source: 'sidepanel',
             });
 
             if (response && response.success) {
@@ -683,14 +731,16 @@ export class SettingsTab {
   }
 
   async handleClearCache() {
-    if (!confirm('Are you sure you want to clear the cache? This will not delete your saved videos.')) {
+    if (
+      !confirm('Are you sure you want to clear the cache? This will not delete your saved videos.')
+    ) {
       return;
     }
 
     try {
       const response = await this.sidePanel.sendMessage({
         kind: 'clear-cache',
-        source: 'sidepanel'
+        source: 'sidepanel',
       });
 
       if (response && response.success) {
@@ -719,7 +769,7 @@ export class SettingsTab {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
-        cache: 'no-store'
+        cache: 'no-store',
       });
 
       let result;
@@ -757,9 +807,10 @@ export class SettingsTab {
       // Give the UI a moment to show the message before the reload.
       setTimeout(() => chrome.runtime.reload(), 600);
     } catch (error) {
-      const message = error instanceof TypeError
-        ? 'Updater not running. Start it in a terminal: ~/.local/bin/yt-update-helper'
-        : error.message;
+      const message =
+        error instanceof TypeError
+          ? 'Updater not running. Start it in a terminal: ~/.local/bin/yt-update-helper'
+          : error.message;
       status.textContent = `Update failed: ${message}`;
       btn.textContent = originalLabel;
       btn.disabled = false;
