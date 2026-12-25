@@ -18,7 +18,7 @@ Latest feature commit: `6b744c4` — feat: preview sample delete and auto-dismis
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **66/66 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API).
+  **68/68 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API + 2 notice).
 - `npm test`: legacy suite **417/417** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. The popup was checked in the browser harness (title/watch only,
@@ -42,7 +42,9 @@ Current verification:
   Production surfaces the not-connected bridge error. The dev sample performs a
   local preview deletion, filters the card, and auto-dismisses the notice after
   four seconds. Studies are not deleted or modified, collections lose only the
-  video membership, and inline edits survive a canceled delete. The contract is recorded
+  video membership, and inline edits survive a canceled delete. The notice is the
+  shared fit-content `AutoDismissNotice`; delete uses the Watch on YouTube red
+  `#dda596`. The contract is recorded
   in `tasks/phase_3/delete-contract.md`.
 - Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).

@@ -72,7 +72,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
       not-connected errors, and a typed `video.update` path. The popup no longer
       contains summary/notes fields; category/tags are shown as not wired and not saved.
 - [x] Wire Edit in `VideoPage`; add tests for prefill, blank title, no-discard close,
-      and not-connected save. 66/66 UI tests.
+      and not-connected save. 68/68 UI tests.
 
 ### Task 5 — Inline section editing
 
@@ -82,7 +82,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 - [x] Render pencil buttons at the right end of the Summary/My notes card headers;
       the study card has no edit control. Add component/page tests for prefill, save,
       cancel, read-only study behavior, and the same card element in view/edit.
-      66/66 UI tests.
+      68/68 UI tests.
 
 ### Task 6 — Delete
 
@@ -92,8 +92,10 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
       returns the honest not-connected error, while the dev sample performs a local
       preview deletion and filters the card. Success closes the dialog, returns to
       the Library with a `deleted` notice, and leaves studies untouched. The notice
-      disappears after four seconds. Add API/page/library tests.
-      66/66 UI tests.
+      is the shared `AutoDismissNotice` (text and colors as props, fit-content width);
+      delete uses `#dda596`, the Watch on YouTube background, and it disappears after
+      four seconds. Add API/page/library/notice tests.
+      68/68 UI tests.
 
 ### Task 3 — Docs and verification
 
@@ -103,7 +105,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 ## Verification
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  66/66 UI tests pass (35 Library + 29 detail/model/entry/action/edit/dialog/section/API).
+  68/68 UI tests pass (35 Library + 29 detail/model/entry/action/edit/dialog/section/API + 2 notice).
 - `npm test`: legacy suite 417/417 passes.
 - Dev sample detail at 1440: title/channel/duration, thumbnail, summary/notes/study,
   Watch on YouTube, All videos back link, no chat panel/actions; 360 single column,

@@ -40,10 +40,11 @@ and changing the detail page layout.
 - Not-connected or backend error: keep the dialog open (or return to the page),
   show the bridge message, and allow retry/cancel. Do not navigate.
 - Success: close the dialog and navigate to the Library. The Library shows a
-  transient “Video deleted” notice for this specific video. In sample mode the
-  deleted card is filtered from the local sample preview and the notice disappears
-  after four seconds. In production the list is re-fetched, so the absence must be
-  real; if a notice is shown, it uses the same four-second lifetime.
+  transient “Video deleted” notice for this specific video, built from the shared
+  `AutoDismissNotice` component (text and colors as props; fit-content width).
+  In sample mode the deleted card is filtered from the local sample preview and the
+  notice disappears after four seconds. In production the list is re-fetched, so the
+  absence must be real; if a notice is shown, it uses the same four-second lifetime.
 - If an inline editor is open or dirty, the delete confirmation is the discard
   gate. Cancel leaves the editor and its text untouched. Confirm discards the
   edits as part of deleting the video.

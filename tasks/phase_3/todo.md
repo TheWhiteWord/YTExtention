@@ -19,7 +19,7 @@ Status: implemented and verified.
 - [x] Delete contract approved and implemented: `video.delete` + typed wrapper,
       `DeleteVideoDialog`, confirmation/pending/errors, success return to the Library
       with a notice, local sample deletion, studies untouched, inline edits preserved on
-      cancel, and a four-second notice. 66/66 UI tests.
+      cancel, and a four-second shared notice. 68/68 UI tests.
 - [ ] Real detail endpoint/data and a real delete backend also remain open.
 - [ ] Study navigation remains open.
 - [ ] Real Chrome unpacked load remains manual/unverified.
@@ -34,7 +34,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 `src/features/library/LibraryVideoCard.svelte`, `src/features/library/LibraryPage.svelte`,
 `tasks/phase_3/plan.md`.
 
-Verify: `npm run verify:ui` (66/66); `npm test` (417/417); action row at 1440 in
+Verify: `npm run verify:ui` (68/68); `npm test` (417/417); action row at 1440 in
 mockup order with Edit enabled and Delete enabled in the design sample; popup
 prefill/dirty/not-connected with title/watch status only; no popup section fields;
 inline Summary/My notes pencil and save behavior; card box persists in view and edit;

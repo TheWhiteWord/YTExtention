@@ -1,5 +1,6 @@
 <script lang="ts">
   import StatePanel from '../../shared/ui/StatePanel.svelte';
+  import AutoDismissNotice from '../../shared/ui/AutoDismissNotice.svelte';
   import type { LibraryVideo } from './model';
   import LibraryResults from './LibraryResults.svelte';
   import type { LibraryState } from './state/library';
@@ -18,25 +19,9 @@
     deletedId?: string;
   } = $props();
 
-  let deletionNotice = $state(false);
-
   const visibleSampleVideos = $derived(
     sampleMode && deletedId ? sampleVideos.filter((video) => video.id !== deletedId) : sampleVideos,
   );
-
-  $effect(() => {
-    if (!deletedId) {
-      deletionNotice = false;
-      return;
-    }
-
-    deletionNotice = true;
-    const timer = window.setTimeout(() => {
-      deletionNotice = false;
-    }, 4000);
-
-    return () => window.clearTimeout(timer);
-  });
 </script>
 
 <div class="library-page">
@@ -54,8 +39,8 @@
   </header>
 
   <main class="library-main" id="library-main">
-    {#if deletionNotice}
-      <p class="deletion-notice" role="status">Video deleted.</p>
+    {#if deletedId}
+      <AutoDismissNotice text="Video deleted." backgroundColor="#dda596" duration={4000} />
     {/if}
 
     {#if sampleMode}
@@ -189,17 +174,6 @@
     width: min(1200px, 100%);
     margin: 0 auto;
     padding: 0 var(--space-5) var(--space-8);
-  }
-
-  .deletion-notice {
-    margin: 0 0 var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    color: #1d2f30;
-    font-size: var(--font-size-sm);
-    background: #f3efe2;
-    border: 2px solid #1d2f30;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
   }
 
   .sample-banner {
