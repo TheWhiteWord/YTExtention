@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `14748d9` — feat: wire video delete with confirmation and library return
+Latest feature commit: `6b744c4` — feat: preview sample delete and auto-dismiss notice
 
 ## Where things stand
 
@@ -18,14 +18,15 @@ Latest feature commit: `14748d9` — feat: wire video delete with confirmation a
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **64/64 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API).
+  **66/66 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API).
 - `npm test`: legacy suite **417/417** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. The popup was checked in the browser harness (title/watch only,
   no section fields); the inline Summary editor was checked for prefill, the
   not-connected save error, and cancel/back to the old value. Delete was checked in
-  the design sample (disabled) and the library deletion notice; the success/no-op
-  flows are covered by unit tests because the stub is not connected.
+  the sample by driving the dialog: it returned to the sample Library with 5 cards
+  and the notice, and the notice disappeared after four seconds; the production
+  not-connected path is covered by unit tests because the stub is not connected.
 
 ## Important caveats
 
@@ -38,9 +39,10 @@ Current verification:
   section component owns the `.detail-card` box, so it persists while editing.
 - Delete is wired: `video.delete` + typed wrapper, a confirmation dialog, pending
   state, honest errors, and a return to the Library with a “Video deleted.” notice.
-  The design sample disables Delete; production surfaces the not-connected bridge
-  error. Studies are not deleted or modified, collections lose only the video
-  membership, and inline edits survive a canceled delete. The contract is recorded
+  Production surfaces the not-connected bridge error. The dev sample performs a
+  local preview deletion, filters the card, and auto-dismisses the notice after
+  four seconds. Studies are not deleted or modified, collections lose only the
+  video membership, and inline edits survive a canceled delete. The contract is recorded
   in `tasks/phase_3/delete-contract.md`.
 - Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).
