@@ -71,8 +71,9 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Start with **Studies and Settings**: first the Studies list/individual viewer,
-   then Settings slices.
+2. Start with **Studies and Settings**: first the Studies list/individual viewer
+   using `phase_7/studies-contract.md`, then Settings slices from
+   `phase_7/settings-contract.md`.
 3. After Studies/Settings, build the Chat/Agent panel; Save stays parked until it
    exists.
 4. Add tests and verify at 1440/360 with `npm run verify:ui`.
