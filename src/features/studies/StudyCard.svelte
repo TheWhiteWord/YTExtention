@@ -3,6 +3,9 @@
 
   let { study }: { study: StudySummary } = $props();
 
+  const channels = $derived(
+    Array.from(new Set(study.sources.map((source) => source.channelName).filter(Boolean))),
+  );
   const updatedLabel = $derived.by(() => {
     if (!study.updatedAt) return 'No update date';
     const date = new Date(study.updatedAt);
@@ -10,11 +13,12 @@
       ? 'No update date'
       : `Updated ${date.toISOString().slice(0, 10)}`;
   });
-
   const hasMissingSource = $derived(study.sources.some((source) => !source.title));
 </script>
 
 <article class="study-card">
+  <h2 class="title">{study.title}</h2>
+
   <div class="source-row" aria-label="Source videos">
     {#each study.sources.slice(0, 3) as source (source.youtubeId)}
       <span class="source-thumb" title={source.youtubeId}>
@@ -30,7 +34,18 @@
     {/if}
   </div>
 
-  <h2 class="title">{study.title}</h2>
+  {#if study.tags.length > 0}
+    <ul class="tags" aria-label="Tags">
+      {#each study.tags as tag (tag)}
+        <li>{tag}</li>
+      {/each}
+    </ul>
+  {/if}
+
+  <p class="channels">
+    {channels.length > 0 ? `Channels: ${channels.join(' · ')}` : 'Channel details unavailable'}
+  </p>
+
   <p class="summary">
     Study from {study.sourceCount}
     {study.sourceCount === 1 ? 'video' : 'videos'}
@@ -50,7 +65,7 @@
   .study-card {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     min-width: 0;
     padding: 12px;
     color: #1d2f30;
@@ -58,6 +73,13 @@
     border: 2px solid var(--color-border);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow);
+  }
+
+  .title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
   }
 
   .source-row {
@@ -69,8 +91,8 @@
   .source-thumb {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 84px;
+    height: 52px;
     overflow: hidden;
     color: #171445;
     background: #a3bdb6;
@@ -90,18 +112,32 @@
     font-weight: 700;
   }
 
-  .title {
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
     margin: 0;
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.4;
+    padding: 0;
+    list-style: none;
   }
 
+  .tags li {
+    padding: 3px 8px;
+    color: #1d2f30;
+    font-size: 11px;
+    font-weight: 700;
+    background: #e4ded0;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+  }
+
+  .channels,
   .summary {
     margin: 0;
     color: var(--color-muted);
     font-size: 12px;
-    opacity: 0.8;
+    line-height: 1.4;
+    opacity: 0.9;
   }
 
   .warning {

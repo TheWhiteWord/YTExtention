@@ -11,6 +11,10 @@ production not-connected slice. The individual study viewer and Settings are nex
   multiple sources, a missing source, versions/dates, and source placeholders.
 - Added the Studies list grid/components, header/nav, sample banner, loading,
   not-connected, error/retry, empty, and partial states.
+- Study cards put the title first, then rectangular 84×52 source thumbnails, tags,
+  and channel names; version/date stay in the footer.
+- Added a study search bar filtering by title, tags, source titles, and channel
+  names, with a no-results/clear-search state.
 - Linked Studies from the Library nav; the sample link carries `?sample=library`.
 - Tests cover list normalization, page states, the entry/production path, sample
   rendering, retry, and the Library nav link.

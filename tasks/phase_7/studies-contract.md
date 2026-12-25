@@ -21,8 +21,10 @@ In scope for the first slice:
 
 - Full-page Studies list with a header/nav: `Videos` (link), `Studies` (active),
   `Settings` (link).
-- Study cards showing title, source count, source thumbnails/links where available,
-  version/update metadata, and a clear empty/long/missing-source state.
+- Study cards showing title, rectangular source thumbnails, tags, source channel
+  names, version/update, and a clear empty/long/missing-source state.
+- A study search bar filtering by title, tags, source titles, and channel names,
+  with no-results/clear-search.
 - Full-page individual study reader: metadata, source videos, content, version
   display, back to the Studies list, and loading/error/empty states.
 - Links from video-detail study pills to the individual study route (with the dev
@@ -81,16 +83,22 @@ Add/use:
 Proposed DTOs:
 
 ```ts
+type StudySource = {
+  youtubeId: string;
+  title?: string | null;
+  thumbnailUrl?: string | null;
+  channelName?: string | null;
+  durationSeconds?: number | null;
+  watchStatus?: 'unwatched' | 'watching' | 'watched' | 'unknown';
+};
+
 type StudySummary = {
   id: string;
   title: string;
   sourceVideoIds: readonly string[];
-  sources?: readonly {
-    youtubeId: string;
-    title?: string | null;
-    thumbnailUrl?: string | null;
-  }[];
+  sources: readonly StudySource[];
   sourceCount: number;
+  tags: readonly string[];
   createdAt: string | null;
   updatedAt: string | null;
   version: number;

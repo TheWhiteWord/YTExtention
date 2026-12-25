@@ -1,6 +1,6 @@
 <script lang="ts">
   import StatePanel from '../../shared/ui/StatePanel.svelte';
-  import StudiesGrid from './StudiesGrid.svelte';
+  import StudiesResults from './StudiesResults.svelte';
   import type { StudySummary } from './model';
   import type { StudiesState } from './state/studies';
 
@@ -40,7 +40,7 @@
       </p>
 
       {#if sampleStudies.length > 0}
-        <StudiesGrid studies={sampleStudies} />
+        <StudiesResults studies={sampleStudies} />
       {:else}
         <StatePanel
           state="loading"
@@ -81,10 +81,10 @@
         description="No studies yet. Studies are made from several videos."
       />
     {:else if studiesState.status === 'partial'}
-      <StudiesGrid studies={studiesState.items} />
+      <StudiesResults studies={studiesState.items} />
       <p class="partial-note" role="status">Some content is available, but it may be incomplete.</p>
     {:else if studiesState.status === 'success'}
-      <StudiesGrid studies={studiesState.items} />
+      <StudiesResults studies={studiesState.items} />
     {:else}
       <StatePanel
         state="error"

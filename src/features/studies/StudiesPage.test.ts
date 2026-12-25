@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import StudiesPage from './StudiesPage.svelte';
 import { sampleStudies } from './fixtures/sampleStudies';
@@ -48,9 +48,30 @@ describe('StudiesPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(screen.getByText('Attention, compared')).toBeTruthy();
     expect(screen.getByText('Study from 4 videos')).toBeTruthy();
+    expect(screen.getByText('Channels: Sample Channel · Sample Research')).toBeTruthy();
+    expect(screen.queryByText(/Primary source:/)).toBeNull();
+    expect(screen.getByText('attention')).toBeTruthy();
+    expect(screen.getAllByText('retrieval').length).toBeGreaterThan(0);
     expect(screen.getByText('v3')).toBeTruthy();
     expect(screen.getByText('One source is unavailable.')).toBeTruthy();
     expect(screen.queryByText('Design sample')).toBeNull();
+  });
+
+  it('filters studies by title, tags, and source details, and clears search', async () => {
+    renderPage({ status: 'success', items: sampleStudies, total: 3 });
+
+    const search = screen.getByRole('searchbox', { name: 'Search studies' });
+    await fireEvent.input(search, { target: { value: 'retrieval' } });
+
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
+    expect(screen.getByText('Attention, compared')).toBeTruthy();
+    expect(screen.getByText('Retrieval review')).toBeTruthy();
+
+    await fireEvent.input(search, { target: { value: 'zzz' } });
+    expect(screen.getByText('No matching studies')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(3));
   });
 
   it('renders an empty state', () => {

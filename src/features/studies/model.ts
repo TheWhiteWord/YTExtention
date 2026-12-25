@@ -1,7 +1,12 @@
+export type StudyWatchStatus = 'unwatched' | 'watching' | 'watched' | 'unknown';
+
 export interface StudySource {
   youtubeId: string;
   title: string | null;
   thumbnailUrl: string | null;
+  channelName: string | null;
+  durationSeconds: number | null;
+  watchStatus: StudyWatchStatus;
 }
 
 export interface StudySummary {
@@ -10,6 +15,7 @@ export interface StudySummary {
   sourceVideoIds: readonly string[];
   sources: readonly StudySource[];
   sourceCount: number;
+  tags: readonly string[];
   createdAt: string | null;
   updatedAt: string | null;
   version: number;
@@ -18,7 +24,6 @@ export interface StudySummary {
 export interface StudyDetail extends StudySummary {
   content: string;
   category: string | null;
-  tags: readonly string[];
 }
 
 export interface StudyListResponse {
@@ -51,6 +56,12 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
+function normalizeWatchStatus(value: unknown): StudyWatchStatus {
+  return value === 'watching' || value === 'watched' || value === 'unwatched' || value === 'unknown'
+    ? value
+    : 'unknown';
+}
+
 function normalizeSource(value: unknown): StudySource | null {
   if (!isRecord(value)) {
     return null;
@@ -65,6 +76,9 @@ function normalizeSource(value: unknown): StudySource | null {
     youtubeId,
     title: optionalString(value.title),
     thumbnailUrl: optionalString(value.thumbnailUrl),
+    channelName: optionalString(value.channelName ?? value.channelTitle),
+    durationSeconds: optionalNumber(value.durationSeconds ?? value.duration),
+    watchStatus: normalizeWatchStatus(value.watchStatus),
   };
 }
 
@@ -87,6 +101,7 @@ function normalizeSummary(value: unknown): StudySummary {
     sourceVideoIds: ids,
     sources,
     sourceCount: optionalNumber(value.sourceCount) ?? sources.length ?? ids.length,
+    tags: stringArray(value.tags),
     createdAt: optionalString(value.createdAt ?? value.createdDate),
     updatedAt: optionalString(value.updatedAt ?? value.lastModified),
     version: optionalNumber(value.version) ?? 1,
@@ -115,10 +130,5 @@ export function normalizeStudyDetail(payload: unknown): StudyDetail {
     ...summary,
     content: optionalString(payload.content) ?? '',
     category: optionalString(payload.category),
-    tags: stringArray(valueTags(payload.tags)),
   };
-}
-
-function valueTags(value: unknown): string[] {
-  return stringArray(value);
 }
