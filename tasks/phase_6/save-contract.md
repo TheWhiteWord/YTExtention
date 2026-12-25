@@ -1,7 +1,8 @@
 # Save flow contract — current video (proposed)
 
-Status: proposed, not implemented. Production still has no connected save backend;
-the current UI only has read-only Library/Video detail and stubbed Edit/Delete.
+Status: deferred by user order. Studies/Settings come first; Save depends on the
+chat panel, so this contract is parked until Chat/Agent exists. It remains the
+target for the later Save slice.
 
 ## Goal
 

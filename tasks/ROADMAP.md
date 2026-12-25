@@ -4,7 +4,7 @@ Source: `specs/018-ui redesign/implementation-spec.md`, section 5.
 Rule: one page at a time. A page is done when its real data path, required states,
 keyboard/screen-reader behavior, and cleanup are verified.
 
-## Target order
+## Target order — working order (user-reordered)
 
 | Order | Work | Status |
 |---|---|---|
@@ -13,14 +13,15 @@ keyboard/screen-reader behavior, and cleanup are verified.
 | 3 | Library list (read-only) | done |
 | 4 | Library detail (read-only) | done |
 | 5 | Library interactions/editing | **in progress:** Edit + Delete wired to the stub; real backend open |
-| 6 | Save flow | contract drafted; implementation not started |
-| 7 | Studies and Settings | not started |
-| 8 | Unified Chat/Agent | last |
+| 6 | Studies and Settings | next |
+| 7 | Unified Chat/Agent | next after Studies/Settings; prerequisite for Save |
+| 8 | Save flow | deferred; depends on the chat panel |
 | 9 | Cutover/cleanup | later |
 
-The implementation spec puts **Studies/Settings at Phase 7** and **unified Chat/Agent at
-Phase 8 (last)**. The older `HANDOFF.md` suggested a different order; treat the
-implementation spec as authoritative unless the user reorders it.
+This is a user-reordered working order. The implementation spec labels
+Studies/Settings Phase 7, unified Chat/Agent Phase 8, and Save Phase 6; scope is
+unchanged, but the sequence is not. Save is deferred because it depends on the
+chat panel; do not start it before Chat/Agent exists.
 
 ## Phase 5 — Library interactions/editing (next)
 
@@ -31,19 +32,20 @@ implementation spec as authoritative unless the user reorders it.
   YouTube red `#dda596`), and a Library return; a real delete endpoint remains open.
 - Edit core entry data, delete with confirmation/feedback, and handle unsaved changes.
 - Preserve list/filter/selection behavior where applicable.
-- This is the first real data-changing slice; do not start with Studies/Settings.
+- This is the current real-data slice; the next working slice is Studies/Settings.
 
-## Phase 6 — Save flow (contract drafted, not implemented)
+## Phase 6 — Save flow (deferred until Chat/Agent)
 
-The current behavior inventory and proposed UX/bridge/data/test contract are in
-`phase_6/save-contract.md`. The main open decisions are the container (full page
-vs side panel), duplicate/already-saved behavior, draft lifetime during generation,
-and success destination.
+The current behavior inventory and proposed UX/bridge/data/test contract remain in
+`phase_6/save-contract.md`. Deferred by user order: Save depends on the chat panel,
+so it comes after Studies/Settings and Chat/Agent. The main open decisions are the
+container (full page vs side panel), duplicate/already-saved behavior, draft
+lifetime during generation, and success destination.
 - Cover generation/progress/cancel, validation, duplicates, no-transcript, failure/partial,
   and close-during-generation.
 - Remove old preview/save behavior only after the new path passes its matrix.
 
-## Phase 7 — Studies and Settings
+## Phase 7 — Studies and Settings (next)
 
 ### Studies list
 

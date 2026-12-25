@@ -12,8 +12,9 @@ Latest feature commit: `d83f89c` — docs: draft save flow contract
   Edit, and Delete wired to the stub. Delete uses a local preview in the design
   sample and shows the honest not-connected error in production; a real backend
   endpoint is still open.
-- **Phase 4 — Chat/Agent:** deferred. Per the 018 spec it is Phase 8 (last), after
-  Studies/Settings. The side panel is still the chat-only placeholder.
+- **Phase 4/8 — Chat/Agent:** next after Studies/Settings under the user-reordered
+  working order; it is a prerequisite for Save. The side panel is still the
+  chat-only placeholder.
 
 Current verification:
 
@@ -52,29 +53,30 @@ Current verification:
 
 ## Roadmap / next work
 
-Read `tasks/ROADMAP.md`. The implementation spec order is:
+Read `tasks/ROADMAP.md`. The user-reordered working order is:
 
 1. **Library interactions/editing** — Delete is wired; remaining work is the real
-   endpoint/data and the Save flow.
-2. **Save flow** — after Library editing. The contract is drafted in
-   `tasks/phase_6/save-contract.md`; implementation is not started.
-3. **Studies and Settings** — after Save. Studies list + individual study viewer, then Settings slices.
-4. **Unified Chat/Agent** — last (spec Phase 8), after an IA decision.
+   endpoint/data.
+2. **Studies and Settings** — next. Studies list + individual study viewer, then
+   Settings slices.
+3. **Unified Chat/Agent** — after Studies/Settings; it is a prerequisite for Save.
+4. **Save flow** — after Chat/Agent, because Save depends on the chat panel. The
+   contract is drafted in `tasks/phase_6/save-contract.md`; implementation is not
+   started.
 5. Cutover/cleanup.
 
-The earlier note that Chat/Agent should be next was based on the Phase 2 “later” note and
-is superseded by the 018 implementation spec, which puts Studies/Settings at Phase 7 and
-Chat/Agent at Phase 8.
+This supersedes the implementation-spec order (Studies/Settings Phase 7, Chat/Agent
+Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Review the Save contract in `tasks/phase_6/save-contract.md`; resolve the
-   listed decisions (container, duplicate/draft/success destination).
-3. Start with the Save bridge/DTO surface and a dev preview, then build the form
-   and success/error states.
+2. Start with **Studies and Settings**: first the Studies list/individual viewer,
+   then Settings slices.
+3. After Studies/Settings, build the Chat/Agent panel; Save stays parked until it
+   exists.
 4. Add tests and verify at 1440/360 with `npm run verify:ui`.
-5. Do not start Studies/Settings or Chat/Agent yet; they are later in the spec.
+5. Do not start Save yet; it depends on the chat panel.
 
 Useful commands:
 

@@ -1,8 +1,10 @@
-# Phase 8 — Unified Chat/Agent (deferred)
+# Phase 8 — Unified Chat/Agent (next after Studies/Settings)
 
-Status: deferred. Per the 018 implementation spec, this is Phase 8 (last), after
-Studies/Settings (Phase 7). It is not the next slice. The older `tasks/phase_4` label
-is a working draft; use `tasks/ROADMAP.md` for the current order.
+Status: next after Studies/Settings under the user-reordered working order. It is
+a prerequisite for Save. The implementation spec still labels this Phase 8 (last),
+but the user has moved it before Save because Save depends on the chat panel.
+The older `tasks/phase_4` label is a working draft; use `tasks/ROADMAP.md` for the
+current order.
 
 ## Why
 

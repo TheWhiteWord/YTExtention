@@ -1,7 +1,8 @@
-# Phase 8 — Chat/Agent (deferred)
+# Phase 8 — Chat/Agent (next after Studies/Settings)
 
-Status: deferred; not the next slice. Per the 018 spec, unified Chat/Agent is Phase 8
-after Studies/Settings. The side panel currently shows “Chat is not built yet.”
+Status: next after Studies/Settings under the user-reordered working order; it is
+a prerequisite for Save. Per the 018 spec it is still Phase 8. The side panel
+currently shows “Chat is not built yet.”
 
 - [ ] Define chat contract/state and first conversation UI.
 - [ ] Add honest loading/not-connected/error/empty states.
