@@ -3,10 +3,12 @@
 
   let {
     video,
+    sampleMode,
     onConfirm,
     onClose,
   }: {
     video: VideoDetail;
+    sampleMode: boolean;
     onConfirm: () => Promise<{ ok: true } | { ok: false; message: string }>;
     onClose: () => void;
   } = $props();
@@ -77,11 +79,15 @@
     </div>
 
     <p class="delete-dialog-lead">
-      <strong>{video.title}</strong> will be removed from your library.
+      <strong>{video.title}</strong>
+      {sampleMode
+        ? 'will be removed from this sample preview.'
+        : 'will be removed from your library.'}
     </p>
     <p class="delete-dialog-note">
-      Any unsaved Summary/My notes changes will be discarded. Studies that use this video stay in
-      your library.
+      {sampleMode ? 'This is a design sample; removal is local to this preview. ' : ''}
+      Any unsaved Summary/My notes changes will be discarded. Studies that use this video stay in your
+      library.
     </p>
 
     {#if error}

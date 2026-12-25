@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import LibraryPage from './LibraryPage.svelte';
 import { sampleLibraryVideos } from './fixtures/sampleLibrary';
@@ -6,6 +6,7 @@ import type { LibraryState } from './state/library';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 function renderPage(state: LibraryState, sampleMode = false, deletedId = '') {
@@ -111,12 +112,27 @@ describe('LibraryPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
+  it('removes a deleted sample card and hides the notice after four seconds', async () => {
+    vi.useFakeTimers();
+
+    renderPage({ status: 'idle' }, true, 'sample-1');
+    await act(async () => {});
+
+    expect(screen.getByText('Video deleted.')).toBeTruthy();
+    expect(screen.getAllByRole('article')).toHaveLength(5);
+
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+
+    expect(screen.queryByText('Video deleted.')).toBeNull();
+    expect(screen.getAllByRole('article')).toHaveLength(5);
+  });
+
   it('renders the design sample only in sample mode', () => {
     renderPage({ status: 'idle' }, true);
 
-    expect(
-      screen.getByText('Design sample — not real data. This mode is for layout review only.'),
-    ).toBeTruthy();
+    expect(screen.getByText(/Design sample — not real data/)).toBeTruthy();
     expect(screen.getAllByRole('article')).toHaveLength(6);
     const links = screen.getAllByRole('link');
     expect(links[0]?.getAttribute('href')).toBe('./video.html?video=sample-1&sample=library');

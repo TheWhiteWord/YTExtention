@@ -31,7 +31,7 @@
       ? `https://www.youtube.com/watch?v=${encodeURIComponent(detail.video.youtubeId)}`
       : '',
   );
-  const canDelete = $derived(detail.status === 'success' && !sampleMode);
+  const canDelete = $derived(detail.status === 'success');
 
   async function saveVideo(
     patch: VideoDetailPatch,
@@ -80,6 +80,15 @@
       return { ok: false, message: 'The video is not available.' };
     }
 
+    if (sampleMode) {
+      if (onDeleted) {
+        onDeleted(video.id, libraryHref);
+      } else {
+        window.location.assign(libraryHref);
+      }
+      return { ok: true };
+    }
+
     const result = await deleteVideoDetail(video.id);
     if (result.ok) {
       if (onDeleted) {
@@ -97,7 +106,8 @@
 <div class="video-page">
   {#if sampleMode}
     <p class="sample-banner" role="status">
-      Design sample — not real data. This mode is for layout review only.
+      Design sample — not real data. This mode is for layout review only. Deleting removes the video
+      from this sample preview only.
     </p>
   {/if}
 
@@ -139,7 +149,7 @@
           type="button"
           onclick={() => (deleting = true)}
           disabled={!canDelete}
-          title={sampleMode ? 'Delete is not available in the design sample' : 'Delete this video'}
+          title={sampleMode ? 'Delete this sample video' : 'Delete this video'}
         >
           Delete
         </button>
@@ -158,6 +168,7 @@
     {#if deleting && detail.status === 'success'}
       <DeleteVideoDialog
         video={detail.video}
+        {sampleMode}
         onConfirm={confirmDelete}
         onClose={() => (deleting = false)}
       />

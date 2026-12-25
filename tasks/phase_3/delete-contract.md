@@ -1,6 +1,7 @@
-# Delete contract — video detail (proposed)
+# Delete contract — video detail (implemented)
 
-Status: proposed for review. No UI or bridge implementation has been added yet.
+Status: implemented. Production uses the bridge; the design sample has a local
+preview delete and a four-second Library notice.
 
 ## Goal
 
@@ -23,8 +24,10 @@ and changing the detail page layout.
 - Delete is enabled when the detail is loaded. In production the bridge currently
   returns `not-connected`, so clicking Delete should show that honest error; it
   should not silently pretend the video was deleted.
-- In dev sample mode, Delete stays disabled with a short helper such as
-  “Delete is not available in the design sample.” The sample is layout-only.
+- In dev sample mode, Delete is enabled and performs a local preview deletion: it
+  removes the card from the sample Library and shows the notice without calling
+  the bridge. This exists so the action can be reviewed. Production still uses the
+  bridge.
 - Clicking Delete opens a confirmation dialog using the existing dialog language:
   - Title: **Delete this video?**
   - Body: the video title, plus “This removes the video from your library. Any
@@ -36,10 +39,11 @@ and changing the detail page layout.
   (`Deleting…`) and disabled; the dialog stays open until the result arrives.
 - Not-connected or backend error: keep the dialog open (or return to the page),
   show the bridge message, and allow retry/cancel. Do not navigate.
-- Success: close the dialog and navigate to the Library. The Library should show a
-  transient “Video deleted” notice for this specific video; if that notice is not
-  built yet, navigating without a fake success message is acceptable, but the
-  absence of the video from the new list must be real.
+- Success: close the dialog and navigate to the Library. The Library shows a
+  transient “Video deleted” notice for this specific video. In sample mode the
+  deleted card is filtered from the local sample preview and the notice disappears
+  after four seconds. In production the list is re-fetched, so the absence must be
+  real; if a notice is shown, it uses the same four-second lifetime.
 - If an inline editor is open or dirty, the delete confirmation is the discard
   gate. Cancel leaves the editor and its text untouched. Confirm discards the
   edits as part of deleting the video.
@@ -133,8 +137,10 @@ No optimistic removal from the UI before a successful response.
 
 - API: success returns `videoId`; not-connected returns `not-connected`; backend
   error returns `error`; malformed ID returns `invalid-request`.
-- Page: Delete opens confirmation; Cancel makes no request; Confirm makes exactly
-  one request with the correct `videoId`.
+- Sample: Delete bypasses the bridge, removes the matching card from the sample
+  Library, shows the notice, and hides it after 4000 ms.
+- Page: Delete opens confirmation; Cancel makes no request; Confirm makes one
+  production request (or the sample local deletion) with the correct `videoId`.
 - Pending disables the Delete action and prevents double submits.
 - Not-connected/backend error leaves the page unchanged and does not navigate.
 - Success navigates to the Library and does not call any study/collection command.
@@ -149,8 +155,9 @@ No optimistic removal from the UI before a successful response.
 
 1. **Studies stay intact.** This is intentional from the existing study design;
    deleting a video is not a study deletion.
-2. **Success returns to the Library** with a transient deletion notice. Sample
-   mode disables Delete rather than mutating sample data.
+2. **Success returns to the Library** with a transient deletion notice. The design
+   sample performs a local preview deletion and filters the card; production uses
+   the bridge. The notice disappears after four seconds.
 3. **Unsaved inline edits are discarded after confirming delete**, not before.
 4. **Missing video is an idempotent success no-op**; only real backend failures
    are errors.

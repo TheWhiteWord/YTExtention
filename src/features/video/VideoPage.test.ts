@@ -133,7 +133,8 @@ describe('VideoPage', () => {
     expect(links.map((link) => link.textContent)).toEqual(['← All videos', 'Watch on YouTube']);
     expect(buttons.map((button) => button.textContent)).toEqual(['Edit', 'Delete']);
     expect((buttons[0] as HTMLButtonElement).disabled).toBe(false);
-    expect((buttons[1] as HTMLButtonElement).disabled).toBe(true);
+    expect((buttons[1] as HTMLButtonElement).disabled).toBe(false);
+    expect((buttons[1] as HTMLButtonElement).title).toBe('Delete this sample video');
 
     const order = nav.textContent ?? '';
     expect(order.indexOf('All videos')).toBeLessThan(order.indexOf('Edit'));
@@ -192,6 +193,37 @@ describe('VideoPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith('sample-1', './library.html'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('deletes a sample video and returns to the sample library', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+    const onDeleted = vi.fn();
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: true,
+        onRetry: vi.fn(),
+        onDeleted,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy(),
+    );
+    expect(screen.getByText(/removed from this sample preview/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
+
+    await waitFor(() =>
+      expect(onDeleted).toHaveBeenCalledWith('sample-1', './library.html?sample=library'),
+    );
+    expect(deleteMock).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 

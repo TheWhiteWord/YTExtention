@@ -5,7 +5,7 @@
   import type { LibraryState } from './state/library';
 
   let {
-    state,
+    state: libraryState,
     sampleMode,
     sampleVideos,
     onRetry,
@@ -17,6 +17,26 @@
     onRetry: () => void;
     deletedId?: string;
   } = $props();
+
+  let deletionNotice = $state(false);
+
+  const visibleSampleVideos = $derived(
+    sampleMode && deletedId ? sampleVideos.filter((video) => video.id !== deletedId) : sampleVideos,
+  );
+
+  $effect(() => {
+    if (!deletedId) {
+      deletionNotice = false;
+      return;
+    }
+
+    deletionNotice = true;
+    const timer = window.setTimeout(() => {
+      deletionNotice = false;
+    }, 4000);
+
+    return () => window.clearTimeout(timer);
+  });
 </script>
 
 <div class="library-page">
@@ -34,16 +54,17 @@
   </header>
 
   <main class="library-main" id="library-main">
-    {#if deletedId}
+    {#if deletionNotice}
       <p class="deletion-notice" role="status">Video deleted.</p>
     {/if}
 
     {#if sampleMode}
       <p class="sample-banner" role="status">
-        Design sample — not real data. This mode is for layout review only.
+        Design sample — not real data. This mode is for layout review only. Deleting a sample video
+        removes it from this preview only.
       </p>
-      {#if sampleVideos.length > 0}
-        <LibraryResults videos={sampleVideos} {sampleMode} />
+      {#if visibleSampleVideos.length > 0}
+        <LibraryResults videos={visibleSampleVideos} {sampleMode} />
       {:else}
         <StatePanel
           state="loading"
@@ -51,33 +72,33 @@
           description="Preparing the design sample."
         />
       {/if}
-    {:else if state.status === 'idle' || state.status === 'loading'}
+    {:else if libraryState.status === 'idle' || libraryState.status === 'loading'}
       <StatePanel
         state="loading"
         title="Loading Library"
         description="Please wait while the Library loads."
       />
-    {:else if state.status === 'not-connected'}
+    {:else if libraryState.status === 'not-connected'}
       <StatePanel
         state="not-connected"
         title="Library not connected"
-        description={state.message}
+        description={libraryState.message}
         actionLabel="Retry"
         onAction={onRetry}
       />
-    {:else if state.status === 'error'}
+    {:else if libraryState.status === 'error'}
       <StatePanel
         state="error"
         title="Something went wrong"
-        description={state.message}
+        description={libraryState.message}
         actionLabel="Retry"
         onAction={onRetry}
       />
-    {:else if state.status === 'empty' || (state.status === 'success' && state.items.length === 0)}
+    {:else if libraryState.status === 'empty' || (libraryState.status === 'success' && libraryState.items.length === 0)}
       <StatePanel state="empty" title="Nothing here yet" description="No saved videos yet." />
-    {:else if state.status === 'partial' || state.status === 'success'}
-      <LibraryResults videos={state.items} {sampleMode} />
-      {#if state.status === 'partial'}
+    {:else if libraryState.status === 'partial' || libraryState.status === 'success'}
+      <LibraryResults videos={libraryState.items} {sampleMode} />
+      {#if libraryState.status === 'partial'}
         <p class="partial-note" role="status">
           Some content is available, but it may be incomplete.
         </p>

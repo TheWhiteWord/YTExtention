@@ -26,8 +26,8 @@ implementation spec as authoritative unless the user reorders it.
 
 - Edit is wired on `/video.html`: popup for title/watch status, inline pencil editing
   for Summary/My notes, and a read-only study card. Delete is wired to the stub:
-  confirmation, pending/errors, sample disabled, and a Library return with a notice;
-  a real delete endpoint remains open.
+  confirmation, pending/errors, a local sample deletion with a four-second notice,
+  and a Library return; a real delete endpoint remains open.
 - Edit core entry data, delete with confirmation/feedback, and handle unsaved changes.
 - Preserve list/filter/selection behavior where applicable.
 - This is the first real data-changing slice; do not start with Studies/Settings.

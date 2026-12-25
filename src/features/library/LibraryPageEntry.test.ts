@@ -38,11 +38,7 @@ describe('LibraryPageEntry', () => {
 
     render(LibraryPageEntry);
 
-    expect(
-      await screen.findByText(
-        'Design sample — not real data. This mode is for layout review only.',
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Design sample — not real data/)).toBeTruthy();
     expect(await screen.findByText('Notes on context windows')).toBeTruthy();
     expect(loadMock).not.toHaveBeenCalled();
   });
