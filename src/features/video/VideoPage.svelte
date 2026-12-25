@@ -2,7 +2,8 @@
   import StatePanel from '../../shared/ui/StatePanel.svelte';
   import VideoDetailView from './VideoDetailView.svelte';
   import VideoEditDialog from './VideoEditDialog.svelte';
-  import { updateVideoDetail } from './api/video';
+  import DeleteVideoDialog from './DeleteVideoDialog.svelte';
+  import { deleteVideoDetail, updateVideoDetail } from './api/video';
   import type { VideoDetail, VideoDetailPatch } from './model';
   import type { VideoDetailState } from './state/video';
 
@@ -11,14 +12,17 @@
     sampleMode,
     onRetry,
     onUpdated,
+    onDeleted,
   }: {
     detail: VideoDetailState;
     sampleMode: boolean;
     onRetry: () => void;
     onUpdated?: (video: VideoDetail) => void;
+    onDeleted?: (videoId: string, libraryHref: string) => void;
   } = $props();
 
   let editing = $state(false);
+  let deleting = $state(false);
   let notice = $state<string | null>(null);
 
   const libraryHref = $derived(sampleMode ? './library.html?sample=library' : './library.html');
@@ -27,6 +31,7 @@
       ? `https://www.youtube.com/watch?v=${encodeURIComponent(detail.video.youtubeId)}`
       : '',
   );
+  const canDelete = $derived(detail.status === 'success' && !sampleMode);
 
   async function saveVideo(
     patch: VideoDetailPatch,
@@ -63,6 +68,25 @@
     const result = await updateVideoDetail(video.id, patch);
     if (result.ok) {
       onUpdated?.(result.video);
+      return { ok: true };
+    }
+
+    return { ok: false, message: result.message };
+  }
+
+  async function confirmDelete(): Promise<{ ok: true } | { ok: false; message: string }> {
+    const video = detail.status === 'success' ? detail.video : null;
+    if (!video) {
+      return { ok: false, message: 'The video is not available.' };
+    }
+
+    const result = await deleteVideoDetail(video.id);
+    if (result.ok) {
+      if (onDeleted) {
+        onDeleted(result.videoId, libraryHref);
+      } else {
+        window.location.assign(libraryHref);
+      }
       return { ok: true };
     }
 
@@ -110,7 +134,13 @@
       <nav class="detail-actions" aria-label="Video actions">
         <a class="back-link" href={libraryHref}>← All videos</a>
         <button class="action-button" type="button" onclick={() => (editing = true)}> Edit </button>
-        <button class="action-button" type="button" disabled title="Delete is not wired yet">
+        <button
+          class="action-button"
+          type="button"
+          onclick={() => (deleting = true)}
+          disabled={!canDelete}
+          title={sampleMode ? 'Delete is not available in the design sample' : 'Delete this video'}
+        >
           Delete
         </button>
         <a class="watch-button" href={watchUrl} target="_blank" rel="noreferrer">
@@ -124,6 +154,13 @@
     <VideoDetailView video={detail.video} onUpdateSection={updateSection} />
     {#if editing}
       <VideoEditDialog video={detail.video} onSave={saveVideo} onClose={() => (editing = false)} />
+    {/if}
+    {#if deleting && detail.status === 'success'}
+      <DeleteVideoDialog
+        video={detail.video}
+        onConfirm={confirmDelete}
+        onClose={() => (deleting = false)}
+      />
     {/if}
   {/if}
 </div>

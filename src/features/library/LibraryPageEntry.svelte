@@ -5,6 +5,7 @@
 
   const sampleMode =
     import.meta.env.DEV && new URLSearchParams(window.location.search).has('sample');
+  const deletedId = new URLSearchParams(window.location.search).get('deleted') ?? '';
 
   let sampleVideos: readonly LibraryVideo[] = $state([]);
   let libraryState: LibraryState = $state(sampleMode ? initialLibraryState : { status: 'loading' });
@@ -48,4 +49,4 @@
   }
 </script>
 
-<LibraryPage state={libraryState} {sampleMode} {sampleVideos} onRetry={retry} />
+<LibraryPage state={libraryState} {sampleMode} {sampleVideos} onRetry={retry} {deletedId} />

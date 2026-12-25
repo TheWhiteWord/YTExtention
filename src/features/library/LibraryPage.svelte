@@ -9,11 +9,13 @@
     sampleMode,
     sampleVideos,
     onRetry,
+    deletedId,
   }: {
     state: LibraryState;
     sampleMode: boolean;
     sampleVideos: readonly LibraryVideo[];
     onRetry: () => void;
+    deletedId?: string;
   } = $props();
 </script>
 
@@ -32,6 +34,10 @@
   </header>
 
   <main class="library-main" id="library-main">
+    {#if deletedId}
+      <p class="deletion-notice" role="status">Video deleted.</p>
+    {/if}
+
     {#if sampleMode}
       <p class="sample-banner" role="status">
         Design sample — not real data. This mode is for layout review only.
@@ -162,6 +168,17 @@
     width: min(1200px, 100%);
     margin: 0 auto;
     padding: 0 var(--space-5) var(--space-8);
+  }
+
+  .deletion-notice {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    color: #1d2f30;
+    font-size: var(--font-size-sm);
+    background: #f3efe2;
+    border: 2px solid #1d2f30;
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow);
   }
 
   .sample-banner {

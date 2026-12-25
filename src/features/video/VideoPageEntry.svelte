@@ -57,6 +57,18 @@
   function updateVideo(video: VideoDetail) {
     detail = { status: 'success', video };
   }
+
+  function handleDeleted(videoId: string, libraryHref: string) {
+    const url = new window.URL(libraryHref, window.location.href);
+    url.searchParams.set('deleted', videoId);
+    window.location.assign(url.toString());
+  }
 </script>
 
-<VideoPage {detail} {sampleMode} onRetry={retry} onUpdated={updateVideo} />
+<VideoPage
+  {detail}
+  {sampleMode}
+  onRetry={retry}
+  onUpdated={updateVideo}
+  onDeleted={handleDeleted}
+/>

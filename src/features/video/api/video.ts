@@ -51,3 +51,38 @@ export async function updateVideoDetail(
     };
   }
 }
+
+export type DeleteVideoResult =
+  | { ok: true; videoId: string; deleted: boolean }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export async function deleteVideoDetail(videoId: string): Promise<DeleteVideoResult> {
+  const result = await bridge.request<unknown>('video.delete', { videoId });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  try {
+    const data = result.data;
+    if (!isRecord(data) || data.videoId !== videoId || typeof data.deleted !== 'boolean') {
+      throw new Error('Invalid delete response');
+    }
+
+    return { ok: true, videoId, deleted: data.deleted };
+  } catch {
+    return {
+      ok: false,
+      kind: 'error',
+      message: 'The delete response was in an unexpected shape.',
+    };
+  }
+}

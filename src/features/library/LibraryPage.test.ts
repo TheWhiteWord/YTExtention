@@ -8,7 +8,7 @@ afterEach(() => {
   cleanup();
 });
 
-function renderPage(state: LibraryState, sampleMode = false) {
+function renderPage(state: LibraryState, sampleMode = false, deletedId = '') {
   const onRetry = vi.fn();
   render(LibraryPage, {
     props: {
@@ -16,6 +16,7 @@ function renderPage(state: LibraryState, sampleMode = false) {
       sampleMode,
       sampleVideos: sampleLibraryVideos,
       onRetry,
+      deletedId,
     },
   });
   return onRetry;
@@ -93,6 +94,21 @@ describe('LibraryPage', () => {
 
     expect(screen.getAllByRole('article')).toHaveLength(2);
     expect(screen.getByText('Some content is available, but it may be incomplete.')).toBeTruthy();
+  });
+
+  it('shows a deletion notice when returning with a deleted id', () => {
+    renderPage(
+      {
+        status: 'success',
+        items: sampleLibraryVideos.slice(0, 2),
+        total: 2,
+      },
+      false,
+      'sample-1',
+    );
+
+    expect(screen.getByText('Video deleted.')).toBeTruthy();
+    expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
   it('renders the design sample only in sample mode', () => {

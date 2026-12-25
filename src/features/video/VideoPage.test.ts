@@ -1,10 +1,25 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VideoPage from './VideoPage.svelte';
 import { sampleVideoDetails } from './fixtures/sampleVideoDetails';
+import { deleteVideoDetail } from './api/video';
+
+vi.mock('./api/video', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./api/video')>();
+  return {
+    ...actual,
+    deleteVideoDetail: vi.fn(),
+  };
+});
+
+const deleteMock = vi.mocked(deleteVideoDetail);
 
 afterEach(() => {
   cleanup();
+});
+
+beforeEach(() => {
+  deleteMock.mockReset();
 });
 
 describe('VideoPage', () => {
@@ -124,6 +139,121 @@ describe('VideoPage', () => {
     expect(order.indexOf('All videos')).toBeLessThan(order.indexOf('Edit'));
     expect(order.indexOf('Edit')).toBeLessThan(order.indexOf('Delete'));
     expect(order.indexOf('Delete')).toBeLessThan(order.indexOf('Watch on YouTube'));
+  });
+
+  it('opens the delete confirmation and cancels without deleting', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry: vi.fn(),
+        onDeleted: vi.fn(),
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+
+  it('deletes and returns to the library after success', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+    const onDeleted = vi.fn();
+    deleteMock.mockResolvedValue({ ok: true, videoId: 'sample-1', deleted: true });
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry: vi.fn(),
+        onDeleted,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith('sample-1', './library.html'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the page open when delete is not connected', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+    const onDeleted = vi.fn();
+    deleteMock.mockResolvedValue({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
+    });
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry: vi.fn(),
+        onDeleted,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
+
+    await waitFor(() => expect(screen.getByText(/bridge is not connected/i)).toBeTruthy());
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy();
+  });
+
+  it('keeps inline edits when deleting is canceled', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry: vi.fn(),
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Summary' }));
+    const textarea = (await waitFor(() => screen.getByLabelText('Summary editor'))) as HTMLElement;
+    fireEvent.input(textarea, { target: { value: 'Unsaved draft' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Delete this video?' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((screen.getByLabelText('Summary editor') as HTMLTextAreaElement).value).toBe(
+      'Unsaved draft',
+    );
   });
 
   it('opens the edit dialog, prefills it, and validates a blank title', async () => {

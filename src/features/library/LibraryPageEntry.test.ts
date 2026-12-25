@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LibraryPageEntry from './LibraryPageEntry.svelte';
+import { sampleLibraryVideos } from './fixtures/sampleLibrary';
 import { loadLibraryState } from './state/library';
 
 vi.mock('./state/library', () => ({
@@ -44,6 +45,19 @@ describe('LibraryPageEntry', () => {
     ).toBeTruthy();
     expect(await screen.findByText('Notes on context windows')).toBeTruthy();
     expect(loadMock).not.toHaveBeenCalled();
+  });
+
+  it('passes a deleted id from the URL to the library', async () => {
+    window.history.replaceState({}, '', '/library.html?deleted=sample-1');
+    loadMock.mockResolvedValue({
+      status: 'success',
+      items: sampleLibraryVideos,
+      total: sampleLibraryVideos.length,
+    });
+
+    render(LibraryPageEntry);
+
+    expect(await screen.findByText('Video deleted.')).toBeTruthy();
   });
 
   it('retries after a not-connected state', async () => {
