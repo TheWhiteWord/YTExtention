@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `2730f06` — feat: refine study header and source cards
+Latest feature commit: `d26b683` — fix: keep missing-source notice inline
 
 ## Where things stand
 
