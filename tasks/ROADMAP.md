@@ -13,7 +13,7 @@ keyboard/screen-reader behavior, and cleanup are verified.
 | 3 | Library list (read-only) | done |
 | 4 | Library detail (read-only) | done |
 | 5 | Library interactions/editing | **in progress:** Edit + Delete wired to the stub; real backend open |
-| 6 | Save flow | not started |
+| 6 | Save flow | contract drafted; implementation not started |
 | 7 | Studies and Settings | not started |
 | 8 | Unified Chat/Agent | last |
 | 9 | Cutover/cleanup | later |
@@ -33,9 +33,12 @@ implementation spec as authoritative unless the user reorders it.
 - Preserve list/filter/selection behavior where applicable.
 - This is the first real data-changing slice; do not start with Studies/Settings.
 
-## Phase 6 — Save flow
+## Phase 6 — Save flow (contract drafted, not implemented)
 
-- Rebuild the Save flow with the current steps/outcomes and states.
+The current behavior inventory and proposed UX/bridge/data/test contract are in
+`phase_6/save-contract.md`. The main open decisions are the container (full page
+vs side panel), duplicate/already-saved behavior, draft lifetime during generation,
+and success destination.
 - Cover generation/progress/cancel, validation, duplicates, no-transcript, failure/partial,
   and close-during-generation.
 - Remove old preview/save behavior only after the new path passes its matrix.

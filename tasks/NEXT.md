@@ -9,9 +9,9 @@ Latest feature commit: `dd6c54e` — refactor: extract reusable auto-dismiss not
 - **Phase 1 — toolchain/shell:** complete.
 - **Phase 2 — general Library:** complete. Full-page Library, search, states, dev-only sample, production not-connected.
 - **Phase 3 — video detail:** complete for read-only layout, library drill-down,
-  Edit, and Delete wired to the stub. Delete is disabled in the design sample and
-  shows the honest not-connected error in production; a real backend endpoint is
-  still open.
+  Edit, and Delete wired to the stub. Delete uses a local preview in the design
+  sample and shows the honest not-connected error in production; a real backend
+  endpoint is still open.
 - **Phase 4 — Chat/Agent:** deferred. Per the 018 spec it is Phase 8 (last), after
   Studies/Settings. The side panel is still the chat-only placeholder.
 
@@ -56,7 +56,8 @@ Read `tasks/ROADMAP.md`. The implementation spec order is:
 
 1. **Library interactions/editing** — Delete is wired; remaining work is the real
    endpoint/data and the Save flow.
-2. **Save flow** — after Library editing.
+2. **Save flow** — after Library editing. The contract is drafted in
+   `tasks/phase_6/save-contract.md`; implementation is not started.
 3. **Studies and Settings** — after Save. Studies list + individual study viewer, then Settings slices.
 4. **Unified Chat/Agent** — last (spec Phase 8), after an IA decision.
 5. Cutover/cleanup.
@@ -68,10 +69,12 @@ Chat/Agent at Phase 8.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Start with the **Save flow**: define its states and persistence path before
-   rebuilding the UI.
-3. Add tests and verify at 1440/360 with `npm run verify:ui`.
-4. Do not start Studies/Settings or Chat/Agent yet; they are later in the spec.
+2. Review the Save contract in `tasks/phase_6/save-contract.md`; resolve the
+   listed decisions (container, duplicate/draft/success destination).
+3. Start with the Save bridge/DTO surface and a dev preview, then build the form
+   and success/error states.
+4. Add tests and verify at 1440/360 with `npm run verify:ui`.
+5. Do not start Studies/Settings or Chat/Agent yet; they are later in the spec.
 
 Useful commands:
 
