@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `dd6c54e` — refactor: extract reusable auto-dismiss notice
+Latest feature commit: `d83f89c` — docs: draft save flow contract
 
 ## Where things stand
 
