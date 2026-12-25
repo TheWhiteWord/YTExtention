@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `4477564` — feat: add inline section editing and trim popup fields
+Latest feature commit: `cbdc22d` — fix: keep the section card box while editing
 
 ## Where things stand
 
