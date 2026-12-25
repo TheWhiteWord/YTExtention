@@ -2,25 +2,28 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `7c23f8f` — fix: right-align study chip and remove Video eyebrow
+Latest feature commit: `0ce7560` — feat: wire video edit dialog through typed update bridge
 
 ## Where things stand
 
 - **Phase 1 — toolchain/shell:** complete.
 - **Phase 2 — general Library:** complete. Full-page Library, search, states, dev-only sample, production not-connected.
-- **Phase 3 — read-only video detail:** complete. `/video.html`, detail DTO/bridge, dev-only sample, library drill-down, action row, stacked summary/notes, right-aligned study chip.
+- **Phase 3 — video detail:** complete for read-only layout, library drill-down, and
+  Edit. Delete remains a disabled placeholder pending its contract.
 - **Phase 4 — Chat/Agent:** deferred. Per the 018 spec it is Phase 8 (last), after Studies/Settings. The side panel is still the chat-only placeholder.
 
 Current verification:
 
-- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds, **43/43 UI tests** (33 Library + 10 detail/model/entry/action).
+- `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds, **46/46 UI tests** (33 Library + 13 detail/model/entry/action/edit).
 - `npm test`: legacy suite **417/417** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action row and study chip.
 
 ## Important caveats
 
 - Production data is **not connected**. The built Library and Video pages show honest `not-connected` states; the dev samples are layout-only and absent from the production bundles.
-- Edit/Delete on the detail page are disabled placeholders until their contracts are wired.
+- Edit is wired: dialog prefill, dirty guard, discard confirmation, and a typed
+  `video.update` save. The stub returns not-connected, so a save shows an honest error.
+- Delete remains a disabled placeholder until its contract exists.
 - Study navigation is not wired yet; the study chip is not a link.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).
 - The side panel has no real chat/Agent implementation yet; it says “Chat is not built yet.”
@@ -29,7 +32,8 @@ Current verification:
 
 Read `tasks/ROADMAP.md`. The implementation spec order is:
 
-1. **Library interactions/editing** — next. Wire Edit/Delete, persistence, confirmation, unsaved changes.
+1. **Library interactions/editing** — Delete is the remaining detail-page edit action.
+   Wire Delete with confirmation/feedback, persistence, and unsaved changes.
 2. **Save flow** — after Library editing.
 3. **Studies and Settings** — after Save. Studies list + individual study viewer, then Settings slices.
 4. **Unified Chat/Agent** — last (spec Phase 8), after an IA decision.
@@ -42,8 +46,8 @@ Chat/Agent at Phase 8.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Start with **Library editing**: inspect the detail action row, decide Edit/Delete contracts,
-   and implement a narrow first slice (probably Edit first, then Delete with confirmation).
+2. Start with **Delete**: inspect the detail action row, define the delete contract,
+   and implement a narrow first slice (confirmation, feedback, refresh/redirect).
 3. Add tests and verify at 1440/360 with `npm run verify:ui`.
 4. Do not start Studies/Settings or Chat/Agent yet; they are later in the spec.
 
