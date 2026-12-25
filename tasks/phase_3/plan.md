@@ -46,7 +46,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 ### Task 2 — Library drill-down and tests
 
 - [x] Link cards to the detail page (with sample query in dev sample mode).
-- [x] Add model/component/entry tests; 9 new UI tests.
+- [x] Add model/component/entry tests; 10 new UI tests.
 
 ### Task 3 — Docs and verification
 
