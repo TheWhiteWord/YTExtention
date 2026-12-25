@@ -10,14 +10,14 @@
   }: { state: VideoDetailState; sampleMode: boolean; onRetry: () => void } = $props();
 
   const libraryHref = $derived(sampleMode ? './library.html?sample=library' : './library.html');
+  const watchUrl = $derived(
+    state.status === 'success'
+      ? `https://www.youtube.com/watch?v=${encodeURIComponent(state.video.youtubeId)}`
+      : '',
+  );
 </script>
 
 <div class="video-page">
-  <header class="video-page-header">
-    <a class="back-link" href={libraryHref}>← All videos</a>
-    <span class="page-label">Video</span>
-  </header>
-
   {#if sampleMode}
     <p class="sample-banner" role="status">
       Design sample — not real data. This mode is for layout review only.
@@ -53,6 +53,20 @@
       <a class="primary-link" href={libraryHref}>Back to library</a>
     </section>
   {:else}
+    <header class="video-page-header">
+      <nav class="detail-actions" aria-label="Video actions">
+        <a class="back-link" href={libraryHref}>← All videos</a>
+        <button class="action-button" type="button" disabled title="Edit is not wired yet">
+          Edit
+        </button>
+        <button class="action-button" type="button" disabled title="Delete is not wired yet">
+          Delete
+        </button>
+        <a class="watch-button" href={watchUrl} target="_blank" rel="noreferrer">
+          Watch on YouTube
+        </a>
+      </nav>
+    </header>
     <VideoDetailView video={state.video} />
   {/if}
 </div>
@@ -75,12 +89,19 @@
   .video-page-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 12px;
     margin-bottom: 16px;
   }
 
+  .detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
   .back-link,
+  .action-button,
   .primary-link {
     display: inline-flex;
     align-items: center;
@@ -99,10 +120,44 @@
     background: #dda596;
   }
 
-  .page-label {
-    color: #ffffff;
+  .watch-button {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 0;
+    padding: 8px 14px;
+    color: #1d2f30;
     font-size: 13px;
     font-weight: 700;
+    text-decoration: none;
+    background: #dda596;
+    border: 2px solid #1d2f30;
+    border-radius: 999px;
+  }
+
+  .watch-button:hover {
+    background: #f3efe2;
+  }
+
+  .action-button {
+    padding: 8px 14px;
+    color: #1d2f30;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    background: #f3efe2;
+    border: 2px solid #1d2f30;
+    border-radius: 999px;
+  }
+
+  .action-button:hover:not(:disabled) {
+    background: #dda596;
+  }
+
+  .action-button:disabled {
+    color: #566666;
+    cursor: not-allowed;
+    background: #e6e0d3;
   }
 
   .sample-banner {

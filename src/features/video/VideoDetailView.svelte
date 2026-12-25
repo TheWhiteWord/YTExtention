@@ -3,10 +3,6 @@
   import { formatDuration, watchStatusLabel } from '../library/format';
 
   let { video }: { video: VideoDetail } = $props();
-
-  const watchUrl = $derived(
-    `https://www.youtube.com/watch?v=${encodeURIComponent(video.youtubeId)}`,
-  );
 </script>
 
 <article class="video-detail">
@@ -40,10 +36,6 @@
           {/each}
         </div>
       {/if}
-
-      <a class="watch-button" href={watchUrl} target="_blank" rel="noreferrer">
-        Watch on YouTube
-      </a>
     </div>
   </section>
 
@@ -160,25 +152,8 @@
     border-radius: 999px;
   }
 
-  .watch-button {
-    margin-top: 8px;
-    padding: 8px 14px;
-    color: #1d2f30;
-    font-size: 13px;
-    font-weight: 700;
-    text-decoration: none;
-    background: #dda596;
-    border: 2px solid #1d2f30;
-    border-radius: 999px;
-  }
-
-  .watch-button:hover {
-    background: #f3efe2;
-  }
-
   .detail-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
     gap: 16px;
   }
 

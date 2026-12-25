@@ -40,7 +40,7 @@ built sample absence; side-by-side review.
 Result:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  42/42 UI tests pass (33 Library + 9 detail/model/entry).
+  43/43 UI tests pass (33 Library + 10 detail/model/entry/action).
 - `npm test`: legacy suite 417/417 passes.
 - Library default at 1440: "My shelf", nav, not-connected, 0 articles, no sample
   banner, no search, page `#3f6668`, no horizontal scroll.
@@ -59,6 +59,8 @@ Result:
   no horizontal scroll.
 - Built `/video.html?video=sample-1` is not-connected; the production video bundle has
   no sample detail text; built Library links carry no sample query.
+- Dev action row at 1440: ← All videos, Edit, Delete, Watch on YouTube on one aligned
+  line; Edit/Delete disabled; summary/notes/study stacked.
 - Side-by-side review: Library left, chat panel right; the page has no chat panel and
   the panel has no Library nav.
 

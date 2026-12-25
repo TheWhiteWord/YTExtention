@@ -144,7 +144,7 @@ Status: done.
 ## Verification
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  42/42 UI tests pass (33 Library + 9 detail/model/entry).
+  43/43 UI tests pass (33 Library + 10 detail/model/entry/action).
 - `npm test`: legacy suite 417/417 passes.
 - Browser harness: Library default at 1440 shows not-connected with 0 cards; dev sample
   shows 6 labeled cards in 3 columns at 1440 (card 388×241, thumbnail 118, inset 14px)
@@ -156,6 +156,8 @@ Status: done.
 - Dev sample detail at 1440: title/channel/duration, thumbnail, summary/notes/study,
   Watch on YouTube, All videos back link, no chat panel/actions; 360 single column,
   no horizontal scroll.
+- Dev action row at 1440: ← All videos, Edit, Delete, Watch on YouTube on one aligned
+  line; Edit/Delete disabled; summary/notes/study stacked.
 - Built `/video.html?video=sample-1` is not-connected; the production video bundle has
   no sample detail text; built Library links carry no sample query.
 

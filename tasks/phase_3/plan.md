@@ -9,7 +9,9 @@ A full-page read-only video detail view reached by a drill-down from the general
 The page shows title/channel/duration/watch status, thumbnail, summary, notes, and study
 usage when the source supplies them. The mockup's right-hand chat panel stays out of
 scope: no `Summarize`, `Find related`, ask input, or chat panel on the Library/detail
-page. Editing/deletion and Save remain out of scope. Production data is not faked.
+page. The top action row is ← All videos, Edit, Delete, Watch on YouTube; Edit and
+Delete are disabled placeholders until their contracts are wired, and Watch is live.
+Editing/deletion and Save remain out of scope. Production data is not faked.
 
 ## Architecture
 
@@ -38,6 +40,8 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
       not-connected.
 - [x] Add the read-only layout, thumbnail, summary, notes, study usage, watch link, and
       back link.
+- [x] Add the top action row in the mockup order: ← All videos, Edit, Delete,
+      Watch on YouTube; Edit/Delete are disabled placeholders.
 
 ### Task 2 — Library drill-down and tests
 
@@ -52,13 +56,14 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 ## Verification
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  42/42 UI tests pass (33 Library + 9 detail/model/entry).
+  43/43 UI tests pass (33 Library + 10 detail/model/entry/action).
 - `npm test`: legacy suite 417/417 passes.
 - Dev sample detail at 1440: title/channel/duration, thumbnail, summary/notes/study,
   Watch on YouTube, All videos back link, no chat panel/actions; 360 single column,
   no horizontal scroll.
-- Built `/video.html?video=sample-1` is not-connected; production video bundle contains
-  no sample detail text; built Library links carry no sample query.
+- Action row at 1440: ← All videos, Edit, Delete, Watch on YouTube on one aligned line;
+  Edit/Delete disabled; summary/notes/study stacked; production video bundle has no
+  sample detail text; built Library links carry no sample query.
 
 ## Open Questions
 

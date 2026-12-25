@@ -41,6 +41,35 @@ describe('VideoPage', () => {
     expect(onRetry).not.toHaveBeenCalled();
   });
 
+  it('puts the video actions in the mockup order', () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        state: { status: 'success', video: sampleVideo },
+        sampleMode: true,
+        onRetry: vi.fn(),
+      },
+    });
+
+    const nav = screen.getByRole('navigation', { name: 'Video actions' });
+    const links = Array.from(nav.querySelectorAll('a'));
+    const buttons = Array.from(nav.querySelectorAll('button'));
+
+    expect(links.map((link) => link.textContent)).toEqual(['← All videos', 'Watch on YouTube']);
+    expect(buttons.map((button) => button.textContent)).toEqual(['Edit', 'Delete']);
+    expect((buttons[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((buttons[1] as HTMLButtonElement).disabled).toBe(true);
+
+    const order = nav.textContent ?? '';
+    expect(order.indexOf('All videos')).toBeLessThan(order.indexOf('Edit'));
+    expect(order.indexOf('Edit')).toBeLessThan(order.indexOf('Delete'));
+    expect(order.indexOf('Delete')).toBeLessThan(order.indexOf('Watch on YouTube'));
+  });
+
   it('shows an empty state with a back link', () => {
     render(VideoPage, {
       props: {
