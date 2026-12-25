@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `6b744c4` — feat: preview sample delete and auto-dismiss notice
+Latest feature commit: `dd6c54e` — refactor: extract reusable auto-dismiss notice
 
 ## Where things stand
 
