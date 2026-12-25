@@ -46,6 +46,7 @@
         "services/*",
         "lib/*",
         "study-viewer.html",
+        "study.html",
         "styles/*",
         "models/*"
       ],

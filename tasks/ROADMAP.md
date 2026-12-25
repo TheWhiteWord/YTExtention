@@ -6,17 +6,17 @@ keyboard/screen-reader behavior, and cleanup are verified.
 
 ## Target order — working order (user-reordered)
 
-| Order | Work | Status |
-|---|---|---|
-| 1 | Environment/skeleton | done |
-| 2 | Minimal functional shell | current shell exists; only Library/Video Detail are built |
-| 3 | Library list (read-only) | done |
-| 4 | Library detail (read-only) | done |
-| 5 | Library interactions/editing | **in progress:** Edit + Delete wired to the stub; real backend open |
-| 6 | Studies and Settings | next |
-| 7 | Unified Chat/Agent | next after Studies/Settings; prerequisite for Save |
-| 8 | Save flow | deferred; depends on the chat panel |
-| 9 | Cutover/cleanup | later |
+| Order | Work                         | Status                                                              |
+| ----- | ---------------------------- | ------------------------------------------------------------------- |
+| 1     | Environment/skeleton         | done                                                                |
+| 2     | Minimal functional shell     | current shell exists; only Library/Video Detail are built           |
+| 3     | Library list (read-only)     | done                                                                |
+| 4     | Library detail (read-only)   | done                                                                |
+| 5     | Library interactions/editing | **in progress:** Edit + Delete wired to the stub; real backend open |
+| 6     | Studies and Settings         | next                                                                |
+| 7     | Unified Chat/Agent           | next after Studies/Settings; prerequisite for Save                  |
+| 8     | Save flow                    | deferred; depends on the chat panel                                 |
+| 9     | Cutover/cleanup              | later                                                               |
 
 This is a user-reordered working order. The implementation spec labels
 Studies/Settings Phase 7, unified Chat/Agent Phase 8, and Save Phase 6; scope is
@@ -41,28 +41,27 @@ The current behavior inventory and proposed UX/bridge/data/test contract remain 
 so it comes after Studies/Settings and Chat/Agent. The main open decisions are the
 container (full page vs side panel), duplicate/already-saved behavior, draft
 lifetime during generation, and success destination.
+
 - Cover generation/progress/cancel, validation, duplicates, no-transcript, failure/partial,
   and close-during-generation.
 - Remove old preview/save behavior only after the new path passes its matrix.
 
 ## Phase 7 — Studies and Settings (next)
 
-Status: the Studies list page is built and verified as a read-only dev sample /
-production not-connected slice. The individual study viewer and Settings are next.
+Status: the Studies list and individual study reader are built and verified as
+read-only dev samples / production not-connected slices. Settings is next.
 Contracts: `phase_7/studies-contract.md`, `phase_7/settings-contract.md`; task plan:
 `phase_7/plan.md`.
 
-### Studies list
+### Studies list and individual study
 
 - Full-page Studies view/tab, distinct from Videos.
 - Study cards with source thumbnails/count/version; empty/long/missing-source states.
-- Links from video-detail study pills to the individual study route.
-
-### Individual study
-
-- Full-page study reader: metadata, sources/videos, content, export/version behavior.
-- Back restores the Studies list; loading/error/empty states.
-- Creation/actions from Chat/Agent can stay later until the reader and bridge exist.
+- Study cards link to the individual reader.
+- Full-page study reader: metadata, sources/videos, sanitised Markdown content,
+  version display, back to the list, loading/error/empty states.
+- Export/version behavior remains deferred until the backend contract supports it.
+- Links from video-detail study pills to the individual route are still open.
 
 ### Settings
 
@@ -79,7 +78,7 @@ needs bridge commands and a parity decision for every setting.
 ## Dependencies/notes
 
 - Studies need a `studies.list`/`studies.get` bridge contract, a study DTO, and a full-page
-  route; the current study chip is a non-link.
+  route; the study cards link to the reader, while the current study chip is a non-link.
 - Settings need settings/provider/connection/import-export/stats commands and real
   backend parity; the current bridge is a not-connected stub.
 - Production data is not connected; dev samples are layout-only. Real Chrome unpacked
@@ -87,5 +86,6 @@ needs bridge commands and a parity decision for every setting.
 
 ## Current caveat
 
-The new UI has a full-page Library and Video Detail, but the side panel is still the
-chat-only placeholder. Studies and Settings are not built in the new UI yet.
+The new UI has a full-page Library, Video Detail, Studies list, and individual
+study reader; the side panel is still the chat-only placeholder. Settings is not
+built in the new UI yet.

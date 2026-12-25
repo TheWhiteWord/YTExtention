@@ -17,6 +17,8 @@ function devSidepanelAlias(): Plugin {
           req.url = '/src/video.html';
         } else if (req.url?.split('?')[0] === '/studies.html') {
           req.url = '/src/studies.html';
+        } else if (req.url?.split('?')[0] === '/study.html') {
+          req.url = '/src/study.html';
         }
         next();
       });
@@ -73,6 +75,7 @@ export default defineConfig({
         library: 'src/library.html',
         video: 'src/video.html',
         studies: 'src/studies.html',
+        study: 'src/study.html',
       },
     },
   },

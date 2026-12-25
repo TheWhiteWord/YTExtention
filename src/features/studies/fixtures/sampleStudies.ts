@@ -120,19 +120,19 @@ function detail(
 export const sampleStudyDetails: Record<string, StudyDetail> = {
   'study-1': detail(
     sampleStudies[0]!,
-    '# Attention, compared\n\nThis study compares attention mechanisms across several talks.\n\n## Key themes\n\n- Attention as a routing problem\n- Trade-offs between cost and precision\n- What changes when context length grows\n',
+    'This study compares attention mechanisms across several talks.\n\n## Key themes\n\n- Attention as a routing problem\n- Trade-offs between cost and precision\n- What changes when context length grows\n',
     'machine learning',
     ['attention', 'retrieval'],
   ),
   'study-2': detail(
     sampleStudies[1]!,
-    '# Retrieval review\n\nA short review of retrieval evaluation, with one source still unavailable.\n\n## Open questions\n\n- Which failure modes repeat across collections?\n',
+    'A short review of retrieval evaluation, with one source still unavailable.\n\n## Open questions\n\n- Which failure modes repeat across collections?\n',
     'machine learning',
     ['retrieval', 'evaluation'],
   ),
   'study-3': detail(
     sampleStudies[2]!,
-    '# Design review synthesis\n\nSynthesizing review workflows and context-window notes.\n\n## Takeaways\n\n- Review loops need explicit handoff points\n- Context windows shape what can be reviewed\n',
+    'Synthesizing review workflows and context-window notes.\n\n## Takeaways\n\n- Review loops need explicit handoff points\n- Context windows shape what can be reviewed\n',
     'design',
     ['design', 'review'],
   ),

@@ -40,7 +40,7 @@
       </p>
 
       {#if sampleStudies.length > 0}
-        <StudiesResults studies={sampleStudies} />
+        <StudiesResults studies={sampleStudies} {sampleMode} />
       {:else}
         <StatePanel
           state="loading"
@@ -81,10 +81,10 @@
         description="No studies yet. Studies are made from several videos."
       />
     {:else if studiesState.status === 'partial'}
-      <StudiesResults studies={studiesState.items} />
+      <StudiesResults studies={studiesState.items} {sampleMode} />
       <p class="partial-note" role="status">Some content is available, but it may be incomplete.</p>
     {:else if studiesState.status === 'success'}
-      <StudiesResults studies={studiesState.items} />
+      <StudiesResults studies={studiesState.items} {sampleMode} />
     {:else}
       <StatePanel
         state="error"

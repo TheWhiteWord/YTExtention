@@ -115,7 +115,18 @@ describe('StudiesPage', () => {
     expect(screen.getByText(/Design sample — not real data/)).toBeTruthy();
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(screen.getByText('Design review synthesis')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Design review synthesis' })?.getAttribute('href'),
+    ).toBe('./study.html?study=study-3&sample=library');
     expect(screen.queryByText('Studies not connected')).toBeNull();
+  });
+
+  it('links cards to the individual study route', () => {
+    renderPage({ status: 'success', items: sampleStudies, total: 3 }, false);
+
+    expect(screen.getByRole('link', { name: 'Attention, compared' })?.getAttribute('href')).toBe(
+      './study.html?study=study-1',
+    );
   });
 
   it('links back to the real or sample Library', () => {

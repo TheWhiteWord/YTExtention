@@ -2,12 +2,12 @@
   import type { StudySummary } from './model';
   import StudyCard from './StudyCard.svelte';
 
-  let { studies }: { studies: readonly StudySummary[] } = $props();
+  let { studies, sampleMode }: { studies: readonly StudySummary[]; sampleMode: boolean } = $props();
 </script>
 
 <div class="studies-grid">
   {#each studies as study (study.id)}
-    <StudyCard {study} />
+    <StudyCard {study} {sampleMode} />
   {/each}
 </div>
 

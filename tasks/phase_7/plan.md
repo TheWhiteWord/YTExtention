@@ -1,7 +1,7 @@
 # Phase 7 — Studies and Settings (next)
 
-Status: Studies list page is built and verified as a read-only dev sample /
-production not-connected slice. The individual study viewer and Settings are next.
+Status: the Studies list and individual study viewer are built and verified as
+read-only dev samples / production not-connected slices. Settings is next.
 
 ## Done — Studies list
 
@@ -19,16 +19,18 @@ production not-connected slice. The individual study viewer and Settings are nex
 - Tests cover list normalization, page states, the entry/production path, sample
   rendering, retry, and the Library nav link.
 
-## Next — individual study viewer
+## Done — Individual study viewer
 
-- Add `/study.html?study=<id>` with `studies.get`, detail DTO, content/metadata/
-  sources/version, back to Studies, loading/error/empty states.
-- Link video-detail study pills to the study route (sample query in dev; real route
-  in production when data exists).
-- Decide content rendering (structured text first vs sanitised markdown) and whether
-  export/version actions are display-only in this slice.
-- Add tests for sample/production, missing sources, back navigation, and safe
-  content rendering.
+- Added `/study.html?study=<id>` with `studies.get`, a detail DTO/normalizer, and
+  dev-only `?sample=library` sample data.
+- The reader shows metadata (category/version/dates/source count), sanitised
+  markdown content, source videos with YouTube links, missing-source labels, tags,
+  a read-only footer, and back navigation to Studies.
+- Added a shared Markdown renderer (`marked` + DOMPurify) that strips raw HTML and
+  gives external links safe `target`/`rel` attributes.
+- Added loading/not-connected/error/empty states and tests for sample, missing
+  source, sanitisation, retry, routing, and entry/production behavior.
+- Study cards link to the detail route with the sample query in dev.
 
 ## Then — Settings slices
 
@@ -40,6 +42,6 @@ backend parity decision; the production bridge is still a not-connected stub.
 ## Verification target
 
 `npm run verify:ui` (check/lint/format/build/UI tests), `npm test` legacy suite,
-and browser checks at 360/1440 for `/studies.html?sample=library` and
-`/studies.html` (sample list vs not-connected production). Real Chrome unpacked
-load remains manual/unverified.
+and browser checks at 360/1440 for `/studies.html?sample=library`,
+`/study.html?study=study-1&sample=library`, and their production
+not-connected states. Real Chrome unpacked load remains manual/unverified.

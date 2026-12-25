@@ -1,7 +1,13 @@
 <script lang="ts">
   import type { StudySummary } from './model';
 
-  let { study }: { study: StudySummary } = $props();
+  let { study, sampleMode }: { study: StudySummary; sampleMode: boolean } = $props();
+
+  const href = $derived(
+    sampleMode
+      ? `./study.html?study=${encodeURIComponent(study.id)}&sample=library`
+      : `./study.html?study=${encodeURIComponent(study.id)}`,
+  );
 
   const channels = $derived(
     Array.from(new Set(study.sources.map((source) => source.channelName).filter(Boolean))),
@@ -17,7 +23,9 @@
 </script>
 
 <article class="study-card">
-  <h2 class="title">{study.title}</h2>
+  <h2 class="title">
+    <a {href}>{study.title}</a>
+  </h2>
 
   <div class="source-row" aria-label="Source videos">
     {#each study.sources.slice(0, 3) as source (source.youtubeId)}
@@ -80,6 +88,15 @@
     font-size: 14px;
     font-weight: 700;
     line-height: 1.4;
+  }
+
+  .title a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .title a:hover {
+    text-decoration: underline;
   }
 
   .source-row {

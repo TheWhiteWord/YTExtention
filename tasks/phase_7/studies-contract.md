@@ -1,8 +1,7 @@
-# Studies list and study viewer — contract (proposed)
+# Studies list and study viewer — contract
 
-Status: proposed, next slice under the user-reordered working order. Production
-still has no connected study bridge; the current video page only renders study
-pills without navigation.
+Status: the Studies list and individual study reader are built and verified as
+read-only dev samples / production not-connected slices. Settings is next.
 
 ## Goal
 
@@ -27,6 +26,9 @@ In scope for the first slice:
   with no-results/clear-search.
 - Full-page individual study reader: metadata, source videos, content, version
   display, back to the Studies list, and loading/error/empty states.
+- Study cards link to the individual route (sample query in dev).
+- Safe Markdown rendering with `marked` + DOMPurify; export/version history remain
+  deferred until the backend contract supports them.
 - Links from video-detail study pills to the individual study route (with the dev
   sample query in sample mode).
 - Search/filter only if the data/backend supports it; otherwise a clear “not
@@ -37,17 +39,18 @@ Out of scope for the first slice:
 - Creating/editing studies, deleting studies, or merging studies.
 - Chat/Agent-driven study creation.
 - Full markdown rendering/export/version history unless the backend provides a
-  safe, tested representation. The first slice can show content as structured
-  text/paragraphs and display the version; export/version actions can remain
-  explicit “not wired yet” until the bridge/backend contract exists.
+  safe, tested representation. The reader now renders content with a sanitised
+  Markdown renderer; export/version actions remain explicit "not wired yet" until
+  the bridge/backend contract exists.
 - Settings functionality (separate slice).
 
 ## Current state
 
-- `studies.list` is declared in `BridgeCommand`, but the bridge is a typed stub
-  returning `BRIDGE_NOT_CONNECTED`; there is no study DTO/page in the new UI.
+- `studies.list` is declared in `BridgeCommand`, but the production bridge is
+  still a not-connected stub. The new UI has the list/detail DTO, normalizer,
+  API wrappers, sample fixtures, `/studies.html`, and `/study.html`.
 - Video detail renders “Used in N studies” and study pills; the pills are not
-  links. A study can reference YouTube IDs independent of video-entry UUIDs.
+  links yet. A study can reference YouTube IDs independent of video-entry UUIDs.
 - The legacy `StudyRepository` stores studies in IndexedDB with `studyId`, title,
   content, source YouTube IDs, category/tags, created/last-modified dates, version,
   change history, and optional embedding data. The UI DTO should expose only
@@ -77,7 +80,7 @@ Proposed:
 Add/use:
 
 - `studies.list` — request `{}`; success `{ items: readonly StudySummary[]; total:
-  number }`.
+number }`.
 - `studies.get` — request `{ studyId: string }`; success `{ study: StudyDetail }`.
 
 Proposed DTOs:
@@ -150,21 +153,25 @@ source IDs must not be rewritten by the UI.
   missing source metadata; empty list; duplicate/invalid shape.
 - Sample: 3+ studies with multiple sources, one missing source, one empty-content
   or short-content case; cards show count/version; links use the sample query.
-- Individual: loading/error/empty/success; back to list; source links; safe content
-  rendering (no raw HTML).
+- Individual: `/study.html` loading/not-connected/error/empty/success; back to
+  list; metadata, source links, missing-source labels, tags, safe Markdown
+  rendering (script removed, links get `target`/`rel`), and sample entry/routing.
+- Markdown: headings/lists render, raw HTML is stripped, and external links open
+  safely.
 - Video detail: study pills are links in sample mode and production links use the
-  real route when data exists.
+  real route when data exists. (Open: pill wiring is not in this slice.)
 - Production bundle: no sample-only studies/content; production defaults to
   not-connected.
 - Responsive 360/1440; keyboard/screen-reader labels, focus, and no horizontal
   scroll.
 
-## Decisions to confirm
+## Decisions
 
-1. Whether the first Studies slice includes an individual viewer or only the list.
-2. Whether source videos are resolved through `video.get` in the list/reader or
-   supplied by `studies.list`/`studies.get`.
-3. Content rendering: structured text first vs a sanitised markdown renderer.
-4. Export/version actions: display only vs implement export/version history.
+1. Individual viewer included — implemented as a read-only route.
+2. Source metadata comes from the study DTO; missing sources are labeled. Video
+   resolution is not needed for this slice.
+3. Sanitised Markdown rendering is implemented (`marked` + DOMPurify).
+4. Export/version history remain deferred; the reader displays version and a
+   read-only footer.
 5. Settings slice order: connection/provider first, then import/export/stats,
    updates/troubleshooting, destructive actions.

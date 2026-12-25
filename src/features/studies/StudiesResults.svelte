@@ -2,7 +2,7 @@
   import type { StudySummary } from './model';
   import StudiesGrid from './StudiesGrid.svelte';
 
-  let { studies }: { studies: readonly StudySummary[] } = $props();
+  let { studies, sampleMode }: { studies: readonly StudySummary[]; sampleMode: boolean } = $props();
 
   let query = $state('');
   const normalizedQuery = $derived(query.trim().toLowerCase());
@@ -39,7 +39,7 @@
     </div>
 
     {#if filteredStudies.length > 0}
-      <StudiesGrid studies={filteredStudies} />
+      <StudiesGrid studies={filteredStudies} {sampleMode} />
     {:else}
       <div class="no-results" role="status">
         <h2>No matching studies</h2>
