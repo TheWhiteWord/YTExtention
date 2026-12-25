@@ -22,54 +22,66 @@
   const hasMissingSource = $derived(study.sources.some((source) => !source.title));
 </script>
 
-<article class="study-card">
-  <h2 class="title">
-    <a {href}>{study.title}</a>
-  </h2>
+<a class="study-card-link" {href} aria-label={`Open ${study.title}`}>
+  <article class="study-card">
+    <h2 class="title">{study.title}</h2>
 
-  <div class="source-row" aria-label="Source videos">
-    {#each study.sources.slice(0, 3) as source (source.youtubeId)}
-      <span class="source-thumb" title={source.youtubeId}>
-        {#if source.thumbnailUrl}
-          <img src={source.thumbnailUrl} alt="" />
-        {:else}
-          <span aria-hidden="true">▶</span>
-        {/if}
-      </span>
-    {/each}
-    {#if study.sources.length > 3}
-      <span class="source-more">+{study.sources.length - 3}</span>
-    {/if}
-  </div>
-
-  {#if study.tags.length > 0}
-    <ul class="tags" aria-label="Tags">
-      {#each study.tags as tag (tag)}
-        <li>{tag}</li>
+    <div class="source-row" aria-label="Source videos">
+      {#each study.sources.slice(0, 3) as source (source.youtubeId)}
+        <span class="source-thumb" title={source.youtubeId}>
+          {#if source.thumbnailUrl}
+            <img src={source.thumbnailUrl} alt="" />
+          {:else}
+            <span aria-hidden="true">▶</span>
+          {/if}
+        </span>
       {/each}
-    </ul>
-  {/if}
+      {#if study.sources.length > 3}
+        <span class="source-more">+{study.sources.length - 3}</span>
+      {/if}
+    </div>
 
-  <p class="channels">
-    {channels.length > 0 ? `Channels: ${channels.join(' · ')}` : 'Channel details unavailable'}
-  </p>
+    {#if study.tags.length > 0}
+      <ul class="tags" aria-label="Tags">
+        {#each study.tags as tag (tag)}
+          <li>{tag}</li>
+        {/each}
+      </ul>
+    {/if}
 
-  <p class="summary">
-    Study from {study.sourceCount}
-    {study.sourceCount === 1 ? 'video' : 'videos'}
-  </p>
+    <p class="channels">
+      {channels.length > 0 ? `Channels: ${channels.join(' · ')}` : 'Channel details unavailable'}
+    </p>
 
-  {#if hasMissingSource}
-    <p class="warning">One source is unavailable.</p>
-  {/if}
+    <p class="summary">
+      Study from {study.sourceCount}
+      {study.sourceCount === 1 ? 'video' : 'videos'}
+    </p>
 
-  <div class="meta">
-    <span>v{study.version}</span>
-    <span>{updatedLabel}</span>
-  </div>
-</article>
+    {#if hasMissingSource}
+      <p class="warning">One source is unavailable.</p>
+    {/if}
+
+    <div class="meta">
+      <span>v{study.version}</span>
+      <span>{updatedLabel}</span>
+    </div>
+  </article>
+</a>
 
 <style>
+  .study-card-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--radius-md);
+  }
+
+  .study-card-link:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
   .study-card {
     display: flex;
     flex-direction: column;
@@ -88,15 +100,6 @@
     font-size: 14px;
     font-weight: 700;
     line-height: 1.4;
-  }
-
-  .title a {
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .title a:hover {
-    text-decoration: underline;
   }
 
   .source-row {

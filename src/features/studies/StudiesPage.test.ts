@@ -116,7 +116,7 @@ describe('StudiesPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(screen.getByText('Design review synthesis')).toBeTruthy();
     expect(
-      screen.getByRole('link', { name: 'Design review synthesis' })?.getAttribute('href'),
+      screen.getByRole('link', { name: 'Open Design review synthesis' })?.getAttribute('href'),
     ).toBe('./study.html?study=study-3&sample=library');
     expect(screen.queryByText('Studies not connected')).toBeNull();
   });
@@ -124,9 +124,9 @@ describe('StudiesPage', () => {
   it('links cards to the individual study route', () => {
     renderPage({ status: 'success', items: sampleStudies, total: 3 }, false);
 
-    expect(screen.getByRole('link', { name: 'Attention, compared' })?.getAttribute('href')).toBe(
-      './study.html?study=study-1',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Open Attention, compared' })?.getAttribute('href'),
+    ).toBe('./study.html?study=study-1');
   });
 
   it('links back to the real or sample Library', () => {
