@@ -1,20 +1,50 @@
 <script lang="ts">
   import StatePanel from '../../shared/ui/StatePanel.svelte';
   import VideoDetailView from './VideoDetailView.svelte';
+  import VideoEditDialog from './VideoEditDialog.svelte';
+  import { updateVideoDetail } from './api/video';
+  import type { VideoDetail, VideoDetailUpdate } from './model';
   import type { VideoDetailState } from './state/video';
 
   let {
-    state,
+    detail,
     sampleMode,
     onRetry,
-  }: { state: VideoDetailState; sampleMode: boolean; onRetry: () => void } = $props();
+    onUpdated,
+  }: {
+    detail: VideoDetailState;
+    sampleMode: boolean;
+    onRetry: () => void;
+    onUpdated?: (video: VideoDetail) => void;
+  } = $props();
+
+  let editing = $state(false);
+  let notice = $state<string | null>(null);
 
   const libraryHref = $derived(sampleMode ? './library.html?sample=library' : './library.html');
   const watchUrl = $derived(
-    state.status === 'success'
-      ? `https://www.youtube.com/watch?v=${encodeURIComponent(state.video.youtubeId)}`
+    detail.status === 'success'
+      ? `https://www.youtube.com/watch?v=${encodeURIComponent(detail.video.youtubeId)}`
       : '',
   );
+
+  async function saveVideo(
+    patch: VideoDetailUpdate,
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const video = detail.status === 'success' ? detail.video : null;
+    if (!video) {
+      return { ok: false, message: 'The video is not available.' };
+    }
+
+    const result = await updateVideoDetail(video.id, patch);
+    if (result.ok) {
+      onUpdated?.(result.video);
+      notice = 'Video updated.';
+      return { ok: true };
+    }
+
+    return { ok: false, message: result.message };
+  }
 </script>
 
 <div class="video-page">
@@ -24,29 +54,29 @@
     </p>
   {/if}
 
-  {#if state.status === 'idle' || state.status === 'loading'}
+  {#if detail.status === 'idle' || detail.status === 'loading'}
     <StatePanel state="loading" title="Loading video" description="Preparing the video." />
-  {:else if state.status === 'not-connected'}
+  {:else if detail.status === 'not-connected'}
     <StatePanel
       state="not-connected"
       title="Video is not connected"
-      description={state.message}
+      description={detail.message}
       actionLabel="Retry"
       onAction={onRetry}
     />
-  {:else if state.status === 'error'}
-    {#if state.retryable}
+  {:else if detail.status === 'error'}
+    {#if detail.retryable}
       <StatePanel
         state="error"
         title="Could not load video"
-        description={state.message}
+        description={detail.message}
         actionLabel="Retry"
         onAction={onRetry}
       />
     {:else}
-      <StatePanel state="error" title="Could not load video" description={state.message} />
+      <StatePanel state="error" title="Could not load video" description={detail.message} />
     {/if}
-  {:else if state.status === 'empty'}
+  {:else if detail.status === 'empty'}
     <section class="empty-state">
       <h2>No video selected</h2>
       <p>Choose a video from the library to see its detail.</p>
@@ -56,9 +86,7 @@
     <header class="video-page-header">
       <nav class="detail-actions" aria-label="Video actions">
         <a class="back-link" href={libraryHref}>← All videos</a>
-        <button class="action-button" type="button" disabled title="Edit is not wired yet">
-          Edit
-        </button>
+        <button class="action-button" type="button" onclick={() => (editing = true)}> Edit </button>
         <button class="action-button" type="button" disabled title="Delete is not wired yet">
           Delete
         </button>
@@ -67,7 +95,13 @@
         </a>
       </nav>
     </header>
-    <VideoDetailView video={state.video} />
+    {#if notice}
+      <p class="notice" role="status">{notice}</p>
+    {/if}
+    <VideoDetailView video={detail.video} />
+    {#if editing}
+      <VideoEditDialog video={detail.video} onSave={saveVideo} onClose={() => (editing = false)} />
+    {/if}
   {/if}
 </div>
 
@@ -158,6 +192,17 @@
     color: #566666;
     cursor: not-allowed;
     background: #e6e0d3;
+  }
+
+  .notice {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    color: #1d2f30;
+    font-size: var(--font-size-sm);
+    background: #f3efe2;
+    border: 2px solid #1d2f30;
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow);
   }
 
   .sample-banner {

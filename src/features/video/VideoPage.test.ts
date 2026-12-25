@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import VideoPage from './VideoPage.svelte';
 import { sampleVideoDetails } from './fixtures/sampleVideoDetails';
@@ -17,7 +17,7 @@ describe('VideoPage', () => {
 
     render(VideoPage, {
       props: {
-        state: { status: 'success', video: sampleVideo },
+        detail: { status: 'success', video: sampleVideo },
         sampleMode: false,
         onRetry,
       },
@@ -53,7 +53,7 @@ describe('VideoPage', () => {
 
     render(VideoPage, {
       props: {
-        state: { status: 'success', video: sampleVideo },
+        detail: { status: 'success', video: sampleVideo },
         sampleMode: true,
         onRetry: vi.fn(),
       },
@@ -65,7 +65,7 @@ describe('VideoPage', () => {
 
     expect(links.map((link) => link.textContent)).toEqual(['← All videos', 'Watch on YouTube']);
     expect(buttons.map((button) => button.textContent)).toEqual(['Edit', 'Delete']);
-    expect((buttons[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((buttons[0] as HTMLButtonElement).disabled).toBe(false);
     expect((buttons[1] as HTMLButtonElement).disabled).toBe(true);
 
     const order = nav.textContent ?? '';
@@ -74,10 +74,88 @@ describe('VideoPage', () => {
     expect(order.indexOf('Delete')).toBeLessThan(order.indexOf('Watch on YouTube'));
   });
 
+  it('opens the edit dialog, prefills it, and validates a blank title', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: true,
+        onRetry: vi.fn(),
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit video' });
+    expect(dialog).toBeTruthy();
+
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    expect(titleInput.value).toBe('Attention fundamentals');
+
+    fireEvent.input(titleInput, { target: { value: '' } });
+    await waitFor(() => expect(titleInput.value).toBe(''));
+    fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
+
+    await waitFor(() => expect(screen.getByText('Title cannot be empty.')).toBeTruthy());
+  });
+
+  it('asks before discarding dirty edits', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: true,
+        onRetry: vi.fn(),
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
+    fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.getByText('Discard changes?')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByText('Discard changes?')).toBeNull());
+  });
+
+  it('reports a not-connected save instead of pretending it succeeded', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: true,
+        onRetry: vi.fn(),
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
+    const dialog = screen.getByRole('dialog', { name: 'Edit video' });
+    fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
+    fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
+
+    await waitFor(() => expect(screen.getByText(/bridge is not connected/i)).toBeTruthy());
+  });
+
   it('shows an empty state with a back link', () => {
     render(VideoPage, {
       props: {
-        state: { status: 'empty' },
+        detail: { status: 'empty' },
         sampleMode: false,
         onRetry: vi.fn(),
       },
@@ -94,7 +172,7 @@ describe('VideoPage', () => {
 
     render(VideoPage, {
       props: {
-        state: {
+        detail: {
           status: 'not-connected',
           message: 'The video data source is not connected yet.',
         },
@@ -115,7 +193,7 @@ describe('VideoPage', () => {
 
     render(VideoPage, {
       props: {
-        state: {
+        detail: {
           status: 'error',
           message: 'The video request failed.',
           retryable: true,

@@ -5,6 +5,7 @@
     loadVideoDetailState,
     type VideoDetailState,
   } from './state/video';
+  import type { VideoDetail } from './model';
 
   const params = new URLSearchParams(window.location.search);
   const videoId = params.get('video') ?? '';
@@ -52,6 +53,10 @@
     detail = { status: 'loading' };
     retryToken += 1;
   }
+
+  function updateVideo(video: VideoDetail) {
+    detail = { status: 'success', video };
+  }
 </script>
 
-<VideoPage state={detail} {sampleMode} onRetry={retry} />
+<VideoPage {detail} {sampleMode} onRetry={retry} onUpdated={updateVideo} />

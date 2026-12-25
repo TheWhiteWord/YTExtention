@@ -8,8 +8,11 @@ Status: implemented and verified.
 - [x] Dev-only sample detail; production default not-connected, no fake data.
 - [x] No chat panel or chat actions (`Summarize`, `Find related`, ask).
 - [x] Library cards drill down to the detail; back returns to the Library.
-- [x] Top action row in mockup order; Edit/Delete disabled until wired.
-- [ ] Edit/Delete wiring and real detail endpoint/data remain open.
+- [x] Top action row in mockup order; Edit wired, Delete remains a disabled placeholder.
+- [x] Edit wired: modal opens, prefills, dirty guard, and save through the typed
+      `video.update` command. The stub still returns not-connected, so a save in
+      production/dev-without-bridge shows an error instead of pretending it worked.
+- [ ] Delete wiring remains open; real detail endpoint/data also remain open.
 - [ ] Study navigation remains open.
 - [ ] Real Chrome unpacked load remains manual/unverified.
 
@@ -23,6 +26,7 @@ Files: `src/features/video/**`, `src/video.html`, `src/main-video.ts`,
 `src/features/library/LibraryVideoCard.svelte`, `src/features/library/LibraryPage.svelte`,
 `tasks/phase_3/plan.md`.
 
-Verify: `npm run verify:ui` (43/43); `npm test` (417/417); action row at 1440 in
-mockup order with Edit/Delete disabled; summary/notes/study stacked; built detail
-not-connected; no sample detail in the production bundle; dev sample 1440/360 checks.
+Verify: `npm run verify:ui` (46/46); `npm test` (417/417); action row at 1440 in
+mockup order with Edit enabled and Delete disabled; edit dialog prefill/dirty/not-connected
+behavior; summary/notes/study stacked; built detail not-connected; no sample detail in the
+production bundle; dev sample 1440/360 checks.
