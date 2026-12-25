@@ -2,7 +2,7 @@
 
 Branch: `design/018-ui-redesign`
 Working tree: clean
-Latest feature commit: `3bc4e0b` — feat: add individual study reader with safe markdown
+Latest feature commit: `dd9ed61` — fix: make entire study card openable
 
 ## Where things stand
 
