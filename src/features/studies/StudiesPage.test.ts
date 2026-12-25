@@ -61,6 +61,8 @@ describe('StudiesPage', () => {
     renderPage({ status: 'success', items: sampleStudies, total: 3 });
 
     const search = screen.getByRole('searchbox', { name: 'Search studies' });
+    expect(search.getAttribute('placeholder')).toBe('Search by words or meaning');
+
     await fireEvent.input(search, { target: { value: 'retrieval' } });
 
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));

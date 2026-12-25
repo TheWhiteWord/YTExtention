@@ -33,7 +33,7 @@
         class="search-input"
         type="search"
         bind:value={query}
-        placeholder="Search studies"
+        placeholder="Search by words or meaning"
         autocomplete="off"
       />
     </div>
