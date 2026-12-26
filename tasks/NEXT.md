@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-26
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `6b4500b` — refactor: standardize settings panels with shared header pattern
+Latest feature commit: `52b0e71` — fix: color settings subheads and move refresh to connections
 
 ## Where things stand
 
