@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-26
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `7ad1e1e` — refactor: replace settings troubleshooting with About
+Latest feature commit: `029e4c9` — feat: add summary preferences and connection refresh
 
 ## Where things stand
 
@@ -24,7 +24,11 @@ Latest feature commit: `7ad1e1e` — refactor: replace settings troubleshooting 
   now routes through the same counting helper and throws instead of returning zeros.
   A minimal About section now shows the app name, the manifest version, and “Updates via Chrome.”
   All troubleshooting/diagnostics text, sample meta, advanced placeholders, and unavailable-state
-  copy were removed. Destructive data actions remain the next slice.
+  copy were removed. A Preferences section adds summary depth (Quick/Standard/Deep),
+  an available/addable direction list with active/inactive chips, and a refresh-connections
+  icon button; choices persist through `get-preferences` / `save-preferences`. The background
+  commands now return typed data and errors, and refresh returns counts. Whether the summary/study
+  pipeline consumes `activeDirections` is still unverified. Destructive data actions remain next.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
   user-reordered working order; it is a prerequisite for Save. The side panel is
   still the chat-only placeholder.
@@ -32,7 +36,7 @@ Latest feature commit: `7ad1e1e` — refactor: replace settings troubleshooting 
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **137/137 UI tests** across 29 files (including 2 About-section tests).
+  **153/153 UI tests** across 33 files (including 5 preferences-section tests).
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a
@@ -52,7 +56,9 @@ Current verification:
   controls, and no horizontal overflow; the data API is covered by its own component/API tests.
   `/settings.html?sample=library` also shows About with “YouTube Knowledge Shelf”,
   “Version 1.0.0”, “Updates via Chrome.”, no buttons, no sample/diagnostic/advanced
-  metadata, and no horizontal overflow.
+  metadata, and no horizontal overflow. The same sample page shows Preferences with
+  Quick/Standard/Deep, six direction chips, an Add direction flow (Legal was added and
+  checked), and a refresh button, with no horizontal overflow.
 
 ## Important caveats
 
@@ -67,6 +73,10 @@ Current verification:
   round-trips for `get-stats` / `export-data` / `import-data` remain unverified.
 - Troubleshooting/diagnostics and advanced placeholders were removed; About is now only
   the app name, manifest version, and “Updates via Chrome.”
+- Preferences persist through the background bridge, but the summary/study pipeline
+  consumption of `directions`/`activeDirections` is not verified yet; the UI treats the
+  direction list as available directions and the active subset as enabled. Sample mode
+  updates locally and the refresh action shows a labeled preview notice.
 - Edit is wired: the popup has title/watch status only; Summary and My notes are
   edited inline with pencil buttons at the right end of their card headers. The study
   card has no edit control. Category/tags are “Not wired yet” and excluded from saves.
@@ -94,8 +104,8 @@ Read `tasks/ROADMAP.md`. The user-reordered working order is:
 1. **Library interactions/editing** — Delete is wired; remaining work is the real
    endpoint/data.
 2. **Studies and Settings** — the list, individual reader, provider slice, data/stats
-   slice, and About slice are built; next are the remaining Settings slices from
-   `phase_7/settings-contract.md` (destructive data actions), then Chat/Agent.
+   slice, preferences slice, and About slice are built; next are the remaining Settings
+   slices from `phase_7/settings-contract.md` (destructive data actions), then Chat/Agent.
 3. **Unified Chat/Agent** — after Studies/Settings; it is a prerequisite for Save.
 4. **Save flow** — after Chat/Agent, because Save depends on the chat panel. The
    contract is drafted in `tasks/phase_6/save-contract.md`; implementation is not
@@ -110,8 +120,8 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 1. Read `tasks/ROADMAP.md` and this handoff.
 2. Continue **Studies/Settings**: the remaining Settings slices from
    `phase_7/settings-contract.md` (destructive data actions first, then Chat/Agent).
-   The individual reader, provider, data/stats, and About slices are built and verified;
-   study cards link to the reader.
+   The individual reader, provider, data/stats, preferences, and About slices are built
+   and verified; study cards link to the reader.
 3. After Studies/Settings, build the Chat/Agent panel; Save stays parked until it
    exists.
 4. Add tests and verify at 1440/360 with `npm run verify:ui`.
