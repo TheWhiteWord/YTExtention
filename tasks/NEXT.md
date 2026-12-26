@@ -29,7 +29,9 @@ Latest feature commit: `c626b02` — refactor: simplify preferences options into
   icon button; choices persist through `get-preferences` / `save-preferences`. Depth and
   direction use the same chip style, with no descriptions; the add-direction button is
   icon-only and matches the provider add button. Depth and direction are separate rows
-  inside one provider-style container. The background
+  inside one provider-style container. All settings boxes now share `SettingsPanel`
+  for title/subtitle/actions/body, with explicit dark title text and the old duplicated
+  panel CSS removed. The background
   commands now return typed data and errors, and refresh returns counts. Whether the summary/study
   pipeline consumes `activeDirections` is still unverified. Destructive data actions remain next.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
@@ -39,7 +41,7 @@ Latest feature commit: `c626b02` — refactor: simplify preferences options into
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **153/153 UI tests** across 33 files (including 5 preferences-section tests).
+  **156/156 UI tests** across 34 files (including 3 SettingsPanel tests).
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a
@@ -62,7 +64,8 @@ Current verification:
   metadata, and no horizontal overflow. The same sample page shows Preferences with
   Quick/Standard/Deep, six direction chips, an Add direction flow (Legal was added and
   checked), and a refresh button, with no horizontal overflow and no depth descriptions
-  or “Add direction” text.
+  or “Add direction” text. The shared panels render dark titles (Provider, Preferences,
+  Data, About) and Provider/Data action buttons; no horizontal overflow.
 
 ## Important caveats
 

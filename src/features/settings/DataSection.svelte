@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingsPanel from './SettingsPanel.svelte';
   import { onMount } from 'svelte';
   import { downloadJson } from '../../shared/fileDownload';
   import { exportData, importData, loadDataStats } from './api/data';
@@ -159,36 +160,32 @@
   }
 </script>
 
-<section class="data-panel" aria-labelledby="data-title">
-  <div class="data-panel-head">
-    <h2 id="data-title">Data</h2>
-    <div class="data-actions">
-      <button
-        class="data-button"
-        type="button"
-        onclick={() => void handleExport()}
-        disabled={busy !== null}
-      >
-        {busy === 'export' ? 'Exporting…' : 'Export data'}
-      </button>
-      <label class="data-button {busy === 'import' ? 'is-busy' : ''}">
-        <input
-          class="file-input"
-          type="file"
-          accept="application/json,.json"
-          disabled={busy !== null}
-          onchange={handleFile}
-        />
-        {busy === 'import' ? 'Importing…' : 'Import data'}
-      </label>
-    </div>
-  </div>
+{#snippet dataActions()}
+  <button
+    class="data-button"
+    type="button"
+    onclick={() => void handleExport()}
+    disabled={busy !== null}
+  >
+    {busy === 'export' ? 'Exporting…' : 'Export data'}
+  </button>
+  <label class="data-button {busy === 'import' ? 'is-busy' : ''}">
+    <input
+      class="file-input"
+      type="file"
+      accept="application/json,.json"
+      disabled={busy !== null}
+      onchange={handleFile}
+    />
+    {busy === 'import' ? 'Importing…' : 'Import data'}
+  </label>
+{/snippet}
 
-  <p class="data-help">
-    Back up your library or restore it from a supported export. Imports replace the current
-    collections and videos.
-  </p>
-
+<SettingsPanel
+  title="Data"
+  subtitle="Back up your library or restore it from a supported export. Imports replace the current collections and videos."
+  actions={dataActions}
+>
   {#if statsStatus === 'loading'}
     <p class="data-status">Loading stats…</p>
   {:else if statsStatus === 'not-connected' || statsStatus === 'error'}
@@ -249,40 +246,9 @@
       </div>
     </div>
   {/if}
-</section>
+</SettingsPanel>
 
 <style>
-  .data-panel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--color-surface-strong);
-    border: 2px solid var(--color-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
-  }
-
-  .data-panel-head {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .data-panel-head h2 {
-    margin: 0;
-    color: var(--color-text);
-    font-size: var(--font-size-lg);
-  }
-
-  .data-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
   .data-button {
     display: inline-flex;
     align-items: center;
@@ -325,12 +291,6 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
-  }
-
-  .data-help {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: var(--font-size-sm);
   }
 
   .data-status {

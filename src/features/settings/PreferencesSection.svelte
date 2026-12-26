@@ -4,6 +4,7 @@
   import { loadPreferences, savePreferences } from './api/preferences';
   import { refreshConnections } from './api/connections';
   import { samplePreferences } from './fixtures/samplePreferences';
+  import SettingsPanel from './SettingsPanel.svelte';
   import {
     SUMMARY_DEPTHS,
     SUMMARY_DEPTH_LABELS,
@@ -178,33 +179,32 @@
   }
 </script>
 
-<section class="preferences-panel" aria-labelledby="preferences-title">
-  <div class="panel-head">
-    <h2 id="preferences-title">Preferences</h2>
-    <button
-      class="icon-button refresh-button"
-      type="button"
-      aria-label={busy ? 'Refreshing connections' : 'Refresh connections'}
-      onclick={handleRefresh}
-      disabled={busy || loading}
+{#snippet preferencesActions()}
+  <button
+    class="icon-button refresh-button"
+    type="button"
+    aria-label={busy ? 'Refreshing connections' : 'Refresh connections'}
+    onclick={handleRefresh}
+    disabled={busy || loading}
+  >
+    <svg
+      class="icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
     >
-      <svg
-        class="icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path d="M21 12a9 9 0 1 1-3.2-6.9" />
-        <path d="M21 3v6h-6" />
-      </svg>
-    </button>
-  </div>
+      <path d="M21 12a9 9 0 1 1-3.2-6.9" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  </button>
+{/snippet}
 
+<SettingsPanel title="Preferences" actions={preferencesActions}>
   {#if loading}
     <p class="preferences-status">Loading preferences…</p>
   {:else if loadError}
@@ -213,64 +213,62 @@
       <button class="secondary-button" type="button" onclick={() => void load()}> Retry </button>
     </div>
   {:else if preferences}
-    <div class="preferences-body">
-      <div class="preference-row">
-        <h3 id="summary-depth-title">Summary depth</h3>
-        <div class="option-row" role="radiogroup" aria-labelledby="summary-depth-title">
-          {#each SUMMARY_DEPTHS as depth (depth)}
-            <button
-              class="option-chip {preferences.insightDepth === depth ? 'is-active' : ''}"
-              type="button"
-              role="radio"
-              aria-checked={preferences.insightDepth === depth}
-              disabled={busy}
-              onclick={() => selectDepth(depth)}
-            >
-              {SUMMARY_DEPTH_LABELS[depth]}
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      <div class="preference-row">
-        <h3 id="summary-directions-title">Summary directions</h3>
-        <div class="option-row" role="group" aria-labelledby="summary-directions-title">
-          {#each preferences.directions as direction (direction)}
-            <button
-              class="option-chip {preferences.activeDirections.includes(direction)
-                ? 'is-active'
-                : ''}"
-              type="button"
-              role="checkbox"
-              aria-checked={preferences.activeDirections.includes(direction)}
-              disabled={busy}
-              onclick={() => toggleDirection(direction)}
-            >
-              {directionLabel(direction)}
-            </button>
-          {/each}
+    <div class="preference-row">
+      <h3 id="summary-depth-title">Summary depth</h3>
+      <div class="option-row" role="radiogroup" aria-labelledby="summary-depth-title">
+        {#each SUMMARY_DEPTHS as depth (depth)}
           <button
-            class="add-button"
+            class="option-chip {preferences.insightDepth === depth ? 'is-active' : ''}"
             type="button"
-            onclick={openAddDirection}
+            role="radio"
+            aria-checked={preferences.insightDepth === depth}
             disabled={busy}
-            aria-label="Add direction"
+            onclick={() => selectDepth(depth)}
           >
-            <svg
-              class="add-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
-            </svg>
+            {SUMMARY_DEPTH_LABELS[depth]}
           </button>
-        </div>
+        {/each}
+      </div>
+    </div>
+
+    <div class="preference-row">
+      <h3 id="summary-directions-title">Summary directions</h3>
+      <div class="option-row" role="group" aria-labelledby="summary-directions-title">
+        {#each preferences.directions as direction (direction)}
+          <button
+            class="option-chip {preferences.activeDirections.includes(direction)
+              ? 'is-active'
+              : ''}"
+            type="button"
+            role="checkbox"
+            aria-checked={preferences.activeDirections.includes(direction)}
+            disabled={busy}
+            onclick={() => toggleDirection(direction)}
+          >
+            {directionLabel(direction)}
+          </button>
+        {/each}
+        <button
+          class="add-button"
+          type="button"
+          onclick={openAddDirection}
+          disabled={busy}
+          aria-label="Add direction"
+        >
+          <svg
+            class="add-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+        </button>
       </div>
     </div>
   {/if}
@@ -292,34 +290,9 @@
       }}
     />
   {/if}
-</section>
+</SettingsPanel>
 
 <style>
-  .preferences-panel {
-    margin-top: var(--space-6);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--color-surface-strong);
-    border: 2px solid var(--color-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
-  }
-
-  .panel-head {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .panel-head h2 {
-    margin: 0;
-    font-size: 20px;
-  }
-
   .icon-button {
     display: inline-flex;
     align-items: center;
@@ -372,12 +345,6 @@
     color: #7d2b24;
     background: #f0d9d4;
     border-radius: var(--radius-md);
-  }
-
-  .preferences-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
   }
 
   .preference-row {
@@ -464,11 +431,5 @@
     border: 2px solid var(--color-border);
     border-radius: var(--radius-sm);
     cursor: pointer;
-  }
-
-  @media (max-width: 620px) {
-    .panel-head {
-      align-items: flex-start;
-    }
   }
 </style>

@@ -6,6 +6,7 @@
   import PreferencesSection from './PreferencesSection.svelte';
   import DeleteProviderDialog from './DeleteProviderDialog.svelte';
   import DataSection from './DataSection.svelte';
+  import SettingsPanel from './SettingsPanel.svelte';
   import AboutSection from './AboutSection.svelte';
   import {
     emptyProviderDraft,
@@ -249,6 +250,30 @@
   }
 </script>
 
+{#snippet providerActions()}
+  <button
+    class="add-button"
+    type="button"
+    aria-label="Add provider"
+    onclick={openNew}
+    disabled={busy || dialogMode !== null}
+  >
+    <svg
+      class="add-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  </button>
+{/snippet}
+
 <div class="settings-page">
   <header class="settings-header">
     <div class="settings-heading">
@@ -301,37 +326,11 @@
         />
       {/if}
     {:else}
-      <section class="provider-panel" aria-labelledby="provider-title">
-        <div class="provider-panel-head">
-          <h2 id="provider-title">Provider</h2>
-          <button
-            class="add-button"
-            type="button"
-            aria-label="Add provider"
-            onclick={openNew}
-            disabled={busy || dialogMode !== null}
-          >
-            <svg
-              class="add-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
-            </svg>
-          </button>
-        </div>
-
-        <p class="provider-help">
-          Connect an OpenAI-compatible endpoint. Save it here, then use it for AI features. You can
-          keep more than one provider and switch between them.
-        </p>
-
+      <SettingsPanel
+        title="Provider"
+        subtitle="Connect an OpenAI-compatible endpoint. Save it here, then use it for AI features. You can keep more than one provider and switch between them."
+        actions={providerActions}
+      >
         {#if settings.providers.length === 0}
           <div class="provider-empty">
             <p>No providers yet.</p>
@@ -353,7 +352,7 @@
             {/each}
           </div>
         {/if}
-      </section>
+      </SettingsPanel>
 
       <PreferencesSection {sampleMode} onNotify={handleNotify} />
 
@@ -460,31 +459,6 @@
     gap: var(--space-4);
   }
 
-  .provider-panel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--color-surface-strong);
-    border: 2px solid var(--color-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow);
-  }
-
-  .provider-panel-head {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .provider-panel-head h2 {
-    margin: 0;
-    color: var(--color-text);
-    font-size: var(--font-size-lg);
-  }
-
   .add-button {
     display: inline-flex;
     align-items: center;
@@ -512,11 +486,6 @@
     display: block;
     width: 22px;
     height: 22px;
-  }
-
-  .provider-help {
-    margin: 0;
-    color: var(--color-muted);
   }
 
   .provider-empty {
