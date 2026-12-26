@@ -1,7 +1,7 @@
-# Next Session Handoff — 2026-12-25
+# Next Session Handoff — 2026-12-26
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `6ece93d` — feat: add reserved auto-dismiss notice slots
+Latest feature commit: `7a9c497` — feat: add settings data stats export and import
 
 ## Where things stand
 
