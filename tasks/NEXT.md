@@ -22,11 +22,12 @@ Latest feature commit: `52b0e71` — fix: color settings subheads and move refre
   stats, JSON export through `export-data`, and import through `import-data` with a
   preview confirmation before writing. The legacy background `get-statistics` command
   now routes through the same counting helper and throws instead of returning zeros.
-  A minimal About section now shows the app name, the manifest version, and “Updates via Chrome.”
   All troubleshooting/diagnostics text, sample meta, advanced placeholders, and unavailable-state
-  copy were removed. A Preferences section adds summary depth (Quick/Standard/Deep),
-  an available/addable direction list with active/inactive chips, and a refresh-connections
-  icon button; choices persist through `get-preferences` / `save-preferences`. Depth and
+  copy were removed. About is a single row: app name left, version centered, and a
+  non-functional Update button with a refresh icon on the right; the app name uses dark
+  text. A Preferences section adds summary depth (Quick/Standard/Deep),
+  an available/addable direction list with active/inactive chips, and a Connections
+  subsection with a Refresh Connections text-plus-icon button; choices persist through `get-preferences` / `save-preferences`. Depth and
   direction use the same chip style, with no descriptions; the add-direction button is
   icon-only and matches the provider add button. Depth and direction are separate rows
   inside one provider-style container. All settings boxes now share `SettingsPanel`

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import AboutSection from './AboutSection.svelte';
 
@@ -7,12 +7,14 @@ afterEach(() => {
 });
 
 describe('AboutSection', () => {
-  it('shows the app name and extension version', () => {
+  it('shows the app name and extension version in one row with an Update button', () => {
     render(AboutSection);
 
-    expect(screen.getByText('YouTube Knowledge Shelf')).toBeTruthy();
-    expect(screen.getByText('Version 1.0.0')).toBeTruthy();
-    expect(screen.getByText('Updates via Chrome.')).toBeTruthy();
+    const row = screen.getByText('YouTube Knowledge Shelf').closest('.about-row');
+    expect(row).toBeTruthy();
+    expect(within(row as HTMLElement).getByText('Version 1.0.0')).toBeTruthy();
+    expect(within(row as HTMLElement).getByRole('button', { name: 'Update' })).toBeTruthy();
+    expect(screen.queryByText('Updates via Chrome.')).toBeNull();
   });
 
   it('keeps the section free of sample and diagnostic metadata', () => {
@@ -22,6 +24,6 @@ describe('AboutSection', () => {
     expect(screen.queryByText(/diagnostic/i)).toBeNull();
     expect(screen.queryByText(/advanced/i)).toBeNull();
     expect(screen.queryByText(/not connected/i)).toBeNull();
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Update' })).toBeTruthy();
   });
 });
