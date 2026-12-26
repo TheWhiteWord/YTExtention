@@ -71,7 +71,10 @@ describe('SettingsPage', () => {
     expect(screen.getByText('Home server')).toBeTruthy();
     expect(screen.getByText('Cloud endpoint')).toBeTruthy();
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('article')).toHaveLength(2);
+    const providerCards = screen
+      .getAllByRole('article')
+      .filter((node) => node.classList.contains('provider-card'));
+    expect(providerCards).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Use Cloud endpoint' })).toBeTruthy();
   });
 

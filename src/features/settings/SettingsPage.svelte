@@ -5,6 +5,7 @@
   import ProviderCard from './ProviderCard.svelte';
   import DeleteProviderDialog from './DeleteProviderDialog.svelte';
   import DataSection from './DataSection.svelte';
+  import TroubleshootingSection from './TroubleshootingSection.svelte';
   import {
     emptyProviderDraft,
     providerToDraft,
@@ -354,6 +355,7 @@
       </section>
 
       <DataSection {sampleMode} onNotify={handleNotify} />
+      <TroubleshootingSection {settings} bridgeState="ready" {sampleMode} onNotify={handleNotify} />
     {/if}
   </main>
 

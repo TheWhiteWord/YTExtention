@@ -20,6 +20,7 @@ export default tseslint.config(
         URLSearchParams: 'readonly',
         window: 'readonly',
         document: 'readonly',
+        navigator: 'readonly',
         HTMLDialogElement: 'readonly',
       },
     },
