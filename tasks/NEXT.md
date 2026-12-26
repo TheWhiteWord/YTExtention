@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-26
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `029e4c9` — feat: add summary preferences and connection refresh
+Latest feature commit: `c626b02` — refactor: simplify preferences options into chips
 
 ## Where things stand
 
@@ -26,7 +26,10 @@ Latest feature commit: `029e4c9` — feat: add summary preferences and connectio
   All troubleshooting/diagnostics text, sample meta, advanced placeholders, and unavailable-state
   copy were removed. A Preferences section adds summary depth (Quick/Standard/Deep),
   an available/addable direction list with active/inactive chips, and a refresh-connections
-  icon button; choices persist through `get-preferences` / `save-preferences`. The background
+  icon button; choices persist through `get-preferences` / `save-preferences`. Depth and
+  direction use the same chip style, with no descriptions; the add-direction button is
+  icon-only and matches the provider add button. Depth and direction are separate rows
+  inside one provider-style container. The background
   commands now return typed data and errors, and refresh returns counts. Whether the summary/study
   pipeline consumes `activeDirections` is still unverified. Destructive data actions remain next.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
@@ -58,7 +61,8 @@ Current verification:
   “Version 1.0.0”, “Updates via Chrome.”, no buttons, no sample/diagnostic/advanced
   metadata, and no horizontal overflow. The same sample page shows Preferences with
   Quick/Standard/Deep, six direction chips, an Add direction flow (Legal was added and
-  checked), and a refresh button, with no horizontal overflow.
+  checked), and a refresh button, with no horizontal overflow and no depth descriptions
+  or “Add direction” text.
 
 ## Important caveats
 
