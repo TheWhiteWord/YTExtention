@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsPage from './SettingsPage.svelte';
 import { emptyProviderSettings, sampleProviderSettings } from './fixtures/sampleProviders';
+import { sampleDataStats } from './fixtures/sampleData';
 import type { ProviderSettings } from './model';
 import type { SettingsState } from './state/settings';
 
@@ -12,16 +13,28 @@ vi.mock('./api/settings', () => ({
   deleteProvider: vi.fn(),
 }));
 
+vi.mock('./api/data', () => ({
+  loadDataStats: vi.fn(),
+  exportData: vi.fn(),
+  importData: vi.fn(),
+}));
+
 import { deleteProvider, saveProvider, testProvider, useProvider } from './api/settings';
+import { loadDataStats } from './api/data';
 
 const saveProviderMock = vi.mocked(saveProvider);
 const testProviderMock = vi.mocked(testProvider);
 const useProviderMock = vi.mocked(useProvider);
 const deleteProviderMock = vi.mocked(deleteProvider);
+const loadDataStatsMock = vi.mocked(loadDataStats);
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+beforeEach(() => {
+  loadDataStatsMock.mockResolvedValue({ ok: true, stats: sampleDataStats });
 });
 
 function renderPage(state: SettingsState, sampleMode = false) {

@@ -18,7 +18,11 @@ Latest feature commit: `6ece93d` — feat: add reserved auto-dismiss notice slot
   as a preset/default; users create a provider first. Transient feedback uses a shared
   notice slot at the top of every page: it reserves 44px with no visible box, auto-dismisses
   after two seconds, and does not move content. Sample banners were removed from all pages.
-  Data, stats, updates, and destructive data actions remain later slices.
+  The Settings data slice is built: real stats through `get-stats`, labeled sample
+  stats, JSON export through `export-data`, and import through `import-data` with a
+  preview confirmation before writing. The legacy background `get-statistics` command
+  now routes through the same counting helper and throws instead of returning zeros.
+  Updates/troubleshooting/advanced and destructive data actions remain later slices.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
   user-reordered working order; it is a prerequisite for Save. The side panel is
   still the chat-only placeholder.
@@ -26,9 +30,9 @@ Latest feature commit: `6ece93d` — feat: add reserved auto-dismiss notice slot
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **124/124 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API
+  **135/135 UI tests** (35 Library + 29 detail/model/entry/action/edit/dialog/section/API
   + 5 notice/slot + 16 studies + 3 Markdown + 6 study reader + 3 study entry + 28 settings
-  + 2 bridge/entry).
+  + 11 data/stats/API + 2 bridge/entry).
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a
@@ -43,19 +47,21 @@ Current verification:
   The Settings switch notice appears in pale green at the top of the reserved slot, and the
   provider panel top stayed at 170.375px before, during, and after the notice. Library’s
   “Video deleted.” notice lives in its slot and the first list card stayed at 219.97px /
-  241.19px after auto-dismiss.
+  241.19px after auto-dismiss. `/settings.html?sample=library` also shows the Data panel
+  with labeled sample stats (2 videos, 1 collection, 0 insights, 0 connections), Export/Import
+  controls, and no horizontal overflow; the data API is covered by its own component/API tests.
 
 ## Important caveats
 
 - Production data is **not connected**. The built Library and Video pages show honest
   `not-connected` states; the dev samples are layout-only and absent from the production
   bundles.
-- The Settings provider bridge commands are implemented in `background.js` and the typed
-  API, but there is no live extension/background session in this environment. The
-  production page without a bridge shows the honest not-connected state; save/delete/test
-  paths are covered by component tests with a mocked API, and sample mode uses labeled
-  local previews. A real Chrome unpacked load and a live background round-trip remain
-  unverified.
+- The Settings provider and data bridge commands are implemented in `background.js` and the typed
+  API, but there is no live extension/background session in this environment. The production
+  page without a bridge shows the honest not-connected state; provider save/delete/test and
+  data export/import paths are covered by component/API tests with mocked commands, and sample
+  mode uses labeled local previews. A real Chrome unpacked load and live background
+  round-trips for `get-stats` / `export-data` / `import-data` remain unverified.
 - Edit is wired: the popup has title/watch status only; Summary and My notes are
   edited inline with pencil buttons at the right end of their card headers. The study
   card has no edit control. Category/tags are “Not wired yet” and excluded from saves.
@@ -82,9 +88,9 @@ Read `tasks/ROADMAP.md`. The user-reordered working order is:
 
 1. **Library interactions/editing** — Delete is wired; remaining work is the real
    endpoint/data.
-2. **Studies and Settings** — the list, individual reader, and the first provider
-   settings slice are built; next are the remaining Settings slices from
-   `phase_7/settings-contract.md` (data, stats, updates/troubleshooting, destructive
+2. **Studies and Settings** — the list, individual reader, provider slice, and the
+   data/stats slice are built; next are the remaining Settings slices from
+   `phase_7/settings-contract.md` (updates/troubleshooting/advanced, then destructive
    data actions).
 3. **Unified Chat/Agent** — after Studies/Settings; it is a prerequisite for Save.
 4. **Save flow** — after Chat/Agent, because Save depends on the chat panel. The
@@ -98,9 +104,10 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Continue **Studies/Settings**: Settings slices from
-   `phase_7/settings-contract.md`, then Chat/Agent. The individual reader is
-   built and verified; study cards link to it.
+2. Continue **Studies/Settings**: the remaining Settings slices from
+   `phase_7/settings-contract.md` (updates/troubleshooting/advanced, then destructive
+   data actions), then Chat/Agent. The individual reader and provider/data slices are
+   built and verified; study cards link to the reader.
 3. After Studies/Settings, build the Chat/Agent panel; Save stays parked until it
    exists.
 4. Add tests and verify at 1440/360 with `npm run verify:ui`.

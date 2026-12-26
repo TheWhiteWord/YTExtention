@@ -4,6 +4,7 @@
   import ProviderDialog from './ProviderDialog.svelte';
   import ProviderCard from './ProviderCard.svelte';
   import DeleteProviderDialog from './DeleteProviderDialog.svelte';
+  import DataSection from './DataSection.svelte';
   import {
     emptyProviderDraft,
     providerToDraft,
@@ -56,6 +57,10 @@
   $effect(() => {
     if (settingsState.status === 'ready') settings = settingsState.settings;
   });
+
+  function handleNotify(message: string, tone: 'success' | 'error'): void {
+    feedback = { message, tone };
+  }
 
   function openNew() {
     dialogMode = 'new';
@@ -347,6 +352,8 @@
           </div>
         {/if}
       </section>
+
+      <DataSection {sampleMode} onNotify={handleNotify} />
     {/if}
   </main>
 

@@ -15,6 +15,8 @@ export default tseslint.config(
         parser: tseslint.parser,
       },
       globals: {
+        Event: 'readonly',
+        HTMLInputElement: 'readonly',
         URLSearchParams: 'readonly',
         window: 'readonly',
         document: 'readonly',

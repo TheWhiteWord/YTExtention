@@ -1434,17 +1434,31 @@ export class YouTubeCollectionsBackground {
           break;
         }
 
-        case 'export-data':
-          console.log('🔄 Exporting data...');
-          const allData = await this.exportAllData();
-          sendResponse({ success: true, data: allData });
+        case 'export-data': {
+          try {
+            const allData = await this.exportData(message.payload);
+            sendResponse({ success: true, data: allData });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : 'Export failed.',
+            });
+          }
           break;
+        }
 
-        case 'import-data':
-          console.log('🔄 Importing data...');
-          await this.importAllData(message.payload);
-          sendResponse({ success: true });
+        case 'import-data': {
+          try {
+            const result = await this.importData(message.payload);
+            sendResponse({ success: true, data: result });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : 'Import failed.',
+            });
+          }
           break;
+        }
 
         case 'clear-cache':
           console.log('🔄 Clearing cache...');
@@ -2371,7 +2385,7 @@ export class YouTubeCollectionsBackground {
       };
     } catch (error) {
       console.error('Error getting statistics:', error);
-      return { videos: 0, collections: 0, insights: 0, connections: 0 };
+      throw error;
     }
   }
 
@@ -2499,24 +2513,28 @@ export class YouTubeCollectionsBackground {
     try {
       const { data } = importPayload;
 
-      if (!data || !data.metadata) {
+      if (!data || typeof data !== 'object' || !data.metadata) {
         throw new Error('Invalid import data format');
+      }
+      if (data.videos !== undefined && !Array.isArray(data.videos)) {
+        throw new Error('Invalid import data format: videos must be a list');
+      }
+      if (data.collections !== undefined && !Array.isArray(data.collections)) {
+        throw new Error('Invalid import data format: collections must be a list');
       }
 
       const db = await this.videoRepo.getDatabase();
+      const videos = Array.isArray(data.videos) ? data.videos : [];
+      const collections = Array.isArray(data.collections) ? data.collections : [];
 
       // Import collections first
-      if (data.collections) {
-        for (const collection of data.collections) {
-          await db.put('collections', collection);
-        }
+      for (const collection of collections) {
+        await db.put('collections', collection);
       }
 
       // Import videos
-      if (data.videos) {
-        for (const video of data.videos) {
-          await db.put('videoEntries', video);
-        }
+      for (const video of videos) {
+        await db.put('videoEntries', video);
       }
 
       // Import insights (deprecated store, but handle if present)
@@ -2532,6 +2550,7 @@ export class YouTubeCollectionsBackground {
       }
 
       console.log('✅ Data imported successfully');
+      return { videos: videos.length, collections: collections.length };
     } catch (error) {
       console.error('Error importing data:', error);
       throw error;
