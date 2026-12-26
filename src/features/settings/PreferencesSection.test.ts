@@ -72,6 +72,8 @@ describe('PreferencesSection', () => {
     expect(screen.queryByText('Comprehensive dive')).toBeNull();
     const add = screen.getByRole('button', { name: 'Add direction' });
     expect(add.textContent?.trim() ?? '').toBe('');
+    expect(screen.getByRole('heading', { name: 'Connections' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Refresh Connections' })).toBeTruthy();
   });
 
   it('saves a new summary depth', async () => {
@@ -139,7 +141,7 @@ describe('PreferencesSection', () => {
     const onNotify = renderSection();
     await screen.findByText('Standard');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh connections' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh Connections' }));
 
     await waitFor(() => expect(refreshConnectionsMock).toHaveBeenCalledOnce());
     await waitFor(() =>

@@ -179,32 +179,7 @@
   }
 </script>
 
-{#snippet preferencesActions()}
-  <button
-    class="icon-button refresh-button"
-    type="button"
-    aria-label={busy ? 'Refreshing connections' : 'Refresh connections'}
-    onclick={handleRefresh}
-    disabled={busy || loading}
-  >
-    <svg
-      class="icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M21 12a9 9 0 1 1-3.2-6.9" />
-      <path d="M21 3v6h-6" />
-    </svg>
-  </button>
-{/snippet}
-
-<SettingsPanel title="Preferences" actions={preferencesActions}>
+<SettingsPanel title="Preferences">
   {#if loading}
     <p class="preferences-status">Loading preferences…</p>
   {:else if loadError}
@@ -271,6 +246,34 @@
         </button>
       </div>
     </div>
+
+    <div class="preference-row">
+      <h3>Connections</h3>
+      <div class="connections-row">
+        <button
+          class="secondary-button refresh-button"
+          type="button"
+          onclick={handleRefresh}
+          disabled={busy || loading}
+        >
+          <svg
+            class="refresh-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M21 12a9 9 0 1 1-3.2-6.9" />
+            <path d="M21 3v6h-6" />
+          </svg>
+          Refresh Connections
+        </button>
+      </div>
+    </div>
   {/if}
 
   {#if actionError}
@@ -293,35 +296,6 @@
 </SettingsPanel>
 
 <style>
-  .icon-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    color: var(--color-text);
-    background: #fffdf7;
-    border: 2px solid var(--color-border);
-    border-radius: 50%;
-    cursor: pointer;
-  }
-
-  .icon-button:hover:not(:disabled) {
-    background: #dda596;
-  }
-
-  .icon-button:disabled {
-    cursor: not-allowed;
-    opacity: 0.55;
-  }
-
-  .icon {
-    display: block;
-    width: 18px;
-    height: 18px;
-  }
-
   .preferences-status,
   .preferences-state,
   .action-error {
@@ -355,7 +329,27 @@
 
   .preference-row h3 {
     margin: 0;
+    color: var(--color-text);
     font-size: 15px;
+  }
+
+  .connections-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .refresh-button {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .refresh-icon {
+    display: block;
+    width: 18px;
+    height: 18px;
   }
 
   .option-row {

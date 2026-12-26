@@ -326,11 +326,7 @@
         />
       {/if}
     {:else}
-      <SettingsPanel
-        title="Provider"
-        subtitle="Connect an OpenAI-compatible endpoint. Save it here, then use it for AI features. You can keep more than one provider and switch between them."
-        actions={providerActions}
-      >
+      <SettingsPanel title="Provider" actions={providerActions}>
         {#if settings.providers.length === 0}
           <div class="provider-empty">
             <p>No providers yet.</p>

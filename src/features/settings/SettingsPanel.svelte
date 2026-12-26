@@ -83,4 +83,12 @@
     gap: var(--space-3);
     min-width: 0;
   }
+
+  .settings-panel-body :global(h3) {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-bold);
+    line-height: 1.3;
+  }
 </style>

@@ -31,7 +31,9 @@ Latest feature commit: `6b4500b` — refactor: standardize settings panels with 
   icon-only and matches the provider add button. Depth and direction are separate rows
   inside one provider-style container. All settings boxes now share `SettingsPanel`
   for title/subtitle/actions/body, with explicit dark title text and the old duplicated
-  panel CSS removed. The background
+  panel CSS removed. `SettingsPanel` also styles `h3` entries with dark text.
+  Preferences has a Connections subsection with a text-plus-icon Refresh Connections
+  button; the old header refresh icon was removed. The background
   commands now return typed data and errors, and refresh returns counts. Whether the summary/study
   pipeline consumes `activeDirections` is still unverified. Destructive data actions remain next.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
@@ -65,7 +67,8 @@ Current verification:
   Quick/Standard/Deep, six direction chips, an Add direction flow (Legal was added and
   checked), and a refresh button, with no horizontal overflow and no depth descriptions
   or “Add direction” text. The shared panels render dark titles (Provider, Preferences,
-  Data, About) and Provider/Data action buttons; no horizontal overflow.
+  Data, About) and Provider/Data action buttons; Preferences includes a Connections
+  heading and a Refresh Connections text-plus-icon button; no horizontal overflow.
 
 ## Important caveats
 

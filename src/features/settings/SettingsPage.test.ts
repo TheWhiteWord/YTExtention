@@ -290,7 +290,7 @@ describe('SettingsPage', () => {
     renderPage({ status: 'ready', settings: sampleProviderSettings });
     await screen.findByText('Standard');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh connections' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh Connections' }));
 
     await waitFor(() => expect(refreshConnectionsMock).toHaveBeenCalledOnce());
     expect(await screen.findByText('Connections refreshed. 2 videos, 3 connections.')).toBeTruthy();

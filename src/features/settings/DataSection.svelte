@@ -181,11 +181,7 @@
   </label>
 {/snippet}
 
-<SettingsPanel
-  title="Data"
-  subtitle="Back up your library or restore it from a supported export. Imports replace the current collections and videos."
-  actions={dataActions}
->
+<SettingsPanel title="Data" actions={dataActions}>
   {#if statsStatus === 'loading'}
     <p class="data-status">Loading stats…</p>
   {:else if statsStatus === 'not-connected' || statsStatus === 'error'}
