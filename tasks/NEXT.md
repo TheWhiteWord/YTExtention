@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-26
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `8e051b7` — feat: put about details on one row with update button
+Latest feature commit: `8538dd3` — feat: add destructive data and settings reset actions
 
 ## Where things stand
 
@@ -36,7 +36,8 @@ Latest feature commit: `8e051b7` — feat: put about details on one row with upd
   Preferences has a Connections subsection with a text-plus-icon Refresh Connections
   button; the old header refresh icon was removed. The background
   commands now return typed data and errors, and refresh returns counts. Whether the summary/study
-  pipeline consumes `activeDirections` is still unverified. Destructive data actions remain next.
+  pipeline consumes `activeDirections` is still unverified. Destructive data actions are built: the Data panel has Clear data and Reset settings. Clear data defaults to videos, collections, insights, and connections; its popup has a Clear everything checkbox that also removes studies and chat. There is no undo.
+  Reset settings clears the provider profile and saved endpoints while leaving preferences. Both use a shared confirmation dialog, call real bridge commands (`clear-data` / `settings.reset`) in production, and preview locally in sample mode.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
   user-reordered working order; it is a prerequisite for Save. The side panel is
   still the chat-only placeholder.
@@ -44,7 +45,7 @@ Latest feature commit: `8e051b7` — feat: put about details on one row with upd
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **156/156 UI tests** across 34 files (including 3 SettingsPanel tests).
+  **159/159 UI tests** across 34 files (including 3 SettingsPanel tests).
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a
@@ -63,8 +64,12 @@ Current verification:
   with labeled sample stats (2 videos, 1 collection, 0 insights, 0 connections), Export/Import
   controls, and no horizontal overflow; the data API is covered by its own component/API tests.
   `/settings.html?sample=library` also shows About with “YouTube Knowledge Shelf”,
-  “Version 1.0.0”, “Updates via Chrome.”, no buttons, no sample/diagnostic/advanced
-  metadata, and no horizontal overflow. The same sample page shows Preferences with
+  “Version 1.0.0”, “Update”, no “Updates via Chrome.”, no buttons other than Update,
+  no sample/diagnostic/advanced metadata, and no horizontal overflow. The same sample
+  page shows Data with Clear data / Reset settings; Clear data opens a warning popup
+  with an optional Clear everything checkbox that updates the warning and confirm label,
+  and Reset settings opens a warning popup without a checkbox. Sample reset clears the
+  Provider panel to “No providers yet.” and shows a non-persisting notice. The same sample page shows Preferences with
   Quick/Standard/Deep, six direction chips, an Add direction flow (Legal was added and
   checked), and a refresh button, with no horizontal overflow and no depth descriptions
   or “Add direction” text. The shared panels render dark titles (Provider, Preferences,
