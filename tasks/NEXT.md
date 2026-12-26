@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-26
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `c626b02` — refactor: simplify preferences options into chips
+Latest feature commit: `6b4500b` — refactor: standardize settings panels with shared header pattern
 
 ## Where things stand
 
