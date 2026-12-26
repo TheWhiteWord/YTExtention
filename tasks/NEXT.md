@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-26
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `331be1c` — feat: add settings troubleshooting and diagnostics
+Latest feature commit: `7ad1e1e` — refactor: replace settings troubleshooting with About
 
 ## Where things stand
 
@@ -22,10 +22,9 @@ Latest feature commit: `331be1c` — feat: add settings troubleshooting and diag
   stats, JSON export through `export-data`, and import through `import-data` with a
   preview confirmation before writing. The legacy background `get-statistics` command
   now routes through the same counting helper and throws instead of returning zeros.
-  A read-only troubleshooting/diagnostics section now reports bridge state, extension
-  version, active provider details (never the API key), and a copyable diagnostic text;
-  this build does not expose a backend update check or backend-owned advanced controls.
-  Destructive data actions remain the next slice.
+  A minimal About section now shows the app name, the manifest version, and “Updates via Chrome.”
+  All troubleshooting/diagnostics text, sample meta, advanced placeholders, and unavailable-state
+  copy were removed. Destructive data actions remain the next slice.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
   user-reordered working order; it is a prerequisite for Save. The side panel is
   still the chat-only placeholder.
@@ -33,7 +32,7 @@ Latest feature commit: `331be1c` — feat: add settings troubleshooting and diag
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **139/139 UI tests** across 29 files (including 4 troubleshooting/diagnostics tests).
+  **137/137 UI tests** across 29 files (including 2 About-section tests).
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a
@@ -51,10 +50,9 @@ Current verification:
   241.19px after auto-dismiss. `/settings.html?sample=library` also shows the Data panel
   with labeled sample stats (2 videos, 1 collection, 0 insights, 0 connections), Export/Import
   controls, and no horizontal overflow; the data API is covered by its own component/API tests.
-  `/settings.html?sample=library` also shows Updates & troubleshooting with Connection,
-  Extension, Updates, Advanced, and Diagnostics cards, a “Version sample” label, no
-  horizontal overflow, and an honest clipboard error when the headless browser has no
-  clipboard API; the clipboard success/failure paths are covered by component tests.
+  `/settings.html?sample=library` also shows About with “YouTube Knowledge Shelf”,
+  “Version 1.0.0”, “Updates via Chrome.”, no buttons, no sample/diagnostic/advanced
+  metadata, and no horizontal overflow.
 
 ## Important caveats
 
@@ -67,10 +65,8 @@ Current verification:
   data export/import paths are covered by component/API tests with mocked commands, and sample
   mode uses labeled local previews. A real Chrome unpacked load and live background
   round-trips for `get-stats` / `export-data` / `import-data` remain unverified.
-- Troubleshooting is read-only: it reflects the current `settingsState`, manifest version,
-  and provider metadata, copies diagnostics without the API key, and has no backend update
-  check or advanced controls. Advanced settings are intentionally hidden until a backend
-  command owns them. Clipboard failure shows an honest error and a manual-copy path.
+- Troubleshooting/diagnostics and advanced placeholders were removed; About is now only
+  the app name, manifest version, and “Updates via Chrome.”
 - Edit is wired: the popup has title/watch status only; Summary and My notes are
   edited inline with pencil buttons at the right end of their card headers. The study
   card has no edit control. Category/tags are “Not wired yet” and excluded from saves.
@@ -98,9 +94,8 @@ Read `tasks/ROADMAP.md`. The user-reordered working order is:
 1. **Library interactions/editing** — Delete is wired; remaining work is the real
    endpoint/data.
 2. **Studies and Settings** — the list, individual reader, provider slice, data/stats
-   slice, and read-only troubleshooting/diagnostics slice are built; next are the
-   remaining Settings slices from `phase_7/settings-contract.md` (destructive data
-   actions), then Chat/Agent.
+   slice, and About slice are built; next are the remaining Settings slices from
+   `phase_7/settings-contract.md` (destructive data actions), then Chat/Agent.
 3. **Unified Chat/Agent** — after Studies/Settings; it is a prerequisite for Save.
 4. **Save flow** — after Chat/Agent, because Save depends on the chat panel. The
    contract is drafted in `tasks/phase_6/save-contract.md`; implementation is not
@@ -115,8 +110,8 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 1. Read `tasks/ROADMAP.md` and this handoff.
 2. Continue **Studies/Settings**: the remaining Settings slices from
    `phase_7/settings-contract.md` (destructive data actions first, then Chat/Agent).
-   The individual reader, provider, data/stats, and troubleshooting slices are built
-   and verified; study cards link to the reader.
+   The individual reader, provider, data/stats, and About slices are built and verified;
+   study cards link to the reader.
 3. After Studies/Settings, build the Chat/Agent panel; Save stays parked until it
    exists.
 4. Add tests and verify at 1440/360 with `npm run verify:ui`.
