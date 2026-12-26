@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-26
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `52b0e71` — fix: color settings subheads and move refresh to connections
+Latest feature commit: `8e051b7` — feat: put about details on one row with update button
 
 ## Where things stand
 
