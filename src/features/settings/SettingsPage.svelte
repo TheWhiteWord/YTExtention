@@ -65,6 +65,22 @@
     feedback = { message, tone };
   }
 
+  function handleResetSettings(nextSettings?: ProviderSettings): void {
+    if (sampleMode) {
+      settings = { activeProviderId: null, providers: [] };
+      feedback = {
+        message: 'Sample settings reset. This preview does not persist.',
+        tone: 'success',
+      };
+      return;
+    }
+
+    if (nextSettings) {
+      settings = nextSettings;
+      feedback = { message: 'Settings reset.', tone: 'success' };
+    }
+  }
+
   function openNew() {
     dialogMode = 'new';
     editingId = null;
@@ -352,7 +368,7 @@
 
       <PreferencesSection {sampleMode} onNotify={handleNotify} />
 
-      <DataSection {sampleMode} onNotify={handleNotify} />
+      <DataSection {sampleMode} onNotify={handleNotify} onResetSettings={handleResetSettings} />
       <AboutSection />
     {/if}
   </main>

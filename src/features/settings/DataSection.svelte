@@ -2,17 +2,24 @@
   import SettingsPanel from './SettingsPanel.svelte';
   import { onMount } from 'svelte';
   import { downloadJson } from '../../shared/fileDownload';
-  import { exportData, importData, loadDataStats } from './api/data';
+  import { exportData, importData, loadDataStats, clearData } from './api/data';
+  import { resetProviderSettings } from './api/settings';
   import { normalizeDataExport, type DataExportBundle, type DataStats } from './dataModel';
   import { sampleDataStats, sampleExportBundle } from './fixtures/sampleData';
+  import DestructiveActionDialog from './DestructiveActionDialog.svelte';
+  import type { ProviderSettings } from './model';
 
   let {
     sampleMode = false,
     onNotify,
+    onResetSettings,
   }: {
     sampleMode?: boolean;
     onNotify: (message: string, tone: 'success' | 'error') => void;
+    onResetSettings: (settings?: ProviderSettings) => void | Promise<void>;
   } = $props();
+
+  type DestructiveAction = 'clear-data' | 'reset-settings';
 
   type StatsStatus = 'loading' | 'ready' | 'not-connected' | 'error';
 
@@ -22,6 +29,10 @@
   let busy = $state<'export' | 'import' | null>(null);
   let importPreview = $state<DataExportBundle | null>(null);
   let importFileName = $state('');
+  let destructiveAction = $state<DestructiveAction | null>(null);
+  let destructiveBusy = $state(false);
+  let destructiveError = $state('');
+  let clearEverything = $state(false);
 
   onMount(() => {
     void loadStats();
@@ -158,6 +169,74 @@
     importFileName = '';
     errorMessage = '';
   }
+
+  function openDestructive(action: DestructiveAction): void {
+    destructiveAction = action;
+    clearEverything = false;
+    destructiveError = '';
+  }
+
+  function closeDestructive(): void {
+    if (destructiveBusy) return;
+    destructiveAction = null;
+    clearEverything = false;
+    destructiveError = '';
+  }
+
+  function toggleEverything(value: boolean): void {
+    clearEverything = value;
+  }
+
+  async function confirmDestructive(): Promise<void> {
+    if (!destructiveAction || destructiveBusy) return;
+
+    const action = destructiveAction;
+    destructiveBusy = true;
+    destructiveError = '';
+
+    try {
+      if (sampleMode && action === 'reset-settings') {
+        await onResetSettings();
+        destructiveAction = null;
+        clearEverything = false;
+        return;
+      }
+
+      if (action === 'reset-settings') {
+        const result = await resetProviderSettings();
+        if (!result.ok) {
+          destructiveError = result.message;
+          return;
+        }
+        await onResetSettings(result.settings);
+        destructiveAction = null;
+        clearEverything = false;
+        return;
+      }
+
+      if (sampleMode) {
+        onNotify('Sample clear ready. This preview does not persist.', 'success');
+        destructiveAction = null;
+        clearEverything = false;
+        return;
+      }
+
+      const result = await clearData(clearEverything);
+      if (!result.ok) {
+        destructiveError = result.message;
+        return;
+      }
+
+      onNotify('Data cleared.', 'success');
+      destructiveAction = null;
+      clearEverything = false;
+      await loadStats();
+    } catch (error) {
+      destructiveError = error instanceof Error ? error.message : 'Action failed.';
+    } finally {
+      destructiveBusy = false;
+    }
+  }
 </script>
 
 {#snippet dataActions()}
@@ -242,7 +321,38 @@
       </div>
     </div>
   {/if}
+
+  <div class="destructive-actions">
+    <button
+      class="data-button danger"
+      type="button"
+      onclick={() => openDestructive('clear-data')}
+      disabled={busy !== null || destructiveBusy}
+    >
+      Clear data
+    </button>
+    <button
+      class="data-button danger"
+      type="button"
+      onclick={() => openDestructive('reset-settings')}
+      disabled={busy !== null || destructiveBusy}
+    >
+      Reset settings
+    </button>
+  </div>
 </SettingsPanel>
+
+{#if destructiveAction}
+  <DestructiveActionDialog
+    action={destructiveAction}
+    busy={destructiveBusy}
+    error={destructiveError}
+    everything={clearEverything}
+    onToggleEverything={toggleEverything}
+    onConfirm={confirmDestructive}
+    onClose={closeDestructive}
+  />
+{/if}
 
 <style>
   .data-button {
@@ -276,6 +386,22 @@
 
   .data-button.is-busy {
     cursor: wait;
+  }
+
+  .data-button.danger {
+    color: #ffffff;
+    background: var(--color-danger);
+    border-color: #1d2f30;
+  }
+
+  .data-button.danger:hover:not(:disabled) {
+    background: #8c3129;
+  }
+
+  .destructive-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 
   .file-input {

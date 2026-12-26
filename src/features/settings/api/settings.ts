@@ -85,3 +85,14 @@ export async function testProvider(draft: ProviderDraft): Promise<ProviderTestRe
 
   return { ok: true, reachable: result.data?.reachable === true };
 }
+
+export async function resetProviderSettings(): Promise<ProviderMutationResult> {
+  const result = await bridge.request<unknown>('settings.reset');
+
+  if (!result.ok) return mapError(result);
+
+  const settings = await loadProviderSettings();
+  if (!settings.ok) return settings;
+
+  return { ok: true, settings: settings.settings, reachable: false };
+}

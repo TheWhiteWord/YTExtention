@@ -40,6 +40,19 @@ export type DataImportResult =
   | { ok: false; kind: 'not-connected'; message: string }
   | { ok: false; kind: 'error'; message: string };
 
+export type DataClearCounts = {
+  videos: number;
+  collections: number;
+  insights: number;
+  connections: number;
+  studies: number;
+};
+
+export type DataClearResult =
+  | { ok: true; counts: DataClearCounts }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
 function stringValue(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
@@ -129,4 +142,21 @@ export function normalizeImportCounts(raw: unknown): DataImportCounts | null {
   if (videos === null || collections === null) return null;
 
   return { videos, collections };
+}
+
+export function normalizeDataClearCounts(raw: unknown): DataClearCounts | null {
+  const record = recordObject(raw);
+  if (!record) return null;
+
+  const counts = {
+    videos: nonNegativeInteger(record.videos),
+    collections: nonNegativeInteger(record.collections),
+    insights: nonNegativeInteger(record.insights),
+    connections: nonNegativeInteger(record.connections),
+    studies: nonNegativeInteger(record.studies),
+  };
+
+  if (Object.values(counts).some((value) => value === null)) return null;
+
+  return counts as DataClearCounts;
 }

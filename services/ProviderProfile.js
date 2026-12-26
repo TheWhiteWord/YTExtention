@@ -335,6 +335,17 @@ export async function deleteCustomEndpoint(id) {
   return true;
 }
 
+/**
+ * Reset provider configuration to the blank custom profile and remove all
+ * saved endpoints. Preferences are a separate store and are intentionally not
+ * touched.
+ * @returns {Promise<Object>} the blank active profile
+ */
+export async function resetProviderSettings() {
+  await storage().set({ [KEY_SAVED_ENDPOINTS]: [] });
+  return applyPreset('custom');
+}
+
 export const __testing__ = {
   KEY_PROVIDER_PROFILE,
   KEY_SAVED_ENDPOINTS,

@@ -12,6 +12,7 @@ export type BridgeCommand =
   | 'studies.list'
   | 'studies.get'
   | 'settings.get'
+  | 'settings.reset'
   | 'settings.saveProvider'
   | 'settings.deleteProvider'
   | 'settings.useProvider'
@@ -19,6 +20,7 @@ export type BridgeCommand =
   | 'export-data'
   | 'import-data'
   | 'get-stats'
+  | 'clear-data'
   | 'get-preferences'
   | 'save-preferences'
   | 'refresh-connections';

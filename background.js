@@ -27,6 +27,7 @@ import {
   deleteCustomEndpoint,
   saveCustomEndpoint,
   listSavedEndpoints,
+  resetProviderSettings,
   validateEndpointSecurity,
 } from './services/ProviderProfile.js';
 import { resolveTaskModel, getTimeout } from './services/AIConfiguration.js';
@@ -1229,6 +1230,20 @@ export class YouTubeCollectionsBackground {
           break;
         }
 
+        case 'settings.reset': {
+          try {
+            await resetProviderSettings();
+            const [profile, endpoints] = await Promise.all([
+              getActiveProfile(),
+              listSavedEndpoints(),
+            ]);
+            sendResponse({ success: true, data: { activeProfile: profile, endpoints } });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
         case 'settings.saveProvider': {
           try {
             const payload = message.payload || {};
@@ -1430,6 +1445,21 @@ export class YouTubeCollectionsBackground {
           const statsData = await this.getStatistics();
           sendResponse({ success: true, data: statsData });
           break;
+
+        case 'clear-data': {
+          try {
+            const counts = await this.clearData({
+              everything: message.payload?.everything === true,
+            });
+            sendResponse({ success: true, data: counts });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : 'Could not clear data.',
+            });
+          }
+          break;
+        }
 
         case 'refresh-connections': {
           console.log('🔄 Refreshing all connections...');
@@ -2501,6 +2531,62 @@ export class YouTubeCollectionsBackground {
       console.log('✅ Preferences saved');
     } catch (error) {
       console.error('Error saving preferences:', error);
+      throw error;
+    }
+  }
+
+  async _clearStore(storeName) {
+    const db = await this.videoRepo.getDatabase();
+    if (!db.objectStoreNames.contains(storeName)) return;
+
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction(storeName, 'readwrite');
+      transaction.objectStore(storeName).clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error(`Could not clear ${storeName}.`));
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error(`Clearing ${storeName} was aborted.`));
+    });
+  }
+
+  async clearData(options = {}) {
+    const everything = options.everything === true;
+
+    try {
+      const videos = await this.videoRepo.getAll();
+      const collections = await this.collectionRepo.getAll();
+      const connectionStats = await this.knowledgeConnectionRepo.getStats();
+      const studies = everything ? await this.studyRepo.getAll() : [];
+      const insights = videos.filter(
+        (video) => video.aiInsights?.summary && video.aiInsights.summary.trim().length > 0,
+      ).length;
+
+      await this._clearStore('videoEntries');
+      await this._clearStore('collections');
+      await this._clearStore('categories');
+      await this._clearStore('tags');
+      await this._clearStore('knowledgeConnections');
+      await this._clearStore('transcriptChunks');
+      await this._clearStore('userQueries');
+
+      if (everything) {
+        await this._clearStore('studies');
+        await this._clearStore('conversations');
+        await this._clearStore('messages');
+      }
+
+      this.clearEmbeddingCache();
+
+      return {
+        videos: videos.length,
+        collections: collections.length,
+        insights,
+        connections: connectionStats.total || 0,
+        studies: studies.length,
+      };
+    } catch (error) {
+      console.error('Error clearing data:', error);
       throw error;
     }
   }

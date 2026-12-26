@@ -1,8 +1,10 @@
 import { createExtensionBridge } from '../../../shared/bridge/extension';
 import {
+  normalizeDataClearCounts,
   normalizeDataExport,
   normalizeDataStats,
   normalizeImportCounts,
+  type DataClearResult,
   type DataExportBundle,
   type DataExportResult,
   type DataImportResult,
@@ -90,4 +92,26 @@ export async function importData(bundle: DataExportBundle): Promise<DataImportRe
   }
 
   return { ok: true, imported };
+}
+
+export async function clearData(everything: boolean): Promise<DataClearResult> {
+  const result = await bridge.request<unknown>('clear-data', { everything });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  const counts = normalizeDataClearCounts(result.data);
+  if (!counts) {
+    return {
+      ok: false,
+      kind: 'error',
+      message: 'The clear result was in an unexpected shape.',
+    };
+  }
+
+  return { ok: true, counts };
 }
