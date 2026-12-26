@@ -51,7 +51,7 @@ describe('PreferencesSection', () => {
   it('loads the depth and directions', async () => {
     renderSection();
 
-    expect(await screen.findByText('Balanced analysis')).toBeTruthy();
+    expect(await screen.findByText('Standard')).toBeTruthy();
     expect(screen.getByRole('radio', { name: /Standard/ })?.getAttribute('aria-checked')).toBe(
       'true',
     );
@@ -61,11 +61,22 @@ describe('PreferencesSection', () => {
     expect(
       screen.getByRole('checkbox', { name: 'Educational' })?.getAttribute('aria-checked'),
     ).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Quick' }).classList.contains('option-chip')).toBe(
+      true,
+    );
+    expect(
+      screen.getByRole('checkbox', { name: 'Technical' }).classList.contains('option-chip'),
+    ).toBe(true);
+    expect(screen.queryByText('Short summary')).toBeNull();
+    expect(screen.queryByText('Balanced analysis')).toBeNull();
+    expect(screen.queryByText('Comprehensive dive')).toBeNull();
+    const add = screen.getByRole('button', { name: 'Add direction' });
+    expect(add.textContent?.trim() ?? '').toBe('');
   });
 
   it('saves a new summary depth', async () => {
     renderSection();
-    await screen.findByText('Balanced analysis');
+    await screen.findByText('Standard');
 
     fireEvent.click(screen.getByRole('radio', { name: /Deep/ }));
 
@@ -79,7 +90,7 @@ describe('PreferencesSection', () => {
 
   it('toggles a summary direction and saves the new order', async () => {
     renderSection();
-    await screen.findByText('Balanced analysis');
+    await screen.findByText('Standard');
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Technical' }));
 
@@ -98,7 +109,7 @@ describe('PreferencesSection', () => {
 
   it('adds a custom direction through the dialog', async () => {
     renderSection();
-    await screen.findByText('Balanced analysis');
+    await screen.findByText('Standard');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add direction' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add direction' });
@@ -126,7 +137,7 @@ describe('PreferencesSection', () => {
       totalConnections: 9,
     });
     const onNotify = renderSection();
-    await screen.findByText('Balanced analysis');
+    await screen.findByText('Standard');
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh connections' }));
 

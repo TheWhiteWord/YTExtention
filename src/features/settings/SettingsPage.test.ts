@@ -273,12 +273,12 @@ describe('SettingsPage', () => {
       preferences: { ...samplePreferences, insightDepth: 'deep' },
     });
     renderPage({ status: 'ready', settings: sampleProviderSettings });
-    await screen.findByText('Balanced analysis');
+    await screen.findByText('Standard');
 
     fireEvent.click(screen.getByRole('radio', { name: /Deep/ }));
 
     await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledWith({ insightDepth: 'deep' }));
-    expect(await screen.findByText('Comprehensive dive')).toBeTruthy();
+    expect(await screen.findByText('Deep')).toBeTruthy();
   });
 
   it('refreshes connections and reports the counts', async () => {
@@ -288,7 +288,7 @@ describe('SettingsPage', () => {
       totalConnections: 3,
     });
     renderPage({ status: 'ready', settings: sampleProviderSettings });
-    await screen.findByText('Balanced analysis');
+    await screen.findByText('Standard');
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh connections' }));
 

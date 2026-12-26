@@ -19,12 +19,6 @@ export const SUMMARY_DEPTH_LABELS: Record<SummaryDepth, string> = {
   deep: 'Deep',
 };
 
-export const SUMMARY_DEPTH_HELP: Record<SummaryDepth, string> = {
-  quick: 'Short summary',
-  standard: 'Balanced analysis',
-  deep: 'Comprehensive dive',
-};
-
 export const DEFAULT_DIRECTIONS = [
   'technical',
   'educational',

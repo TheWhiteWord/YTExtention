@@ -6,7 +6,6 @@
   import { samplePreferences } from './fixtures/samplePreferences';
   import {
     SUMMARY_DEPTHS,
-    SUMMARY_DEPTH_HELP,
     SUMMARY_DEPTH_LABELS,
     directionLabel,
     type Preferences,
@@ -181,10 +180,7 @@
 
 <section class="preferences-panel" aria-labelledby="preferences-title">
   <div class="panel-head">
-    <div>
-      <h2 id="preferences-title">Preferences</h2>
-      <p class="panel-help">Summary and study defaults.</p>
-    </div>
+    <h2 id="preferences-title">Preferences</h2>
     <button
       class="icon-button refresh-button"
       type="button"
@@ -217,29 +213,28 @@
       <button class="secondary-button" type="button" onclick={() => void load()}> Retry </button>
     </div>
   {:else if preferences}
-    <div class="preferences-grid">
-      <article class="preference-card">
-        <h3>Summary depth</h3>
-        <div class="option-grid" role="radiogroup" aria-label="Summary depth">
+    <div class="preferences-body">
+      <div class="preference-row">
+        <h3 id="summary-depth-title">Summary depth</h3>
+        <div class="option-row" role="radiogroup" aria-labelledby="summary-depth-title">
           {#each SUMMARY_DEPTHS as depth (depth)}
             <button
-              class="option-card {preferences.insightDepth === depth ? 'is-active' : ''}"
+              class="option-chip {preferences.insightDepth === depth ? 'is-active' : ''}"
               type="button"
               role="radio"
               aria-checked={preferences.insightDepth === depth}
               disabled={busy}
               onclick={() => selectDepth(depth)}
             >
-              <span class="option-title">{SUMMARY_DEPTH_LABELS[depth]}</span>
-              <span class="option-help">{SUMMARY_DEPTH_HELP[depth]}</span>
+              {SUMMARY_DEPTH_LABELS[depth]}
             </button>
           {/each}
         </div>
-      </article>
+      </div>
 
-      <article class="preference-card">
-        <h3>Summary directions</h3>
-        <div class="option-grid direction-grid" role="group" aria-label="Summary directions">
+      <div class="preference-row">
+        <h3 id="summary-directions-title">Summary directions</h3>
+        <div class="option-row" role="group" aria-labelledby="summary-directions-title">
           {#each preferences.directions as direction (direction)}
             <button
               class="option-chip {preferences.activeDirections.includes(direction)
@@ -255,17 +250,28 @@
             </button>
           {/each}
           <button
-            class="add-option"
+            class="add-button"
             type="button"
             onclick={openAddDirection}
             disabled={busy}
             aria-label="Add direction"
           >
-            <span class="add-icon" aria-hidden="true">+</span>
-            <span>Add direction</span>
+            <svg
+              class="add-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M12 5v14" />
+              <path d="M5 12h14" />
+            </svg>
           </button>
         </div>
-      </article>
+      </div>
     </div>
   {/if}
 
@@ -291,26 +297,27 @@
 <style>
   .preferences-panel {
     margin-top: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    background: var(--color-surface-strong);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow);
   }
 
   .panel-head {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    margin-bottom: var(--space-3);
   }
 
   .panel-head h2 {
     margin: 0;
     font-size: 20px;
-  }
-
-  .panel-help {
-    margin: 4px 0 0;
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
   }
 
   .icon-button {
@@ -367,71 +374,32 @@
     border-radius: var(--radius-md);
   }
 
-  .preferences-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: var(--space-3);
-  }
-
-  .preference-card {
+  .preferences-body {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--space-4);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
   }
 
-  .preference-card h3 {
+  .preference-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .preference-row h3 {
     margin: 0;
     font-size: 15px;
   }
 
-  .option-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2);
-  }
-
-  .direction-grid {
-    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  }
-
-  .option-card,
-  .option-chip,
-  .add-option {
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .option-card {
+  .option-row {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-    min-height: 78px;
-    padding: 10px;
-    color: var(--color-text);
-    background: #fffdf7;
-    border: 2px solid var(--color-border);
-    border-radius: var(--radius-sm);
-  }
-
-  .option-card:hover:not(:disabled),
-  .option-chip:hover:not(:disabled),
-  .add-option:hover:not(:disabled) {
-    background: #f4d7cc;
-  }
-
-  .option-card.is-active {
-    background: #f4d7cc;
-    border-color: #dda596;
-    box-shadow: inset 0 0 0 2px #dda596;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
   }
 
   .option-chip {
+    font: inherit;
     padding: 9px 11px;
     color: var(--color-text);
     background: #fffdf7;
@@ -439,6 +407,11 @@
     border-radius: 999px;
     white-space: normal;
     overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .option-chip:hover:not(:disabled) {
+    background: #f4d7cc;
   }
 
   .option-chip.is-active {
@@ -447,47 +420,38 @@
     box-shadow: inset 0 0 0 2px #dda596;
   }
 
-  .add-option {
-    display: flex;
-    grid-column: span 1;
-    min-height: 46px;
-    padding: 9px 11px;
-    color: var(--text-muted);
-    background: transparent;
-    border: 2px dashed var(--color-border);
-    border-radius: 999px;
-  }
-
-  .add-option:hover:not(:disabled) {
-    color: var(--color-text);
-  }
-
-  .add-option:disabled {
+  .option-chip:disabled {
     cursor: not-allowed;
-    opacity: 0.6;
+    opacity: 0.65;
+  }
+
+  .add-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    color: var(--color-text);
+    background: #fffdf7;
+    border: 2px solid var(--color-border);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .add-button:hover:not(:disabled) {
+    background: #dda596;
+  }
+
+  .add-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
   }
 
   .add-icon {
-    font-size: 18px;
-    line-height: 1;
-  }
-
-  .option-title {
-    font-size: 14px;
-    font-weight: 700;
-  }
-
-  .option-help {
-    color: var(--text-muted);
-    font-size: 12px;
-    line-height: 1.3;
-  }
-
-  .option-card:disabled,
-  .option-chip:disabled,
-  .add-option:disabled {
-    cursor: not-allowed;
-    opacity: 0.65;
+    display: block;
+    width: 22px;
+    height: 22px;
   }
 
   .secondary-button {
@@ -503,12 +467,8 @@
   }
 
   @media (max-width: 620px) {
-    .option-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .direction-grid {
-      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    .panel-head {
+      align-items: flex-start;
     }
   }
 </style>
