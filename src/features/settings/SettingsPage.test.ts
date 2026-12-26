@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsPage from './SettingsPage.svelte';
 import { emptyProviderSettings, sampleProviderSettings } from './fixtures/sampleProviders';
 import { sampleDataStats } from './fixtures/sampleData';
+import { samplePreferences } from './fixtures/samplePreferences';
 import type { ProviderSettings } from './model';
 import type { SettingsState } from './state/settings';
 
@@ -19,14 +20,28 @@ vi.mock('./api/data', () => ({
   importData: vi.fn(),
 }));
 
+vi.mock('./api/preferences', () => ({
+  loadPreferences: vi.fn(),
+  savePreferences: vi.fn(),
+}));
+
+vi.mock('./api/connections', () => ({
+  refreshConnections: vi.fn(),
+}));
+
 import { deleteProvider, saveProvider, testProvider, useProvider } from './api/settings';
 import { loadDataStats } from './api/data';
+import { loadPreferences, savePreferences } from './api/preferences';
+import { refreshConnections } from './api/connections';
 
 const saveProviderMock = vi.mocked(saveProvider);
 const testProviderMock = vi.mocked(testProvider);
 const useProviderMock = vi.mocked(useProvider);
 const deleteProviderMock = vi.mocked(deleteProvider);
 const loadDataStatsMock = vi.mocked(loadDataStats);
+const loadPreferencesMock = vi.mocked(loadPreferences);
+const savePreferencesMock = vi.mocked(savePreferences);
+const refreshConnectionsMock = vi.mocked(refreshConnections);
 
 afterEach(() => {
   cleanup();
@@ -35,6 +50,7 @@ afterEach(() => {
 
 beforeEach(() => {
   loadDataStatsMock.mockResolvedValue({ ok: true, stats: sampleDataStats });
+  loadPreferencesMock.mockResolvedValue({ ok: true, preferences: samplePreferences });
 });
 
 function renderPage(state: SettingsState, sampleMode = false) {
@@ -249,5 +265,34 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(deleteProviderMock).not.toHaveBeenCalled();
     expect(screen.getByText('Home server')).toBeTruthy();
+  });
+
+  it('updates the summary depth from preferences', async () => {
+    savePreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: { ...samplePreferences, insightDepth: 'deep' },
+    });
+    renderPage({ status: 'ready', settings: sampleProviderSettings });
+    await screen.findByText('Balanced analysis');
+
+    fireEvent.click(screen.getByRole('radio', { name: /Deep/ }));
+
+    await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledWith({ insightDepth: 'deep' }));
+    expect(await screen.findByText('Comprehensive dive')).toBeTruthy();
+  });
+
+  it('refreshes connections and reports the counts', async () => {
+    refreshConnectionsMock.mockResolvedValue({
+      ok: true,
+      videosProcessed: 2,
+      totalConnections: 3,
+    });
+    renderPage({ status: 'ready', settings: sampleProviderSettings });
+    await screen.findByText('Balanced analysis');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh connections' }));
+
+    await waitFor(() => expect(refreshConnectionsMock).toHaveBeenCalledOnce());
+    expect(await screen.findByText('Connections refreshed. 2 videos, 3 connections.')).toBeTruthy();
   });
 });

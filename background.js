@@ -1116,15 +1116,31 @@ export class YouTubeCollectionsBackground {
           sendResponse({ success: true, data: tierStatus });
           break;
 
-        case 'get-preferences':
-          const preferences = await this.getPreferences();
-          sendResponse({ success: true, preferences });
+        case 'get-preferences': {
+          try {
+            const preferences = await this.getPreferences();
+            sendResponse({ success: true, data: preferences, preferences });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : 'Could not load preferences.',
+            });
+          }
           break;
+        }
 
-        case 'save-preferences':
-          await this.savePreferences(message.payload);
-          sendResponse({ success: true });
+        case 'save-preferences': {
+          try {
+            await this.savePreferences(message.payload);
+            sendResponse({ success: true });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : 'Could not save preferences.',
+            });
+          }
           break;
+        }
 
         case 'get-provider-profile': {
           sendResponse({ success: true, profile: await getActiveProfile() });
@@ -1417,8 +1433,15 @@ export class YouTubeCollectionsBackground {
 
         case 'refresh-connections': {
           console.log('🔄 Refreshing all connections...');
-          const result = await this._refreshAllConnections();
-          sendResponse({ success: true, ...result });
+          try {
+            const result = await this._refreshAllConnections();
+            sendResponse({ success: true, data: result, ...result });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : 'Could not refresh connections.',
+            });
+          }
           break;
         }
 

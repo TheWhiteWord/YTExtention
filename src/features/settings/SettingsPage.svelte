@@ -3,6 +3,7 @@
   import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import ProviderDialog from './ProviderDialog.svelte';
   import ProviderCard from './ProviderCard.svelte';
+  import PreferencesSection from './PreferencesSection.svelte';
   import DeleteProviderDialog from './DeleteProviderDialog.svelte';
   import DataSection from './DataSection.svelte';
   import AboutSection from './AboutSection.svelte';
@@ -353,6 +354,8 @@
           </div>
         {/if}
       </section>
+
+      <PreferencesSection {sampleMode} onNotify={handleNotify} />
 
       <DataSection {sampleMode} onNotify={handleNotify} />
       <AboutSection />

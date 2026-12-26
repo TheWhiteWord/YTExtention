@@ -18,7 +18,10 @@ export type BridgeCommand =
   | 'settings.testProvider'
   | 'export-data'
   | 'import-data'
-  | 'get-stats';
+  | 'get-stats'
+  | 'get-preferences'
+  | 'save-preferences'
+  | 'refresh-connections';
 
 export type BridgeStatus = 'stub' | 'connected' | 'error';
 

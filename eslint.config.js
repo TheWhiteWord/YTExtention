@@ -21,6 +21,7 @@ export default tseslint.config(
         window: 'readonly',
         document: 'readonly',
         navigator: 'readonly',
+        setTimeout: 'readonly',
         HTMLDialogElement: 'readonly',
       },
     },
