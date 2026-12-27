@@ -46,10 +46,10 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   context box, with Context left and Library right on the top line. Library is a
   small icon-only button; Save video is pale green and Open YouTube is red, while
   the other context actions are transparent. The answer/source block now uses a
-  dedicated `AnswerBlock`: compact source cards with title/timestamp and Open/Add
-  actions, plus Copy/Save as study actions. Source and answer actions show
-  prototype notices until wired. Next are the transcript/citation/review blocks,
-  one at a time.
+  dedicated `AnswerBlock`: source cards that open when clicked, with a small plus
+  add icon and a temporary red YouTube play icon for video entries only, plus
+  Copy/Save as study actions. Source and answer actions show prototype notices
+  until wired. Next are the transcript/citation/review blocks, one at a time.
 
 Current verification:
 
@@ -62,10 +62,11 @@ Current verification:
   Context is left and Library right on the top line for every case. The Library
   control is a 28px icon-only button; Save video uses a pale green background,
   Open YouTube stays red, and Open saved entry / Update video are transparent.
-  The answer/source block renders compact source cards with title/timestamp and
-  Open/Add actions; at 360 the source card is 247×47 with the title on one line,
-  and the answer actions Copy/Save as study sit below. Source and answer actions
-  show prototype notices. The external state hides its action bar/context chip;
+  The answer/source block renders clickable source cards with title/timestamp; at
+  360 the card is 247×55 with the title on one line and 22px video/add icons, and
+  a non-video source hides the YouTube icon. The answer actions Copy/Save as study
+  sit below. Source and answer actions show prototype notices; the temporary YouTube
+  link opens in a new tab. The external state hides its action bar/context chip;
   thread scroll, fixed context row/composer, and no page overflow. Savable and
   external contexts stay distinct.
 - `npm test`: legacy suite **413/413** passes.

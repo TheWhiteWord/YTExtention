@@ -16,6 +16,10 @@
     onAddSource: (source: ChatSource) => void;
     onAction: (action: string) => void;
   } = $props();
+
+  function youtubeUrl(source: ChatSource): string {
+    return `https://www.youtube.com/watch?v=${encodeURIComponent(source.youtubeId ?? '')}`;
+  }
 </script>
 
 <article class="answer-card">
@@ -27,30 +31,52 @@
       <ul class="source-list">
         {#each sources as source (source.title)}
           <li class="source-card">
-            <div class="source-copy">
-              <span class="source-title">{source.title}</span>
-              {#if source.timestamp}
-                <span class="source-time">{source.timestamp}</span>
-              {/if}
-            </div>
-            <div class="source-actions">
-              <button
-                type="button"
-                class="source-action"
-                aria-label={`Open ${source.title} in Library`}
-                onclick={() => onOpenSource(source)}
+            <button
+              type="button"
+              class="source-open"
+              aria-label={`Open ${source.title} in Library`}
+              onclick={() => onOpenSource(source)}
+            >
+              <span class="source-copy">
+                <span class="source-title">{source.title}</span>
+                {#if source.timestamp}
+                  <span class="source-time">{source.timestamp}</span>
+                {/if}
+              </span>
+            </button>
+            {#if source.kind === 'video' && source.youtubeId}
+              <a
+                class="source-icon source-yt"
+                href={youtubeUrl(source)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open ${source.title} on YouTube`}
               >
-                Open
-              </button>
-              <button
-                type="button"
-                class="source-action"
-                aria-label={`Add ${source.title} to context`}
-                onclick={() => onAddSource(source)}
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                  <rect x="2" y="5" width="20" height="14" rx="4" fill="#c25b4e" />
+                  <path d="M10 9.2 14.5 12 10 14.8V9.2Z" fill="#ffffff" />
+                </svg>
+              </a>
+            {/if}
+            <button
+              type="button"
+              class="source-icon source-add"
+              aria-label={`Add ${source.title} to context`}
+              onclick={() => onAddSource(source)}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                aria-hidden="true"
+                focusable="false"
               >
-                Add
-              </button>
-            </div>
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+              </svg>
+            </button>
           </li>
         {/each}
       </ul>
@@ -104,13 +130,36 @@
 
   .source-card {
     display: flex;
-    gap: 8px;
     align-items: center;
-    justify-content: space-between;
-    padding: 6px 8px;
+    gap: 3px;
+    padding: 4px;
     background: #fffdf7;
     border: 1px solid #1d2f30;
     border-radius: 6px;
+  }
+
+  .source-open {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    padding: 6px;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .source-open:hover {
+    background: #f1e8d4;
+  }
+
+  .source-open:focus-visible {
+    outline: 2px solid #1d2f30;
+    outline-offset: -2px;
   }
 
   .source-copy {
@@ -131,26 +180,33 @@
     opacity: 0.8;
   }
 
-  .source-actions {
-    display: flex;
+  .source-icon {
+    display: inline-grid;
+    place-items: center;
     flex: none;
-    gap: 3px;
-  }
-
-  .source-action {
-    padding: 1px 4px;
-    font:
-      700 12px 'Rubik',
-      sans-serif;
+    width: 22px;
+    height: 22px;
+    padding: 0;
     color: #1d2f30;
     background: transparent;
-    border: 1px solid #1d2f30;
-    border-radius: 999px;
+    border: 0;
+    border-radius: 50%;
     cursor: pointer;
+    text-decoration: none;
   }
 
-  .source-action:hover {
+  .source-icon:hover {
     background: #e9dcc0;
+  }
+
+  .source-icon:focus-visible {
+    outline: 2px solid #1d2f30;
+    outline-offset: 1px;
+  }
+
+  .source-icon svg {
+    width: 14px;
+    height: 14px;
   }
 
   .answer-actions {

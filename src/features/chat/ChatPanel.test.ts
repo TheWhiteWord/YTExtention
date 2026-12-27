@@ -12,7 +12,15 @@ const blocks: ChatBlock[] = [
   {
     type: 'answer',
     text: 'They agree that attention matters.',
-    sources: [{ title: 'How transformers work', timestamp: '11:40' }],
+    sources: [
+      {
+        title: 'How transformers work',
+        timestamp: '11:40',
+        kind: 'video',
+        youtubeId: 'abcDEF12345',
+      },
+      { title: 'Attention explained', kind: 'page' },
+    ],
     actions: ['Copy'],
   },
   {
@@ -72,6 +80,19 @@ describe('ChatPanel', () => {
     expect(
       screen.getByRole('button', { name: 'Add How transformers work to context' }),
     ).toBeTruthy();
+    const openSource = screen.getByRole('button', {
+      name: 'Open How transformers work in Library',
+    });
+    expect(openSource.querySelector('svg')).toBeNull();
+    const addSource = screen.getByRole('button', {
+      name: 'Add How transformers work to context',
+    });
+    expect(addSource.querySelector('svg')).toBeTruthy();
+    expect(addSource.textContent?.trim()).toBe('');
+    expect(
+      screen.getByRole('link', { name: 'Open How transformers work on YouTube' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open Attention explained on YouTube' })).toBeNull();
     expect(screen.getByText('2 gaps found')).toBeTruthy();
     expect(screen.getByText('Guidance for AI (optional)')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeTruthy();
