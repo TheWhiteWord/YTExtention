@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { VideoDetail, VideoDetailPatch } from './model';
-  import Icon from '../../shared/ui/Icon.svelte';
+  import TagForm from '../../shared/ui/TagForm.svelte';
 
   type RegenerateField = 'category' | 'tags';
+
+  type RegenerateResult =
+    { ok: true; value: string | readonly string[] } | { ok: false; message: string };
 
   let {
     video,
@@ -24,15 +27,14 @@
   // svelte-ignore state_referenced_locally
   let watchStatus = $state(video.watchStatus);
   // svelte-ignore state_referenced_locally
-  let collectionsText = $state(video.collectionIds.join(', '));
+  let collections = $state<string[]>([...video.collectionIds]);
   // svelte-ignore state_referenced_locally
-  let category = $state(video.category ?? '');
+  let categories = $state<string[]>(video.category ? [video.category] : []);
   // svelte-ignore state_referenced_locally
-  let tagsText = $state(video.tags.join(', '));
+  let tags = $state<string[]>([...video.tags]);
   let categoryInstruction = $state('');
   let tagsInstruction = $state('');
   let saving = $state(false);
-  let regenerating = $state<RegenerateField | null>(null);
   let error = $state<string | null>(null);
   let status = $state<string | null>(null);
   let dialog = $state<{ showModal(): void; close(): void } | null>(null);
@@ -44,23 +46,16 @@
     { value: 'unknown', label: 'Unknown' },
   ] as const;
 
-  function parseList(value: string): string[] {
-    return [
-      ...new Set(
-        value
-          .split(/[,;]/)
-          .map((entry) => entry.trim())
-          .filter(Boolean),
-      ),
-    ];
+  function normalizeChips(list: string[]): string[] {
+    return list.map((entry) => entry.trim()).filter(Boolean);
   }
 
   const dirty = $derived(
     title !== video.title ||
       watchStatus !== video.watchStatus ||
-      parseList(collectionsText).join('\u0000') !== video.collectionIds.join('\u0000') ||
-      (category.trim() || null) !== video.category ||
-      parseList(tagsText).join('\u0000') !== video.tags.join('\u0000'),
+      normalizeChips(collections).join('\u0000') !== video.collectionIds.join('\u0000') ||
+      normalizeChips(categories).join(', ') !== (video.category ?? '') ||
+      normalizeChips(tags).join('\u0000') !== video.tags.join('\u0000'),
   );
 
   $effect(() => {
@@ -91,9 +86,9 @@
       const result = await onSave({
         title: title.trim(),
         watchStatus,
-        collectionIds: parseList(collectionsText),
-        category: category.trim() ? category.trim() : null,
-        tags: parseList(tagsText),
+        collectionIds: normalizeChips(collections),
+        category: normalizeChips(categories).join(', ') || null,
+        tags: normalizeChips(tags),
       });
       if (result.ok) {
         onClose();
@@ -107,34 +102,18 @@
     }
   }
 
-  async function handleRegenerate(field: RegenerateField) {
-    if (!onRegenerate || regenerating) {
-      return;
+  async function regenerateField(
+    field: RegenerateField,
+    instruction: string,
+  ): Promise<RegenerateResult> {
+    if (!onRegenerate) {
+      return { ok: false, message: 'Regeneration is not available.' };
     }
 
-    regenerating = field;
-    error = null;
-    status = null;
-
     try {
-      const instruction = field === 'category' ? categoryInstruction : tagsInstruction;
-      const result = await onRegenerate(field, instruction);
-      if (result.ok) {
-        if (field === 'category') {
-          category = typeof result.value === 'string' ? result.value : result.value.join(', ');
-          categoryInstruction = '';
-        } else {
-          tagsText = typeof result.value === 'string' ? result.value : result.value.join(', ');
-          tagsInstruction = '';
-        }
-        status = `${field === 'category' ? 'Category' : 'Tags'} regenerated.`;
-      } else {
-        error = result.message;
-      }
+      return await onRegenerate(field, instruction);
     } catch {
-      error = 'Regeneration failed.';
-    } finally {
-      regenerating = null;
+      return { ok: false, message: 'Regeneration failed.' };
     }
   }
 </script>
@@ -176,81 +155,56 @@
       </select>
     </div>
 
-    <section class="edit-note" aria-labelledby="edit-classification-title">
-      <div class="edit-note-head">
-        <h3 id="edit-classification-title">Category, tags & collections</h3>
-        <span class="note-badge">Manual edit</span>
-      </div>
-      <p class="edit-note-hint">
-        Edit classification fields manually. Regenerate category or tags with a short instruction.
-      </p>
+    <div class="chip-editor">
+      <TagForm
+        label="Collections"
+        bind:chips={collections}
+        ariaPrefix="Collection"
+        placeholder="Collection"
+        emptyLabel="No collections"
+        disabled={saving}
+      />
 
-      <div class="edit-field">
-        <div class="field-label-row">
-          <label for="edit-category">Category</label>
-          <button
-            class="icon-button regenerate-button"
-            type="button"
-            onclick={() => handleRegenerate('category')}
-            disabled={saving || regenerating === 'category'}
-            aria-label="Regenerate category"
-            title="Regenerate category"
-          >
-            <Icon name="refresh" size={18} />
-          </button>
-        </div>
-        <input
-          id="edit-category"
-          bind:value={category}
-          disabled={saving || regenerating === 'category'}
-        />
-        <input
-          class="instruction-input"
-          bind:value={categoryInstruction}
-          placeholder="Short instruction for regeneration (optional)"
-          aria-label="Instruction for category regeneration"
-          disabled={saving || regenerating === 'category'}
-        />
-      </div>
+      <TagForm
+        label="Category"
+        bind:chips={categories}
+        bind:instruction={categoryInstruction}
+        ariaPrefix="Category"
+        placeholder="Category"
+        emptyLabel="No category"
+        disabled={saving}
+        showRegenerate
+        onRegenerate={(instruction) => regenerateField('category', instruction)}
+        onRegenerated={() => {
+          status = 'Category regenerated.';
+        }}
+        onRegenerateError={(message) => {
+          error = message;
+        }}
+      />
 
-      <div class="edit-field">
-        <div class="field-label-row">
-          <label for="edit-tags">Tags</label>
-          <button
-            class="icon-button regenerate-button"
-            type="button"
-            onclick={() => handleRegenerate('tags')}
-            disabled={saving || regenerating === 'tags'}
-            aria-label="Regenerate tags"
-            title="Regenerate tags"
-          >
-            <Icon name="refresh" size={18} />
-          </button>
-        </div>
-        <input id="edit-tags" bind:value={tagsText} disabled={saving || regenerating === 'tags'} />
-        <input
-          class="instruction-input"
-          bind:value={tagsInstruction}
-          placeholder="Short instruction for regeneration (optional)"
-          aria-label="Instruction for tags regeneration"
-          disabled={saving || regenerating === 'tags'}
-        />
-      </div>
+      <TagForm
+        label="Tags"
+        bind:chips={tags}
+        bind:instruction={tagsInstruction}
+        ariaPrefix="Tag"
+        placeholder="Tag"
+        emptyLabel="No tags"
+        disabled={saving}
+        showRegenerate
+        onRegenerate={(instruction) => regenerateField('tags', instruction)}
+        onRegenerated={() => {
+          status = 'Tags regenerated.';
+        }}
+        onRegenerateError={(message) => {
+          error = message;
+        }}
+      />
+    </div>
 
-      <div class="edit-field">
-        <label for="edit-collections">Collections</label>
-        <input
-          id="edit-collections"
-          bind:value={collectionsText}
-          placeholder="Collection IDs, comma-separated"
-          disabled={saving}
-        />
-      </div>
-
-      {#if status}
-        <p class="edit-status" role="status">{status}</p>
-      {/if}
-    </section>
+    {#if status}
+      <p class="edit-status" role="status">{status}</p>
+    {/if}
 
     {#if error}
       <p class="edit-error" id="edit-error" role="alert">{error}</p>
@@ -358,23 +312,10 @@
     cursor: not-allowed;
   }
 
-  .field-label-row {
+  .chip-editor {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .instruction-input {
-    padding: 8px 10px;
-    font-size: var(--font-size-sm);
-  }
-
-  .regenerate-button {
-    width: 34px;
-    height: 34px;
-    flex: none;
+    flex-direction: column;
+    gap: var(--space-3);
   }
 
   .edit-status {
@@ -389,49 +330,6 @@
     color: #8d241c;
     font-size: var(--font-size-sm);
     font-weight: 700;
-  }
-
-  .edit-note {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: var(--space-3);
-    background: #fffdf7;
-    border: 2px dashed #1d2f30;
-    border-radius: var(--radius-sm);
-  }
-
-  .edit-note-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .edit-note h3 {
-    margin: 0;
-    font-size: var(--font-size-sm);
-  }
-
-  .edit-note p {
-    margin: 0;
-    font-size: var(--font-size-sm);
-    line-height: 1.4;
-  }
-
-  .note-badge {
-    padding: 2px 8px;
-    color: #1d2f30;
-    font-size: 11px;
-    font-weight: 700;
-    background: #e6e0d3;
-    border: 1px solid #1d2f30;
-    border-radius: 999px;
-  }
-
-  .edit-note-hint {
-    color: #5b6b68;
   }
 
   .edit-actions {

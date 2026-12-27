@@ -341,7 +341,7 @@ describe('VideoPage', () => {
       expect(regenerateMock).toHaveBeenCalledWith('sample-1', 'category', 'Focus on evaluation'),
     );
     await waitFor(() =>
-      expect((screen.getByLabelText('Category') as HTMLInputElement).value).toBe(
+      expect((screen.getByLabelText('Category 1') as HTMLInputElement).value).toBe(
         'Machine learning (revised)',
       ),
     );

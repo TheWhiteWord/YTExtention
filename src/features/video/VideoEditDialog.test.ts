@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import VideoEditDialog from './VideoEditDialog.svelte';
 import { sampleVideoDetails } from './fixtures/sampleVideoDetails';
@@ -29,15 +30,18 @@ describe('VideoEditDialog', () => {
 
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
     fireEvent.change(screen.getByLabelText('Watch status'), { target: { value: 'watched' } });
-    fireEvent.input(screen.getByLabelText('Collections'), {
-      target: { value: 'ml, research' },
-    });
-    fireEvent.input(screen.getByLabelText('Category'), {
+    fireEvent.input(screen.getByLabelText('Collection 1'), { target: { value: 'ml' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add collection' }));
+    await tick();
+    fireEvent.input(screen.getByLabelText('Collection 2'), { target: { value: 'research' } });
+    fireEvent.input(screen.getByLabelText('Category 1'), {
       target: { value: 'Machine learning (revised)' },
     });
-    fireEvent.input(screen.getByLabelText('Tags'), {
-      target: { value: 'attention, evaluation' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag' }));
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+    await tick();
+    fireEvent.input(screen.getByLabelText('Tag 2'), { target: { value: 'evaluation' } });
 
     fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
 
@@ -63,12 +67,22 @@ describe('VideoEditDialog', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
 
-    expect(screen.getByLabelText('Category')).toBeTruthy();
-    expect(screen.getByLabelText('Tags')).toBeTruthy();
-    expect(screen.getByLabelText('Collections')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Collections' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Category' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Tags' })).toBeTruthy();
+
+    expect((screen.getByLabelText('Collection 1') as HTMLInputElement).value).toBe('ml');
+    expect((screen.getByLabelText('Category 1') as HTMLInputElement).value).toBe(
+      'Machine learning',
+    );
+    expect((screen.getByLabelText('Tag 1') as HTMLInputElement).value).toBe('attention');
+    expect((screen.getByLabelText('Tag 2') as HTMLInputElement).value).toBe('transformers');
+
     expect(screen.queryByLabelText('Summary')).toBeNull();
     expect(screen.queryByLabelText('My notes')).toBeNull();
-    expect(screen.queryByText(/Category and tag editing/)).toBeNull();
+    expect(screen.queryByText('Category, tags & collections')).toBeNull();
+    expect(screen.queryByText('Manual edit')).toBeNull();
+    expect(screen.queryByText(/Edit classification fields/)).toBeNull();
   });
 
   it('regenerates category and tags with a short instruction', async () => {
@@ -99,7 +113,7 @@ describe('VideoEditDialog', () => {
       expect(onRegenerate).toHaveBeenCalledWith('category', 'Focus on evaluation'),
     );
     await waitFor(() =>
-      expect((screen.getByLabelText('Category') as HTMLInputElement).value).toBe(
+      expect((screen.getByLabelText('Category 1') as HTMLInputElement).value).toBe(
         'Machine learning (revised)',
       ),
     );
@@ -109,9 +123,7 @@ describe('VideoEditDialog', () => {
 
     await waitFor(() => expect(onRegenerate).toHaveBeenCalledWith('tags', ''));
     await waitFor(() =>
-      expect((screen.getByLabelText('Tags') as HTMLInputElement).value).toBe(
-        'attention, evaluation',
-      ),
+      expect((screen.getByLabelText('Tag 2') as HTMLInputElement).value).toBe('evaluation'),
     );
     expect(screen.getByText('Tags regenerated.')).toBeTruthy();
   });
