@@ -21,6 +21,8 @@ function devSidepanelAlias(): Plugin {
           req.url = '/src/study.html';
         } else if (req.url?.split('?')[0] === '/settings.html') {
           req.url = '/src/settings.html';
+        } else if (req.url?.split('?')[0] === '/chat-preview.html') {
+          req.url = '/src/chat-preview.html';
         }
         next();
       });
@@ -79,6 +81,7 @@ export default defineConfig({
         studies: 'src/studies.html',
         study: 'src/study.html',
         settings: 'src/settings.html',
+        chatPreview: 'src/chat-preview.html',
       },
     },
   },
