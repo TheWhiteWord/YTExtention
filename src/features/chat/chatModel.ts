@@ -46,7 +46,7 @@ export type ChatBlock =
       actions?: string[];
     };
 
-export type ContextVariant = 'savable-video' | 'plugin-page' | 'external-url';
+export type ContextVariant = 'savable-video' | 'saved-video' | 'plugin-page' | 'external-url';
 
 export type ChatContext = {
   id: ContextVariant;
@@ -61,6 +61,12 @@ export const chatContexts: readonly ChatContext[] = [
     title: 'How transformers work',
     meta: 'Example Channel · Not saved yet',
     label: 'Savable video',
+  },
+  {
+    id: 'saved-video',
+    title: 'How transformers work',
+    meta: 'Example Channel · Already in your library',
+    label: 'Already saved',
   },
   {
     id: 'plugin-page',

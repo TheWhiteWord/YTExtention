@@ -21,7 +21,7 @@
   <ChatPanel
     blocks={chatBlocksFor(selectedContext)}
     context={selectedContext}
-    panelHeight="min(760px, calc(100vh - 240px))"
+    panelHeight="min(760px, calc(100vh - 260px))"
   />
 
   <nav class="preview-switcher" aria-label="Context preview states">

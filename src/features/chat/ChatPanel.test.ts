@@ -102,16 +102,34 @@ describe('ChatPanel', () => {
 
     expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
     expect(screen.getByText('Example Channel · Not saved yet')).toBeTruthy();
+    expect(screen.getByText('Context')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Library' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
     expect(screen.queryByText('Quick preview')).toBeNull();
     expect(screen.queryByText(/Savable YouTube video/)).toBeNull();
   });
 
+  it('shows the already-saved case in the context box', () => {
+    render(ChatPanel, {
+      props: {
+        blocks: chatBlocksFor(chatContexts[1]!),
+        context: chatContexts[1]!,
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
+    expect(screen.getByText('Example Channel · Already in your library')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Update video' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
+    expect(screen.queryByText('Quick preview')).toBeNull();
+  });
+
   it('integrates the external empty state into the context box', () => {
     render(ChatPanel, {
       props: {
-        blocks: chatBlocksFor(chatContexts[2]!),
-        context: chatContexts[2]!,
+        blocks: chatBlocksFor(chatContexts[3]!),
+        context: chatContexts[3]!,
       },
     });
 
@@ -127,8 +145,8 @@ describe('ChatPanel', () => {
   it('keeps the plugin page detail out of the context box', () => {
     render(ChatPanel, {
       props: {
-        blocks: chatBlocksFor(chatContexts[1]!),
-        context: chatContexts[1]!,
+        blocks: chatBlocksFor(chatContexts[2]!),
+        context: chatContexts[2]!,
       },
     });
 

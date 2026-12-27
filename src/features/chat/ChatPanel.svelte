@@ -39,30 +39,41 @@
 
 <main class="chat-panel" aria-label="Chat panel prototype" style:height={panelHeight}>
   <header class="panel-card context-header" data-variant={activeContext.id}>
+    <div class="context-topline">
+      <p class="eyebrow">Context</p>
+      <button type="button" onclick={() => preview('Library')}>Library</button>
+    </div>
     <div class="context-main">
-      {#if activeContext.id === 'savable-video'}
+      {#if activeContext.id === 'savable-video' || activeContext.id === 'saved-video'}
         <div class="context-thumb" aria-hidden="true">▶</div>
       {/if}
       <div class="grow">
-        <p class="eyebrow">Context</p>
         <h1>{activeContext.title}</h1>
         {#if activeContext.meta}
           <p class="meta">{activeContext.meta}</p>
         {/if}
       </div>
     </div>
-    <div class="context-actions">
-      <button type="button" onclick={() => preview('Library')}>Library</button>
-      {#if activeContext.id === 'savable-video'}
+    {#if activeContext.id === 'savable-video'}
+      <div class="context-actions">
         <button type="button" class="primary" onclick={() => preview('Save video')}>
           Save video
         </button>
-      {:else if activeContext.id === 'external-url'}
+      </div>
+    {:else if activeContext.id === 'saved-video'}
+      <div class="context-actions">
+        <button type="button" class="primary" onclick={() => preview('Open saved entry')}>
+          Open saved entry
+        </button>
+        <button type="button" onclick={() => preview('Update video')}>Update video</button>
+      </div>
+    {:else if activeContext.id === 'external-url'}
+      <div class="context-actions">
         <button type="button" class="primary" onclick={() => preview('Open YouTube')}>
           Open YouTube
         </button>
-      {/if}
-    </div>
+      </div>
+    {/if}
   </header>
 
   <section class="thread" role="log" aria-label="Conversation">
@@ -247,14 +258,23 @@
 
   .context-header {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .context-topline {
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .context-topline .eyebrow {
+    margin: 0;
   }
 
   .context-main {
     display: flex;
-    flex: 1 1 220px;
     gap: 12px;
     align-items: center;
     min-width: 0;
@@ -277,13 +297,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    align-items: center;
-    flex: none;
-  }
-
-  .context-header[data-variant='savable-video'] .context-actions {
-    flex-direction: column;
-    align-items: stretch;
+    justify-content: flex-end;
   }
 
   .grow {
@@ -463,15 +477,6 @@
     .chat-panel {
       width: 100%;
       min-width: 0;
-    }
-
-    .context-actions,
-    .context-header[data-variant='savable-video'] .context-actions {
-      flex-direction: row;
-    }
-
-    .context-main {
-      flex: 1 1 100%;
     }
 
     .user-message {

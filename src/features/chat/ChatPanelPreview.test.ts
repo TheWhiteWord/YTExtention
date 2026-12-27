@@ -19,6 +19,8 @@ describe('ChatPanelPreview', () => {
 
     expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
     expect(screen.getByText('Example Channel · Not saved yet')).toBeTruthy();
+    expect(screen.getByText('Context')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Library' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
     expect(screen.queryByText('Quick preview')).toBeNull();
   });
@@ -27,6 +29,7 @@ describe('ChatPanelPreview', () => {
     render(ChatPanelPreview);
 
     expect(screen.getByRole('link', { name: 'Savable video' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Already saved' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Plugin page' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'External URL' })).toBeTruthy();
   });

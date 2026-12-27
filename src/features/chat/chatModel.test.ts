@@ -6,20 +6,25 @@ describe('chatBlocksFor', () => {
     expect(chatBlocksFor(chatContexts[0]!)).toEqual(chatCatalogue);
   });
 
+  it('uses the catalogue for an already-saved video', () => {
+    expect(chatBlocksFor(chatContexts[1]!)).toEqual(chatCatalogue);
+  });
+
   it('returns no conversation blocks for a non-video page', () => {
-    expect(chatBlocksFor(chatContexts[2]!)).toEqual([]);
+    expect(chatBlocksFor(chatContexts[3]!)).toEqual([]);
   });
 
   it('uses the normal catalogue for plugin pages', () => {
-    expect(chatBlocksFor(chatContexts[1]!)).toEqual(chatCatalogue);
+    expect(chatBlocksFor(chatContexts[2]!)).toEqual(chatCatalogue);
   });
 
   it('keeps context details minimal', () => {
     expect(chatContexts[0]!.meta).toBe('Example Channel · Not saved yet');
     expect(chatContexts[0]!.meta).not.toContain('Savable YouTube video');
-    expect(chatContexts[1]!.meta).toBeUndefined();
-    expect(chatContexts[2]!.title).toBe('Nothing to see here');
-    expect(chatContexts[2]!.meta).toBe('Open a YouTube video to save it.');
-    expect(chatContexts[2]!.meta).not.toContain('Not a savable video');
+    expect(chatContexts[1]!.meta).toBe('Example Channel · Already in your library');
+    expect(chatContexts[2]!.meta).toBeUndefined();
+    expect(chatContexts[3]!.title).toBe('Nothing to see here');
+    expect(chatContexts[3]!.meta).toBe('Open a YouTube video to save it.');
+    expect(chatContexts[3]!.meta).not.toContain('Not a savable video');
   });
 });
