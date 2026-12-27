@@ -5,6 +5,11 @@ export type ChatSource = {
   youtubeId?: string;
 };
 
+export type TranscriptLine = {
+  timestamp: string;
+  text: string;
+};
+
 export type ProgressStatus = 'done' | 'active' | 'todo';
 
 export type ChatBlock =
@@ -13,6 +18,14 @@ export type ChatBlock =
       type: 'answer';
       text: string;
       sources?: ChatSource[];
+      actions?: string[];
+    }
+  | {
+      type: 'transcript';
+      title: string;
+      meta?: string;
+      lines: TranscriptLine[];
+      youtubeId?: string;
       actions?: string[];
     }
   | {
@@ -101,6 +114,18 @@ export const chatCatalogue: readonly ChatBlock[] = [
       { title: 'Attention explained', kind: 'page' },
     ],
     actions: ['Copy', 'Save as study'],
+  },
+  {
+    type: 'transcript',
+    title: 'Transformers in practice',
+    meta: 'Example Channel · 12:05',
+    lines: [
+      { timestamp: '12:05', text: 'Attention lets a model weigh which words matter.' },
+      { timestamp: '12:30', text: 'Each token builds a representation from the others.' },
+      { timestamp: '12:55', text: 'Self-attention does this inside a single sentence.' },
+    ],
+    youtubeId: 'abcDEF12345',
+    actions: ['Copy transcript', 'Open video'],
   },
   {
     type: 'progress',

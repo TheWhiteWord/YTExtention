@@ -1,6 +1,7 @@
 <script lang="ts">
   import { chatCatalogue, chatContexts, type ChatBlock, type ChatContext } from './chatModel';
   import AnswerBlock from './AnswerBlock.svelte';
+  import TranscriptBlock from './TranscriptBlock.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
 
   let {
@@ -98,6 +99,15 @@
           actions={block.actions ?? []}
           onOpenSource={(source) => preview(`Open ${source.title} in Library`)}
           onAddSource={(source) => preview(`Add ${source.title} to context`)}
+          onAction={(action) => preview(action)}
+        />
+      {:else if block.type === 'transcript'}
+        <TranscriptBlock
+          title={block.title}
+          meta={block.meta ?? ''}
+          lines={block.lines}
+          youtubeId={block.youtubeId ?? ''}
+          actions={block.actions ?? []}
           onAction={(action) => preview(action)}
         />
       {:else if block.type === 'progress'}

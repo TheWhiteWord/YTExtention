@@ -199,6 +199,72 @@ describe('ChatPanel', () => {
     expect(document.body.textContent).toContain('<img src="x"');
   });
 
+  it('renders a transcript block with timestamps, video link, and actions', async () => {
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          ...blocks,
+          {
+            type: 'transcript',
+            title: 'Transformers in practice',
+            meta: 'Example Channel · 12:05',
+            lines: [
+              {
+                timestamp: '12:05',
+                text: 'Attention lets a model weigh which words matter.',
+              },
+              {
+                timestamp: '12:30',
+                text: 'Each token builds a representation from the others.',
+              },
+              {
+                timestamp: '12:55',
+                text: 'Self-attention does this inside a single sentence.',
+              },
+            ],
+            youtubeId: 'abcDEF12345',
+            actions: ['Copy transcript', 'Open video'],
+          },
+        ],
+        context: chatContexts[0]!,
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: 'Transformers in practice' })).toBeTruthy();
+    expect(screen.getByText('Transcript')).toBeTruthy();
+    expect(screen.getByText('12:05')).toBeTruthy();
+    expect(screen.getByText('Attention lets a model weigh which words matter.')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Open Transformers in practice on YouTube' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy transcript' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy transcript' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Copy transcript is not wired yet.',
+    );
+  });
+
+  it('omits the YouTube link when a transcript has no video id', () => {
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          ...blocks,
+          {
+            type: 'transcript',
+            title: 'Notes transcript',
+            lines: [{ timestamp: '00:10', text: 'A source without a video link.' }],
+          },
+        ],
+        context: chatContexts[0]!,
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: 'Notes transcript' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open Notes transcript on YouTube' })).toBeNull();
+  });
+
   it('shows a prototype notice for actions', async () => {
     render(ChatPanel, { props: { blocks } });
 

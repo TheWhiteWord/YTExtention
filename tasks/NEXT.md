@@ -49,8 +49,9 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   dedicated `AnswerBlock`: source cards that open when clicked, with a small plus
   add icon and a temporary red YouTube play icon for video entries only, plus
   Copy/Save as study actions. Source and answer actions show prototype notices
-  until wired. Next are the transcript/citation/review blocks,
-  one at a time.
+  until wired. The transcript block is also built: title/meta, an optional YouTube
+  link, timestamped lines, and prototype actions. Next are the citation and review
+  blocks, one at a time.
   Shared icons now live in `src/shared/ui/Icon.svelte`: `add`, `edit`, `remove`,
   `refresh`, `youtube`, and `library`. Provider add/edit/delete, add-provider and
   add-direction buttons, video section edit, refresh/update, and the chat
@@ -62,7 +63,7 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **183/183 UI tests** across 38 files (including 6 Icon mapping tests and 18 ChatPanel/ChatPanelPreview/chatModel tests).
+  **185/185 UI tests** across 38 files (including 6 Icon mapping tests and 20 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
   case with Open saved entry / Update video, the plugin page without "plugin page"
@@ -73,7 +74,10 @@ Current verification:
   The answer/source block renders clickable source cards with title/timestamp; at
   360 the card is 247×55 with the title on one line and 22px video/add icons, and
   a non-video source hides the YouTube icon. The answer actions Copy/Save as study
-  sit below. Source and answer actions show prototype notices; the temporary YouTube
+  sit below. The transcript block adds a title/meta header, an optional 22px YouTube
+  link, three timestamped lines, and Copy transcript/Open video prototype actions;
+  at 360 it is 275×268 with no horizontal overflow, and at 1440 it is 367×268.
+  Source and answer actions show prototype notices; the temporary YouTube
   link opens in a new tab. The external state hides its action bar/context chip;
   thread scroll, fixed context row/composer, and no page overflow. Savable and
   external contexts stay distinct.
@@ -172,8 +176,8 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 
 1. Read `tasks/ROADMAP.md` and this handoff.
 2. Continue **Chat/Agent**: the frame, catalogue, integrated savable/saved quick
-   previews, and external empty state are built; the next work is the answer/source
-   block, then the remaining non-agent display components one at a time.
+   previews, external empty state, answer/source block, and transcript block are
+   built; next are the citation and review blocks one at a time.
    Studies/Settings destructive data/reset is built; the individual reader, provider,
    data/stats, preferences, About, and destructive slices are built and verified;
    study cards link to the reader.
