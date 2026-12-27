@@ -55,7 +55,9 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   `refresh`, `youtube`, and `library`. Provider add/edit/delete, add-provider and
   add-direction buttons, video section edit, refresh/update, and the chat
   library/YouTube/add icons all route through it. Chat YouTube/add icons are 16px;
-  settings add is 22px and edit/delete/refresh/Update are 18px.
+  settings add is 22px and edit/delete/refresh/Update are 18px. The chat source
+  add circle is 22px with a white fill and 1px border; source/button hovers use
+  the Save video green `#d9e7c5`.
 
 Current verification:
 

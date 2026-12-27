@@ -141,7 +141,7 @@
   }
 
   .source-open:hover {
-    background: #f1e8d4;
+    background: #d9e7c5;
   }
 
   .source-open:focus-visible {
@@ -183,12 +183,17 @@
   }
 
   .source-icon:hover {
-    background: #e9dcc0;
+    background: #d9e7c5;
   }
 
   .source-icon:focus-visible {
     outline: 2px solid #1d2f30;
     outline-offset: 1px;
+  }
+
+  .source-add {
+    background: #fffdf7;
+    border: 1px solid #1d2f30;
   }
 
   .answer-actions {
@@ -212,6 +217,6 @@
   }
 
   .answer-actions button:hover {
-    background: #e9dcc0;
+    background: #d9e7c5;
   }
 </style>

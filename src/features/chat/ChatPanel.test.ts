@@ -89,6 +89,7 @@ describe('ChatPanel', () => {
     });
     expect(addSource.querySelector('svg')).toBeTruthy();
     expect(addSource.textContent?.trim()).toBe('');
+    expect(addSource.className).toContain('source-add');
     expect(
       screen.getByRole('link', { name: 'Open How transformers work on YouTube' }),
     ).toBeTruthy();
