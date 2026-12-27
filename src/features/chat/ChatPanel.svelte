@@ -2,7 +2,6 @@
   import { chatCatalogue, chatContexts, type ChatBlock, type ChatContext } from './chatModel';
   import AnswerBlock from './AnswerBlock.svelte';
   import TranscriptBlock from './TranscriptBlock.svelte';
-  import CitationBlock from './CitationBlock.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
 
   let {
@@ -109,14 +108,6 @@
           lines={block.lines}
           youtubeId={block.youtubeId ?? ''}
           actions={block.actions ?? []}
-          onAction={(action) => preview(action)}
-        />
-      {:else if block.type === 'citation'}
-        <CitationBlock
-          title={block.title}
-          sources={block.sources}
-          actions={block.actions ?? []}
-          onOpenSource={(source) => preview(`Open ${source.title} in Library`)}
           onAction={(action) => preview(action)}
         />
       {:else if block.type === 'progress'}

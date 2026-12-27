@@ -50,8 +50,7 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   add icon and a temporary red YouTube play icon for video entries only, plus
   Copy/Save as study actions. Source and answer actions show prototype notices
   until wired. The transcript block is also built: title/meta, an optional YouTube
-  link, timestamped lines, and prototype actions. The citation block is built
-  too: numbered sources, an optional YouTube link, and Copy citations. Next is
+  link, timestamped lines, and prototype actions. Next is
   the review block.
   Shared icons now live in `src/shared/ui/Icon.svelte`: `add`, `edit`, `remove`,
   `refresh`, `youtube`, and `library`. Provider add/edit/delete, add-provider and
@@ -64,7 +63,7 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **186/186 UI tests** across 38 files (including 6 Icon mapping tests and 21 ChatPanel/ChatPanelPreview/chatModel tests).
+  **185/185 UI tests** across 38 files (including 6 Icon mapping tests and 20 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
   case with Open saved entry / Update video, the plugin page without "plugin page"
@@ -78,9 +77,6 @@ Current verification:
   sit below. The transcript block adds a title/meta header, an optional 22px YouTube
   link, three timestamped lines, and Copy transcript/Open video prototype actions;
   at 360 it is 275×268 with no horizontal overflow, and at 1440 it is 367×268.
-  The citation block adds numbered source rows, an optional 22px YouTube link, and
-  a Copy citations action; at 360 it is 275×195, at 1440 it is 367×195, with 8px
-  action spacing and no horizontal overflow.
   Source and answer actions show prototype notices; the temporary YouTube
   link opens in a new tab. The external state hides its action bar/context chip;
   thread scroll, fixed context row/composer, and no page overflow. Savable and
@@ -180,8 +176,8 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 
 1. Read `tasks/ROADMAP.md` and this handoff.
 2. Continue **Chat/Agent**: the frame, catalogue, integrated savable/saved quick
-   previews, external empty state, answer/source block, transcript block, and
-   citation block are built; next is the review block.
+   previews, external empty state, answer/source block, and transcript block are
+   built; next is the review block.
    Studies/Settings destructive data/reset is built; the individual reader, provider,
    data/stats, preferences, About, and destructive slices are built and verified;
    study cards link to the reader.
