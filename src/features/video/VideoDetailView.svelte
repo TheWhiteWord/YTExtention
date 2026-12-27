@@ -67,13 +67,36 @@
         {watchStatusLabel(video.watchStatus)}
       </p>
 
-      {#if video.collectionIds.length > 0}
-        <div class="detail-tags" aria-label="Collections">
-          {#each video.collectionIds as collectionId (collectionId)}
-            <span class="detail-tag">{collectionId}</span>
-          {/each}
+      <div class="detail-classification" aria-label="Video classification">
+        <div class="detail-classification-row">
+          <span class="detail-classification-label">Collection</span>
+          {#if video.collectionIds[0]}
+            <span class="detail-chip">{video.collectionIds[0]}</span>
+          {:else}
+            <span class="detail-empty">None</span>
+          {/if}
         </div>
-      {/if}
+        <div class="detail-classification-row">
+          <span class="detail-classification-label">Category</span>
+          {#if video.category}
+            <span class="detail-chip">{video.category}</span>
+          {:else}
+            <span class="detail-empty">None</span>
+          {/if}
+        </div>
+        <div class="detail-classification-row">
+          <span class="detail-classification-label">Tags</span>
+          {#if video.tags.length > 0}
+            <div class="detail-chip-row">
+              {#each video.tags as tag, index (index)}
+                <span class="detail-chip">{tag}</span>
+              {/each}
+            </div>
+          {:else}
+            <span class="detail-empty">None</span>
+          {/if}
+        </div>
+      </div>
     </div>
   </section>
 
@@ -217,21 +240,48 @@
     font-size: 14px;
   }
 
-  .detail-tags {
+  .detail-classification {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 4px;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
   }
 
-  .detail-tag {
-    padding: 4px 12px;
+  .detail-classification-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .detail-classification-label {
+    flex: 0 0 78px;
+    color: #d9e7e1;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .detail-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .detail-chip {
+    padding: 4px 10px;
     color: #1d2f30;
     font-size: 13px;
     font-weight: 700;
     background: #f3efe2;
     border: 2px solid #1d2f30;
     border-radius: 999px;
+  }
+
+  .detail-empty {
+    color: #b9cbc3;
+    font-size: 13px;
   }
 
   .detail-grid {

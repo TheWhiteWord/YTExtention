@@ -11,6 +11,8 @@
     placeholder?: string;
     emptyLabel?: string;
     disabled?: boolean;
+    allowAddRemove?: boolean;
+    readOnly?: boolean;
     showRegenerate?: boolean;
     instruction?: string;
     onRegenerate?: (instruction: string) => Promise<RegenerateResult>;
@@ -25,6 +27,8 @@
     placeholder = '',
     emptyLabel = 'No entries',
     disabled = false,
+    allowAddRemove = true,
+    readOnly = false,
     showRegenerate = false,
     instruction = $bindable<string>(''),
     onRegenerate,
@@ -81,40 +85,44 @@
 <div class="tag-form">
   <div class="tag-form-head">
     <span class="tag-form-label">{label}</span>
-    <div class="tag-form-tools">
-      <button
-        class="tag-form-tool"
-        type="button"
-        onclick={addChip}
-        {disabled}
-        aria-label={`Add ${ariaPrefix.toLowerCase()}`}
-        title={`Add ${ariaPrefix.toLowerCase()}`}
-      >
-        <Icon name="add" size={14} />
-      </button>
-      <button
-        class="tag-form-tool"
-        type="button"
-        onclick={removeChip}
-        {disabled}
-        aria-label={`Remove ${ariaPrefix.toLowerCase()}`}
-        title={`Remove ${ariaPrefix.toLowerCase()}`}
-      >
-        <Icon name="remove" size={14} />
-      </button>
-      {#if showRegenerate && onRegenerate}
-        <button
-          class="tag-form-tool tag-form-tool--refresh"
-          type="button"
-          onclick={handleRegenerate}
-          disabled={disabled || regenerating}
-          aria-label={`Regenerate ${label.toLowerCase()}`}
-          title={`Regenerate ${label.toLowerCase()}`}
-        >
-          <Icon name="refresh" size={18} />
-        </button>
-      {/if}
-    </div>
+    {#if allowAddRemove || (showRegenerate && onRegenerate)}
+      <div class="tag-form-tools">
+        {#if allowAddRemove}
+          <button
+            class="tag-form-tool"
+            type="button"
+            onclick={addChip}
+            {disabled}
+            aria-label={`Add ${ariaPrefix.toLowerCase()}`}
+            title={`Add ${ariaPrefix.toLowerCase()}`}
+          >
+            <Icon name="add" size={14} />
+          </button>
+          <button
+            class="tag-form-tool"
+            type="button"
+            onclick={removeChip}
+            {disabled}
+            aria-label={`Remove ${ariaPrefix.toLowerCase()}`}
+            title={`Remove ${ariaPrefix.toLowerCase()}`}
+          >
+            <Icon name="remove" size={14} />
+          </button>
+        {/if}
+        {#if showRegenerate && onRegenerate}
+          <button
+            class="tag-form-tool tag-form-tool--refresh"
+            type="button"
+            onclick={handleRegenerate}
+            disabled={disabled || regenerating}
+            aria-label={`Regenerate ${label.toLowerCase()}`}
+            title={`Regenerate ${label.toLowerCase()}`}
+          >
+            <Icon name="refresh" size={18} />
+          </button>
+        {/if}
+      </div>
+    {/if}
   </div>
 
   <div class="tag-form-row" role="group" aria-label={label}>
@@ -124,6 +132,8 @@
         value={chip}
         aria-label={`${ariaPrefix} ${index + 1}`}
         {placeholder}
+        readonly={readOnly}
+        size={Math.max(4, chip.length + 2)}
         disabled={disabled || (showRegenerate && regenerating)}
         oninput={(event) => updateChip(index, event.currentTarget.value)}
       />
@@ -204,12 +214,14 @@
   }
 
   .chip-input {
-    width: 132px;
+    width: auto;
+    min-width: 64px;
     max-width: 100%;
     padding: 7px 10px;
     color: #1d2f30;
     font: inherit;
     font-size: var(--font-size-sm);
+    field-sizing: content;
     background: #fffdf7;
     border: 2px solid #1d2f30;
     border-radius: 999px;

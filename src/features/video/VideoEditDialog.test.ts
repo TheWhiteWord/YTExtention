@@ -31,9 +31,6 @@ describe('VideoEditDialog', () => {
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
     fireEvent.change(screen.getByLabelText('Watch status'), { target: { value: 'watched' } });
     fireEvent.input(screen.getByLabelText('Collection 1'), { target: { value: 'ml' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add collection' }));
-    await tick();
-    fireEvent.input(screen.getByLabelText('Collection 2'), { target: { value: 'research' } });
     fireEvent.input(screen.getByLabelText('Category 1'), {
       target: { value: 'Machine learning (revised)' },
     });
@@ -49,7 +46,7 @@ describe('VideoEditDialog', () => {
       expect(onSave).toHaveBeenCalledWith({
         title: 'Renamed',
         watchStatus: 'watched',
-        collectionIds: ['ml', 'research'],
+        collectionIds: ['ml'],
         category: 'Machine learning (revised)',
         tags: ['attention', 'evaluation'],
       }),
@@ -72,6 +69,9 @@ describe('VideoEditDialog', () => {
     expect(screen.getByRole('group', { name: 'Tags' })).toBeTruthy();
 
     expect((screen.getByLabelText('Collection 1') as HTMLInputElement).value).toBe('ml');
+    expect(screen.queryByRole('button', { name: 'Add collection' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove collection' })).toBeNull();
+    expect(screen.queryByLabelText('Collection 2')).toBeNull();
     expect((screen.getByLabelText('Category 1') as HTMLInputElement).value).toBe(
       'Machine learning',
     );

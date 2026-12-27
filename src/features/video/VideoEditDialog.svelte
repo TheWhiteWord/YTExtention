@@ -163,6 +163,7 @@
         placeholder="Collection"
         emptyLabel="No collections"
         disabled={saving}
+        allowAddRemove={false}
       />
 
       <TagForm

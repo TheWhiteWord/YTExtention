@@ -63,6 +63,31 @@ describe('VideoPage', () => {
     expect(onRetry).not.toHaveBeenCalled();
   });
 
+  it('shows collection, category, and tags in three classification rows', () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry: vi.fn(),
+      },
+    });
+
+    const collectionRow = screen.getByText('Collection').closest('.detail-classification-row');
+    const categoryRow = screen.getByText('Category').closest('.detail-classification-row');
+    const tagsRow = screen.getByText('Tags').closest('.detail-classification-row');
+
+    expect(collectionRow?.querySelector('.detail-chip')?.textContent).toBe('ml');
+    expect(categoryRow?.querySelector('.detail-chip')?.textContent).toBe('Machine learning');
+    expect(tagsRow?.querySelectorAll('.detail-chip')).toHaveLength(2);
+    expect(tagsRow?.querySelectorAll('.detail-chip')[0]?.textContent).toBe('attention');
+    expect(tagsRow?.querySelectorAll('.detail-chip')[1]?.textContent).toBe('transformers');
+  });
+
   it('offers inline section editing and keeps the study card read-only', () => {
     const sampleVideo = sampleVideoDetails[0];
     if (!sampleVideo) {
