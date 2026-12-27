@@ -1,6 +1,12 @@
 <script lang="ts">
   import ChatPanel from './ChatPanel.svelte';
-  import { chatCatalogue } from './chatModel';
+  import { chatCatalogue, chatContexts } from './chatModel';
+
+  const selectedContext = $derived(
+    chatContexts.find(
+      (item) => item.id === new URLSearchParams(window.location.search).get('context'),
+    ) ?? chatContexts[0]!,
+  );
 </script>
 
 <main class="preview-page">
@@ -12,7 +18,22 @@
     <p class="preview-badge">Mock data · no backend</p>
   </header>
 
-  <ChatPanel blocks={chatCatalogue} />
+  <ChatPanel
+    blocks={chatCatalogue}
+    context={selectedContext}
+    panelHeight="min(760px, calc(100vh - 240px))"
+  />
+
+  <nav class="preview-switcher" aria-label="Context preview states">
+    {#each chatContexts as item (item.id)}
+      <a
+        href={`?context=${item.id}`}
+        aria-current={item.id === selectedContext.id ? 'page' : undefined}
+      >
+        {item.label}
+      </a>
+    {/each}
+  </nav>
 
   <p class="preview-footnote">
     Frame and catalogue only. Actions, saving and bridge calls are not wired yet.
@@ -32,6 +53,7 @@
   }
 
   .preview-header,
+  .preview-switcher,
   .preview-footnote {
     width: min(420px, 100%);
   }
@@ -72,6 +94,29 @@
     margin: 0;
     font-size: 12px;
     opacity: 0.8;
+  }
+
+  .preview-switcher {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .preview-switcher a {
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #1d2f30;
+    text-decoration: none;
+    background: #f3efe2;
+    border: 2px solid #1d2f30;
+    border-radius: 999px;
+  }
+
+  .preview-switcher a[aria-current='page'] {
+    background: #dda596;
   }
 
   @media (max-width: 620px) {

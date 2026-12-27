@@ -1,22 +1,23 @@
 <script lang="ts">
-  import { chatCatalogue, type ChatBlock } from './chatModel';
+  import { chatCatalogue, chatContexts, type ChatBlock, type ChatContext } from './chatModel';
 
   let {
     blocks = chatCatalogue,
-    contextTitle = 'How transformers work',
-    contextMeta = 'Playing now, not saved yet',
+    context = chatContexts[0],
     contextChips = [{ id: 'attention', label: 'Attention explained' }],
+    panelHeight = 'min(760px, calc(100vh - 180px))',
   }: {
     blocks?: readonly ChatBlock[];
-    contextTitle?: string;
-    contextMeta?: string;
+    context?: ChatContext;
     contextChips?: Array<{ id: string; label: string }>;
+    panelHeight?: string;
   } = $props();
 
   let draft = $state('');
   let notice = $state('');
 
   const canSend = $derived(draft.trim().length > 0);
+  const activeContext = $derived(context ?? chatContexts[0]!);
 
   function preview(action: string): void {
     notice = `Prototype: ${action} is not wired yet.`;
@@ -35,12 +36,12 @@
   }
 </script>
 
-<main class="chat-panel" aria-label="Chat panel prototype">
-  <header class="panel-card context-header">
+<main class="chat-panel" aria-label="Chat panel prototype" style:height={panelHeight}>
+  <header class="panel-card context-header" data-variant={activeContext.id}>
     <div class="grow">
       <p class="eyebrow">Context</p>
-      <h1>{contextTitle}</h1>
-      <p class="meta">{contextMeta}</p>
+      <h1>{activeContext.title}</h1>
+      <p class="meta">{activeContext.meta}</p>
     </div>
     <button type="button" onclick={() => preview('Library')}>Library</button>
   </header>
@@ -210,7 +211,6 @@
     gap: 12px;
     width: min(420px, 100%);
     min-width: 320px;
-    height: min(760px, calc(100vh - 180px));
     padding: 16px;
     background: #d8ba7a;
     color: #1d2f30;
@@ -247,6 +247,11 @@
     margin: 0 0 2px;
     font-size: 18px;
     line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .context-header[data-variant='external-url'] h1 {
+    font-size: 16px;
   }
 
   h2 {
@@ -407,7 +412,6 @@
     .chat-panel {
       width: 100%;
       min-width: 0;
-      height: min(760px, calc(100vh - 180px));
     }
 
     .user-message {

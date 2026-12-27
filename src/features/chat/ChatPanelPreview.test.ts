@@ -13,4 +13,12 @@ describe('ChatPanelPreview', () => {
     expect(screen.getByText('Mock data · no backend')).toBeTruthy();
     expect(screen.getByText('Chat panel prototype')).toBeTruthy();
   });
+
+  it('offers the context preview states', () => {
+    render(ChatPanelPreview);
+
+    expect(screen.getByRole('link', { name: 'Savable video' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Plugin page' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'External URL' })).toBeTruthy();
+  });
 });

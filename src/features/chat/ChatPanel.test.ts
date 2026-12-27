@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import ChatPanel from './ChatPanel.svelte';
-import type { ChatBlock } from './chatModel';
+import { chatContexts, type ChatBlock } from './chatModel';
 
 afterEach(() => {
   cleanup();
@@ -57,8 +57,7 @@ describe('ChatPanel', () => {
     render(ChatPanel, {
       props: {
         blocks,
-        contextTitle: 'How transformers work',
-        contextMeta: 'Playing now, not saved yet',
+        context: chatContexts[0]!,
       },
     });
 
@@ -70,6 +69,20 @@ describe('ChatPanel', () => {
     expect(screen.getByText('Guidance for AI (optional)')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeTruthy();
     expect(screen.getByLabelText('Message')).toBeTruthy();
+  });
+
+  it('renders every context variant', () => {
+    for (const context of chatContexts) {
+      render(ChatPanel, { props: { blocks, context } });
+
+      expect(screen.getByRole('heading', { name: context.title })).toBeTruthy();
+      expect(screen.getByText(context.meta)).toBeTruthy();
+      expect(document.querySelector('.context-header')?.getAttribute('data-variant')).toBe(
+        context.id,
+      );
+
+      cleanup();
+    }
   });
 
   it('keeps model text as text, not raw HTML', () => {

@@ -46,6 +46,36 @@ export type ChatBlock =
       actions?: string[];
     };
 
+export type ContextVariant = 'savable-video' | 'plugin-page' | 'external-url';
+
+export type ChatContext = {
+  id: ContextVariant;
+  title: string;
+  meta: string;
+  label: string;
+};
+
+export const chatContexts: readonly ChatContext[] = [
+  {
+    id: 'savable-video',
+    title: 'How transformers work',
+    meta: 'Video · Playing now, not saved yet',
+    label: 'Savable video',
+  },
+  {
+    id: 'plugin-page',
+    title: 'Settings',
+    meta: 'Plugin page · Settings',
+    label: 'Plugin page',
+  },
+  {
+    id: 'external-url',
+    title: 'youtube.com/watch?v=dQw4w9WgXcQ&t=42s',
+    meta: 'External URL · Not in library',
+    label: 'External URL',
+  },
+];
+
 export const chatCatalogue: readonly ChatBlock[] = [
   {
     type: 'user',
