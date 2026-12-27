@@ -90,7 +90,7 @@ export const chatCatalogue: readonly ChatBlock[] = [
     type: 'answer',
     text: 'They agree that attention weighs how relevant each word is to the others.',
     sources: [
-      { title: 'How transformers work · 11:40', timestamp: '11:40' },
+      { title: 'How transformers work', timestamp: '11:40' },
       { title: 'Attention explained' },
     ],
     actions: ['Copy', 'Save as study'],

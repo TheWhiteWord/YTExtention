@@ -12,7 +12,7 @@ const blocks: ChatBlock[] = [
   {
     type: 'answer',
     text: 'They agree that attention matters.',
-    sources: [{ title: 'How transformers work · 11:40' }],
+    sources: [{ title: 'How transformers work', timestamp: '11:40' }],
     actions: ['Copy'],
   },
   {
@@ -64,7 +64,14 @@ describe('ChatPanel', () => {
     expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
     const thread = screen.getByRole('log', { name: 'Conversation' });
     expect(thread.className).toContain('thread');
-    expect(screen.getByText('How transformers work · 11:40')).toBeTruthy();
+    expect(screen.getAllByText('How transformers work').length).toBe(2);
+    expect(screen.getByText('11:40')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Open How transformers work in Library' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Add How transformers work to context' }),
+    ).toBeTruthy();
     expect(screen.getByText('2 gaps found')).toBeTruthy();
     expect(screen.getByText('Guidance for AI (optional)')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeTruthy();
@@ -177,6 +184,22 @@ describe('ChatPanel', () => {
 
     expect((await screen.findByRole('status')).textContent).toContain(
       'Prototype: Analyze is not wired yet.',
+    );
+  });
+
+  it('shows source actions as prototype notices', async () => {
+    render(ChatPanel, { props: { blocks, context: chatContexts[0]! } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open How transformers work in Library' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Open How transformers work in Library is not wired yet.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add How transformers work to context' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Add How transformers work to context is not wired yet.',
     );
   });
 

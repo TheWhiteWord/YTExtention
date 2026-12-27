@@ -45,13 +45,16 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   The quick preview and external "Nothing to see here" message live inside the
   context box, with Context left and Library right on the top line. Library is a
   small icon-only button; Save video is pale green and Open YouTube is red, while
-  the other context actions are transparent. Next are the answer/source blocks,
+  the other context actions are transparent. The answer/source block now uses a
+  dedicated `AnswerBlock`: compact source cards with title/timestamp and Open/Add
+  actions, plus Copy/Save as study actions. Source and answer actions show
+  prototype notices until wired. Next are the transcript/citation/review blocks,
   one at a time.
 
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **176/176 UI tests** across 37 files (including 17 ChatPanel/ChatPanelPreview/chatModel tests).
+  **177/177 UI tests** across 37 files (including 18 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
   case with Open saved entry / Update video, the plugin page without "plugin page"
@@ -59,9 +62,12 @@ Current verification:
   Context is left and Library right on the top line for every case. The Library
   control is a 28px icon-only button; Save video uses a pale green background,
   Open YouTube stays red, and Open saved entry / Update video are transparent.
-  The external state hides its action bar/context chip; thread scroll, fixed
-  context row/composer, and no page overflow. Savable and external contexts stay
-  distinct.
+  The answer/source block renders compact source cards with title/timestamp and
+  Open/Add actions; at 360 the source card is 247×47 with the title on one line,
+  and the answer actions Copy/Save as study sit below. Source and answer actions
+  show prototype notices. The external state hides its action bar/context chip;
+  thread scroll, fixed context row/composer, and no page overflow. Savable and
+  external contexts stay distinct.
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a

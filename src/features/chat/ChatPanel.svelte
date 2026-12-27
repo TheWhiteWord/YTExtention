@@ -1,5 +1,6 @@
 <script lang="ts">
   import { chatCatalogue, chatContexts, type ChatBlock, type ChatContext } from './chatModel';
+  import AnswerBlock from './AnswerBlock.svelte';
 
   let {
     blocks = chatCatalogue,
@@ -102,28 +103,14 @@
           <p>{block.text}</p>
         </article>
       {:else if block.type === 'answer'}
-        <article class="panel-card answer">
-          <p>{block.text}</p>
-          {#if block.sources && block.sources.length > 0}
-            <div class="sources">
-              <p class="meta">Sources</p>
-              <div class="row">
-                {#each block.sources as source (source.title)}
-                  <button type="button" onclick={() => preview('Open source')}>
-                    {source.title}
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-          {#if block.actions && block.actions.length > 0}
-            <div class="row">
-              {#each block.actions as action (action)}
-                <button type="button" onclick={() => preview(action)}>{action}</button>
-              {/each}
-            </div>
-          {/if}
-        </article>
+        <AnswerBlock
+          text={block.text}
+          sources={block.sources ?? []}
+          actions={block.actions ?? []}
+          onOpenSource={(source) => preview(`Open ${source.title} in Library`)}
+          onAddSource={(source) => preview(`Add ${source.title} to context`)}
+          onAction={(action) => preview(action)}
+        />
       {:else if block.type === 'progress'}
         <article class="panel-card">
           <h2>{block.title}</h2>
@@ -451,10 +438,6 @@
   textarea:focus-visible {
     outline: 3px solid #ffffff;
     outline-offset: 2px;
-  }
-
-  .sources {
-    margin-top: 6px;
   }
 
   .progress {
