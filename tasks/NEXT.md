@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `7e7073d` — feat: standardize classification chip forms
+Latest feature commit: `f1ce89f` — feat: fix collection chips and add main-view classification rows
 
 ## 2026-12-27 — video entry refinement
 
@@ -23,19 +23,27 @@ Latest feature commit: `7e7073d` — feat: standardize classification chip forms
   `tags` (normalized from top-level or `aiInsights`). Sample fixtures now carry
   category/tags.
 - `TagForm` is shared under `src/shared/ui/TagForm.svelte` so future study/video
-  entries can reuse the same chip form. Chips are 36px tall, fully rounded, and
-  share one aspect across all three groups. Add/remove tools are 28x28 with 14px
-  icons; refresh is 34x34 with an 18px icon. Add/remove use array reassignment so
-  Svelte 5 updates the chip list and parent state.
+  entries can reuse the same chip form. Chips are content-sized
+  (`field-sizing: content` plus a `size` fallback), and Add/remove tools are
+  28x28 with 14px icons while refresh is 34x34 with an 18px icon. Add/remove use
+  array reassignment so Svelte 5 updates the chip list and parent state.
+  Collections passes `allowAddRemove={false}`; it cannot add/remove entries and
+  stays a single chip in the data model.
+- The main video view now has three classification rows: **Collection**,
+  **Category**, and **Tags**, each with content-sized chips (empty values show
+  “None”). Collection shows the single collection ID; Tags can have multiple
+  chips.
 - Verification: svelte-check 0/0, ESLint/Prettier clean, build succeeds,
-  **195/195 UI tests** across 39 files; legacy **413/413**. Browser checks:
+  **196/196 UI tests** across 39 files; legacy **413/413**. Browser checks:
   header no longer has Edit/Delete, hero has both icons, dialog sections are
   Collections/Category/Tags in order with chips, no old section/hint/badge text,
-  tool order Add→Remove→Refresh, no horizontal overflow at 360/1440, dialog
-  520x654 at 1440 and 326x608 at 360x640 (internal scroll only). In the
-  standalone dev page, regeneration returns “bridge is not connected” because no
-  live extension/background session is available; component/page tests verify
-  the callback and API mapping.
+  tool order Add→Remove→Refresh for Category/Tags only, no horizontal overflow
+  at 360/1440, dialog 520x644 at 1440 with all three forms visible and
+  326x608 at 360x640 (internal scroll only). Main-view chips measured
+  40/135/86/111px wide; dialog chips 64/127/80/103px. In the standalone dev
+  page, regeneration returns “bridge is not connected” because no live
+  extension/background session is available; component/page tests verify the
+  callback and API mapping.
 - Next: apply the same action/field audit to the study entry, then verify the
   live save/regenerate round-trip with a connected background.
 
@@ -116,7 +124,7 @@ Latest feature commit: `7e7073d` — feat: standardize classification chip forms
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **195/195 UI tests** across 39 files (including 6 Icon mapping tests, 7 video-edit/
+  **196/196 UI tests** across 39 files (including 6 Icon mapping tests, 7 video-edit/
   preview/page tests, and 21 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
