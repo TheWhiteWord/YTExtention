@@ -1,9 +1,36 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `dac3305` — feat: add video entry preview
+Latest feature commit: `c1c946c` — feat: refine video entry actions and classification editing
 
-## 2026-12-27 — video entry preview
+## 2026-12-27 — video entry refinement
+
+- Header now only has **← All videos** and **Watch on YouTube**. Edit/Delete moved
+  into the first section (`VideoDetailView`) as 34px icon-only buttons with the
+  shared `edit`/`remove` icons. The preview body keeps Edit only; Delete is
+  saved-entry-only.
+- `VideoEditDialog` now edits Title, Watch status, Collections, Category, and Tags.
+  Collection IDs are comma/semicolon-separated text; Category and Tags are manual
+  text fields and are included in the save patch. Manual editing is still a
+  prototype for the live bridge round-trip.
+- Category and Tags each have a refresh icon and an optional short instruction
+  input. Regeneration calls `regenerate-ai-field` with `{ videoEntryId, field,
+  feedback }` and updates the field on success. Refresh buttons exist only for
+  category/tags. The dialog is max-height/scrollable on small screens.
+- Added `regenerateVideoField` API/bridge command and model fields `category` /
+  `tags` (normalized from top-level or `aiInsights`). Sample fixtures now carry
+  category/tags.
+- Verification: svelte-check 0/0, ESLint/Prettier clean, build succeeds,
+  **195/195 UI tests** across 39 files; legacy **413/413**. Browser checks:
+  header no longer has Edit/Delete, hero has both icons, dialog shows all five
+  fields plus two refresh/instruction pairs, no horizontal overflow at 360/1440,
+  dialog scrolls at 360x640. In the standalone dev page, regeneration returns
+  “bridge is not connected” because no live extension/background session is
+  available; component/page tests verify the callback and API mapping.
+- Next: apply the same action/field audit to the study entry, then verify the
+  live save/regenerate round-trip with a connected background.
+
+## Where things stand
 
 - Added a dev-only `/video-preview.html?sample=1` route. Production shows an
   honest "Preview unavailable" state and does not load fixtures.
@@ -80,8 +107,8 @@ Latest feature commit: `dac3305` — feat: add video entry preview
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **189/189 UI tests** across 39 files (including 6 Icon mapping tests, 4 video-preview
-  tests, and 21 ChatPanel/ChatPanelPreview/chatModel tests).
+  **195/195 UI tests** across 39 files (including 6 Icon mapping tests, 7 video-edit/
+  preview/page tests, and 21 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
   case with Open saved entry / Update video, the plugin page without "plugin page"
