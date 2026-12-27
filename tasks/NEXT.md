@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `f1ce89f` — feat: fix collection chips and add main-view classification rows
+Latest feature commit: `97c48f2` — feat: replace collection chips with dropdown and drop row titles
 
 ## 2026-12-27 — video entry refinement
 
@@ -9,12 +9,15 @@ Latest feature commit: `f1ce89f` — feat: fix collection chips and add main-vie
   into the first section (`VideoDetailView`) as 34px icon-only buttons with the
   shared `edit`/`remove` icons. The preview body keeps Edit only; Delete is
   saved-entry-only.
-- `VideoEditDialog` now edits Title, Watch status, Collections, Category, and Tags.
-  All three classification groups use the shared `TagForm` chip editor: one chip
-  per entry, inline editable, Add/Remove controls, and refresh only for Category
-  and Tags. Collection is above Category, which is above Tags. The old
-  "Category, tags & collections" section, hint, and "Manual edit" badge are gone.
-  Manual editing is still a prototype for the live bridge round-trip.
+- `VideoEditDialog` now edits Title, Watch status, Collection, Category, and
+  Tags. Collection is a `<select>` of existing collection IDs (plus the current
+  collection if it is not in the list), with a “No collection” option; it is no
+  longer a chip and has no Add/Remove controls. Category and Tags use the shared
+  `TagForm` chip editor: one chip per entry, inline editable, Add/Remove controls,
+  and refresh only for Category and Tags. Collection is above Category, which is
+  above Tags. The old “Category, tags & collections” section, hint, and
+  “Manual edit” badge are gone. Manual editing is still a prototype for the live
+  bridge round-trip.
 - Category and Tags each have a refresh icon and an optional short instruction
   input. Regeneration calls `regenerate-ai-field` with `{ videoEntryId, field,
   feedback }` and updates the chip list on success. Refresh buttons exist only for
@@ -27,21 +30,27 @@ Latest feature commit: `f1ce89f` — feat: fix collection chips and add main-vie
   (`field-sizing: content` plus a `size` fallback), and Add/remove tools are
   28x28 with 14px icons while refresh is 34x34 with an 18px icon. Add/remove use
   array reassignment so Svelte 5 updates the chip list and parent state.
-  Collections passes `allowAddRemove={false}`; it cannot add/remove entries and
-  stays a single chip in the data model.
-- The main video view now has three classification rows: **Collection**,
-  **Category**, and **Tags**, each with content-sized chips (empty values show
-  “None”). Collection shows the single collection ID; Tags can have multiple
-  chips.
+  `TagForm` supports `allowAddRemove`/`readOnly`, but Collection no longer uses
+  it: Collection is now a dropdown of existing collection IDs.
+- `VideoPageEntry` loads `library.list` and derives unique collection IDs from
+  the library videos, then passes them to `VideoPage`/`VideoEditDialog`; sample
+  mode derives them from `sampleLibraryVideos`. This is the source for the
+  collection dropdown.
+- The main video view shows classification chips only, with no Collection/
+  Category/Tags row titles. It renders only rows that have values: the single
+  collection chip, the category chip, and any tag chips. Collection shows the
+  single collection ID; Tags can have multiple chips.
 - Verification: svelte-check 0/0, ESLint/Prettier clean, build succeeds,
-  **196/196 UI tests** across 39 files; legacy **413/413**. Browser checks:
-  header no longer has Edit/Delete, hero has both icons, dialog sections are
-  Collections/Category/Tags in order with chips, no old section/hint/badge text,
-  tool order Add→Remove→Refresh for Category/Tags only, no horizontal overflow
-  at 360/1440, dialog 520x644 at 1440 with all three forms visible and
-  326x608 at 360x640 (internal scroll only). Main-view chips measured
-  40/135/86/111px wide; dialog chips 64/127/80/103px. In the standalone dev
-  page, regeneration returns “bridge is not connected” because no live
+  **197/197 UI tests** across 39 files; legacy **413/413**. Browser checks:
+  main-page chips are exactly `ml`, `Machine learning`, `attention`,
+  `transformers` with no `Collection`/`Category`/`Tags` labels; the edit dialog
+  collection select is `ml` with options `No collection`, `ml`, `research`,
+  `design`; no collection chip/group/add/remove controls; Category/Tags tool
+  lists remain Add→Remove→Refresh only; no horizontal overflow at 360/1440;
+  dialog 520x644 at 1440 with all three forms visible and 326x608 at 360x640
+  (internal scroll only). Main-view chips measured 40/135/86/111px wide; dialog
+  chips 127/80/103px for Category/Tags. In the standalone dev page,
+  regeneration returns “bridge is not connected” because no live
   extension/background session is available; component/page tests verify the
   callback and API mapping.
 - Next: apply the same action/field audit to the study entry, then verify the
@@ -124,7 +133,7 @@ Latest feature commit: `f1ce89f` — feat: fix collection chips and add main-vie
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **196/196 UI tests** across 39 files (including 6 Icon mapping tests, 7 video-edit/
+  **197/197 UI tests** across 39 files (including 6 Icon mapping tests, 7 video-edit/
   preview/page tests, and 21 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
