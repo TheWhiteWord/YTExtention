@@ -29,6 +29,8 @@ describe('normalizeVideoDetail', () => {
       summary: 'A summary',
       notes: 'Some notes',
       studies: [{ id: 'study-1', title: 'Attention, compared' }],
+      category: null,
+      tags: [],
     });
   });
 
@@ -38,7 +40,29 @@ describe('normalizeVideoDetail', () => {
       summary: null,
       notes: null,
       studies: [],
+      category: null,
+      tags: [],
     });
+  });
+
+  it('reads category and tags from the video or ai insights', () => {
+    expect(
+      normalizeVideoDetail({
+        ...baseVideo,
+        category: 'Machine learning',
+        tags: ['attention', 'transformers'],
+      }),
+    ).toMatchObject({ category: 'Machine learning', tags: ['attention', 'transformers'] });
+
+    expect(
+      normalizeVideoDetail({
+        ...baseVideo,
+        aiInsights: {
+          suggestedCategory: 'Research',
+          generatedTags: ['retrieval', 'evaluation'],
+        },
+      }),
+    ).toMatchObject({ category: 'Research', tags: ['retrieval', 'evaluation'] });
   });
 
   it('rejects a missing title', () => {

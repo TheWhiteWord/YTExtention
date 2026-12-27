@@ -20,7 +20,7 @@ describe('VideoPreviewPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Attention fundamentals' })).toBeTruthy();
     expect(screen.getByText(/Design sample: an introduction to attention/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit video' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /← Back/ })).toBeTruthy();
     expect(screen.getByText(/Preview · unsaved/)).toBeTruthy();
@@ -61,7 +61,7 @@ describe('VideoPreviewPage', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
     const title = await waitFor(() => screen.getByLabelText('Title'));
     fireEvent.input(title, { target: { value: 'Renamed preview' } });
     fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);

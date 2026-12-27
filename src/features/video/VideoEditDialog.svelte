@@ -1,13 +1,21 @@
 <script lang="ts">
   import type { VideoDetail, VideoDetailPatch } from './model';
+  import Icon from '../../shared/ui/Icon.svelte';
+
+  type RegenerateField = 'category' | 'tags';
 
   let {
     video,
     onSave,
+    onRegenerate,
     onClose,
   }: {
     video: VideoDetail;
     onSave: (patch: VideoDetailPatch) => Promise<{ ok: true } | { ok: false; message: string }>;
+    onRegenerate?: (
+      field: RegenerateField,
+      instruction: string,
+    ) => Promise<{ ok: true; value: string | readonly string[] } | { ok: false; message: string }>;
     onClose: () => void;
   } = $props();
 
@@ -15,17 +23,45 @@
   let title = $state(video.title);
   // svelte-ignore state_referenced_locally
   let watchStatus = $state(video.watchStatus);
+  // svelte-ignore state_referenced_locally
+  let collectionsText = $state(video.collectionIds.join(', '));
+  // svelte-ignore state_referenced_locally
+  let category = $state(video.category ?? '');
+  // svelte-ignore state_referenced_locally
+  let tagsText = $state(video.tags.join(', '));
+  let categoryInstruction = $state('');
+  let tagsInstruction = $state('');
   let saving = $state(false);
+  let regenerating = $state<RegenerateField | null>(null);
   let error = $state<string | null>(null);
+  let status = $state<string | null>(null);
   let dialog = $state<{ showModal(): void; close(): void } | null>(null);
 
-  const dirty = $derived(title !== video.title || watchStatus !== video.watchStatus);
   const watchOptions = [
     { value: 'unwatched', label: 'Not started' },
     { value: 'watching', label: 'In progress' },
     { value: 'watched', label: 'Finished' },
     { value: 'unknown', label: 'Unknown' },
   ] as const;
+
+  function parseList(value: string): string[] {
+    return [
+      ...new Set(
+        value
+          .split(/[,;]/)
+          .map((entry) => entry.trim())
+          .filter(Boolean),
+      ),
+    ];
+  }
+
+  const dirty = $derived(
+    title !== video.title ||
+      watchStatus !== video.watchStatus ||
+      parseList(collectionsText).join('\u0000') !== video.collectionIds.join('\u0000') ||
+      (category.trim() || null) !== video.category ||
+      parseList(tagsText).join('\u0000') !== video.tags.join('\u0000'),
+  );
 
   $effect(() => {
     dialog?.showModal();
@@ -49,11 +85,15 @@
 
     saving = true;
     error = null;
+    status = null;
 
     try {
       const result = await onSave({
         title: title.trim(),
         watchStatus,
+        collectionIds: parseList(collectionsText),
+        category: category.trim() ? category.trim() : null,
+        tags: parseList(tagsText),
       });
       if (result.ok) {
         onClose();
@@ -64,6 +104,37 @@
       error = 'The video could not be updated.';
     } finally {
       saving = false;
+    }
+  }
+
+  async function handleRegenerate(field: RegenerateField) {
+    if (!onRegenerate || regenerating) {
+      return;
+    }
+
+    regenerating = field;
+    error = null;
+    status = null;
+
+    try {
+      const instruction = field === 'category' ? categoryInstruction : tagsInstruction;
+      const result = await onRegenerate(field, instruction);
+      if (result.ok) {
+        if (field === 'category') {
+          category = typeof result.value === 'string' ? result.value : result.value.join(', ');
+          categoryInstruction = '';
+        } else {
+          tagsText = typeof result.value === 'string' ? result.value : result.value.join(', ');
+          tagsInstruction = '';
+        }
+        status = `${field === 'category' ? 'Category' : 'Tags'} regenerated.`;
+      } else {
+        error = result.message;
+      }
+    } catch {
+      error = 'Regeneration failed.';
+    } finally {
+      regenerating = null;
     }
   }
 </script>
@@ -105,27 +176,80 @@
       </select>
     </div>
 
-    <section class="edit-note" aria-labelledby="edit-categorization-title">
+    <section class="edit-note" aria-labelledby="edit-classification-title">
       <div class="edit-note-head">
-        <h3 id="edit-categorization-title">Category and tags</h3>
-        <span class="note-badge">Not wired yet</span>
+        <h3 id="edit-classification-title">Category, tags & collections</h3>
+        <span class="note-badge">Manual edit</span>
       </div>
-      <p>
-        Current collections:
-        {#if video.collectionIds.length > 0}
-          <span class="note-tags">
-            {#each video.collectionIds as collectionId (collectionId)}
-              <span class="note-tag">{collectionId}</span>
-            {/each}
-          </span>
-        {:else}
-          none
-        {/if}
-      </p>
       <p class="edit-note-hint">
-        Category and tag editing will be added in a later update; these values are not part of this
-        save.
+        Edit classification fields manually. Regenerate category or tags with a short instruction.
       </p>
+
+      <div class="edit-field">
+        <div class="field-label-row">
+          <label for="edit-category">Category</label>
+          <button
+            class="icon-button regenerate-button"
+            type="button"
+            onclick={() => handleRegenerate('category')}
+            disabled={saving || regenerating === 'category'}
+            aria-label="Regenerate category"
+            title="Regenerate category"
+          >
+            <Icon name="refresh" size={18} />
+          </button>
+        </div>
+        <input
+          id="edit-category"
+          bind:value={category}
+          disabled={saving || regenerating === 'category'}
+        />
+        <input
+          class="instruction-input"
+          bind:value={categoryInstruction}
+          placeholder="Short instruction for regeneration (optional)"
+          aria-label="Instruction for category regeneration"
+          disabled={saving || regenerating === 'category'}
+        />
+      </div>
+
+      <div class="edit-field">
+        <div class="field-label-row">
+          <label for="edit-tags">Tags</label>
+          <button
+            class="icon-button regenerate-button"
+            type="button"
+            onclick={() => handleRegenerate('tags')}
+            disabled={saving || regenerating === 'tags'}
+            aria-label="Regenerate tags"
+            title="Regenerate tags"
+          >
+            <Icon name="refresh" size={18} />
+          </button>
+        </div>
+        <input id="edit-tags" bind:value={tagsText} disabled={saving || regenerating === 'tags'} />
+        <input
+          class="instruction-input"
+          bind:value={tagsInstruction}
+          placeholder="Short instruction for regeneration (optional)"
+          aria-label="Instruction for tags regeneration"
+          disabled={saving || regenerating === 'tags'}
+        />
+      </div>
+
+      <div class="edit-field">
+        <label for="edit-collections">Collections</label>
+        <input
+          id="edit-collections"
+          bind:value={collectionsText}
+          placeholder="Collection IDs, comma-separated"
+          disabled={saving}
+        />
+      </div>
+
+      {#if status}
+        <p class="edit-status" role="status">{status}</p>
+      {/if}
     </section>
 
     {#if error}
@@ -146,7 +270,9 @@
 <style>
   .edit-dialog {
     width: min(520px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
     padding: 0;
+    overflow-y: auto;
     color: #1d2f30;
     background: #f3efe2;
     border: 2px solid #1d2f30;
@@ -232,6 +358,32 @@
     cursor: not-allowed;
   }
 
+  .field-label-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .instruction-input {
+    padding: 8px 10px;
+    font-size: var(--font-size-sm);
+  }
+
+  .regenerate-button {
+    width: 34px;
+    height: 34px;
+    flex: none;
+  }
+
+  .edit-status {
+    margin: 0;
+    color: #2f4a35;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+  }
+
   .edit-error {
     margin: 0;
     color: #8d241c;
@@ -274,22 +426,6 @@
     font-size: 11px;
     font-weight: 700;
     background: #e6e0d3;
-    border: 1px solid #1d2f30;
-    border-radius: 999px;
-  }
-
-  .note-tags {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-left: 6px;
-  }
-
-  .note-tag {
-    padding: 2px 8px;
-    font-size: 12px;
-    font-weight: 700;
-    background: #f3efe2;
     border: 1px solid #1d2f30;
     border-radius: 999px;
   }

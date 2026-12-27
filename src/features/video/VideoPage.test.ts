@@ -2,17 +2,19 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VideoPage from './VideoPage.svelte';
 import { sampleVideoDetails } from './fixtures/sampleVideoDetails';
-import { deleteVideoDetail } from './api/video';
+import { deleteVideoDetail, regenerateVideoField } from './api/video';
 
 vi.mock('./api/video', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api/video')>();
   return {
     ...actual,
     deleteVideoDetail: vi.fn(),
+    regenerateVideoField: vi.fn(),
   };
 });
 
 const deleteMock = vi.mocked(deleteVideoDetail);
+const regenerateMock = vi.mocked(regenerateVideoField);
 
 afterEach(() => {
   cleanup();
@@ -20,6 +22,7 @@ afterEach(() => {
 
 beforeEach(() => {
   deleteMock.mockReset();
+  regenerateMock.mockReset();
 });
 
 describe('VideoPage', () => {
@@ -112,7 +115,7 @@ describe('VideoPage', () => {
     expect(screen.getByText(/Design sample: an introduction/)).toBeTruthy();
   });
 
-  it('puts the video actions in the mockup order', () => {
+  it('moves edit and delete into the first section', () => {
     const sampleVideo = sampleVideoDetails[0];
     if (!sampleVideo) {
       throw new Error('Expected the sample detail fixture to contain a video.');
@@ -127,19 +130,18 @@ describe('VideoPage', () => {
     });
 
     const nav = screen.getByRole('navigation', { name: 'Video actions' });
-    const links = Array.from(nav.querySelectorAll('a'));
-    const buttons = Array.from(nav.querySelectorAll('button'));
+    expect(Array.from(nav.querySelectorAll('a')).map((link) => link.textContent)).toEqual([
+      '← All videos',
+      'Watch on YouTube',
+    ]);
+    expect(nav.querySelectorAll('button')).toHaveLength(0);
 
-    expect(links.map((link) => link.textContent)).toEqual(['← All videos', 'Watch on YouTube']);
-    expect(buttons.map((button) => button.textContent)).toEqual(['Edit', 'Delete']);
-    expect((buttons[0] as HTMLButtonElement).disabled).toBe(false);
-    expect((buttons[1] as HTMLButtonElement).disabled).toBe(false);
-    expect((buttons[1] as HTMLButtonElement).title).toBe('Delete this sample video');
-
-    const order = nav.textContent ?? '';
-    expect(order.indexOf('All videos')).toBeLessThan(order.indexOf('Edit'));
-    expect(order.indexOf('Edit')).toBeLessThan(order.indexOf('Delete'));
-    expect(order.indexOf('Delete')).toBeLessThan(order.indexOf('Watch on YouTube'));
+    const hero = screen
+      .getByRole('heading', { name: 'Attention fundamentals' })
+      .closest('.detail-hero');
+    expect(hero).not.toBeNull();
+    expect(within(hero as HTMLElement).getByRole('button', { name: 'Edit video' })).toBeTruthy();
+    expect(within(hero as HTMLElement).getByRole('button', { name: 'Delete video' })).toBeTruthy();
   });
 
   it('opens the delete confirmation and cancels without deleting', async () => {
@@ -157,7 +159,7 @@ describe('VideoPage', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
     await waitFor(() =>
       expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy(),
     );
@@ -185,12 +187,10 @@ describe('VideoPage', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await waitFor(() =>
-      expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy(),
-    );
-
     fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Delete this video?' }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete video' }));
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith('sample-1', './library.html'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -212,13 +212,11 @@ describe('VideoPage', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await waitFor(() =>
-      expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy(),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Delete this video?' }));
     expect(screen.getByText(/removed from this sample preview/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete video' }));
 
     await waitFor(() =>
       expect(onDeleted).toHaveBeenCalledWith('sample-1', './library.html?sample=library'),
@@ -248,12 +246,10 @@ describe('VideoPage', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await waitFor(() =>
-      expect(screen.getByRole('dialog', { name: 'Delete this video?' })).toBeTruthy(),
-    );
-
     fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Delete this video?' }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete video' }));
 
     await waitFor(() => expect(screen.getByText(/bridge is not connected/i)).toBeTruthy());
     expect(onDeleted).not.toHaveBeenCalled();
@@ -278,7 +274,7 @@ describe('VideoPage', () => {
     const textarea = (await waitFor(() => screen.getByLabelText('Summary editor'))) as HTMLElement;
     fireEvent.input(textarea, { target: { value: 'Unsaved draft' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
     const dialog = await waitFor(() => screen.getByRole('dialog', { name: 'Delete this video?' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
@@ -302,7 +298,7 @@ describe('VideoPage', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
 
     const dialog = screen.getByRole('dialog', { name: 'Edit video' });
@@ -316,6 +312,40 @@ describe('VideoPage', () => {
     fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
 
     await waitFor(() => expect(screen.getByText('Title cannot be empty.')).toBeTruthy());
+  });
+
+  it('regenerates category from the first-section edit dialog', async () => {
+    const sampleVideo = sampleVideoDetails[0];
+    if (!sampleVideo) {
+      throw new Error('Expected the sample detail fixture to contain a video.');
+    }
+    regenerateMock.mockResolvedValue({ ok: true, value: 'Machine learning (revised)' });
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: true,
+        onRetry: vi.fn(),
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
+
+    fireEvent.input(screen.getByLabelText('Instruction for category regeneration'), {
+      target: { value: 'Focus on evaluation' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate category' }));
+
+    await waitFor(() =>
+      expect(regenerateMock).toHaveBeenCalledWith('sample-1', 'category', 'Focus on evaluation'),
+    );
+    await waitFor(() =>
+      expect((screen.getByLabelText('Category') as HTMLInputElement).value).toBe(
+        'Machine learning (revised)',
+      ),
+    );
+    expect(screen.getByText('Category regenerated.')).toBeTruthy();
   });
 
   it('closes without a discard prompt after a dirty edit', async () => {
@@ -332,7 +362,7 @@ describe('VideoPage', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -355,7 +385,7 @@ describe('VideoPage', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
     const dialog = screen.getByRole('dialog', { name: 'Edit video' });
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });

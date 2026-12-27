@@ -9,9 +9,14 @@ export interface VideoDetail extends LibraryVideo {
   summary: string | null;
   notes: string | null;
   studies: readonly VideoStudy[];
+  category: string | null;
+  tags: readonly string[];
 }
 
-export type VideoDetailUpdate = Pick<VideoDetail, 'title' | 'watchStatus' | 'summary' | 'notes'>;
+export type VideoDetailUpdate = Pick<
+  VideoDetail,
+  'title' | 'watchStatus' | 'summary' | 'notes' | 'collectionIds' | 'category' | 'tags'
+>;
 
 export type VideoDetailPatch = Partial<VideoDetailUpdate>;
 
@@ -28,6 +33,23 @@ function requireString(value: unknown, field: string): string {
 
 function optionalString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function normalizeTagList(value: unknown): readonly string[] {
+  if (Array.isArray(value)) {
+    return value.filter(
+      (entry): entry is string => typeof entry === 'string' && entry.trim().length > 0,
+    );
+  }
+
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+  }
+
+  return [];
 }
 
 function optionalNumber(value: unknown): number | null {
@@ -64,6 +86,8 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
     throw new Error('Invalid video detail response: expected a video object.');
   }
 
+  const aiInsights = isRecord(source.aiInsights) ? source.aiInsights : {};
+
   return {
     id: requireString(source.videoEntryId ?? source.id, 'videoEntryId/id'),
     youtubeId: requireString(source.youtubeId, 'youtubeId'),
@@ -81,5 +105,10 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
     summary: optionalString(source.summary),
     notes: optionalString(source.notes),
     studies: normalizeStudies(source.studies ?? source.usedInStudies),
+    category:
+      optionalString(source.category) ??
+      optionalString(aiInsights.suggestedCategory) ??
+      optionalString(aiInsights.generatedCategory),
+    tags: normalizeTagList(source.tags ?? aiInsights.generatedTags ?? aiInsights.suggestedTags),
   };
 }

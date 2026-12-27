@@ -52,6 +52,41 @@ export async function updateVideoDetail(
   }
 }
 
+export type RegenerateVideoFieldResult =
+  | { ok: true; value: string | readonly string[] }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
+export async function regenerateVideoField(
+  videoId: string,
+  field: 'category' | 'tags',
+  instruction: string,
+): Promise<RegenerateVideoFieldResult> {
+  const result = await bridge.request<{ newValue?: unknown }>('regenerate-ai-field', {
+    videoEntryId: videoId,
+    field,
+    feedback: instruction,
+  });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  const value = result.data.newValue;
+  if (typeof value === 'string' || Array.isArray(value)) {
+    return { ok: true, value };
+  }
+
+  return {
+    ok: false,
+    kind: 'error',
+    message: 'The regeneration response was missing a value.',
+  };
+}
+
 export type DeleteVideoResult =
   | { ok: true; videoId: string; deleted: boolean }
   | { ok: false; kind: 'not-connected'; message: string }

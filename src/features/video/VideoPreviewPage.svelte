@@ -44,12 +44,11 @@
     <div class="preview-actions">
       <button class="back-link" type="button" onclick={onCancel}>← Back</button>
       <span class="preview-badge">Preview · unsaved</span>
-      <button class="action-button" type="button" onclick={() => (editing = true)}> Edit </button>
       <button class="save-button" type="button" onclick={handleSave}>Save</button>
     </div>
   </header>
 
-  <VideoDetailView video={draft} onUpdateSection={updateSection} />
+  <VideoDetailView video={draft} onUpdateSection={updateSection} onEdit={() => (editing = true)} />
 
   {#if editing}
     <VideoEditDialog video={draft} onSave={saveDraft} onClose={() => (editing = false)} />
@@ -77,7 +76,6 @@
   }
 
   .back-link,
-  .action-button,
   .save-button {
     display: inline-flex;
     align-items: center;
@@ -93,7 +91,7 @@
   }
 
   .back-link:hover,
-  .action-button:hover {
+  .save-button:hover {
     background: #dda596;
   }
 

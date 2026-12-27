@@ -4,7 +4,7 @@
   import VideoDetailView from './VideoDetailView.svelte';
   import VideoEditDialog from './VideoEditDialog.svelte';
   import DeleteVideoDialog from './DeleteVideoDialog.svelte';
-  import { deleteVideoDetail, updateVideoDetail } from './api/video';
+  import { deleteVideoDetail, regenerateVideoField, updateVideoDetail } from './api/video';
   import type { VideoDetail, VideoDetailPatch } from './model';
   import type { VideoDetailState } from './state/video';
 
@@ -32,7 +32,23 @@
       ? `https://www.youtube.com/watch?v=${encodeURIComponent(detail.video.youtubeId)}`
       : '',
   );
-  const canDelete = $derived(detail.status === 'success');
+
+  async function regenerateField(
+    field: 'category' | 'tags',
+    instruction: string,
+  ): Promise<{ ok: true; value: string | readonly string[] } | { ok: false; message: string }> {
+    const video = detail.status === 'success' ? detail.video : null;
+    if (!video) {
+      return { ok: false, message: 'The video is not available.' };
+    }
+
+    const result = await regenerateVideoField(video.id, field, instruction);
+    if (result.ok) {
+      return { ok: true, value: result.value };
+    }
+
+    return { ok: false, message: result.message };
+  }
 
   async function saveVideo(
     patch: VideoDetailPatch,
@@ -139,16 +155,6 @@
     <header class="video-page-header">
       <nav class="detail-actions" aria-label="Video actions">
         <a class="back-link" href={libraryHref}>← All videos</a>
-        <button class="action-button" type="button" onclick={() => (editing = true)}> Edit </button>
-        <button
-          class="action-button"
-          type="button"
-          onclick={() => (deleting = true)}
-          disabled={!canDelete}
-          title={sampleMode ? 'Delete this sample video' : 'Delete this video'}
-        >
-          Delete
-        </button>
         <a class="watch-button" href={watchUrl} target="_blank" rel="noreferrer">
           Watch on YouTube
         </a>
@@ -157,9 +163,19 @@
     {#if notice}
       <p class="notice" role="status">{notice}</p>
     {/if}
-    <VideoDetailView video={detail.video} onUpdateSection={updateSection} />
+    <VideoDetailView
+      video={detail.video}
+      onUpdateSection={updateSection}
+      onEdit={() => (editing = true)}
+      onDelete={() => (deleting = true)}
+    />
     {#if editing}
-      <VideoEditDialog video={detail.video} onSave={saveVideo} onClose={() => (editing = false)} />
+      <VideoEditDialog
+        video={detail.video}
+        onSave={saveVideo}
+        onRegenerate={regenerateField}
+        onClose={() => (editing = false)}
+      />
     {/if}
     {#if deleting && detail.status === 'success'}
       <DeleteVideoDialog
@@ -201,7 +217,6 @@
   }
 
   .back-link,
-  .action-button,
   .primary-link {
     display: inline-flex;
     align-items: center;
@@ -236,28 +251,6 @@
 
   .watch-button:hover {
     background: #f3efe2;
-  }
-
-  .action-button {
-    padding: 8px 14px;
-    color: #1d2f30;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    background: #f3efe2;
-    border: 2px solid #1d2f30;
-    border-radius: 999px;
-  }
-
-  .action-button:hover:not(:disabled) {
-    background: #dda596;
-  }
-
-  .action-button:disabled {
-    color: #566666;
-    cursor: not-allowed;
-    background: #e6e0d3;
   }
 
   .empty-state {

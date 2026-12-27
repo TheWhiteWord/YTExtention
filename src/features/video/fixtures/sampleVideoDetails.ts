@@ -40,6 +40,15 @@ const sampleDetails: Record<string, SampleDetail> = {
   },
 };
 
+const sampleClassifications: Record<string, { category: string; tags: string[] }> = {
+  'sample-1': { category: 'Machine learning', tags: ['attention', 'transformers'] },
+  'sample-2': { category: 'Machine learning', tags: ['embeddings', 'similarity'] },
+  'sample-3': { category: 'Machine learning', tags: ['fine-tuning', 'training'] },
+  'sample-4': { category: 'Research', tags: ['retrieval', 'evaluation'] },
+  'sample-5': { category: 'Design', tags: ['review', 'workflow'] },
+  'sample-6': { category: 'Research', tags: ['context', 'long-context'] },
+};
+
 export const sampleVideoDetails: readonly VideoDetail[] = sampleLibraryVideos.map((video) => {
   const detail = sampleDetails[video.id];
 
@@ -48,6 +57,8 @@ export const sampleVideoDetails: readonly VideoDetail[] = sampleLibraryVideos.ma
     summary: detail?.summary ?? null,
     notes: detail?.notes ?? null,
     studies: detail?.studies ?? [],
+    category: sampleClassifications[video.id]?.category ?? 'General',
+    tags: sampleClassifications[video.id]?.tags ?? [],
   };
 });
 

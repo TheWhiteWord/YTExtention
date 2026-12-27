@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { VideoDetail } from './model';
   import EditableDetailSection from './EditableDetailSection.svelte';
+  import Icon from '../../shared/ui/Icon.svelte';
   import { formatDuration, watchStatusLabel } from '../library/format';
 
   type SectionId = 'summary' | 'notes';
@@ -9,9 +10,13 @@
   let {
     video,
     onUpdateSection,
+    onEdit,
+    onDelete,
   }: {
     video: VideoDetail;
     onUpdateSection: (section: SectionId, value: string) => Promise<SectionSaveResult>;
+    onEdit: () => void;
+    onDelete?: () => void;
   } = $props();
 </script>
 
@@ -32,7 +37,31 @@
     </div>
 
     <div class="detail-heading">
-      <h1>{video.title}</h1>
+      <div class="detail-heading-top">
+        <h1>{video.title}</h1>
+        <div class="detail-actions" aria-label="Video details actions">
+          <button
+            class="detail-action-button"
+            type="button"
+            onclick={onEdit}
+            aria-label="Edit video"
+            title="Edit video"
+          >
+            <Icon name="edit" size={18} />
+          </button>
+          {#if onDelete}
+            <button
+              class="detail-action-button"
+              type="button"
+              onclick={onDelete}
+              aria-label="Delete video"
+              title="Delete video"
+            >
+              <Icon name="remove" size={18} />
+            </button>
+          {/if}
+        </div>
+      </div>
       <p class="detail-subtitle">
         {video.channelName} · {formatDuration(video.durationSeconds)} ·
         {watchStatusLabel(video.watchStatus)}
@@ -137,6 +166,42 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
+  }
+
+  .detail-heading-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .detail-heading-top h1 {
+    flex: 1 1 220px;
+  }
+
+  .detail-actions {
+    display: flex;
+    flex: none;
+    gap: 6px;
+  }
+
+  .detail-action-button {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    color: #1d2f30;
+    background: #fffdf7;
+    border: 2px solid #1d2f30;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .detail-action-button:hover {
+    background: #dda596;
   }
 
   .detail-heading h1 {

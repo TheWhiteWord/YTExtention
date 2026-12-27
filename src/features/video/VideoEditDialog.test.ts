@@ -13,7 +13,7 @@ describe('VideoEditDialog', () => {
     throw new Error('Expected the sample detail fixture to contain a video.');
   }
 
-  it('sends title and watch status only', async () => {
+  it('sends title, watch status, collection, category, and tags', async () => {
     const onSave = vi.fn().mockResolvedValue({ ok: true });
     const onClose = vi.fn();
 
@@ -29,6 +29,15 @@ describe('VideoEditDialog', () => {
 
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
     fireEvent.change(screen.getByLabelText('Watch status'), { target: { value: 'watched' } });
+    fireEvent.input(screen.getByLabelText('Collections'), {
+      target: { value: 'ml, research' },
+    });
+    fireEvent.input(screen.getByLabelText('Category'), {
+      target: { value: 'Machine learning (revised)' },
+    });
+    fireEvent.input(screen.getByLabelText('Tags'), {
+      target: { value: 'attention, evaluation' },
+    });
 
     fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
 
@@ -36,11 +45,14 @@ describe('VideoEditDialog', () => {
       expect(onSave).toHaveBeenCalledWith({
         title: 'Renamed',
         watchStatus: 'watched',
+        collectionIds: ['ml', 'research'],
+        category: 'Machine learning (revised)',
+        tags: ['attention', 'evaluation'],
       }),
     );
   });
 
-  it('does not expose section fields in the popup', async () => {
+  it('shows manual classification fields and no section fields', async () => {
     render(VideoEditDialog, {
       props: {
         video: sampleVideo,
@@ -51,9 +63,57 @@ describe('VideoEditDialog', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
 
+    expect(screen.getByLabelText('Category')).toBeTruthy();
+    expect(screen.getByLabelText('Tags')).toBeTruthy();
+    expect(screen.getByLabelText('Collections')).toBeTruthy();
     expect(screen.queryByLabelText('Summary')).toBeNull();
     expect(screen.queryByLabelText('My notes')).toBeNull();
-    expect(screen.getByText(/Category and tag editing/)).toBeTruthy();
+    expect(screen.queryByText(/Category and tag editing/)).toBeNull();
+  });
+
+  it('regenerates category and tags with a short instruction', async () => {
+    const onRegenerate = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, value: 'Machine learning (revised)' })
+      .mockResolvedValueOnce({ ok: true, value: ['attention', 'evaluation'] });
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+    const onClose = vi.fn();
+
+    render(VideoEditDialog, {
+      props: {
+        video: sampleVideo,
+        onSave,
+        onRegenerate,
+        onClose,
+      },
+    });
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
+
+    fireEvent.input(screen.getByLabelText('Instruction for category regeneration'), {
+      target: { value: 'Focus on evaluation' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate category' }));
+
+    await waitFor(() =>
+      expect(onRegenerate).toHaveBeenCalledWith('category', 'Focus on evaluation'),
+    );
+    await waitFor(() =>
+      expect((screen.getByLabelText('Category') as HTMLInputElement).value).toBe(
+        'Machine learning (revised)',
+      ),
+    );
+    expect(screen.getByText('Category regenerated.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate tags' }));
+
+    await waitFor(() => expect(onRegenerate).toHaveBeenCalledWith('tags', ''));
+    await waitFor(() =>
+      expect((screen.getByLabelText('Tags') as HTMLInputElement).value).toBe(
+        'attention, evaluation',
+      ),
+    );
+    expect(screen.getByText('Tags regenerated.')).toBeTruthy();
   });
 
   it('closes without a discard prompt after a dirty edit', async () => {
