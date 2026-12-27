@@ -156,6 +156,10 @@
   }
 
   .transcript-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
     margin-top: 8px;
   }
 
