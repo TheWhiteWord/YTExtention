@@ -41,7 +41,26 @@
   <header class="panel-card context-header" data-variant={activeContext.id}>
     <div class="context-topline">
       <p class="eyebrow">Context</p>
-      <button type="button" onclick={() => preview('Library')}>Library</button>
+      <button
+        type="button"
+        class="library-button"
+        aria-label="Library"
+        onclick={() => preview('Library')}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
+        </svg>
+      </button>
     </div>
     <div class="context-main">
       {#if activeContext.id === 'savable-video' || activeContext.id === 'saved-video'}
@@ -56,20 +75,20 @@
     </div>
     {#if activeContext.id === 'savable-video'}
       <div class="context-actions">
-        <button type="button" class="primary" onclick={() => preview('Save video')}>
+        <button type="button" class="primary-green" onclick={() => preview('Save video')}>
           Save video
         </button>
       </div>
     {:else if activeContext.id === 'saved-video'}
       <div class="context-actions">
-        <button type="button" class="primary" onclick={() => preview('Open saved entry')}>
+        <button type="button" onclick={() => preview('Open saved entry')}>
           Open saved entry
         </button>
         <button type="button" onclick={() => preview('Update video')}>Update video</button>
       </div>
     {:else if activeContext.id === 'external-url'}
       <div class="context-actions">
-        <button type="button" class="primary" onclick={() => preview('Open YouTube')}>
+        <button type="button" class="primary-red" onclick={() => preview('Open YouTube')}>
           Open YouTube
         </button>
       </div>
@@ -273,6 +292,24 @@
     margin: 0;
   }
 
+  .library-button {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: #1d2f30;
+    background: transparent;
+    border: 2px solid #1d2f30;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .library-button svg {
+    width: 16px;
+    height: 16px;
+  }
+
   .context-main {
     display: flex;
     gap: 12px;
@@ -298,6 +335,32 @@
     flex-wrap: wrap;
     gap: 8px;
     justify-content: flex-end;
+  }
+
+  .context-actions button {
+    background: transparent;
+    color: #1d2f30;
+  }
+
+  .context-actions button:hover {
+    background: transparent;
+  }
+
+  .context-actions button.primary-green {
+    background: #d9e7c5;
+  }
+
+  .context-actions button.primary-green:hover {
+    background: #caddb0;
+  }
+
+  .context-actions button.primary-red {
+    background: #c25b4e;
+    color: #ffffff;
+  }
+
+  .context-actions button.primary-red:hover {
+    background: #a9483d;
   }
 
   .grow {

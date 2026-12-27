@@ -43,8 +43,10 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   catalogue, context-header states, and integrated savable/saved/external states now
   exist at `/chat-preview.html`; the side panel is still the chat-only placeholder.
   The quick preview and external "Nothing to see here" message live inside the
-  context box, with Context left and Library right on the top line. Next are the
-  answer/source blocks, one at a time.
+  context box, with Context left and Library right on the top line. Library is a
+  small icon-only button; Save video is pale green and Open YouTube is red, while
+  the other context actions are transparent. Next are the answer/source blocks,
+  one at a time.
 
 Current verification:
 
@@ -54,9 +56,12 @@ Current verification:
   show the savable quick preview integrated into the context box, the already-saved
   case with Open saved entry / Update video, the plugin page without "plugin page"
   detail, and the external "Nothing to see here" state without URL/external labels.
-  Context is left and Library right on the top line for every case. The external
-  state hides its action bar/context chip; thread scroll, fixed context row/composer,
-  and no page overflow. Savable and external contexts stay distinct.
+  Context is left and Library right on the top line for every case. The Library
+  control is a 28px icon-only button; Save video uses a pale green background,
+  Open YouTube stays red, and Open saved entry / Update video are transparent.
+  The external state hides its action bar/context chip; thread scroll, fixed
+  context row/composer, and no page overflow. Savable and external contexts stay
+  distinct.
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a
