@@ -88,7 +88,7 @@ Current verification:
   mode uses labeled local previews. A real Chrome unpacked load and live background
   round-trips for `get-stats` / `export-data` / `import-data` remain unverified.
 - Troubleshooting/diagnostics and advanced placeholders were removed; About is now only
-  the app name, manifest version, and “Updates via Chrome.”
+  the app name, manifest version, and a non-functional Update button.
 - Preferences persist through the background bridge, but the summary/study pipeline
   consumption of `directions`/`activeDirections` is not verified yet; the UI treats the
   direction list as available directions and the active subset as enabled. Sample mode
@@ -119,9 +119,8 @@ Read `tasks/ROADMAP.md`. The user-reordered working order is:
 
 1. **Library interactions/editing** — Delete is wired; remaining work is the real
    endpoint/data.
-2. **Studies and Settings** — the list, individual reader, provider slice, data/stats
-   slice, preferences slice, and About slice are built; next are the remaining Settings
-   slices from `phase_7/settings-contract.md` (destructive data actions), then Chat/Agent.
+2. **Studies and Settings** — the list, individual reader, provider, data/stats,
+   preferences, About, and destructive-data slices are built; next is **Chat/Agent**.
 3. **Unified Chat/Agent** — after Studies/Settings; it is a prerequisite for Save.
 4. **Save flow** — after Chat/Agent, because Save depends on the chat panel. The
    contract is drafted in `tasks/phase_6/save-contract.md`; implementation is not
@@ -134,12 +133,11 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Continue **Studies/Settings**: the remaining Settings slices from
-   `phase_7/settings-contract.md` (destructive data actions first, then Chat/Agent).
-   The individual reader, provider, data/stats, preferences, and About slices are built
-   and verified; study cards link to the reader.
-3. After Studies/Settings, build the Chat/Agent panel; Save stays parked until it
-   exists.
+2. Continue **Studies/Settings**: destructive data/reset is built; the next
+   major slice is **Chat/Agent**. The individual reader, provider, data/stats,
+   preferences, About, and destructive slices are built and verified; study cards
+   link to the reader.
+3. Build the Chat/Agent panel; Save stays parked until it exists.
 4. Add tests and verify at 1440/360 with `npm run verify:ui`.
 5. Do not start Save yet; it depends on the chat panel.
 
