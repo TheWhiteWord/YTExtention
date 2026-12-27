@@ -40,6 +40,13 @@ export type ChatBlock =
       actions?: string[];
     }
   | {
+      type: 'videoPreview';
+      title: string;
+      channel: string;
+      meta: string;
+      actions: string[];
+    }
+  | {
       type: 'state';
       title: string;
       text: string;
@@ -59,7 +66,7 @@ export const chatContexts: readonly ChatContext[] = [
   {
     id: 'savable-video',
     title: 'How transformers work',
-    meta: 'Video · Playing now, not saved yet',
+    meta: 'Savable YouTube video · Not saved yet',
     label: 'Savable video',
   },
   {
@@ -70,8 +77,8 @@ export const chatContexts: readonly ChatContext[] = [
   },
   {
     id: 'external-url',
-    title: 'youtube.com/watch?v=dQw4w9WgXcQ&t=42s',
-    meta: 'External URL · Not in library',
+    title: 'example.com/docs/notes',
+    meta: 'External URL · Not a savable video',
     label: 'External URL',
   },
 ];
@@ -128,3 +135,31 @@ export const chatCatalogue: readonly ChatBlock[] = [
     actions: ['Try again', 'Settings'],
   },
 ];
+
+export function chatBlocksFor(context: ChatContext): readonly ChatBlock[] {
+  if (context.id === 'external-url') {
+    return [
+      {
+        type: 'state',
+        title: 'Nothing to see here',
+        text: 'Open a YouTube video to save it.',
+        actions: ['Open YouTube', 'Browse library'],
+      },
+    ];
+  }
+
+  if (context.id === 'savable-video') {
+    return [
+      {
+        type: 'videoPreview',
+        title: context.title,
+        channel: 'Example Channel',
+        meta: context.meta,
+        actions: ['Save video'],
+      },
+      ...chatCatalogue,
+    ];
+  }
+
+  return chatCatalogue;
+}

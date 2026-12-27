@@ -40,17 +40,19 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   Reset settings clears the provider profile and saved endpoints while leaving preferences. Both use a shared confirmation dialog, call real bridge commands (`clear-data` / `settings.reset`) in production, and preview locally in sample mode.
 - **Phase 4/8 — Chat/Agent:** next after the individual viewer/Settings under the
   user-reordered working order; it is a prerequisite for Save. A Svelte frame,
-  catalogue, and three context-header states now exist at `/chat-preview.html`; the
-  side panel is still the chat-only placeholder. Next are the answer/source blocks,
-  one at a time.
+  catalogue, context-header states, savable-video quick preview, and external
+  "Nothing to see here" state now exist at `/chat-preview.html`; the side panel is
+  still the chat-only placeholder. Next are the answer/source blocks, one at a time.
 
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **166/166 UI tests** across 36 files (including 6 ChatPanel/ChatPanelPreview tests).
+  **172/172 UI tests** across 37 files (including 13 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
-  show savable-video, plugin-page, and external-url context states, thread scroll,
-  fixed context row/action bar/composer, and no page overflow.
+  show savable-video quick preview + Save video, plugin-page catalogue, and external
+  "Nothing to see here" + Open YouTube / Browse library, thread scroll, fixed context
+  row/action bar/composer, and no page overflow. Savable and external contexts stay
+  distinct: the savable URL is a video, the external URL is a non-YouTube page.
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a
@@ -126,8 +128,8 @@ Read `tasks/ROADMAP.md`. The user-reordered working order is:
    endpoint/data.
 2. **Studies and Settings** — the list, individual reader, provider, data/stats,
    preferences, About, and destructive-data slices are built. Chat/Agent has a
-   Svelte frame/catalogue preview and three context-header states; next are the
-   answer/source blocks.
+   Svelte frame/catalogue preview with context states, a savable quick preview, and
+   an external empty state; next are the answer/source blocks.
 3. **Unified Chat/Agent** — continue with non-agent display components, then utility
    interactions, then agent interactions. Save stays parked until the panel exists.
 4. **Save flow** — after Chat/Agent, because Save depends on the chat panel. The
@@ -141,11 +143,12 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 ## Start tomorrow
 
 1. Read `tasks/ROADMAP.md` and this handoff.
-2. Continue **Chat/Agent**: the frame, catalogue, and context-header states are
-   built; the next work is the answer/source block, then the remaining non-agent
-   display components one at a time. Studies/Settings destructive data/reset is
-   built; the individual reader, provider, data/stats, preferences, About, and
-   destructive slices are built and verified; study cards link to the reader.
+2. Continue **Chat/Agent**: the frame, catalogue, context-header states, savable
+   quick preview, and external empty state are built; the next work is the
+   answer/source block, then the remaining non-agent display components one at a
+   time. Studies/Settings destructive data/reset is built; the individual reader,
+   provider, data/stats, preferences, About, and destructive slices are built and
+   verified; study cards link to the reader.
 3. Build the Chat/Agent components incrementally; Save stays parked until the panel exists.
 4. Add tests and verify at 1440/360 with `npm run verify:ui`.
 5. Do not start Save yet; it depends on the chat panel.

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import ChatPanel from './ChatPanel.svelte';
-import { chatContexts, type ChatBlock } from './chatModel';
+import { chatBlocksFor, chatContexts, type ChatBlock } from './chatModel';
 
 afterEach(() => {
   cleanup();
@@ -83,6 +83,33 @@ describe('ChatPanel', () => {
 
       cleanup();
     }
+  });
+
+  it('renders the quick preview and the nothing-to-see state', () => {
+    const savable = chatBlocksFor(chatContexts[0]!);
+    render(ChatPanel, {
+      props: {
+        blocks: savable,
+        context: chatContexts[0]!,
+      },
+    });
+
+    expect(screen.getByText('Quick preview')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
+
+    cleanup();
+
+    const external = chatBlocksFor(chatContexts[2]!);
+    render(ChatPanel, {
+      props: {
+        blocks: external,
+        context: chatContexts[2]!,
+      },
+    });
+
+    expect(screen.getByText('Nothing to see here')).toBeTruthy();
+    expect(screen.getByText('Open a YouTube video to save it.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open YouTube' })).toBeTruthy();
   });
 
   it('keeps model text as text, not raw HTML', () => {

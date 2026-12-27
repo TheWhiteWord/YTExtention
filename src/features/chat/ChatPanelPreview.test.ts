@@ -14,6 +14,13 @@ describe('ChatPanelPreview', () => {
     expect(screen.getByText('Chat panel prototype')).toBeTruthy();
   });
 
+  it('shows the savable quick preview by default', () => {
+    render(ChatPanelPreview);
+
+    expect(screen.getByText('Quick preview')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
+  });
+
   it('offers the context preview states', () => {
     render(ChatPanelPreview);
 

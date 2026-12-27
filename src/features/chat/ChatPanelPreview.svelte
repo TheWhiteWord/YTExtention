@@ -1,6 +1,6 @@
 <script lang="ts">
   import ChatPanel from './ChatPanel.svelte';
-  import { chatCatalogue, chatContexts } from './chatModel';
+  import { chatBlocksFor, chatContexts } from './chatModel';
 
   const selectedContext = $derived(
     chatContexts.find(
@@ -19,7 +19,7 @@
   </header>
 
   <ChatPanel
-    blocks={chatCatalogue}
+    blocks={chatBlocksFor(selectedContext)}
     context={selectedContext}
     panelHeight="min(760px, calc(100vh - 240px))"
   />
@@ -36,7 +36,7 @@
   </nav>
 
   <p class="preview-footnote">
-    Frame and catalogue only. Actions, saving and bridge calls are not wired yet.
+    Frame, context states and catalogue only. Actions, saving and bridge calls are not wired yet.
   </p>
 </main>
 

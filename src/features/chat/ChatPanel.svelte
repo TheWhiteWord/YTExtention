@@ -112,6 +112,24 @@
             </div>
           {/if}
         </article>
+      {:else if block.type === 'videoPreview'}
+        <article class="panel-card quick-preview">
+          <div class="preview-thumb" aria-hidden="true">▶</div>
+          <div class="preview-body">
+            <p class="eyebrow">Quick preview</p>
+            <h2>{block.title}</h2>
+            <p class="meta">{block.channel} · {block.meta}</p>
+            {#if block.actions && block.actions.length > 0}
+              <div class="row">
+                {#each block.actions as action (action)}
+                  <button type="button" class="primary" onclick={() => preview(action)}>
+                    {action}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        </article>
       {:else if block.type === 'saveForm'}
         <article class="panel-card">
           <h2>{block.title}</h2>
@@ -406,6 +424,33 @@
 
   .state-card {
     background: #fffdf7;
+  }
+
+  .quick-preview {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+
+  .preview-thumb {
+    width: 72px;
+    height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    background: #dda596;
+    border: 2px solid #1d2f30;
+    border-radius: 8px;
+  }
+
+  .preview-body {
+    min-width: 0;
+  }
+
+  .quick-preview h2 {
+    font-size: 16px;
   }
 
   @media (max-width: 420px) {
