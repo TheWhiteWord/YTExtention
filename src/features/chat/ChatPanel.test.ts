@@ -73,10 +73,17 @@ describe('ChatPanel', () => {
 
   it('renders every context variant', () => {
     for (const context of chatContexts) {
-      render(ChatPanel, { props: { blocks, context } });
+      render(ChatPanel, {
+        props: {
+          blocks: chatBlocksFor(context),
+          context,
+        },
+      });
 
       expect(screen.getByRole('heading', { name: context.title })).toBeTruthy();
-      expect(screen.getByText(context.meta)).toBeTruthy();
+      if (context.meta) {
+        expect(screen.getByText(context.meta)).toBeTruthy();
+      }
       expect(document.querySelector('.context-header')?.getAttribute('data-variant')).toBe(
         context.id,
       );
@@ -85,31 +92,48 @@ describe('ChatPanel', () => {
     }
   });
 
-  it('renders the quick preview and the nothing-to-see state', () => {
-    const savable = chatBlocksFor(chatContexts[0]!);
+  it('integrates the savable quick preview into the context box', () => {
     render(ChatPanel, {
       props: {
-        blocks: savable,
+        blocks: chatBlocksFor(chatContexts[0]!),
         context: chatContexts[0]!,
       },
     });
 
-    expect(screen.getByText('Quick preview')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
+    expect(screen.getByText('Example Channel · Not saved yet')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
+    expect(screen.queryByText('Quick preview')).toBeNull();
+    expect(screen.queryByText(/Savable YouTube video/)).toBeNull();
+  });
 
-    cleanup();
-
-    const external = chatBlocksFor(chatContexts[2]!);
+  it('integrates the external empty state into the context box', () => {
     render(ChatPanel, {
       props: {
-        blocks: external,
+        blocks: chatBlocksFor(chatContexts[2]!),
         context: chatContexts[2]!,
       },
     });
 
-    expect(screen.getByText('Nothing to see here')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Nothing to see here' })).toBeTruthy();
     expect(screen.getByText('Open a YouTube video to save it.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open YouTube' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Browse library' })).toBeNull();
+    expect(screen.queryByText('example.com/docs/notes')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Actions' })).toBeNull();
+    expect(screen.queryByText('Attention explained')).toBeNull();
+  });
+
+  it('keeps the plugin page detail out of the context box', () => {
+    render(ChatPanel, {
+      props: {
+        blocks: chatBlocksFor(chatContexts[1]!),
+        context: chatContexts[1]!,
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(screen.queryByText(/Plugin page/)).toBeNull();
   });
 
   it('keeps model text as text, not raw HTML', () => {

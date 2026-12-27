@@ -14,11 +14,13 @@ describe('ChatPanelPreview', () => {
     expect(screen.getByText('Chat panel prototype')).toBeTruthy();
   });
 
-  it('shows the savable quick preview by default', () => {
+  it('shows the savable quick preview in the context box by default', () => {
     render(ChatPanelPreview);
 
-    expect(screen.getByText('Quick preview')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
+    expect(screen.getByText('Example Channel · Not saved yet')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
+    expect(screen.queryByText('Quick preview')).toBeNull();
   });
 
   it('offers the context preview states', () => {

@@ -18,6 +18,7 @@
 
   const canSend = $derived(draft.trim().length > 0);
   const activeContext = $derived(context ?? chatContexts[0]!);
+  const visibleChips = $derived(activeContext.id === 'external-url' ? [] : contextChips);
 
   function preview(action: string): void {
     notice = `Prototype: ${action} is not wired yet.`;
@@ -38,12 +39,30 @@
 
 <main class="chat-panel" aria-label="Chat panel prototype" style:height={panelHeight}>
   <header class="panel-card context-header" data-variant={activeContext.id}>
-    <div class="grow">
-      <p class="eyebrow">Context</p>
-      <h1>{activeContext.title}</h1>
-      <p class="meta">{activeContext.meta}</p>
+    <div class="context-main">
+      {#if activeContext.id === 'savable-video'}
+        <div class="context-thumb" aria-hidden="true">▶</div>
+      {/if}
+      <div class="grow">
+        <p class="eyebrow">Context</p>
+        <h1>{activeContext.title}</h1>
+        {#if activeContext.meta}
+          <p class="meta">{activeContext.meta}</p>
+        {/if}
+      </div>
     </div>
-    <button type="button" onclick={() => preview('Library')}>Library</button>
+    <div class="context-actions">
+      <button type="button" onclick={() => preview('Library')}>Library</button>
+      {#if activeContext.id === 'savable-video'}
+        <button type="button" class="primary" onclick={() => preview('Save video')}>
+          Save video
+        </button>
+      {:else if activeContext.id === 'external-url'}
+        <button type="button" class="primary" onclick={() => preview('Open YouTube')}>
+          Open YouTube
+        </button>
+      {/if}
+    </div>
   </header>
 
   <section class="thread" role="log" aria-label="Conversation">
@@ -112,24 +131,6 @@
             </div>
           {/if}
         </article>
-      {:else if block.type === 'videoPreview'}
-        <article class="panel-card quick-preview">
-          <div class="preview-thumb" aria-hidden="true">▶</div>
-          <div class="preview-body">
-            <p class="eyebrow">Quick preview</p>
-            <h2>{block.title}</h2>
-            <p class="meta">{block.channel} · {block.meta}</p>
-            {#if block.actions && block.actions.length > 0}
-              <div class="row">
-                {#each block.actions as action (action)}
-                  <button type="button" class="primary" onclick={() => preview(action)}>
-                    {action}
-                  </button>
-                {/each}
-              </div>
-            {/if}
-          </div>
-        </article>
       {:else if block.type === 'saveForm'}
         <article class="panel-card">
           <h2>{block.title}</h2>
@@ -191,7 +192,7 @@
   </section>
 
   <div class="context-row drop" role="group" aria-label="Context for this chat">
-    {#each contextChips as chip (chip.id)}
+    {#each visibleChips as chip (chip.id)}
       <button type="button" onclick={() => preview('Remove context')}>
         {chip.label} <span aria-hidden="true">×</span>
       </button>
@@ -199,13 +200,15 @@
     <span class="meta">Drag videos here or type @</span>
   </div>
 
-  <nav class="row actionbar" aria-label="Actions">
-    <button type="button" onclick={() => preview('Analyze')}>Analyze</button>
-    <button type="button" onclick={() => preview('Compare')}>Compare</button>
-    <button type="button" onclick={() => preview('Find gaps')}>Find gaps</button>
-    <button type="button" onclick={() => preview('Depth')}>Depth: standard</button>
-    <button type="button" onclick={() => preview('History')}>History</button>
-  </nav>
+  {#if activeContext.id !== 'external-url'}
+    <nav class="row actionbar" aria-label="Actions">
+      <button type="button" onclick={() => preview('Analyze')}>Analyze</button>
+      <button type="button" onclick={() => preview('Compare')}>Compare</button>
+      <button type="button" onclick={() => preview('Find gaps')}>Find gaps</button>
+      <button type="button" onclick={() => preview('Depth')}>Depth: standard</button>
+      <button type="button" onclick={() => preview('History')}>History</button>
+    </nav>
+  {/if}
 
   <div class="composer">
     <textarea
@@ -249,6 +252,40 @@
     align-items: center;
   }
 
+  .context-main {
+    display: flex;
+    flex: 1 1 220px;
+    gap: 12px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .context-thumb {
+    width: 72px;
+    height: 72px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    background: #dda596;
+    border: 2px solid #1d2f30;
+    border-radius: 8px;
+  }
+
+  .context-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    flex: none;
+  }
+
+  .context-header[data-variant='savable-video'] .context-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .grow {
     flex: 1;
     min-width: 0;
@@ -266,10 +303,6 @@
     font-size: 18px;
     line-height: 1.2;
     overflow-wrap: anywhere;
-  }
-
-  .context-header[data-variant='external-url'] h1 {
-    font-size: 16px;
   }
 
   h2 {
@@ -426,37 +459,19 @@
     background: #fffdf7;
   }
 
-  .quick-preview {
-    display: grid;
-    grid-template-columns: 72px 1fr;
-    gap: 12px;
-    align-items: start;
-  }
-
-  .preview-thumb {
-    width: 72px;
-    height: 72px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 28px;
-    background: #dda596;
-    border: 2px solid #1d2f30;
-    border-radius: 8px;
-  }
-
-  .preview-body {
-    min-width: 0;
-  }
-
-  .quick-preview h2 {
-    font-size: 16px;
-  }
-
   @media (max-width: 420px) {
     .chat-panel {
       width: 100%;
       min-width: 0;
+    }
+
+    .context-actions,
+    .context-header[data-variant='savable-video'] .context-actions {
+      flex-direction: row;
+    }
+
+    .context-main {
+      flex: 1 1 100%;
     }
 
     .user-message {
