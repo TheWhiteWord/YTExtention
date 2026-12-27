@@ -5,6 +5,7 @@
   import ProviderCard from './ProviderCard.svelte';
   import PreferencesSection from './PreferencesSection.svelte';
   import DeleteProviderDialog from './DeleteProviderDialog.svelte';
+  import Icon from '../../shared/ui/Icon.svelte';
   import DataSection from './DataSection.svelte';
   import SettingsPanel from './SettingsPanel.svelte';
   import AboutSection from './AboutSection.svelte';
@@ -274,19 +275,7 @@
     onclick={openNew}
     disabled={busy || dialogMode !== null}
   >
-    <svg
-      class="add-icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M12 5v14" />
-      <path d="M5 12h14" />
-    </svg>
+    <Icon name="add" size={22} />
   </button>
 {/snippet}
 
@@ -492,12 +481,6 @@
   .add-button:disabled {
     cursor: not-allowed;
     opacity: 0.55;
-  }
-
-  .add-icon {
-    display: block;
-    width: 22px;
-    height: 22px;
   }
 
   .provider-empty {

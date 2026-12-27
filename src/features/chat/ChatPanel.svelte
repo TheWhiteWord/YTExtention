@@ -1,6 +1,7 @@
 <script lang="ts">
   import { chatCatalogue, chatContexts, type ChatBlock, type ChatContext } from './chatModel';
   import AnswerBlock from './AnswerBlock.svelte';
+  import Icon from '../../shared/ui/Icon.svelte';
 
   let {
     blocks = chatCatalogue,
@@ -48,19 +49,7 @@
         aria-label="Library"
         onclick={() => preview('Library')}
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
-        </svg>
+        <Icon name="library" size={16} />
       </button>
     </div>
     <div class="context-main">
@@ -290,11 +279,6 @@
     border: 2px solid #1d2f30;
     border-radius: 50%;
     cursor: pointer;
-  }
-
-  .library-button svg {
-    width: 16px;
-    height: 16px;
   }
 
   .context-main {

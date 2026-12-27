@@ -3,6 +3,7 @@
   import DirectionDialog from './DirectionDialog.svelte';
   import { loadPreferences, savePreferences } from './api/preferences';
   import { refreshConnections } from './api/connections';
+  import Icon from '../../shared/ui/Icon.svelte';
   import { samplePreferences } from './fixtures/samplePreferences';
   import SettingsPanel from './SettingsPanel.svelte';
   import {
@@ -230,19 +231,7 @@
           disabled={busy}
           aria-label="Add direction"
         >
-          <svg
-            class="add-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path d="M12 5v14" />
-            <path d="M5 12h14" />
-          </svg>
+          <Icon name="add" size={22} />
         </button>
       </div>
     </div>
@@ -256,20 +245,7 @@
           onclick={handleRefresh}
           disabled={busy || loading}
         >
-          <svg
-            class="refresh-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path d="M21 12a9 9 0 1 1-3.2-6.9" />
-            <path d="M21 3v6h-6" />
-          </svg>
+          <Icon name="refresh" size={18} />
           Refresh Connections
         </button>
       </div>
@@ -346,12 +322,6 @@
     align-items: center;
   }
 
-  .refresh-icon {
-    display: block;
-    width: 18px;
-    height: 18px;
-  }
-
   .option-row {
     display: flex;
     flex-wrap: wrap;
@@ -407,12 +377,6 @@
   .add-button:disabled {
     cursor: not-allowed;
     opacity: 0.55;
-  }
-
-  .add-icon {
-    display: block;
-    width: 22px;
-    height: 22px;
   }
 
   .secondary-button {

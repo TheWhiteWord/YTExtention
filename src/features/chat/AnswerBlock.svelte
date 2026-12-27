@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ChatSource } from './chatModel';
+  import Icon from '../../shared/ui/Icon.svelte';
 
   let {
     text,
@@ -52,10 +53,7 @@
                 rel="noreferrer"
                 aria-label={`Open ${source.title} on YouTube`}
               >
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-                  <rect x="2" y="5" width="20" height="14" rx="4" fill="#c25b4e" />
-                  <path d="M10 9.2 14.5 12 10 14.8V9.2Z" fill="#ffffff" />
-                </svg>
+                <Icon name="youtube" size={16} />
               </a>
             {/if}
             <button
@@ -64,18 +62,7 @@
               aria-label={`Add ${source.title} to context`}
               onclick={() => onAddSource(source)}
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.4"
-                stroke-linecap="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path d="M12 5v14" />
-                <path d="M5 12h14" />
-              </svg>
+              <Icon name="add" size={16} />
             </button>
           </li>
         {/each}
@@ -202,11 +189,6 @@
   .source-icon:focus-visible {
     outline: 2px solid #1d2f30;
     outline-offset: 1px;
-  }
-
-  .source-icon svg {
-    width: 14px;
-    height: 14px;
   }
 
   .answer-actions {

@@ -1,5 +1,6 @@
 <script lang="ts">
   type SaveResult = { ok: true } | { ok: false; message: string };
+  import Icon from '../../shared/ui/Icon.svelte';
 
   let {
     id,
@@ -70,22 +71,7 @@
         onclick={startEdit}
         aria-label={`Edit ${title}`}
       >
-        <svg
-          class="section-edit-icon"
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path d="M12 20h9" />
-          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-        </svg>
+        <Icon name="edit" size={18} />
       </button>
     {/if}
   </div>
@@ -160,10 +146,6 @@
 
   .section-edit-button:hover {
     background: #dda596;
-  }
-
-  .section-edit-icon {
-    display: block;
   }
 
   .section-value {

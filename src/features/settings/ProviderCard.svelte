@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Provider } from './model';
+  import Icon from '../../shared/ui/Icon.svelte';
 
   let {
     provider,
@@ -32,20 +33,7 @@
       onclick={() => onEdit(provider)}
       disabled={busy}
     >
-      <svg
-        class="icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path d="M12 20h9" />
-        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-      </svg>
+      <Icon name="edit" size={18} />
     </button>
     <button
       class="icon-button danger"
@@ -54,19 +42,7 @@
       onclick={() => onDelete(provider)}
       disabled={busy}
     >
-      <svg
-        class="icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path d="M5 12h14" />
-      </svg>
+      <Icon name="remove" size={18} />
     </button>
   </div>
 
@@ -177,12 +153,6 @@
   .icon-button:disabled {
     cursor: not-allowed;
     opacity: 0.55;
-  }
-
-  .icon {
-    display: block;
-    width: 18px;
-    height: 18px;
   }
 
   .facts {

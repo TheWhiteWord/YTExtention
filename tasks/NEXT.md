@@ -49,12 +49,18 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   dedicated `AnswerBlock`: source cards that open when clicked, with a small plus
   add icon and a temporary red YouTube play icon for video entries only, plus
   Copy/Save as study actions. Source and answer actions show prototype notices
-  until wired. Next are the transcript/citation/review blocks, one at a time.
+  until wired. Next are the transcript/citation/review blocks,
+  one at a time.
+  Shared icons now live in `src/shared/ui/Icon.svelte`: `add`, `edit`, `remove`,
+  `refresh`, `youtube`, and `library`. Provider add/edit/delete, add-provider and
+  add-direction buttons, video section edit, refresh/update, and the chat
+  library/YouTube/add icons all route through it. Chat YouTube/add icons are 16px;
+  settings add is 22px and edit/delete/refresh/Update are 18px.
 
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **177/177 UI tests** across 37 files (including 18 ChatPanel/ChatPanelPreview/chatModel tests).
+  **183/183 UI tests** across 38 files (including 6 Icon mapping tests and 18 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
   case with Open saved entry / Update video, the plugin page without "plugin page"
@@ -69,6 +75,10 @@ Current verification:
   link opens in a new tab. The external state hides its action bar/context chip;
   thread scroll, fixed context row/composer, and no page overflow. Savable and
   external contexts stay distinct.
+- `/settings.html?sample=library` renders the shared icons: Add provider and Add
+  direction at 22px, Edit/Delete/Refresh Connections/Update at 18px, with the
+  expected path counts. `/chat-preview.html` source cards use 16px library/YouTube/add
+  icons inside 247×55 cards at 360px.
 - `npm test`: legacy suite **413/413** passes.
 - Browser checks at 1440/360 pass for Library and Video Detail, including the action
   row and study chip. `/settings.html?sample=library` shows the Provider panel with a
