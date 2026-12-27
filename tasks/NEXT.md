@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `97c48f2` — feat: replace collection chips with dropdown and drop row titles
+Latest feature commit: `24c7dc1` — fix: anchor collection dropdown to its trigger
 
 ## 2026-12-27 — video entry refinement
 
@@ -36,20 +36,28 @@ Latest feature commit: `97c48f2` — feat: replace collection chips with dropdow
   the library videos, then passes them to `VideoPage`/`VideoEditDialog`; sample
   mode derives them from `sampleLibraryVideos`. This is the source for the
   collection dropdown.
+- Collection is a custom button/listbox popup, not a native `<select>`: the
+  popup is absolutely positioned directly below the trigger (`top: calc(100% +
+  6px)`, full trigger width, `z-index: 20`), closes on outside click or Escape,
+  and uses a shared `chevron-down` icon. The native popup's top-left placement
+  is gone.
 - The main video view shows classification chips only, with no Collection/
   Category/Tags row titles. It renders only rows that have values: the single
   collection chip, the category chip, and any tag chips. Collection shows the
   single collection ID; Tags can have multiple chips.
 - Verification: svelte-check 0/0, ESLint/Prettier clean, build succeeds,
-  **197/197 UI tests** across 39 files; legacy **413/413**. Browser checks:
+  **198/198 UI tests** across 39 files; legacy **413/413**. Browser checks:
   main-page chips are exactly `ml`, `Machine learning`, `attention`,
   `transformers` with no `Collection`/`Category`/`Tags` labels; the edit dialog
-  collection select is `ml` with options `No collection`, `ml`, `research`,
-  `design`; no collection chip/group/add/remove controls; Category/Tags tool
-  lists remain Add→Remove→Refresh only; no horizontal overflow at 360/1440;
-  dialog 520x644 at 1440 with all three forms visible and 326x608 at 360x640
-  (internal scroll only). Main-view chips measured 40/135/86/111px wide; dialog
-  chips 127/80/103px for Category/Tags. In the standalone dev page,
+  collection trigger is `ml` with options `No collection`, `ml`, `research`,
+  `design`; popup geometry at 1440 is trigger top 389 / left 486 / width 468 and
+  popup top 439 / left 486 / width 468, a 6px gap below the trigger, with no
+  top-left placement; clicking outside closes it; no collection
+  chip/group/add/remove controls; Category/Tags tool lists remain
+  Add→Remove→Refresh only; no horizontal overflow at 360/1440; dialog 520x644 at
+  1440 with all three forms visible and 326x608 at 360x640 (internal scroll
+  only). Main-view chips measured 40/135/86/111px wide; dialog chips
+  127/80/103px for Category/Tags. In the standalone dev page,
   regeneration returns “bridge is not connected” because no live
   extension/background session is available; component/page tests verify the
   callback and API mapping.
@@ -133,7 +141,7 @@ Latest feature commit: `97c48f2` — feat: replace collection chips with dropdow
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **197/197 UI tests** across 39 files (including 6 Icon mapping tests, 7 video-edit/
+  **198/198 UI tests** across 39 files (including 6 Icon mapping tests, 7 video-edit/
   preview/page tests, and 21 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
