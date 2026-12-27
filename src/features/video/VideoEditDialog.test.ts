@@ -21,6 +21,7 @@ describe('VideoEditDialog', () => {
     render(VideoEditDialog, {
       props: {
         video: sampleVideo,
+        collectionOptions: ['ml', 'research'],
         onSave,
         onClose,
       },
@@ -30,7 +31,7 @@ describe('VideoEditDialog', () => {
 
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
     fireEvent.change(screen.getByLabelText('Watch status'), { target: { value: 'watched' } });
-    fireEvent.input(screen.getByLabelText('Collection 1'), { target: { value: 'ml' } });
+    fireEvent.change(screen.getByLabelText('Collection'), { target: { value: 'research' } });
     fireEvent.input(screen.getByLabelText('Category 1'), {
       target: { value: 'Machine learning (revised)' },
     });
@@ -46,17 +47,18 @@ describe('VideoEditDialog', () => {
       expect(onSave).toHaveBeenCalledWith({
         title: 'Renamed',
         watchStatus: 'watched',
-        collectionIds: ['ml'],
+        collectionIds: ['research'],
         category: 'Machine learning (revised)',
         tags: ['attention', 'evaluation'],
       }),
     );
   });
 
-  it('shows manual classification fields and no section fields', async () => {
+  it('shows a collection dropdown and manual classification fields', async () => {
     render(VideoEditDialog, {
       props: {
         video: sampleVideo,
+        collectionOptions: ['ml', 'research'],
         onSave: vi.fn(),
         onClose: vi.fn(),
       },
@@ -64,11 +66,15 @@ describe('VideoEditDialog', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
 
-    expect(screen.getByRole('group', { name: 'Collections' })).toBeTruthy();
+    const collection = screen.getByLabelText('Collection') as HTMLSelectElement;
+    expect(collection.value).toBe('ml');
+    expect(screen.getByRole('option', { name: 'research' })).toBeTruthy();
+
+    expect(screen.queryByRole('group', { name: 'Collections' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Category' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Tags' })).toBeTruthy();
 
-    expect((screen.getByLabelText('Collection 1') as HTMLInputElement).value).toBe('ml');
+    expect(screen.queryByLabelText('Collection 1')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add collection' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove collection' })).toBeNull();
     expect(screen.queryByLabelText('Collection 2')).toBeNull();

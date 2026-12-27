@@ -11,12 +11,14 @@
   let {
     detail,
     sampleMode,
+    collectionOptions = [],
     onRetry,
     onUpdated,
     onDeleted,
   }: {
     detail: VideoDetailState;
     sampleMode: boolean;
+    collectionOptions?: readonly string[];
     onRetry: () => void;
     onUpdated?: (video: VideoDetail) => void;
     onDeleted?: (videoId: string, libraryHref: string) => void;
@@ -172,6 +174,7 @@
     {#if editing}
       <VideoEditDialog
         video={detail.video}
+        {collectionOptions}
         onSave={saveVideo}
         onRegenerate={regenerateField}
         onClose={() => (editing = false)}

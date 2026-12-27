@@ -63,13 +63,13 @@ describe('VideoPage', () => {
     expect(onRetry).not.toHaveBeenCalled();
   });
 
-  it('shows collection, category, and tags in three classification rows', () => {
+  it('shows classification chips without row titles', () => {
     const sampleVideo = sampleVideoDetails[0];
     if (!sampleVideo) {
       throw new Error('Expected the sample detail fixture to contain a video.');
     }
 
-    render(VideoPage, {
+    const { container } = render(VideoPage, {
       props: {
         detail: { status: 'success', video: sampleVideo },
         sampleMode: false,
@@ -77,15 +77,14 @@ describe('VideoPage', () => {
       },
     });
 
-    const collectionRow = screen.getByText('Collection').closest('.detail-classification-row');
-    const categoryRow = screen.getByText('Category').closest('.detail-classification-row');
-    const tagsRow = screen.getByText('Tags').closest('.detail-classification-row');
+    const chips = Array.from(container.querySelectorAll('.detail-chip')).map(
+      (chip) => chip.textContent,
+    );
 
-    expect(collectionRow?.querySelector('.detail-chip')?.textContent).toBe('ml');
-    expect(categoryRow?.querySelector('.detail-chip')?.textContent).toBe('Machine learning');
-    expect(tagsRow?.querySelectorAll('.detail-chip')).toHaveLength(2);
-    expect(tagsRow?.querySelectorAll('.detail-chip')[0]?.textContent).toBe('attention');
-    expect(tagsRow?.querySelectorAll('.detail-chip')[1]?.textContent).toBe('transformers');
+    expect(chips).toEqual(['ml', 'Machine learning', 'attention', 'transformers']);
+    expect(screen.queryByText('Collection')).toBeNull();
+    expect(screen.queryByText('Category')).toBeNull();
+    expect(screen.queryByText('Tags')).toBeNull();
   });
 
   it('offers inline section editing and keeps the study card read-only', () => {

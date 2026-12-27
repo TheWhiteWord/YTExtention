@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import VideoPageEntry from './VideoPageEntry.svelte';
 
@@ -18,6 +18,22 @@ describe('VideoPageEntry', () => {
     expect(screen.getByRole('link', { name: /All videos/ }).getAttribute('href')).toBe(
       './library.html?sample=library',
     );
+  });
+
+  it('offers library collections in the edit dropdown', async () => {
+    window.history.replaceState({}, '', '/video.html?sample=library&video=sample-1');
+    render(VideoPageEntry);
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Attention fundamentals' })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
+    const collection = screen.getByLabelText('Collection') as HTMLSelectElement;
+    expect(collection.value).toBe('ml');
+    expect(screen.getByRole('option', { name: 'research' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add collection' })).toBeNull();
   });
 
   it('shows not-connected for a production-style request', async () => {

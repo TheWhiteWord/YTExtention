@@ -68,34 +68,25 @@
       </p>
 
       <div class="detail-classification" aria-label="Video classification">
-        <div class="detail-classification-row">
-          <span class="detail-classification-label">Collection</span>
-          {#if video.collectionIds[0]}
+        {#if video.collectionIds[0]}
+          <div class="detail-classification-row">
             <span class="detail-chip">{video.collectionIds[0]}</span>
-          {:else}
-            <span class="detail-empty">None</span>
-          {/if}
-        </div>
-        <div class="detail-classification-row">
-          <span class="detail-classification-label">Category</span>
-          {#if video.category}
+          </div>
+        {/if}
+        {#if video.category}
+          <div class="detail-classification-row">
             <span class="detail-chip">{video.category}</span>
-          {:else}
-            <span class="detail-empty">None</span>
-          {/if}
-        </div>
-        <div class="detail-classification-row">
-          <span class="detail-classification-label">Tags</span>
-          {#if video.tags.length > 0}
+          </div>
+        {/if}
+        {#if video.tags.length > 0}
+          <div class="detail-classification-row">
             <div class="detail-chip-row">
               {#each video.tags as tag, index (index)}
                 <span class="detail-chip">{tag}</span>
               {/each}
             </div>
-          {:else}
-            <span class="detail-empty">None</span>
-          {/if}
-        </div>
+          </div>
+        {/if}
       </div>
     </div>
   </section>
@@ -254,15 +245,6 @@
     flex-wrap: wrap;
   }
 
-  .detail-classification-label {
-    flex: 0 0 78px;
-    color: #d9e7e1;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
   .detail-chip-row {
     display: flex;
     flex-wrap: wrap;
@@ -277,11 +259,6 @@
     background: #f3efe2;
     border: 2px solid #1d2f30;
     border-radius: 999px;
-  }
-
-  .detail-empty {
-    color: #b9cbc3;
-    font-size: 13px;
   }
 
   .detail-grid {

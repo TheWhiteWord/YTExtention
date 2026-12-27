@@ -9,11 +9,13 @@
 
   let {
     video,
+    collectionOptions = [],
     onSave,
     onRegenerate,
     onClose,
   }: {
     video: VideoDetail;
+    collectionOptions?: readonly string[];
     onSave: (patch: VideoDetailPatch) => Promise<{ ok: true } | { ok: false; message: string }>;
     onRegenerate?: (
       field: RegenerateField,
@@ -27,7 +29,7 @@
   // svelte-ignore state_referenced_locally
   let watchStatus = $state(video.watchStatus);
   // svelte-ignore state_referenced_locally
-  let collections = $state<string[]>([...video.collectionIds]);
+  let collectionId = $state(video.collectionIds[0] ?? '');
   // svelte-ignore state_referenced_locally
   let categories = $state<string[]>(video.category ? [video.category] : []);
   // svelte-ignore state_referenced_locally
@@ -50,10 +52,16 @@
     return list.map((entry) => entry.trim()).filter(Boolean);
   }
 
+  const selectableCollections = $derived(
+    collectionId && !collectionOptions.includes(collectionId)
+      ? [collectionId, ...collectionOptions]
+      : collectionOptions,
+  );
+
   const dirty = $derived(
     title !== video.title ||
       watchStatus !== video.watchStatus ||
-      normalizeChips(collections).join('\u0000') !== video.collectionIds.join('\u0000') ||
+      collectionId !== (video.collectionIds[0] ?? '') ||
       normalizeChips(categories).join(', ') !== (video.category ?? '') ||
       normalizeChips(tags).join('\u0000') !== video.tags.join('\u0000'),
   );
@@ -86,7 +94,7 @@
       const result = await onSave({
         title: title.trim(),
         watchStatus,
-        collectionIds: normalizeChips(collections),
+        collectionIds: collectionId ? [collectionId] : [],
         category: normalizeChips(categories).join(', ') || null,
         tags: normalizeChips(tags),
       });
@@ -155,17 +163,17 @@
       </select>
     </div>
 
-    <div class="chip-editor">
-      <TagForm
-        label="Collections"
-        bind:chips={collections}
-        ariaPrefix="Collection"
-        placeholder="Collection"
-        emptyLabel="No collections"
-        disabled={saving}
-        allowAddRemove={false}
-      />
+    <div class="edit-field">
+      <label for="edit-collection">Collection</label>
+      <select id="edit-collection" bind:value={collectionId} disabled={saving}>
+        <option value="">No collection</option>
+        {#each selectableCollections as option (option)}
+          <option value={option}>{option}</option>
+        {/each}
+      </select>
+    </div>
 
+    <div class="chip-editor">
       <TagForm
         label="Category"
         bind:chips={categories}

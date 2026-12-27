@@ -1,5 +1,6 @@
 <script lang="ts">
   import VideoPage from './VideoPage.svelte';
+  import { loadLibraryVideos } from '../library/api/library';
   import {
     initialVideoDetailState,
     loadVideoDetailState,
@@ -15,6 +16,44 @@
     sampleMode ? initialVideoDetailState : { status: 'loading' },
   );
   let retryToken = $state(0);
+  let collectionOptions = $state<string[]>([]);
+
+  function collectionOptionsFrom(
+    videos: readonly { collectionIds: readonly string[] }[],
+  ): string[] {
+    const seen: string[] = [];
+    for (const video of videos) {
+      for (const collectionId of video.collectionIds) {
+        if (!seen.includes(collectionId)) {
+          seen.push(collectionId);
+        }
+      }
+    }
+    return seen;
+  }
+
+  $effect(() => {
+    if (sampleMode) {
+      void import('../library/fixtures/sampleLibrary').then((module) => {
+        collectionOptions = collectionOptionsFrom(module.sampleLibraryVideos);
+      });
+      return;
+    }
+
+    let cancelled = false;
+    void loadLibraryVideos()
+      .then((result) => {
+        if (!cancelled && result.ok) {
+          collectionOptions = collectionOptionsFrom(result.response.items);
+        }
+      })
+      .catch(() => {
+        collectionOptions = [];
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   $effect(() => {
     if (sampleMode) {
@@ -68,6 +107,7 @@
 <VideoPage
   {detail}
   {sampleMode}
+  {collectionOptions}
   onRetry={retry}
   onUpdated={updateVideo}
   onDeleted={handleDeleted}
