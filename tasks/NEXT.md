@@ -1,7 +1,24 @@
-# Next Session Handoff — 2026-12-26
+# Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `8538dd3` — feat: add destructive data and settings reset actions
+Latest feature commit: `dac3305` — feat: add video entry preview
+
+## 2026-12-27 — video entry preview
+
+- Added a dev-only `/video-preview.html?sample=1` route. Production shows an
+  honest "Preview unavailable" state and does not load fixtures.
+- `VideoPreviewPage` reuses `VideoDetailView` and `VideoEditDialog`, keeps a
+  local draft, and uses the same saved-entry body/editing workflow. Header:
+  **Back / Preview · unsaved / Edit / Save**. No Delete or Watch on YouTube.
+  Inline summary/notes and the full editor update the draft locally. Save is a
+  prototype notice; Cancel calls `onCancel`.
+- Added 4 component tests. `npm run verify:ui`: svelte-check 0/0, ESLint clean,
+  Prettier clean, build succeeds, **189/189 UI tests** across 39 files.
+  Production preview route checked without sample; 360/1440 checks show no
+  horizontal overflow. Legacy suite remains 413/413.
+- Next: refine the actions that must exist in both preview and saved entry
+  views. The saved video view still does not have working tags/collection
+  editing; the preview intentionally reuses only the actions the saved view has.
 
 ## Where things stand
 
@@ -51,7 +68,7 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
   Copy/Save as study actions. Source and answer actions show prototype notices
   until wired. The transcript block is also built: title/meta, an optional YouTube
   link, timestamped lines, and prototype actions. Next is
-  the review block.
+  the review block and the action-parity pass for preview/saved entries.
   Shared icons now live in `src/shared/ui/Icon.svelte`: `add`, `edit`, `remove`,
   `refresh`, `youtube`, and `library`. Provider add/edit/delete, add-provider and
   add-direction buttons, video section edit, refresh/update, and the chat
@@ -63,7 +80,8 @@ Latest feature commit: `8538dd3` — feat: add destructive data and settings res
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **185/185 UI tests** across 38 files (including 6 Icon mapping tests and 20 ChatPanel/ChatPanelPreview/chatModel tests).
+  **189/189 UI tests** across 39 files (including 6 Icon mapping tests, 4 video-preview
+  tests, and 21 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
   case with Open saved entry / Update video, the plugin page without "plugin page"
