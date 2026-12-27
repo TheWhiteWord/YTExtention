@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `c1c946c` — feat: refine video entry actions and classification editing
+Latest feature commit: `7e7073d` — feat: standardize classification chip forms
 
 ## 2026-12-27 — video entry refinement
 
@@ -10,23 +10,32 @@ Latest feature commit: `c1c946c` — feat: refine video entry actions and classi
   shared `edit`/`remove` icons. The preview body keeps Edit only; Delete is
   saved-entry-only.
 - `VideoEditDialog` now edits Title, Watch status, Collections, Category, and Tags.
-  Collection IDs are comma/semicolon-separated text; Category and Tags are manual
-  text fields and are included in the save patch. Manual editing is still a
-  prototype for the live bridge round-trip.
+  All three classification groups use the shared `TagForm` chip editor: one chip
+  per entry, inline editable, Add/Remove controls, and refresh only for Category
+  and Tags. Collection is above Category, which is above Tags. The old
+  "Category, tags & collections" section, hint, and "Manual edit" badge are gone.
+  Manual editing is still a prototype for the live bridge round-trip.
 - Category and Tags each have a refresh icon and an optional short instruction
   input. Regeneration calls `regenerate-ai-field` with `{ videoEntryId, field,
-  feedback }` and updates the field on success. Refresh buttons exist only for
+  feedback }` and updates the chip list on success. Refresh buttons exist only for
   category/tags. The dialog is max-height/scrollable on small screens.
 - Added `regenerateVideoField` API/bridge command and model fields `category` /
   `tags` (normalized from top-level or `aiInsights`). Sample fixtures now carry
   category/tags.
+- `TagForm` is shared under `src/shared/ui/TagForm.svelte` so future study/video
+  entries can reuse the same chip form. Chips are 36px tall, fully rounded, and
+  share one aspect across all three groups. Add/remove tools are 28x28 with 14px
+  icons; refresh is 34x34 with an 18px icon. Add/remove use array reassignment so
+  Svelte 5 updates the chip list and parent state.
 - Verification: svelte-check 0/0, ESLint/Prettier clean, build succeeds,
   **195/195 UI tests** across 39 files; legacy **413/413**. Browser checks:
-  header no longer has Edit/Delete, hero has both icons, dialog shows all five
-  fields plus two refresh/instruction pairs, no horizontal overflow at 360/1440,
-  dialog scrolls at 360x640. In the standalone dev page, regeneration returns
-  “bridge is not connected” because no live extension/background session is
-  available; component/page tests verify the callback and API mapping.
+  header no longer has Edit/Delete, hero has both icons, dialog sections are
+  Collections/Category/Tags in order with chips, no old section/hint/badge text,
+  tool order Add→Remove→Refresh, no horizontal overflow at 360/1440, dialog
+  520x654 at 1440 and 326x608 at 360x640 (internal scroll only). In the
+  standalone dev page, regeneration returns “bridge is not connected” because no
+  live extension/background session is available; component/page tests verify
+  the callback and API mapping.
 - Next: apply the same action/field audit to the study entry, then verify the
   live save/regenerate round-trip with a connected background.
 
