@@ -29,6 +29,12 @@ export type ChatBlock =
       actions?: string[];
     }
   | {
+      type: 'citation';
+      title: string;
+      sources: ChatSource[];
+      actions?: string[];
+    }
+  | {
       type: 'progress';
       title: string;
       steps: Array<{ label: string; status: ProgressStatus }>;
@@ -126,6 +132,20 @@ export const chatCatalogue: readonly ChatBlock[] = [
     ],
     youtubeId: 'abcDEF12345',
     actions: ['Copy transcript', 'Open video'],
+  },
+  {
+    type: 'citation',
+    title: 'Citations',
+    sources: [
+      {
+        title: 'How transformers work',
+        timestamp: '11:40',
+        kind: 'video',
+        youtubeId: 'abcDEF12345',
+      },
+      { title: 'Attention explained', kind: 'page' },
+    ],
+    actions: ['Copy citations'],
   },
   {
     type: 'progress',

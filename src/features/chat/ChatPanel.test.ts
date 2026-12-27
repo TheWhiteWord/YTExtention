@@ -246,6 +246,46 @@ describe('ChatPanel', () => {
     );
   });
 
+  it('renders a citation block with numbered sources and video links', async () => {
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          ...blocks,
+          {
+            type: 'citation',
+            title: 'Citations',
+            sources: [
+              {
+                title: 'Attention notes',
+                timestamp: '12:05',
+                kind: 'video',
+                youtubeId: 'abcDEF12345',
+              },
+              { title: 'Method paper', kind: 'page' },
+            ],
+            actions: ['Copy citations'],
+          },
+        ],
+        context: chatContexts[0]!,
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: 'Citations' })).toBeTruthy();
+    expect(screen.getAllByText('1')).toHaveLength(1);
+    expect(screen.getAllByText('2')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Open Attention notes in Library' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Method paper in Library' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open Attention notes on YouTube' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open Method paper on YouTube' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy citations' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Attention notes in Library' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Open Attention notes in Library is not wired yet.',
+    );
+  });
+
   it('omits the YouTube link when a transcript has no video id', () => {
     render(ChatPanel, {
       props: {
