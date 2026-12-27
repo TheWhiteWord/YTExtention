@@ -31,7 +31,10 @@ describe('VideoEditDialog', () => {
 
     fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed' } });
     fireEvent.change(screen.getByLabelText('Watch status'), { target: { value: 'watched' } });
-    fireEvent.change(screen.getByLabelText('Collection'), { target: { value: 'research' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Collection: ml' }));
+    await tick();
+    fireEvent.click(screen.getByRole('option', { name: 'research' }));
+    await tick();
     fireEvent.input(screen.getByLabelText('Category 1'), {
       target: { value: 'Machine learning (revised)' },
     });
@@ -66,9 +69,17 @@ describe('VideoEditDialog', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
 
-    const collection = screen.getByLabelText('Collection') as HTMLSelectElement;
-    expect(collection.value).toBe('ml');
+    const collection = screen.getByRole('button', { name: 'Collection: ml' });
+    expect(collection.textContent).toContain('ml');
+    fireEvent.click(collection);
+    await tick();
     expect(screen.getByRole('option', { name: 'research' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'ml' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'No collection' })).toBeTruthy();
+
+    fireEvent.click(document.body);
+    await tick();
+    expect(screen.queryByRole('option', { name: 'research' })).toBeNull();
 
     expect(screen.queryByRole('group', { name: 'Collections' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Category' })).toBeTruthy();

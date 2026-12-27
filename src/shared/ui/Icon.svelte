@@ -1,5 +1,6 @@
 <script lang="ts">
-  export type IconName = 'add' | 'edit' | 'remove' | 'refresh' | 'youtube' | 'library';
+  export type IconName =
+    'add' | 'edit' | 'remove' | 'refresh' | 'youtube' | 'library' | 'chevron-down';
 
   let {
     name,
@@ -36,6 +37,8 @@
   {:else if name === 'refresh'}
     <path d="M21 12a9 9 0 1 1-3.2-6.9" />
     <path d="M21 3v6h-6" />
+  {:else if name === 'chevron-down'}
+    <path d="m6 9 6 6 6-6" />
   {:else if name === 'youtube'}
     <rect x="2" y="5" width="20" height="14" rx="4" fill="#c25b4e" stroke="none" />
     <path d="M10 9.2 14.5 12 10 14.8V9.2Z" fill="#ffffff" stroke="none" />

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import VideoPageEntry from './VideoPageEntry.svelte';
 
@@ -30,8 +31,10 @@ describe('VideoPageEntry', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
-    const collection = screen.getByLabelText('Collection') as HTMLSelectElement;
-    expect(collection.value).toBe('ml');
+    const collection = screen.getByRole('button', { name: 'Collection: ml' });
+    expect(collection.textContent).toContain('ml');
+    fireEvent.click(collection);
+    await tick();
     expect(screen.getByRole('option', { name: 'research' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add collection' })).toBeNull();
   });

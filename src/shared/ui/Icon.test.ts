@@ -8,6 +8,7 @@ describe('Icon', () => {
     ['edit', 2],
     ['remove', 1],
     ['refresh', 2],
+    ['chevron-down', 1],
     ['library', 2],
   ] as const)('renders the %s line icon', (name, paths) => {
     const { container } = render(Icon, { props: { name, size: 24 } });

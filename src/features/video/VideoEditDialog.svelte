@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { VideoDetail, VideoDetailPatch } from './model';
   import TagForm from '../../shared/ui/TagForm.svelte';
+  import Icon from '../../shared/ui/Icon.svelte';
 
   type RegenerateField = 'category' | 'tags';
 
@@ -30,6 +31,7 @@
   let watchStatus = $state(video.watchStatus);
   // svelte-ignore state_referenced_locally
   let collectionId = $state(video.collectionIds[0] ?? '');
+  let collectionOpen = $state(false);
   // svelte-ignore state_referenced_locally
   let categories = $state<string[]>(video.category ? [video.category] : []);
   // svelte-ignore state_referenced_locally
@@ -50,6 +52,11 @@
 
   function normalizeChips(list: string[]): string[] {
     return list.map((entry) => entry.trim()).filter(Boolean);
+  }
+
+  function selectCollection(collection: string) {
+    collectionId = collection;
+    collectionOpen = false;
   }
 
   const selectableCollections = $derived(
@@ -126,6 +133,21 @@
   }
 </script>
 
+<svelte:window
+  onclick={(event) => {
+    const target = event.target as { closest?: (selector: string) => unknown } | null;
+    const insideCollection = Boolean(target?.closest && target.closest('.collection-select'));
+    if (collectionOpen && !insideCollection) {
+      collectionOpen = false;
+    }
+  }}
+  onkeydown={(event) => {
+    if (event.key === 'Escape' && collectionOpen) {
+      collectionOpen = false;
+    }
+  }}
+/>
+
 <dialog
   bind:this={dialog}
   class="edit-dialog"
@@ -164,13 +186,52 @@
     </div>
 
     <div class="edit-field">
-      <label for="edit-collection">Collection</label>
-      <select id="edit-collection" bind:value={collectionId} disabled={saving}>
-        <option value="">No collection</option>
-        {#each selectableCollections as option (option)}
-          <option value={option}>{option}</option>
-        {/each}
-      </select>
+      <label for="edit-collection-trigger">Collection</label>
+      <div class="collection-select">
+        <button
+          id="edit-collection-trigger"
+          type="button"
+          class="collection-trigger"
+          aria-haspopup="listbox"
+          aria-expanded={collectionOpen}
+          aria-controls="collection-options"
+          aria-label={`Collection: ${collectionId || 'No collection'}`}
+          disabled={saving}
+          onclick={() => (collectionOpen = !collectionOpen)}
+        >
+          <span>{collectionId || 'No collection'}</span>
+          <Icon name="chevron-down" size={16} />
+        </button>
+        {#if collectionOpen}
+          <div
+            id="collection-options"
+            class="collection-popup"
+            role="listbox"
+            aria-label="Collection"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={!collectionId}
+              class="collection-option"
+              onclick={() => selectCollection('')}
+            >
+              No collection
+            </button>
+            {#each selectableCollections as option (option)}
+              <button
+                type="button"
+                role="option"
+                aria-selected={collectionId === option}
+                class="collection-option"
+                onclick={() => selectCollection(option)}
+              >
+                {option}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
     </div>
 
     <div class="chip-editor">
@@ -319,6 +380,73 @@
   .edit-field select:disabled {
     background: #e6e0d3;
     cursor: not-allowed;
+  }
+
+  .collection-select {
+    position: relative;
+  }
+
+  .collection-trigger {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    color: #1d2f30;
+    font: inherit;
+    text-align: left;
+    background: #fffdf7;
+    border: 2px solid #1d2f30;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .collection-trigger:hover:not(:disabled) {
+    background: #dda596;
+  }
+
+  .collection-trigger:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .collection-trigger:disabled {
+    background: #e6e0d3;
+    cursor: not-allowed;
+  }
+
+  .collection-popup {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    left: 0;
+    z-index: 20;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 4px;
+    background: #fffdf7;
+    border: 2px solid #1d2f30;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+  }
+
+  .collection-option {
+    width: 100%;
+    padding: 8px 10px;
+    color: #1d2f30;
+    font: inherit;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .collection-option:hover,
+  .collection-option[aria-selected='true'] {
+    background: #dda596;
   }
 
   .chip-editor {
