@@ -158,6 +158,22 @@ describe('video preview session', () => {
     expect(session.stage).toBeNull();
   });
 
+  it('keeps field states for fields outside a multi-field request', () => {
+    let session = start('new-full');
+
+    session = reduce(session, { type: 'requestRegeneration', fields: ['summary'] });
+    session = reduce(session, {
+      type: 'regenerationSucceeded',
+      field: 'summary',
+      value: 'New summary',
+    });
+    session = reduce(session, { type: 'requestRegeneration', fields: ['tags'] });
+
+    expect(session.fieldStates.summary.status).toBe('success');
+    expect(session.fieldStates.tags.status).toBe('pending');
+    expect(session.pendingFields).toEqual(['tags']);
+  });
+
   it('closes on save or discard', () => {
     const saved = reduce(start('new-full'), { type: 'saveSucceeded' });
     expect(saved.status).toBe('saved');

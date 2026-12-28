@@ -199,15 +199,13 @@ export function reduceVideoPreviewSession(
         ...session,
         pendingFields: fields,
         stage: 'Generating…',
-        fieldStates: Object.fromEntries(
-          fields.map((field) => [
-            field,
-            {
-              status: 'pending',
-              instruction: action.instruction,
-            },
-          ]),
-        ) as Record<VideoPreviewField, PreviewFieldState>,
+        fieldStates: fields.reduce(
+          (states, field) => ({
+            ...states,
+            [field]: { status: 'pending', instruction: action.instruction },
+          }),
+          session.fieldStates,
+        ),
       };
     }
 
