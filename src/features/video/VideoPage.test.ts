@@ -1,8 +1,15 @@
+import { tick } from 'svelte';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VideoPage from './VideoPage.svelte';
 import { sampleVideoDetails } from './fixtures/sampleVideoDetails';
-import { deleteVideoDetail, regenerateVideoField } from './api/video';
+import {
+  aiEditVideoFieldPreview,
+  deleteVideoDetail,
+  regenerateVideoField,
+  regenerateVideoFieldPreview,
+  updateVideoDetail,
+} from './api/video';
 
 vi.mock('./api/video', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api/video')>();
@@ -10,19 +17,37 @@ vi.mock('./api/video', async (importOriginal) => {
     ...actual,
     deleteVideoDetail: vi.fn(),
     regenerateVideoField: vi.fn(),
+    updateVideoDetail: vi.fn(),
+    regenerateVideoFieldPreview: vi.fn(),
+    aiEditVideoFieldPreview: vi.fn(),
   };
 });
 
 const deleteMock = vi.mocked(deleteVideoDetail);
 const regenerateMock = vi.mocked(regenerateVideoField);
+const updateMock = vi.mocked(updateVideoDetail);
+const regeneratePreviewMock = vi.mocked(regenerateVideoFieldPreview);
+const aiEditMock = vi.mocked(aiEditVideoFieldPreview);
 
 afterEach(() => {
   cleanup();
+  deleteMock.mockReset();
+  regenerateMock.mockReset();
+  updateMock.mockReset();
+  regeneratePreviewMock.mockReset();
+  aiEditMock.mockReset();
 });
 
 beforeEach(() => {
   deleteMock.mockReset();
   regenerateMock.mockReset();
+  updateMock.mockResolvedValue({
+    ok: false,
+    kind: 'not-connected',
+    message: 'The bridge is not connected yet.',
+  });
+  regeneratePreviewMock.mockReset();
+  aiEditMock.mockReset();
 });
 
 describe('VideoPage', () => {
@@ -452,6 +477,38 @@ describe('VideoPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('opens the preview form and saves through the video API', async () => {
+    const sampleVideo = sampleVideoDetails[0]!;
+    const updated = { ...sampleVideo, title: 'Updated from preview' };
+    updateMock.mockResolvedValue({ ok: true, video: updated });
+    const onUpdated = vi.fn();
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video: sampleVideo },
+        sampleMode: false,
+        onRetry: vi.fn(),
+        onUpdated,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Open preview form/ }));
+    await tick();
+    expect(screen.getByRole('heading', { name: 'Edit entry' })).toBeTruthy();
+
+    fireEvent.input(screen.getByLabelText('Title'), {
+      target: { value: 'Updated from preview' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+    expect(updateMock).toHaveBeenCalledWith(
+      sampleVideo.id,
+      expect.objectContaining({ title: 'Updated from preview' }),
+    );
+    expect(onUpdated).toHaveBeenCalledWith(updated);
   });
 
   it('shows an error state and retries when retryable', () => {

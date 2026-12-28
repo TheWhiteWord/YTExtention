@@ -4,6 +4,8 @@
   import VideoDetailView from './VideoDetailView.svelte';
   import VideoEditDialog from './VideoEditDialog.svelte';
   import DeleteVideoDialog from './DeleteVideoDialog.svelte';
+  import VideoPreviewHost from '../preview/VideoPreviewHost.svelte';
+  import type { VideoPreviewField } from '../preview/session';
   import { deleteVideoDetail, regenerateVideoField, updateVideoDetail } from './api/video';
   import type { VideoDetail, VideoDetailPatch } from './model';
   import type { VideoDetailState } from './state/video';
@@ -26,6 +28,11 @@
 
   let editing = $state(false);
   let deleting = $state(false);
+  let preview = $state<{
+    mode: 'saved-full' | 'saved-targeted';
+    targetField?: VideoPreviewField;
+    actionKind?: 'regeneration' | 'ai-edit';
+  } | null>(null);
   let notice = $state<string | null>(null);
 
   const libraryHref = $derived(sampleMode ? './library.html?sample=library' : './library.html');
@@ -170,6 +177,9 @@
       onUpdateSection={updateSection}
       onEdit={() => (editing = true)}
       onDelete={() => (deleting = true)}
+      onPreview={() => {
+        preview = { mode: 'saved-full' };
+      }}
     />
     {#if editing}
       <VideoEditDialog
@@ -186,6 +196,29 @@
         {sampleMode}
         onConfirm={confirmDelete}
         onClose={() => (deleting = false)}
+      />
+    {/if}
+    {#if preview && detail.status === 'success'}
+      <VideoPreviewHost
+        video={detail.video}
+        mode={preview.mode}
+        collections={collectionOptions}
+        onSaved={(updated) => {
+          onUpdated?.(updated);
+          preview = null;
+        }}
+        onDiscard={() => {
+          preview = null;
+        }}
+        onClosed={() => {
+          preview = null;
+        }}
+        {...(preview.targetField ? { targetField: preview.targetField } : {}) as {
+          targetField?: VideoPreviewField;
+        }}
+        {...(preview.actionKind ? { actionKind: preview.actionKind } : {}) as {
+          actionKind?: 'regeneration' | 'ai-edit';
+        }}
       />
     {/if}
   {/if}

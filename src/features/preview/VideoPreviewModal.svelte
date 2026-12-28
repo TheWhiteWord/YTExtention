@@ -14,12 +14,12 @@
     video: VideoDetail;
     entryId: string | null;
     mode: 'new-full' | 'saved-full' | 'saved-targeted';
-    targetField?: VideoPreviewField;
-    actionKind?: 'regeneration' | 'ai-edit';
+    targetField?: VideoPreviewField | undefined;
+    actionKind?: 'regeneration' | 'ai-edit' | undefined;
     collections: readonly string[];
     onSave: (patch: Partial<VideoDraft>) => Promise<{ ok: true } | { ok: false; message: string }>;
     onDiscard: () => void;
-    onClosed?: (saved: boolean) => void;
+    onClosed?: ((saved: boolean) => void) | undefined;
     onRegenerate?: (field: VideoPreviewField, instruction: string) => Promise<string | string[]>;
     onAiEdit?: (field: VideoPreviewField, instruction: string) => Promise<string | string[]>;
   };

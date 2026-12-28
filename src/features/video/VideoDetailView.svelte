@@ -12,11 +12,13 @@
     onUpdateSection,
     onEdit,
     onDelete,
+    onPreview,
   }: {
     video: VideoDetail;
     onUpdateSection: (section: SectionId, value: string) => Promise<SectionSaveResult>;
     onEdit: () => void;
     onDelete?: () => void;
+    onPreview?: () => void;
   } = $props();
 </script>
 
@@ -40,6 +42,17 @@
       <div class="detail-heading-top">
         <h1>{video.title}</h1>
         <div class="detail-actions" aria-label="Video details actions">
+          {#if onPreview}
+            <button
+              class="detail-action-button detail-action-button--text"
+              type="button"
+              onclick={onPreview}
+              aria-label="Open preview form"
+              title="Open preview form"
+            >
+              Preview form
+            </button>
+          {/if}
           <button
             class="detail-action-button"
             type="button"
@@ -216,6 +229,15 @@
 
   .detail-action-button:hover {
     background: #dda596;
+  }
+
+  .detail-action-button--text {
+    width: auto;
+    height: auto;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
   }
 
   .detail-heading h1 {
