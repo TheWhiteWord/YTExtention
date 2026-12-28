@@ -3,6 +3,10 @@
 Branch: `design/018-ui-redesign`
 Latest feature commit: `f63505b` — fix: remove only the selected tag or category chip
 
+## Preview form plan
+
+See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — planning complete; implementation not started. It records the locked decisions, field/action matrix, session/save rules, study change-history approach, backend gaps, phases, and tests.
+
 ## 2026-12-28 — per-chip Remove in TagForm
 
 - `TagForm` now tracks `selectedIndex`. Clicking/tapping/focusing a chip selects it;
