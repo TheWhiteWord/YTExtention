@@ -57,6 +57,36 @@ export type RegenerateVideoFieldResult =
   | { ok: false; kind: 'not-connected'; message: string }
   | { ok: false; kind: 'error'; message: string };
 
+export async function regenerateVideoFieldPreview(
+  videoId: string,
+  field: 'summary' | 'category' | 'tags',
+  instruction: string,
+): Promise<RegenerateVideoFieldResult> {
+  const result = await bridge.request<{ newValue?: unknown }>('preview-regenerate-ai-field', {
+    videoEntryId: videoId,
+    field,
+    feedback: instruction,
+  });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  const value = result.data.newValue;
+  if (typeof value === 'string' || Array.isArray(value)) {
+    return { ok: true, value };
+  }
+
+  return {
+    ok: false,
+    kind: 'error',
+    message: 'The preview regeneration response was missing a value.',
+  };
+}
+
 export async function regenerateVideoField(
   videoId: string,
   field: 'category' | 'tags',

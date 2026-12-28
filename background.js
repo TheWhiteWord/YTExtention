@@ -438,6 +438,56 @@ export class YouTubeCollectionsBackground {
     };
   }
 
+  /**
+   * Generate ONE AI field candidate for a SAVED video without persisting it.
+   * Same shared generation core as regenerateAIField; the preview displays the value
+   * and the later explicit save persists it. Used by targeted previews.
+   * @param {{videoEntryId:string, field:string, feedback?:string}} payload
+   */
+  async previewRegenerateAIField({ videoEntryId, field, feedback }) {
+    if (!videoEntryId) {
+      throw new Error('Missing videoEntryId for preview-regenerate-ai-field');
+    }
+    if (!field || !['summary', 'category', 'tags'].includes(field)) {
+      throw new Error('Invalid field for preview regeneration. Must be summary, category, or tags');
+    }
+
+    console.log(`🔮 Preview-regenerating ${field} for video ${videoEntryId} (not persisted)`);
+    console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+    const entry = await this.videoRepo.findById(videoEntryId);
+    if (!entry) {
+      throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+
+    const selectedModel = await this.resolveModel();
+    if (!selectedModel) {
+      return {
+        success: false,
+        error:
+          'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.',
+      };
+    }
+    this.summarizer.model = selectedModel;
+
+    const { partial, value } = await this._generateSingleField(entry, {
+      field,
+      feedback,
+      model: selectedModel,
+    });
+
+    return {
+      success: true,
+      data: {
+        videoEntryId,
+        field,
+        newValue: value,
+        partial,
+        persisted: false,
+      },
+    };
+  }
+
   async initializeRepositories() {
     try {
       console.log('🔄 Creating repository instances...');
@@ -989,6 +1039,21 @@ export class YouTubeCollectionsBackground {
           } catch (error) {
             console.error(`❌ Failed to regenerate ${message.payload?.field}:`, error);
             sendResponse({ success: false, error: `Regeneration failed: ${error.message}` });
+          }
+          break;
+        }
+
+        case 'preview-regenerate-ai-field': {
+          // Candidate-only regeneration for saved previews. Never persists.
+          try {
+            const result = await this.previewRegenerateAIField(message.payload);
+            sendResponse(result);
+          } catch (error) {
+            console.error(`❌ Failed to preview-regenerate ${message.payload?.field}:`, error);
+            sendResponse({
+              success: false,
+              error: `Preview regeneration failed: ${error.message}`,
+            });
           }
           break;
         }

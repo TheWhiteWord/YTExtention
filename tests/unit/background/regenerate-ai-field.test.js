@@ -429,6 +429,31 @@ class RegenerateAIFieldTestSuite {
     assert.ok(discoveryCalled, 'regenerating tags must trigger _runConnectionsDiscovery');
   }
 
+  // Preview regeneration must never persist: it returns a candidate for a saved entry.
+  async testPreviewRegenerationDoesNotPersist() {
+    let updateCalls = 0;
+    const bg = this.makeInstance({
+      videoRepo: {
+        findById: async () => ({
+          videoEntryId: 'v1',
+          transcript: [{ text: 'x' }],
+          chapters: [],
+          aiInsights: { summary: 'old', sections: [{ chapterTitle: 'S', chapterIndex: 0, text: 'leaf' }] },
+        }),
+        updateAIInsights: async () => {
+          updateCalls += 1;
+          return { videoEntryId: 'v1', aiInsights: {}, uiMetadata: {} };
+        },
+      },
+    });
+
+    const res = await bg.previewRegenerateAIField({ videoEntryId: 'v1', field: 'summary' });
+
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.data.persisted, false);
+    assert.strictEqual(updateCalls, 0, 'preview regeneration must not write the entry');
+  }
+
   async runAllTests() {
     console.log('🔬 Testing: regenerateAIField handler (background.js)');
     await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () => this.testSummaryRegenCallsUpdate());
@@ -453,6 +478,7 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('initial AI guidance reaches summary only (not category/tags)', () => this.testInitialGuidanceReachesSummaryOnly());
     await this.runTest('staleness: summary regen triggers connection invalidation', () => this.testSummaryRegenTriggersConnectionInvalidation());
     await this.runTest('staleness: tags regen triggers connection invalidation', () => this.testTagsRegenTriggersConnectionInvalidation());
+    await this.runTest('preview regen: never persists the saved entry', () => this.testPreviewRegenerationDoesNotPersist());
     return this.getSummary();
   }
 
