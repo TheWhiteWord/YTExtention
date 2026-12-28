@@ -37,6 +37,7 @@
   }: Props = $props();
 
   let regenerating = $state(false);
+  let selectedIndex = $state<number | null>(null);
 
   function chipList(value: string | readonly string[]): string[] {
     const entries = typeof value === 'string' ? value.split(/[,;]/) : [...value];
@@ -44,15 +45,17 @@
   }
 
   function addChip() {
+    selectedIndex = chips.length;
     chips = [...chips, ''];
   }
 
   function removeChip() {
-    const emptyIndex = chips.findIndex((entry) => entry.trim() === '');
-    const index = emptyIndex >= 0 ? emptyIndex : chips.length - 1;
-    if (index >= 0) {
-      chips = chips.filter((_, chipIndex) => chipIndex !== index);
+    if (selectedIndex === null || selectedIndex >= chips.length) {
+      return;
     }
+
+    chips = chips.filter((_, chipIndex) => chipIndex !== selectedIndex);
+    selectedIndex = null;
   }
 
   function updateChip(index: number, value: string) {
@@ -102,7 +105,7 @@
             class="tag-form-tool"
             type="button"
             onclick={removeChip}
-            {disabled}
+            disabled={disabled || selectedIndex === null || selectedIndex >= chips.length}
             aria-label={`Remove ${ariaPrefix.toLowerCase()}`}
             title={`Remove ${ariaPrefix.toLowerCase()}`}
           >
@@ -128,13 +131,16 @@
   <div class="tag-form-row" role="group" aria-label={label}>
     {#each chips as chip, index (index)}
       <input
-        class="chip-input"
+        class={`chip-input${selectedIndex === index ? ' is-selected' : ''}`}
         value={chip}
         aria-label={`${ariaPrefix} ${index + 1}`}
         {placeholder}
         readonly={readOnly}
         size={Math.max(4, chip.length + 2)}
         disabled={disabled || (showRegenerate && regenerating)}
+        onpointerdown={() => (selectedIndex = index)}
+        onfocus={() => (selectedIndex = index)}
+        onclick={() => (selectedIndex = index)}
         oninput={(event) => updateChip(index, event.currentTarget.value)}
       />
     {/each}
@@ -230,6 +236,11 @@
   .chip-input:focus {
     outline: 2px solid #dda596;
     outline-offset: 1px;
+  }
+
+  .chip-input.is-selected {
+    background: #fffdf7;
+    box-shadow: 0 0 0 2px #dda596;
   }
 
   .chip-input:disabled {

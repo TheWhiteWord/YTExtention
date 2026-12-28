@@ -38,6 +38,8 @@ describe('VideoEditDialog', () => {
     fireEvent.input(screen.getByLabelText('Category 1'), {
       target: { value: 'Machine learning (revised)' },
     });
+    fireEvent.focus(screen.getByLabelText('Tag 2'));
+    await tick();
     fireEvent.click(screen.getByRole('button', { name: 'Remove tag' }));
     await tick();
     fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
