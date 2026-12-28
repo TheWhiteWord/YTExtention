@@ -34,7 +34,16 @@
     <p class="eyebrow">Study</p>
     <h1>{study.title}</h1>
     {#if categoryTag}
-      <span class="detail-tag">{categoryTag}</span>
+      <div class="detail-meta-line">
+        <span class="detail-tag">{categoryTag}</span>
+      </div>
+    {/if}
+    {#if study.tags.length > 0}
+      <div class="detail-meta-line">
+        {#each study.tags as tag (tag)}
+          <span class="detail-tag">{tag}</span>
+        {/each}
+      </div>
     {/if}
   </header>
 
@@ -59,17 +68,6 @@
       </div>
     {/if}
   </section>
-
-  {#if study.tags.length > 0}
-    <section class="detail-tags" aria-labelledby="study-tags-title">
-      <h2 id="study-tags-title">Tags</h2>
-      <ul class="tags">
-        {#each study.tags as tag (tag)}
-          <li>{tag}</li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
 
   <footer class="detail-footer">
     <p class="meta-primary">
@@ -141,8 +139,7 @@
   }
 
   .detail-content,
-  .detail-sources,
-  .detail-tags {
+  .detail-sources {
     padding: var(--space-5);
     background: #f3efe2;
     border: 2px solid var(--color-border);
@@ -151,8 +148,7 @@
   }
 
   .detail-content h2,
-  .detail-sources h2,
-  .detail-tags h2 {
+  .detail-sources h2 {
     margin: 0 0 var(--space-3);
     color: #1d2f30;
     font-size: 20px;
@@ -182,23 +178,10 @@
     gap: 10px;
   }
 
-  .tags {
+  .detail-meta-line {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .tags li {
-    padding: 4px 10px;
-    color: #1d2f30;
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-    background: #e4ded0;
-    border: 1px solid var(--color-border);
-    border-radius: 999px;
+    gap: 8px;
   }
 
   .empty {

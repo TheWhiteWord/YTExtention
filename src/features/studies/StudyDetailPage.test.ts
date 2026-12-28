@@ -35,11 +35,13 @@ describe('StudyDetailPage', () => {
     expect(screen.getByText('8 min')).toBeTruthy();
     expect(screen.getByText('15 min')).toBeTruthy();
     expect(screen.getByText('12 min')).toBeTruthy();
-    expect(screen.getByText('Tags')).toBeTruthy();
     expect(screen.getByText('attention')).toBeTruthy();
     expect(screen.getByText('Version')).toBeTruthy();
     expect(screen.getByText('Created')).toBeTruthy();
     expect(screen.getByText('Updated')).toBeTruthy();
+    expect(screen.queryByText('Tags')).toBeNull();
+    expect(screen.getByText('retrieval')).toBeTruthy();
+    expect(screen.getAllByText('attention')).toHaveLength(1);
     expect(screen.queryByText(/Primary source:/)).toBeNull();
   });
 
