@@ -15,8 +15,6 @@ function devSidepanelAlias(): Plugin {
           req.url = '/src/library.html';
         } else if (req.url?.split('?')[0] === '/video.html') {
           req.url = '/src/video.html';
-        } else if (req.url?.split('?')[0] === '/video-preview.html') {
-          req.url = '/src/video-preview.html';
         } else if (req.url?.split('?')[0] === '/preview-gallery.html') {
           req.url = '/src/preview-gallery.html';
         } else if (req.url?.split('?')[0] === '/studies.html') {
@@ -82,7 +80,6 @@ export default defineConfig({
         sidepanel: 'src/sidepanel.html',
         library: 'src/library.html',
         video: 'src/video.html',
-        videoPreview: 'src/video-preview.html',
         studies: 'src/studies.html',
         study: 'src/study.html',
         settings: 'src/settings.html',

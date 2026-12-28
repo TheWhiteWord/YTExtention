@@ -115,20 +115,13 @@ See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine
 
 ## Where things stand
 
-- Added a dev-only `/video-preview.html?sample=1` route. Production shows an
-  honest "Preview unavailable" state and does not load fixtures.
-- `VideoPreviewPage` reuses `VideoDetailView` and `VideoEditDialog`, keeps a
-  local draft, and uses the same saved-entry body/editing workflow. Header:
-  **Back / Preview · unsaved / Edit / Save**. No Delete or Watch on YouTube.
-  Inline summary/notes and the full editor update the draft locally. Save is a
-  prototype notice; Cancel calls `onCancel`.
-- Added 4 component tests. `npm run verify:ui`: svelte-check 0/0, ESLint clean,
-  Prettier clean, build succeeds, **189/189 UI tests** across 39 files.
-  Production preview route checked without sample; 360/1440 checks show no
-  horizontal overflow. Legacy suite remains 413/413.
-- Next: refine the actions that must exist in both preview and saved entry
-  views. The saved video view still does not have working tags/collection
-  editing; the preview intentionally reuses only the actions the saved view has.
+- The old standalone `/video-preview.html?sample=1` prototype, its build entry,
+  and its component tests were removed. Preview now uses
+  `VideoPreviewModal`/`VideoPreviewHost`; `/preview-gallery.html` remains a
+  dev-only harness.
+- The current saved-entry flow is wired from the video detail page and covers
+  full saves, targeted regeneration/AI edit, bulk regenerate-all, and save
+  failure/retry. New-entry save wiring and study support remain open.
 
 ## Where things stand
 
