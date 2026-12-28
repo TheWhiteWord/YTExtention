@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import VideoPreviewHost from './VideoPreviewHost.svelte';
 import {
   aiEditVideoFieldPreview,
+  regenerateVideoAllPreview,
   regenerateVideoFieldPreview,
   updateVideoDetail,
 } from '../video/api/video';
@@ -15,18 +16,21 @@ vi.mock('../video/api/video', async (importOriginal) => {
     updateVideoDetail: vi.fn(),
     regenerateVideoFieldPreview: vi.fn(),
     aiEditVideoFieldPreview: vi.fn(),
+    regenerateVideoAllPreview: vi.fn(),
   };
 });
 
 const updateMock = vi.mocked(updateVideoDetail);
 const regenerateMock = vi.mocked(regenerateVideoFieldPreview);
 const aiEditMock = vi.mocked(aiEditVideoFieldPreview);
+const regenerateAllMock = vi.mocked(regenerateVideoAllPreview);
 
 afterEach(() => {
   cleanup();
   updateMock.mockReset();
   regenerateMock.mockReset();
   aiEditMock.mockReset();
+  regenerateAllMock.mockReset();
 });
 
 describe('VideoPreviewHost', () => {
@@ -94,6 +98,63 @@ describe('VideoPreviewHost', () => {
     expect(updateMock).toHaveBeenCalledWith(video.id, {
       summary: 'Targeted host summary',
     });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('regenerates all fields through the bulk preview API and saves them', async () => {
+    regenerateAllMock.mockResolvedValue({
+      ok: true,
+      newValues: {
+        summary: 'Bulk host summary',
+        category: 'Programming',
+        tags: ['js', 'web'],
+      },
+      errors: {},
+    });
+    updateMock.mockResolvedValue({
+      ok: true,
+      video: {
+        ...video,
+        summary: 'Bulk host summary',
+        category: 'Programming',
+        tags: ['js', 'web'],
+      },
+    });
+    const onSaved = vi.fn();
+
+    render(VideoPreviewHost, {
+      props: {
+        video,
+        mode: 'saved-full',
+        collections: ['ml'],
+        onSaved,
+        onDiscard: vi.fn(),
+      },
+    });
+
+    fireEvent.input(screen.getByLabelText(/Instructions for the next action/), {
+      target: { value: 'Refresh everything' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Regenerate all' }));
+
+    await waitFor(() =>
+      expect(regenerateAllMock).toHaveBeenCalledWith(video.id, 'Refresh everything'),
+    );
+    expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe(
+      'Bulk host summary',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+    expect(updateMock).toHaveBeenCalledWith(
+      video.id,
+      expect.objectContaining({
+        summary: 'Bulk host summary',
+        category: 'Programming',
+        tags: ['js', 'web'],
+      }),
+    );
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 

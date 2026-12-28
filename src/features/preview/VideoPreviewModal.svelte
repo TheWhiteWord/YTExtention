@@ -1,6 +1,7 @@
 <script lang="ts">
   import TagForm from '../../shared/ui/TagForm.svelte';
   import type { VideoDetail } from '../video/model';
+  import type { RegenerateVideoAllCandidate } from '../video/api/video';
   import {
     createVideoPreviewSession,
     getVideoSavePatch,
@@ -21,6 +22,7 @@
     onDiscard: () => void;
     onClosed?: ((saved: boolean) => void) | undefined;
     onRegenerate?: (field: VideoPreviewField, instruction: string) => Promise<string | string[]>;
+    onRegenerateAll?: (instruction: string) => Promise<RegenerateVideoAllCandidate>;
     onAiEdit?: (field: VideoPreviewField, instruction: string) => Promise<string | string[]>;
   };
 
@@ -33,6 +35,7 @@
     onDiscard,
     onClosed,
     onRegenerate,
+    onRegenerateAll,
     onAiEdit,
     targetField,
     actionKind = 'regeneration',
@@ -65,6 +68,7 @@
   let lastActions = $state<Partial<Record<VideoPreviewField, 'regeneration' | 'ai-edit'>>>({});
 
   const actionFields: VideoPreviewField[] = ['summary', 'category', 'tags'];
+  const regenerateFields: Array<'summary' | 'category' | 'tags'> = ['summary', 'category', 'tags'];
   const fieldLabels: Record<VideoPreviewField, string> = {
     title: 'Title',
     watchStatus: 'Watch status',
@@ -122,6 +126,53 @@
     if (session.pendingFields.length > 0) return false;
     if (field === 'summary') return session.draft.summary !== null;
     return true;
+  }
+
+  async function runRegenerateAll() {
+    if (isTargeted || session.status !== 'open' || session.pendingFields.length > 0) {
+      return;
+    }
+
+    const callback = onRegenerateAll;
+    if (!callback) {
+      error = 'Regenerate all is not wired yet.';
+      return;
+    }
+
+    const next = reduceVideoPreviewSession(session, {
+      type: 'requestRegeneration',
+      fields: regenerateFields,
+      instruction,
+    });
+    if (next === session) return;
+    session = next;
+
+    let result: RegenerateVideoAllCandidate;
+    try {
+      result = await callback(instruction);
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : 'Regenerate all failed.';
+      return;
+    }
+
+    for (const field of regenerateFields) {
+      const value = result.values[field];
+      if (value === undefined) {
+        lastActions[field] = 'regeneration';
+        session = reduceVideoPreviewSession(session, {
+          type: 'regenerationFailed',
+          field,
+          error: result.errors[field] ?? 'No candidate was returned.',
+        });
+        continue;
+      }
+      lastActions[field] = 'regeneration';
+      session = reduceVideoPreviewSession(session, {
+        type: 'regenerationSucceeded',
+        field,
+        value: normalizeFieldValue(field, value),
+      });
+    }
   }
 
   async function runAction(
@@ -246,7 +297,7 @@
       <button
         class="primary"
         type="button"
-        onclick={() => runAction('regeneration', actionFields, instruction)}
+        onclick={runRegenerateAll}
         disabled={!session.draft.summary || isTargeted || session.pendingFields.length > 0}
       >
         Regenerate all

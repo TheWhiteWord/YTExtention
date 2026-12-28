@@ -2,6 +2,7 @@
   import VideoPreviewModal from './VideoPreviewModal.svelte';
   import {
     aiEditVideoFieldPreview,
+    regenerateVideoAllPreview,
     regenerateVideoFieldPreview,
     updateVideoDetail,
   } from '../video/api/video';
@@ -54,6 +55,12 @@
     const value = result.value;
     return (Array.isArray(value) ? [...value] : value) as string | string[];
   }
+
+  async function handleRegenerateAll(instruction: string) {
+    const result = await regenerateVideoAllPreview(video.id, instruction);
+    if (!result.ok) throw new Error(result.message);
+    return { values: result.newValues, errors: result.errors };
+  }
 </script>
 
 <VideoPreviewModal
@@ -65,6 +72,7 @@
   {onDiscard}
   {onClosed}
   onRegenerate={handleRegenerate}
+  onRegenerateAll={handleRegenerateAll}
   onAiEdit={handleAiEdit}
   {targetField}
   {actionKind}

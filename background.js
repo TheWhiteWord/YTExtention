@@ -489,6 +489,100 @@ export class YouTubeCollectionsBackground {
   }
 
   /**
+   * Generate a full non-persisting candidate bundle for a SAVED video: summary first, then
+   * category and tags using the new summary. Never persists. Used by the full preview's
+   * "Regenerate all" action.
+   * @param {{videoEntryId:string, feedback?:string}} payload
+   */
+  async previewRegenerateAll({ videoEntryId, feedback }) {
+    if (!videoEntryId) {
+      throw new Error('Missing videoEntryId for preview-regenerate-all');
+    }
+
+    console.log(`🔮 Preview-regenerating all fields for video ${videoEntryId} (not persisted)`);
+    console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+    const entry = await this.videoRepo.findById(videoEntryId);
+    if (!entry) {
+      throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+
+    const selectedModel = await this.resolveModel();
+    if (!selectedModel) {
+      return {
+        success: false,
+        error:
+          'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.',
+      };
+    }
+    this.summarizer.model = selectedModel;
+
+    const newValues = {};
+    const errors = {};
+
+    const summaryResult = await this._generateSingleField(entry, {
+      field: 'summary',
+      feedback,
+      model: selectedModel,
+    });
+    newValues.summary = summaryResult.value;
+
+    let working = {
+      ...entry,
+      aiInsights: {
+        ...entry.aiInsights,
+        summary: summaryResult.value,
+        summaryConfidence:
+          summaryResult.partial.summaryConfidence ??
+          entry.aiInsights?.summaryConfidence ??
+          0.8,
+        processingStatus: 'complete',
+      },
+    };
+
+    try {
+      const categoryResult = await this._generateSingleField(working, {
+        field: 'category',
+        feedback,
+        model: selectedModel,
+      });
+      newValues.category = categoryResult.value;
+      working = {
+        ...working,
+        aiInsights: {
+          ...working.aiInsights,
+          suggestedCategory: categoryResult.value,
+          suggestedCategoryId: undefined,
+        },
+      };
+    } catch (caught) {
+      errors.category =
+        caught instanceof Error ? caught.message : 'Category regeneration failed.';
+    }
+
+    try {
+      const tagsResult = await this._generateSingleField(working, {
+        field: 'tags',
+        feedback,
+        model: selectedModel,
+      });
+      newValues.tags = tagsResult.value;
+    } catch (caught) {
+      errors.tags = caught instanceof Error ? caught.message : 'Tags regeneration failed.';
+    }
+
+    return {
+      success: true,
+      data: {
+        videoEntryId,
+        newValues,
+        errors,
+        persisted: false,
+      },
+    };
+  }
+
+  /**
    * Generate a no-context AI-edit candidate for a SAVED video without persisting it.
    * Uses only the current value, title/channel, optional advisory taxonomy, and instruction.
    * @param {{videoEntryId:string, field:string, instruction?:string}} payload
@@ -1147,6 +1241,21 @@ export class YouTubeCollectionsBackground {
             sendResponse(result);
           } catch (error) {
             console.error(`❌ Failed to preview-regenerate ${message.payload?.field}:`, error);
+            sendResponse({
+              success: false,
+              error: `Preview regeneration failed: ${error.message}`,
+            });
+          }
+          break;
+        }
+
+        case 'preview-regenerate-all': {
+          // Candidate-only full regeneration for saved previews. Never persists.
+          try {
+            const result = await this.previewRegenerateAll(message.payload);
+            sendResponse(result);
+          } catch (error) {
+            console.error(`❌ Failed to preview-regenerate all for ${message.payload?.videoEntryId}:`, error);
             sendResponse({
               success: false,
               error: `Preview regeneration failed: ${error.message}`,

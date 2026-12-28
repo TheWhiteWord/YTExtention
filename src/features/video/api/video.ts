@@ -57,6 +57,58 @@ export type RegenerateVideoFieldResult =
   | { ok: false; kind: 'not-connected'; message: string }
   | { ok: false; kind: 'error'; message: string };
 
+export type VideoPreviewNewValues = Partial<
+  Record<'summary' | 'category' | 'tags', string | string[]>
+>;
+
+export type RegenerateVideoAllCandidate = {
+  values: VideoPreviewNewValues;
+  errors: Partial<Record<'summary' | 'category' | 'tags', string>>;
+};
+
+export type RegenerateVideoAllResult =
+  | {
+      ok: true;
+      newValues: VideoPreviewNewValues;
+      errors: Partial<Record<'summary' | 'category' | 'tags', string>>;
+    }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
+export async function regenerateVideoAllPreview(
+  videoId: string,
+  instruction: string,
+): Promise<RegenerateVideoAllResult> {
+  const result = await bridge.request<{
+    newValues?: VideoPreviewNewValues;
+    errors?: Partial<Record<'summary' | 'category' | 'tags', string>>;
+  }>('preview-regenerate-all', {
+    videoEntryId: videoId,
+    feedback: instruction,
+  });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  if (!result.data || typeof result.data !== 'object') {
+    return {
+      ok: false,
+      kind: 'error',
+      message: 'The preview regenerate-all response was missing a value.',
+    };
+  }
+
+  return {
+    ok: true,
+    newValues: result.data.newValues ?? {},
+    errors: result.data.errors ?? {},
+  };
+}
+
 export async function regenerateVideoFieldPreview(
   videoId: string,
   field: 'summary' | 'category' | 'tags',

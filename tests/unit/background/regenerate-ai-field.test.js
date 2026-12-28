@@ -594,6 +594,76 @@ class RegenerateAIFieldTestSuite {
     assert.strictEqual(updateCalls, 0, 'preview regeneration must not write the entry');
   }
 
+  // Preview regenerate-all must thread the new summary into category/tags and never persist.
+  async testPreviewRegenerateAllUsesNewSummaryAndDoesNotPersist() {
+    let updateCalls = 0;
+    const sources = [];
+    const bg = this.makeInstance({
+      videoRepo: {
+        findById: async () => ({
+          videoEntryId: 'v1',
+          transcript: [{ text: 'x' }],
+          chapters: [],
+          aiInsights: {
+            summary: 'old summary',
+            suggestedCategoryId: 'cat-1',
+            generatedTags: ['old-tag'],
+            sections: [{ chapterTitle: 'S', chapterIndex: 0, text: 'leaf' }],
+          },
+        }),
+        updateAIInsights: async () => {
+          updateCalls += 1;
+          return { videoEntryId: 'v1', aiInsights: {}, uiMetadata: {} };
+        },
+      },
+      _generateSingleField: async (source, options) => {
+        sources.push({
+          field: options.field,
+          summary: source.aiInsights?.summary,
+          suggestedCategory: source.aiInsights?.suggestedCategory,
+        });
+        if (options.field === 'summary') {
+          return {
+            partial: { summary: 'NEW summary', summaryConfidence: 0.9 },
+            value: 'NEW summary',
+          };
+        }
+        if (options.field === 'category') {
+          return {
+            partial: { suggestedCategory: 'Programming' },
+            value: 'Programming',
+          };
+        }
+        return {
+          partial: { generatedTags: ['js', 'web'] },
+          value: ['js', 'web'],
+        };
+      },
+    });
+
+    const res = await bg.previewRegenerateAll({
+      videoEntryId: 'v1',
+      feedback: 'Make it shorter',
+    });
+
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.data.persisted, false);
+    assert.deepStrictEqual(res.data.newValues, {
+      summary: 'NEW summary',
+      category: 'Programming',
+      tags: ['js', 'web'],
+    });
+    assert.deepStrictEqual(res.data.errors, {});
+    assert.deepStrictEqual(
+      sources.map((source) => source.field),
+      ['summary', 'category', 'tags'],
+    );
+    assert.equal(sources[1].summary, 'NEW summary');
+    assert.equal(sources[2].summary, 'NEW summary');
+    assert.equal(sources[2].suggestedCategory, 'Programming');
+    assert.strictEqual(updateCalls, 0, 'preview regenerate-all must not write the entry');
+  }
+
   // Preview AI edits must never persist and must not receive transcript context.
   async testPreviewAiEditDoesNotPersistOrUseTranscript() {
     let updateCalls = 0;
@@ -698,6 +768,10 @@ class RegenerateAIFieldTestSuite {
     );
     await this.runTest('preview regen: never persists the saved entry', () =>
       this.testPreviewRegenerationDoesNotPersist(),
+    );
+    await this.runTest(
+      'preview regenerate-all: threads new summary into category/tags and never persists',
+      () => this.testPreviewRegenerateAllUsesNewSummaryAndDoesNotPersist(),
     );
     await this.runTest('preview AI edit: never persists and stays transcript-free', () =>
       this.testPreviewAiEditDoesNotPersistOrUseTranscript(),

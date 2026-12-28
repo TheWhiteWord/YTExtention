@@ -10,6 +10,7 @@ import { bridge } from '../../../shared/bridge/bridge';
 import {
   aiEditVideoFieldPreview,
   deleteVideoDetail,
+  regenerateVideoAllPreview,
   regenerateVideoField,
   regenerateVideoFieldPreview,
 } from './video';
@@ -185,6 +186,65 @@ describe('regenerateVideoFieldPreview', () => {
       ok: false,
       kind: 'error',
       message: 'The preview regeneration response was missing a value.',
+    });
+  });
+});
+
+describe('regenerateVideoAllPreview', () => {
+  it('sends the bulk command and returns candidate values', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        newValues: {
+          summary: 'New summary',
+          category: 'Programming',
+          tags: ['js', 'web'],
+        },
+        errors: {},
+      },
+    });
+
+    await expect(regenerateVideoAllPreview('sample-1', 'Make it shorter')).resolves.toEqual({
+      ok: true,
+      newValues: {
+        summary: 'New summary',
+        category: 'Programming',
+        tags: ['js', 'web'],
+      },
+      errors: {},
+    });
+    expect(requestMock).toHaveBeenCalledWith('preview-regenerate-all', {
+      videoEntryId: 'sample-1',
+      feedback: 'Make it shorter',
+    });
+  });
+
+  it('maps a not-connected bridge to a not-connected result', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: {
+        code: 'BRIDGE_NOT_CONNECTED',
+        message: 'The bridge is not connected yet.',
+      },
+    });
+
+    await expect(regenerateVideoAllPreview('sample-1', '')).resolves.toEqual({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
+    });
+  });
+
+  it('rejects a response without new values', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {},
+    });
+
+    await expect(regenerateVideoAllPreview('sample-1', '')).resolves.toEqual({
+      ok: true,
+      newValues: {},
+      errors: {},
     });
   });
 });

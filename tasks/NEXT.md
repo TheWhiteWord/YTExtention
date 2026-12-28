@@ -5,7 +5,7 @@ Latest feature commit: `f63505b` — fix: remove only the selected tag or catego
 
 ## Preview form plan
 
-See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine has 8 tests, the video full/targeted preview modal has 8 tests, and non-persisting saved regeneration exists behind a background command plus API with 23/23 background tests. The saved-entry host now has 3 tests and is wired from the video detail page, covering full saves, targeted regeneration patches, and AI edits; full regenerate-all and study support are still open. It records the locked decisions, field/action matrix, session/save rules, study change-history approach, backend gaps, phases, and tests.
+See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine has 8 tests, the video full/targeted preview modal has 9 tests, and non-persisting saved regeneration exists behind background commands plus API with 25/25 background tests. The saved-entry host has 4 tests and is wired from the video detail page, covering full saves, targeted regeneration patches, bulk regenerate-all, and AI edits. New-entry save and study support are still open. It records the locked decisions, field/action matrix, session/save rules, study change-history approach, backend gaps, phases, and tests.
 
 ## 2026-12-28 — per-chip Remove in TagForm
 

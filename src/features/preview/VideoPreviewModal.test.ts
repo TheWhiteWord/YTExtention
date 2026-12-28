@@ -138,6 +138,44 @@ describe('VideoPreviewModal', () => {
     );
   });
 
+  it('regenerates all fields through the bulk candidate call', async () => {
+    const onRegenerateAll = vi.fn().mockResolvedValue({
+      values: {
+        summary: 'Bulk summary',
+        category: 'Programming',
+        tags: ['js', 'web'],
+      },
+      errors: {},
+    });
+    const onRegenerate = vi.fn();
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: 'video-1',
+        mode: 'saved-full',
+        collections: ['ml'],
+        onSave,
+        onDiscard: vi.fn(),
+        onRegenerate,
+        onRegenerateAll,
+      },
+    });
+
+    fireEvent.input(screen.getByLabelText(/Instructions for the next action/), {
+      target: { value: 'Make it shorter' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Regenerate all' }));
+
+    await waitFor(() => expect(onRegenerateAll).toHaveBeenCalledWith('Make it shorter'));
+    expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe('Bulk summary');
+    expect((screen.getByLabelText('Category 1') as HTMLInputElement).value).toBe('Programming');
+    expect((screen.getByLabelText('Tag 1') as HTMLInputElement).value).toBe('js');
+    expect(onRegenerate).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('opens a targeted summary preview and saves only that field', async () => {
     const onSave = vi.fn().mockResolvedValue({ ok: true });
     const onRegenerate = vi.fn().mockResolvedValue('Targeted summary');
