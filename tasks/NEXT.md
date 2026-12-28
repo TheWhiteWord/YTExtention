@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `9fb9dad` — feat: move study tags into title header
+Latest feature commit: `6974ea5` — feat: add study edit form with title category and tags
 
 ## 2026-12-27 — video entry refinement
 
@@ -46,7 +46,7 @@ Latest feature commit: `9fb9dad` — feat: move study tags into title header
   collection chip, the category chip, and any tag chips. Collection shows the
   single collection ID; Tags can have multiple chips.
 - Verification: svelte-check 0/0, ESLint/Prettier clean, build succeeds,
-  **198/198 UI tests** across 39 files; legacy **413/413**. Browser checks:
+  **201/201 UI tests** across 40 files; legacy **413/413**. Browser checks:
   main-page chips are exactly `ml`, `Machine learning`, `attention`,
   `transformers` with no `Collection`/`Category`/`Tags` labels; the edit dialog
   collection trigger is `ml` with options `No collection`, `ml`, `research`,
@@ -68,14 +68,20 @@ Latest feature commit: `9fb9dad` — feat: move study tags into title header
 
 - `StudyDetailView` now mirrors the video title block: eyebrow, title, category
   on its own chip line, and tags on the next chip line. The separate “Tags”
-  section and `.tags` list were removed; tags are only in the header.
-- `StudyDetailPage.test.ts` asserts the old `Tags` heading is gone and the
-  study-1 tags (`attention`, `retrieval`) are present. Verification remains
-  **198/198 UI tests** and legacy **413/413**; browser check at 1440 shows the
-  header children at tops 148/178/225/265 (eyebrow/title/category/tags) and no
-  `.detail-tags` section.
-- Next: reuse the shared form for the study entry with only its needed fields
-  (no collection, watch status, or video-only actions); then the preview form.
+  section and `.tags` list were removed; tags are only in the header. The header
+  also has an edit-icon button that opens the study form.
+- `StudyEditDialog` is a study-only form with Title, Category, and Tags. It
+  uses the shared `TagForm` for category/tags, has no collection/watch-status
+  fields, and saves a `StudyDetailPatch` locally. The page updates the preview
+  and shows “Library saving is not wired yet”; no bridge/API exists for study
+  updates yet.
+- `StudyDetailPage.test.ts` and `StudyEditDialog.test.ts` cover the edit entry,
+  the absence of video-only fields, the patch payload, and the local preview
+  update/notice. Verification is **201/201 UI tests** and legacy **413/413**;
+  browser check at 1440 opens the dialog with title/category/tags prefilled and
+  no Collection/Watch status controls.
+- Next: add a `studies.update` bridge/API and wire the form to it; then reuse
+  the form for the study preview.
 
 ## Where things stand
 
@@ -154,7 +160,7 @@ Latest feature commit: `9fb9dad` — feat: move study tags into title header
 Current verification:
 
 - `npm run verify:ui`: svelte-check 0/0, ESLint clean, Prettier clean, build succeeds,
-  **198/198 UI tests** across 39 files (including 6 Icon mapping tests, 7 video-edit/
+  **201/201 UI tests** across 40 files (including 6 Icon mapping tests, 7 video-edit/
   preview/page tests, and 21 ChatPanel/ChatPanelPreview/chatModel tests).
 - Chat preview `/chat-preview.html` loads from dev and build; 360px and 1440px checks
   show the savable quick preview integrated into the context box, the already-saved
