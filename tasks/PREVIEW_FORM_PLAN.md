@@ -4,6 +4,8 @@ Status: session state machine implemented with tests; UI and backend work not st
 
 Implemented so far: `src/features/preview/session.ts` plus `session.test.ts` (7 passing tests). It covers video full/targeted session creation, manual edits, targeted regeneration/AI edit success/failure, old-value retention on failure, full switching, multi-field pending state, and save/discard.
 
+Verification after this slice: **210/210 UI tests** across 42 files, **413/413 legacy tests**, svelte-check 0/0, ESLint/Prettier clean, build succeeds.
+
 Baseline before this plan: 203/203 UI tests across 41 files, 413/413 legacy tests, svelte-check 0/0, build succeeds.
 
 ## Goal
