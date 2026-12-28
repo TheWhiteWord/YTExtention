@@ -1,7 +1,25 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `6974ea5` — feat: add study edit form with title category and tags
+Latest feature commit: `f63505b` — fix: remove only the selected tag or category chip
+
+## 2026-12-28 — per-chip Remove in TagForm
+
+- `TagForm` now tracks `selectedIndex`. Clicking/tapping/focusing a chip selects it;
+  Remove is disabled until a chip is selected. Clicking Remove removes that
+  selected chip, not the last chip and not the first empty one. The selection
+  clears after removal.
+- This applies to both video and study edit forms because both use the shared
+  `TagForm`. Collection remains the custom dropdown and is not affected.
+- Added `src/shared/ui/TagForm.test.ts`: no selection leaves both chips and
+  Remove disabled; selecting Tag 1 and removing it leaves the second chip;
+  selecting the second category chip removes only that chip. Updated the video
+  and study tests to focus Tag 2 before exercising Remove.
+- Verification: svelte-check 0/0, ESLint/Prettier clean, build succeeds,
+  **203/203 UI tests** across 41 files; legacy **413/413**. Live checks at 1440:
+  video dialog tags `attention`/`transformers`, Remove disabled initially, still
+  disabled/no-op before selection, enabled after Tag 2 selection, removes only
+  Tag 2; study dialog behaves the same (`attention`/`retrieval`).
 
 ## 2026-12-27 — video entry refinement
 
