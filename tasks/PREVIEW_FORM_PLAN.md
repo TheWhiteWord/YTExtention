@@ -6,6 +6,10 @@ Implemented so far: `src/features/preview/session.ts` plus `session.test.ts` (8 
 
 Verification after this slice: **234/234 UI tests** across 44 files, **416/416 legacy tests**, svelte-check 0 errors with 5 initial-value warnings, ESLint/Prettier clean, build succeeds.
 
+## Dev-only preview gallery
+
+`/preview-gallery.html` is a development-only harness for the modal. It is mapped by the Vite dev middleware and is not a build input, so it is absent from `dist/`. It opens six cases: full saved ready, full saved partial bulk failure, targeted summary regeneration, targeted summary AI edit, new entry with no summary, and full saved save failure. The gallery lets you open each case, click through the actions, and see the resulting draft/errors. Browser checks at 1440x1000 confirmed the full form, bulk success (`3 changed fields`), partial failure (category error + old `Machine learning`), new-entry disabled Regenerate all, and save failure (error + open form).
+
 Baseline before this plan: 203/203 UI tests across 41 files, 413/413 legacy tests, svelte-check 0/0, build succeeds.
 
 ## Goal

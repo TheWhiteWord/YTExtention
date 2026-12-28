@@ -17,6 +17,7 @@
     mode: 'new-full' | 'saved-full' | 'saved-targeted';
     targetField?: VideoPreviewField | undefined;
     actionKind?: 'regeneration' | 'ai-edit' | undefined;
+    caseLabel?: string | undefined;
     collections: readonly string[];
     onSave: (patch: Partial<VideoDraft>) => Promise<{ ok: true } | { ok: false; message: string }>;
     onDiscard: () => void;
@@ -39,6 +40,7 @@
     onAiEdit,
     targetField,
     actionKind = 'regeneration',
+    caseLabel,
   }: Props = $props();
 
   const initialEntryId = entryId;
@@ -273,7 +275,7 @@
     <header class="modal-header">
       <div>
         <p class="kicker">Preview</p>
-        <h2 id="preview-title">{entryId ? 'Edit entry' : 'New entry'}</h2>
+        <h2 id="preview-title">{caseLabel ?? (entryId ? 'Edit entry' : 'New entry')}</h2>
       </div>
       <button class="ghost" type="button" onclick={handleDiscard}>Discard preview</button>
     </header>

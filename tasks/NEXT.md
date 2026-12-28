@@ -7,6 +7,14 @@ Latest feature commit: `f63505b` — fix: remove only the selected tag or catego
 
 See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine has 8 tests, the video full/targeted preview modal has 9 tests, and non-persisting saved regeneration exists behind background commands plus API with 25/25 background tests. The saved-entry host has 4 tests and is wired from the video detail page, covering full saves, targeted regeneration patches, bulk regenerate-all, and AI edits. New-entry save and study support are still open. It records the locked decisions, field/action matrix, session/save rules, study change-history approach, backend gaps, phases, and tests.
 
+## 2026-12-29 — dev-only preview gallery
+
+- Added `/preview-gallery.html` as a dev-only harness: `/src/preview-gallery.html`, `src/main-preview-gallery.ts`, and `PreviewGallery.svelte`. It is mapped by the Vite dev middleware and is not a build input, so `dist/` does not include it.
+- Six cases: full saved ready, full saved partial bulk failure, targeted summary regeneration, targeted summary AI edit, new entry with no summary, and full saved save failure.
+- Added an optional `caseLabel` to `VideoPreviewModal` for the gallery; production still shows `Edit entry` / `New entry`.
+- Browser checks at 1440x1000: full form and bulk success (`3 changed fields`), partial failure (category error + old `Machine learning`), new entry (Regenerate all disabled), save failure (error + open form with edit intact).
+- Verification: **234/234 UI tests**, **416/416 legacy**, svelte-check 0 errors, ESLint/Prettier clean, build succeeds.
+
 ## 2026-12-28 — per-chip Remove in TagForm
 
 - `TagForm` now tracks `selectedIndex`. Clicking/tapping/focusing a chip selects it;
