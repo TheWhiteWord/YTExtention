@@ -1,0 +1,184 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import VideoPreviewModal from './VideoPreviewModal.svelte';
+import { sampleVideoDetails } from '../video/fixtures/sampleVideoDetails';
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('VideoPreviewModal', () => {
+  const video = sampleVideoDetails[0]!;
+
+  it('saves the full draft for a new entry', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+    const onDiscard = vi.fn();
+    const onClosed = vi.fn();
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: null,
+        mode: 'new-full',
+        collections: ['ml', 'research'],
+        onSave,
+        onDiscard,
+        onClosed,
+      },
+    });
+
+    fireEvent.input(screen.getByLabelText('Title'), {
+      target: { value: 'Renamed preview' },
+    });
+    fireEvent.change(screen.getByLabelText('Collection'), {
+      target: { value: 'research' },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Renamed preview',
+        collectionIds: ['research'],
+      }),
+    );
+    expect(onClosed).toHaveBeenCalledWith(true);
+    expect(screen.getByRole('status').textContent).toContain('Saved.');
+  });
+
+  it('updates tags and category through the shared chip editor', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: null,
+        mode: 'new-full',
+        collections: [],
+        onSave,
+        onDiscard: vi.fn(),
+      },
+    });
+
+    fireEvent.input(screen.getByLabelText('Category 1'), {
+      target: { value: 'science' },
+    });
+    fireEvent.input(screen.getByLabelText('Tag 1'), {
+      target: { value: 'ai' },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: 'science',
+        tags: expect.arrayContaining(['ai']),
+      }),
+    );
+  });
+
+  it('regenerates a field and saves the updated draft', async () => {
+    const onRegenerate = vi.fn().mockResolvedValue('A fresh summary');
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: null,
+        mode: 'new-full',
+        collections: [],
+        onSave,
+        onDiscard: vi.fn(),
+        onRegenerate,
+      },
+    });
+
+    const regenerateButtons = screen.getAllByRole('button', { name: 'Regenerate' });
+    await fireEvent.click(regenerateButtons[0]!);
+
+    await waitFor(() => expect(onRegenerate).toHaveBeenCalledWith('summary', ''));
+    expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe('A fresh summary');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ summary: 'A fresh summary' }));
+  });
+
+  it('shows a field error and keeps the previous value until retry succeeds', async () => {
+    const onRegenerate = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Regenerate failed'))
+      .mockResolvedValueOnce('Recovered summary');
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: null,
+        mode: 'new-full',
+        collections: [],
+        onSave: vi.fn(),
+        onDiscard: vi.fn(),
+        onRegenerate,
+      },
+    });
+
+    const regenerateButtons = screen.getAllByRole('button', { name: 'Regenerate' });
+    await fireEvent.click(regenerateButtons[0]!);
+
+    expect(await screen.findByText('Regenerate failed')).toBeTruthy();
+    expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe(video.summary);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(onRegenerate).toHaveBeenCalledTimes(2));
+    expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe(
+      'Recovered summary',
+    );
+  });
+
+  it('shows a save error without closing', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: false, message: 'Save failed' });
+    const onClosed = vi.fn();
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: null,
+        mode: 'new-full',
+        collections: [],
+        onSave,
+        onDiscard: vi.fn(),
+        onClosed,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Save failed');
+    expect(onClosed).not.toHaveBeenCalled();
+  });
+
+  it('discards without saving', async () => {
+    const onDiscard = vi.fn();
+    const onClosed = vi.fn();
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: 'video-1',
+        mode: 'saved-full',
+        collections: ['ml'],
+        onSave: vi.fn(),
+        onDiscard,
+        onClosed,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Discard preview' }));
+
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(onClosed).toHaveBeenCalledWith(false);
+  });
+});

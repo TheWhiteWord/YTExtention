@@ -1,0 +1,617 @@
+<script lang="ts">
+  import TagForm from '../../shared/ui/TagForm.svelte';
+  import type { VideoDetail } from '../video/model';
+  import {
+    createVideoPreviewSession,
+    getVideoSavePatch,
+    reduceVideoPreviewSession,
+    type VideoDraft,
+    type VideoPreviewField,
+    type VideoPreviewSession,
+  } from './session';
+
+  type Props = {
+    video: VideoDetail;
+    entryId: string | null;
+    mode: 'new-full' | 'saved-full';
+    collections: readonly string[];
+    onSave: (patch: Partial<VideoDraft>) => Promise<{ ok: true } | { ok: false; message: string }>;
+    onDiscard: () => void;
+    onClosed?: (saved: boolean) => void;
+    onRegenerate?: (field: VideoPreviewField, instruction: string) => Promise<string | string[]>;
+    onAiEdit?: (field: VideoPreviewField, instruction: string) => Promise<string | string[]>;
+  };
+
+  let {
+    video,
+    entryId,
+    mode,
+    collections,
+    onSave,
+    onDiscard,
+    onClosed,
+    onRegenerate,
+    onAiEdit,
+  }: Props = $props();
+
+  const initialEntryId = entryId;
+  const initialMode = mode;
+  const initialVideo = video;
+
+  let session = $state<VideoPreviewSession>(
+    createVideoPreviewSession({
+      entryId: initialEntryId,
+      mode: initialMode === 'saved-full' ? 'saved-full' : 'new-full',
+      video: initialVideo,
+    }),
+  );
+  let saving = $state(false);
+  let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
+  let instruction = $state('');
+  let lastActions = $state<Partial<Record<VideoPreviewField, 'regeneration' | 'ai-edit'>>>({});
+
+  const actionFields: VideoPreviewField[] = ['summary', 'category', 'tags'];
+  const fieldLabels: Record<VideoPreviewField, string> = {
+    title: 'Title',
+    watchStatus: 'Watch status',
+    collectionIds: 'Collection',
+    summary: 'Summary',
+    notes: 'Notes',
+    category: 'Category',
+    tags: 'Tags',
+  };
+
+  const collectionOptions = $derived.by(() => {
+    const current = session.draft.collectionIds[0] ?? '';
+    if (current && !collections.includes(current)) {
+      return [current, ...collections];
+    }
+    return [...collections];
+  });
+
+  function updateField(field: VideoPreviewField, value: VideoDraft[VideoPreviewField]) {
+    session = reduceVideoPreviewSession(session, {
+      type: 'editField',
+      field,
+      value,
+    });
+    error = null;
+  }
+
+  function normalizeFieldValue(
+    field: VideoPreviewField,
+    value: string | string[],
+  ): VideoDraft[VideoPreviewField] {
+    if (field === 'tags') return value as unknown as string[];
+    if (field === 'category') {
+      return Array.isArray(value) ? (value[0] ?? null) : (value as string);
+    }
+    return value as string;
+  }
+
+  function canRegenerate(field: VideoPreviewField): boolean {
+    return (
+      actionFields.includes(field) &&
+      session.draft.summary !== null &&
+      session.pendingFields.length === 0
+    );
+  }
+
+  function canAiEdit(field: VideoPreviewField): boolean {
+    if (session.pendingFields.length > 0) return false;
+    if (field === 'summary') return session.draft.summary !== null;
+    return true;
+  }
+
+  async function runAction(
+    kind: 'regeneration' | 'ai-edit',
+    fields: VideoPreviewField[],
+    nextInstruction: string,
+  ) {
+    if (session.status !== 'open' || session.pendingFields.length > 0) return;
+
+    const callback = kind === 'regeneration' ? onRegenerate : onAiEdit;
+    if (!callback) {
+      error = `${kind === 'regeneration' ? 'Regeneration' : 'AI edit'} is not wired yet.`;
+      return;
+    }
+
+    const target = fields[0] ?? 'summary';
+    const next =
+      kind === 'regeneration'
+        ? reduceVideoPreviewSession(session, {
+            type: 'requestRegeneration',
+            fields,
+            instruction: nextInstruction,
+          })
+        : reduceVideoPreviewSession(session, {
+            type: 'requestAiEdit',
+            field: target,
+            instruction: nextInstruction,
+          });
+
+    if (next === session) return;
+    session = next;
+
+    for (const field of fields) {
+      lastActions[field] = kind;
+      try {
+        const value = await callback(field, nextInstruction);
+        const normalized = normalizeFieldValue(field, value);
+        session = reduceVideoPreviewSession(
+          session,
+          kind === 'regeneration'
+            ? { type: 'regenerationSucceeded', field, value: normalized }
+            : { type: 'aiEditSucceeded', field, value: normalized },
+        );
+      } catch (caught) {
+        const message =
+          caught instanceof Error
+            ? caught.message
+            : `${kind === 'regeneration' ? 'Regeneration' : 'AI edit'} failed.`;
+        session = reduceVideoPreviewSession(
+          session,
+          kind === 'regeneration'
+            ? { type: 'regenerationFailed', field, error: message }
+            : { type: 'aiEditFailed', field, error: message },
+        );
+      }
+    }
+  }
+
+  async function handleSave() {
+    const patch = getVideoSavePatch(session);
+    if (!patch) return;
+
+    saving = true;
+    error = null;
+    notice = null;
+
+    try {
+      const result = await onSave(patch);
+      if (result.ok) {
+        session = reduceVideoPreviewSession(session, { type: 'saveSucceeded' });
+        notice = 'Saved.';
+        onClosed?.(true);
+      } else {
+        error = result.message;
+      }
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : 'Save failed.';
+    } finally {
+      saving = false;
+    }
+  }
+
+  function handleDiscard() {
+    session = reduceVideoPreviewSession(session, { type: 'discard' });
+    onDiscard();
+    onClosed?.(false);
+  }
+</script>
+
+<div
+  class="backdrop"
+  role="presentation"
+  onclick={(event) => {
+    if (event.target === event.currentTarget) handleDiscard();
+  }}
+>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+    <header class="modal-header">
+      <div>
+        <p class="kicker">Preview</p>
+        <h2 id="preview-title">{entryId ? 'Edit entry' : 'New entry'}</h2>
+      </div>
+      <button class="ghost" type="button" onclick={handleDiscard}>Discard preview</button>
+    </header>
+
+    {#if error}
+      <p class="error" role="alert">{error}</p>
+    {/if}
+    {#if notice}
+      <p class="notice" role="status">{notice}</p>
+    {/if}
+
+    {#if session.stage}
+      <p class="stage" role="status">{session.stage}</p>
+    {/if}
+
+    <div class="action-bar">
+      <label class="instruction-field">
+        Instructions for the next action
+        <input bind:value={instruction} placeholder="Optional context" />
+      </label>
+      <button
+        class="primary"
+        type="button"
+        onclick={() => runAction('regeneration', actionFields, instruction)}
+        disabled={!session.draft.summary || session.pendingFields.length > 0}
+      >
+        Regenerate all
+      </button>
+    </div>
+
+    <div class="action-grid">
+      {#each actionFields as field (field)}
+        <div class="action-item">
+          <div class="action-head">
+            <span>{fieldLabels[field]}</span>
+            {#if session.fieldStates[field].status === 'success'}
+              <span class="badge">Updated</span>
+            {:else if session.fieldStates[field].status === 'pending'}
+              <span class="badge">Working…</span>
+            {/if}
+          </div>
+          <div class="action-buttons">
+            {#if session.fieldStates[field].status === 'error' && lastActions[field]}
+              <button
+                type="button"
+                onclick={() =>
+                  runAction(
+                    lastActions[field]!,
+                    [field],
+                    session.fieldStates[field].instruction ?? instruction,
+                  )}
+              >
+                Retry
+              </button>
+            {:else}
+              {#if canRegenerate(field)}
+                <button
+                  type="button"
+                  onclick={() => runAction('regeneration', [field], instruction)}
+                >
+                  Regenerate
+                </button>
+              {/if}
+              {#if canAiEdit(field)}
+                <button type="button" onclick={() => runAction('ai-edit', [field], instruction)}>
+                  AI edit
+                </button>
+              {/if}
+            {/if}
+          </div>
+          {#if session.fieldStates[field].status === 'error'}
+            <p class="field-error">{session.fieldStates[field].error}</p>
+          {/if}
+        </div>
+      {/each}
+    </div>
+
+    <div class="fields">
+      <label>
+        Title
+        <input
+          value={session.draft.title}
+          oninput={(event) => updateField('title', event.currentTarget.value)}
+        />
+      </label>
+
+      <label>
+        Watch status
+        <select
+          value={session.draft.watchStatus}
+          onchange={(event) =>
+            updateField('watchStatus', event.currentTarget.value as VideoDraft['watchStatus'])}
+        >
+          <option value="unwatched">Unwatched</option>
+          <option value="watching">Watching</option>
+          <option value="watched">Watched</option>
+          <option value="unknown">Unknown</option>
+        </select>
+      </label>
+
+      <label>
+        Collection
+        <select
+          value={session.draft.collectionIds[0] ?? ''}
+          onchange={(event) =>
+            updateField(
+              'collectionIds',
+              event.currentTarget.value ? [event.currentTarget.value] : [],
+            )}
+        >
+          <option value="">No collection</option>
+          {#each collectionOptions as collection (collection)}
+            <option value={collection}>{collection}</option>
+          {/each}
+        </select>
+      </label>
+
+      <label>
+        Summary
+        <textarea
+          rows={4}
+          value={session.draft.summary ?? ''}
+          oninput={(event) => updateField('summary', event.currentTarget.value || null)}></textarea>
+      </label>
+
+      <label>
+        Notes
+        <textarea
+          rows={3}
+          value={session.draft.notes ?? ''}
+          oninput={(event) => updateField('notes', event.currentTarget.value || null)}></textarea>
+      </label>
+    </div>
+
+    <div class="chip-editors">
+      <TagForm
+        label="Category"
+        chips={session.draft.category ? [session.draft.category] : []}
+        allowAddRemove={false}
+        ariaPrefix="Category"
+        placeholder="Category"
+        emptyLabel="No category"
+        onChange={(chips) => updateField('category', chips[0] ?? null)}
+      />
+      <TagForm
+        label="Tags"
+        chips={session.draft.tags}
+        ariaPrefix="Tag"
+        placeholder="Tag"
+        emptyLabel="No tags"
+        onChange={(chips) => updateField('tags', chips)}
+      />
+    </div>
+
+    <footer>
+      <p class="dirty-count">
+        {session.dirtyFields.length} changed
+        {session.dirtyFields.length === 1 ? 'field' : 'fields'}
+      </p>
+      <div>
+        <button class="ghost" type="button" onclick={handleDiscard}>Discard changes</button>
+        <button class="primary" type="button" onclick={handleSave} disabled={saving}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(15, 31, 32, 0.62);
+  }
+
+  .modal {
+    width: min(760px, 100%);
+    max-height: calc(100vh - 48px);
+    overflow: auto;
+    padding: 22px;
+    color: #1d2f30;
+    background: #f3efe2;
+    border: 2px solid #1d2f30;
+    border-radius: 20px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .kicker {
+    margin: 0 0 4px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    opacity: 0.65;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 1.1;
+  }
+
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+
+  label {
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  input,
+  select,
+  textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 10px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    color: #1d2f30;
+    background: #fffdf7;
+    border: 1.5px solid #b9ad97;
+    border-radius: 10px;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  .chip-editors {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+  }
+
+  .action-bar {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .instruction-field {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .instruction-field input {
+    flex: 1;
+  }
+
+  .action-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .action-item {
+    padding: 10px;
+    background: #fffdf7;
+    border: 1.5px solid #b9ad97;
+    border-radius: 12px;
+  }
+
+  .action-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .action-buttons button {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .badge {
+    padding: 3px 7px;
+    font-size: 11px;
+    font-weight: 800;
+    background: #d9e7c5;
+    border-radius: 999px;
+  }
+
+  .field-error {
+    margin: 8px 0 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: #7a1f1f;
+  }
+
+  .stage {
+    margin: 14px 0 0;
+    padding: 9px 11px;
+    font-size: 13px;
+    font-weight: 700;
+    background: #e7dfcd;
+    border-radius: 10px;
+  }
+
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1.5px solid #cfc3ae;
+  }
+
+  footer > div {
+    display: flex;
+    gap: 8px;
+  }
+
+  .dirty-count {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    opacity: 0.72;
+  }
+
+  button {
+    padding: 9px 14px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    background: #fffdf7;
+    border: 1.5px solid #1d2f30;
+    border-radius: 999px;
+  }
+
+  button.primary {
+    color: #ffffff;
+    background: #2f5d5e;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .error,
+  .notice {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 10px;
+  }
+
+  .error {
+    color: #7a1f1f;
+    background: #f3c9c1;
+  }
+
+  .notice {
+    color: #1d2f30;
+    background: #d9e7c5;
+  }
+
+  @media (max-width: 640px) {
+    .backdrop {
+      padding: 12px;
+    }
+
+    .fields,
+    .chip-editors,
+    .action-grid {
+      grid-template-columns: 1fr;
+    }
+
+    footer {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
+</style>
