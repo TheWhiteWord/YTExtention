@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `f63505b` — fix: remove only the selected tag or category chip
+Latest feature commit: `c2bd5f7` — chore: remove obsolete standalone video preview page
 
 ## Preview form plan
 
@@ -14,6 +14,19 @@ See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine
 - Added an optional `caseLabel` to `VideoPreviewModal` for the gallery; production still shows `Edit entry` / `New entry`.
 - Browser checks at 1440x1000: full form and bulk success (`3 changed fields`), partial failure (category error + old `Machine learning`), new entry (Regenerate all disabled), save failure (error + open form with edit intact).
 - Verification: **234/234 UI tests**, **416/416 legacy**, svelte-check 0 errors, ESLint/Prettier clean, build succeeds.
+
+## 2026-12-29 — remove old standalone preview page
+
+- Removed `/video-preview.html`, `src/main-video-preview.ts`,
+  `VideoPreviewPage.svelte`, `VideoPreviewPageEntry.svelte`, and their test.
+  The Vite dev alias and build input for the page are gone.
+- `/video-preview.html?sample=1` now returns 404; `/preview-gallery.html`
+  still returns 200. A clean build contains no `video-preview.html` asset.
+- Verification: **230/230 UI tests** (4 obsolete page tests removed),
+  **416/416 legacy**, svelte-check 0 errors, ESLint/Prettier clean, build
+  succeeds. Commit `c2bd5f7`.
+- Next open item is new-entry save. It needs a real source/metadata path
+  (YouTube ID/transcript or equivalent); it should not invent a fake ID.
 
 ## 2026-12-28 — per-chip Remove in TagForm
 
