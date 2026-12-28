@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import StudyDetailPage from './StudyDetailPage.svelte';
 import { sampleStudyDetails } from './fixtures/sampleStudies';
@@ -10,7 +10,7 @@ afterEach(() => {
 
 function renderPage(state: StudyDetailState, sampleMode = false) {
   const onRetry = vi.fn();
-  render(StudyDetailPage, { props: { state, sampleMode, onRetry } });
+  render(StudyDetailPage, { props: { studyState: state, sampleMode, onRetry } });
   return onRetry;
 }
 
@@ -43,6 +43,35 @@ describe('StudyDetailPage', () => {
     expect(screen.getByText('retrieval')).toBeTruthy();
     expect(screen.getAllByText('attention')).toHaveLength(1);
     expect(screen.queryByText(/Primary source:/)).toBeNull();
+  });
+
+  it('opens a study edit form with only study fields', async () => {
+    renderPage({ status: 'success', study: sampleStudyDetails['study-1']! }, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit study' })).toBeTruthy());
+    expect(screen.queryByLabelText('Collection 1')).toBeNull();
+    expect(screen.queryByLabelText('Watch status')).toBeNull();
+  });
+
+  it('updates the study preview locally and shows the prototype notice', async () => {
+    renderPage({ status: 'success', study: sampleStudyDetails['study-1']! }, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit study' })).toBeTruthy());
+
+    fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed study' } });
+    fireEvent.input(screen.getByLabelText('Category 1'), {
+      target: { value: 'Machine learning (revised)' },
+    });
+    fireEvent.input(screen.getByLabelText('Tag 1'), { target: { value: 'attention (revised)' } });
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
+
+    await waitFor(() => expect(screen.getByText('Renamed study')).toBeTruthy());
+    expect(screen.getByText('Machine learning (revised)')).toBeTruthy();
+    expect(screen.getByText('attention (revised)')).toBeTruthy();
+    expect(screen.getByText(/Library saving is not wired yet/)).toBeTruthy();
   });
 
   it('labels missing source metadata instead of hiding it', () => {

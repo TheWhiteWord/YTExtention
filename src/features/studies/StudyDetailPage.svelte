@@ -2,19 +2,51 @@
   import StatePanel from '../../shared/ui/StatePanel.svelte';
   import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import StudyDetailView from './StudyDetailView.svelte';
+  import StudyEditDialog from './StudyEditDialog.svelte';
+  import type { StudyDetail, StudyDetailPatch } from './model';
   import type { StudyDetailState } from './state/study';
 
   let {
-    state,
+    studyState,
     sampleMode,
     onRetry,
   }: {
-    state: StudyDetailState;
+    studyState: StudyDetailState;
     sampleMode: boolean;
     onRetry: () => void;
   } = $props();
 
   const studiesHref = $derived(sampleMode ? './studies.html?sample=library' : './studies.html');
+
+  let currentStudy = $state<StudyDetail | null>(null);
+  let editing = $state(false);
+  let notice = $state('');
+
+  $effect(() => {
+    if (studyState.status === 'success') {
+      currentStudy = studyState.study;
+    }
+  });
+
+  const study = $derived(
+    currentStudy ?? (studyState.status === 'success' ? studyState.study : null),
+  );
+
+  async function handleSave(
+    patch: StudyDetailPatch,
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    if (!currentStudy) {
+      return { ok: false, message: 'The study is not available.' };
+    }
+
+    currentStudy = {
+      ...currentStudy,
+      ...patch,
+      version: currentStudy.version + 1,
+    };
+    notice = 'Study updated in this preview. Library saving is not wired yet.';
+    return { ok: true };
+  }
 </script>
 
 <div class="study-page">
@@ -24,12 +56,23 @@
   </header>
 
   <main class="study-main">
-    <NoticeSlot text="" duration={2000} />
+    <NoticeSlot text={notice} duration={2000} />
 
     {#if sampleMode}
-      {#if state.status === 'success'}
-        <StudyDetailView study={state.study} />
-      {:else if state.status === 'empty'}
+      {#if studyState.status === 'success'}
+        {#if study}
+          <StudyDetailView {study} onEdit={() => (editing = true)} />
+          {#if editing}
+            <StudyEditDialog {study} onSave={handleSave} onClose={() => (editing = false)} />
+          {/if}
+        {:else}
+          <StatePanel
+            state="error"
+            title="Study could not be loaded"
+            description="The study data is missing."
+          />
+        {/if}
+      {:else if studyState.status === 'empty'}
         <StatePanel
           state="empty"
           title="Study not found"
@@ -42,35 +85,46 @@
           description="Preparing the design sample."
         />
       {/if}
-    {:else if state.status === 'idle' || state.status === 'loading'}
+    {:else if studyState.status === 'idle' || studyState.status === 'loading'}
       <StatePanel
         state="loading"
         title="Loading study"
         description="Please wait while the study loads."
       />
-    {:else if state.status === 'not-connected'}
+    {:else if studyState.status === 'not-connected'}
       <StatePanel
         state="not-connected"
         title="Study not connected"
-        description={state.message}
+        description={studyState.message}
         actionLabel="Retry"
         onAction={onRetry}
       />
-    {:else if state.status === 'success'}
-      <StudyDetailView study={state.study} />
-    {:else if state.status === 'error'}
-      {#if state.retryable}
+    {:else if studyState.status === 'success'}
+      {#if study}
+        <StudyDetailView {study} onEdit={() => (editing = true)} />
+        {#if editing}
+          <StudyEditDialog {study} onSave={handleSave} onClose={() => (editing = false)} />
+        {/if}
+      {:else}
+        <StatePanel
+          state="error"
+          title="Study could not be loaded"
+          description="The study data is missing."
+        />
+      {/if}
+    {:else if studyState.status === 'error'}
+      {#if studyState.retryable}
         <StatePanel
           state="error"
           title="Something went wrong"
-          description={state.message}
+          description={studyState.message}
           actionLabel="Retry"
           onAction={onRetry}
         />
       {:else}
-        <StatePanel state="error" title="Something went wrong" description={state.message} />
+        <StatePanel state="error" title="Something went wrong" description={studyState.message} />
       {/if}
-    {:else if state.status === 'empty'}
+    {:else if studyState.status === 'empty'}
       <StatePanel
         state="empty"
         title="Study not found"

@@ -27,6 +27,8 @@ export interface StudyDetail extends StudySummary {
   category: string | null;
 }
 
+export type StudyDetailPatch = Pick<StudyDetail, 'title' | 'category' | 'tags'>;
+
 export interface StudyListResponse {
   items: readonly StudySummary[];
   total: number;

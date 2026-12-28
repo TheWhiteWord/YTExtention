@@ -68,4 +68,4 @@
   }
 </script>
 
-<StudyDetailPage state={detailState} {sampleMode} onRetry={retry} />
+<StudyDetailPage studyState={detailState} {sampleMode} onRetry={retry} />

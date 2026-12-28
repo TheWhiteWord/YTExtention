@@ -2,8 +2,15 @@
   import type { StudyDetail } from './model';
   import StudyContentView from './StudyContentView.svelte';
   import StudySourceCard from './StudySourceCard.svelte';
+  import Icon from '../../shared/ui/Icon.svelte';
 
-  let { study }: { study: StudyDetail } = $props();
+  let {
+    study,
+    onEdit,
+  }: {
+    study: StudyDetail;
+    onEdit?: () => void;
+  } = $props();
 
   const categoryTag = $derived(study.category?.trim() ? study.category : null);
 
@@ -31,7 +38,14 @@
 
 <article class="study-detail">
   <header class="detail-header">
-    <p class="eyebrow">Study</p>
+    <div class="detail-header-top">
+      <p class="eyebrow">Study</p>
+      {#if onEdit}
+        <button class="detail-edit-button" type="button" aria-label="Edit study" onclick={onEdit}>
+          <Icon name="edit" size={18} />
+        </button>
+      {/if}
+    </div>
     <h1>{study.title}</h1>
     {#if categoryTag}
       <div class="detail-meta-line">
@@ -108,6 +122,31 @@
     border: 2px solid var(--color-border);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow);
+  }
+
+  .detail-header-top {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .detail-edit-button {
+    display: inline-grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    padding: 0;
+    color: #1d2f30;
+    background: #fffdf7;
+    border: 2px solid #1d2f30;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .detail-edit-button:hover {
+    background: #dda596;
   }
 
   .eyebrow {
