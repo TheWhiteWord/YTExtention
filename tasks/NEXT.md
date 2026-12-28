@@ -1,7 +1,7 @@
 # Next Session Handoff — 2026-12-27
 
 Branch: `design/018-ui-redesign`
-Latest feature commit: `24c7dc1` — fix: anchor collection dropdown to its trigger
+Latest feature commit: `9fb9dad` — feat: move study tags into title header
 
 ## 2026-12-27 — video entry refinement
 
@@ -63,6 +63,19 @@ Latest feature commit: `24c7dc1` — fix: anchor collection dropdown to its trig
   callback and API mapping.
 - Next: apply the same action/field audit to the study entry, then verify the
   live save/regenerate round-trip with a connected background.
+
+### Study entry
+
+- `StudyDetailView` now mirrors the video title block: eyebrow, title, category
+  on its own chip line, and tags on the next chip line. The separate “Tags”
+  section and `.tags` list were removed; tags are only in the header.
+- `StudyDetailPage.test.ts` asserts the old `Tags` heading is gone and the
+  study-1 tags (`attention`, `retrieval`) are present. Verification remains
+  **198/198 UI tests** and legacy **413/413**; browser check at 1440 shows the
+  header children at tops 148/178/225/265 (eyebrow/title/category/tags) and no
+  `.detail-tags` section.
+- Next: reuse the shared form for the study entry with only its needed fields
+  (no collection, watch status, or video-only actions); then the preview form.
 
 ## Where things stand
 
