@@ -1,10 +1,10 @@
 # Preview form and session plan
 
-Status: session state machine implemented with tests; UI and backend work not started.
+Status: video full-preview modal implemented with manual fields, per-field regenerate/AI edit, stage/error/retry, and save/discard; host, backend, targeted/saved persistence, and study support not started.
 
-Implemented so far: `src/features/preview/session.ts` plus `session.test.ts` (7 passing tests). It covers video full/targeted session creation, manual edits, targeted regeneration/AI edit success/failure, old-value retention on failure, full switching, multi-field pending state, and save/discard.
+Implemented so far: `src/features/preview/session.ts` plus `session.test.ts` (8 passing tests). It covers video full/targeted session creation, manual edits, targeted regeneration/AI edit success/failure, old-value retention on failure, full switching, multi-field pending state, preservation of field states outside a multi-field request, and save/discard. `VideoPreviewModal.svelte` plus `VideoPreviewModal.test.ts` (6 passing tests) provides the full-entry form, actions, inline stage/error states, retry, and save/discard.
 
-Verification after this slice: **210/210 UI tests** across 42 files, **413/413 legacy tests**, svelte-check 0/0, ESLint/Prettier clean, build succeeds.
+Verification after this slice: **217/217 UI tests** across 43 files, **413/413 legacy tests**, svelte-check 0 errors with 3 initial-value warnings, ESLint/Prettier clean, build succeeds.
 
 Baseline before this plan: 203/203 UI tests across 41 files, 413/413 legacy tests, svelte-check 0/0, build succeeds.
 

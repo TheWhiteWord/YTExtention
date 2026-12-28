@@ -5,7 +5,7 @@ Latest feature commit: `f63505b` — fix: remove only the selected tag or catego
 
 ## Preview form plan
 
-See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — session state machine implemented with 7 tests; UI/backend work not started. It records the locked decisions, field/action matrix, session/save rules, study change-history approach, backend gaps, phases, and tests.
+See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine has 8 tests and the video full-preview modal has 6 tests (manual fields, regenerate/AI edit, stage/error/retry, save/discard). The host, backend, targeted/saved persistence, and study support are still open. It records the locked decisions, field/action matrix, session/save rules, study change-history approach, backend gaps, phases, and tests.
 
 ## 2026-12-28 — per-chip Remove in TagForm
 
