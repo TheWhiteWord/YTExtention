@@ -138,6 +138,71 @@ describe('VideoPreviewModal', () => {
     );
   });
 
+  it('opens a targeted summary preview and saves only that field', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+    const onRegenerate = vi.fn().mockResolvedValue('Targeted summary');
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: 'video-1',
+        mode: 'saved-targeted',
+        targetField: 'summary',
+        actionKind: 'regeneration',
+        collections: ['ml'],
+        onSave,
+        onDiscard: vi.fn(),
+        onRegenerate,
+      },
+    });
+
+    expect(screen.queryByLabelText('Title')).toBeNull();
+    expect(screen.getByLabelText('Summary')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }));
+
+    await waitFor(() => expect(onRegenerate).toHaveBeenCalledWith('summary', ''));
+    expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe(
+      'Targeted summary',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith({ summary: 'Targeted summary' });
+  });
+
+  it('hides regeneration for a targeted AI edit and saves only the edited field', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+    const onAiEdit = vi.fn().mockResolvedValue('AI-edited summary');
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: 'video-1',
+        mode: 'saved-targeted',
+        targetField: 'summary',
+        actionKind: 'ai-edit',
+        collections: ['ml'],
+        onSave,
+        onDiscard: vi.fn(),
+        onAiEdit,
+      },
+    });
+
+    expect(screen.queryByRole('button', { name: 'Regenerate' })).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'AI edit' }));
+
+    await waitFor(() => expect(onAiEdit).toHaveBeenCalledWith('summary', ''));
+    expect((screen.getByLabelText('Summary') as HTMLTextAreaElement).value).toBe(
+      'AI-edited summary',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith({ summary: 'AI-edited summary' });
+  });
+
   it('shows a save error without closing', async () => {
     const onSave = vi.fn().mockResolvedValue({ ok: false, message: 'Save failed' });
     const onClosed = vi.fn();

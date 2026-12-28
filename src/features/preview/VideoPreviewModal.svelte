@@ -13,7 +13,9 @@
   type Props = {
     video: VideoDetail;
     entryId: string | null;
-    mode: 'new-full' | 'saved-full';
+    mode: 'new-full' | 'saved-full' | 'saved-targeted';
+    targetField?: VideoPreviewField;
+    actionKind?: 'regeneration' | 'ai-edit';
     collections: readonly string[];
     onSave: (patch: Partial<VideoDraft>) => Promise<{ ok: true } | { ok: false; message: string }>;
     onDiscard: () => void;
@@ -32,17 +34,28 @@
     onClosed,
     onRegenerate,
     onAiEdit,
+    targetField,
+    actionKind = 'regeneration',
   }: Props = $props();
 
   const initialEntryId = entryId;
   const initialMode = mode;
   const initialVideo = video;
+  const initialTargetField = targetField;
+
+  const isTargeted = initialMode === 'saved-targeted';
 
   let session = $state<VideoPreviewSession>(
     createVideoPreviewSession({
       entryId: initialEntryId,
-      mode: initialMode === 'saved-full' ? 'saved-full' : 'new-full',
+      mode:
+        initialMode === 'new-full'
+          ? 'new-full'
+          : initialMode === 'saved-targeted'
+            ? 'saved-targeted'
+            : 'saved-full',
       video: initialVideo,
+      ...(isTargeted && initialTargetField ? { targetField: initialTargetField } : {}),
     }),
   );
   let saving = $state(false);
@@ -62,6 +75,10 @@
     tags: 'Tags',
   };
 
+  const activeFields: VideoPreviewField[] =
+    isTargeted && initialTargetField ? [initialTargetField] : actionFields;
+  const targetedAiOnly = isTargeted && actionKind === 'ai-edit';
+
   const collectionOptions = $derived.by(() => {
     const current = session.draft.collectionIds[0] ?? '';
     if (current && !collections.includes(current)) {
@@ -69,6 +86,8 @@
     }
     return [...collections];
   });
+
+  const saveDisabled = $derived(isTargeted && session.dirtyFields.length === 0);
 
   function updateField(field: VideoPreviewField, value: VideoDraft[VideoPreviewField]) {
     session = reduceVideoPreviewSession(session, {
@@ -93,6 +112,7 @@
   function canRegenerate(field: VideoPreviewField): boolean {
     return (
       actionFields.includes(field) &&
+      !targetedAiOnly &&
       session.draft.summary !== null &&
       session.pendingFields.length === 0
     );
@@ -227,14 +247,14 @@
         class="primary"
         type="button"
         onclick={() => runAction('regeneration', actionFields, instruction)}
-        disabled={!session.draft.summary || session.pendingFields.length > 0}
+        disabled={!session.draft.summary || isTargeted || session.pendingFields.length > 0}
       >
         Regenerate all
       </button>
     </div>
 
     <div class="action-grid">
-      {#each actionFields as field (field)}
+      {#each activeFields as field (field)}
         <div class="action-item">
           <div class="action-head">
             <span>{fieldLabels[field]}</span>
@@ -281,80 +301,91 @@
     </div>
 
     <div class="fields">
-      <label>
-        Title
-        <input
-          value={session.draft.title}
-          oninput={(event) => updateField('title', event.currentTarget.value)}
-        />
-      </label>
+      {#if !isTargeted}
+        <label>
+          Title
+          <input
+            value={session.draft.title}
+            oninput={(event) => updateField('title', event.currentTarget.value)}
+          />
+        </label>
 
-      <label>
-        Watch status
-        <select
-          value={session.draft.watchStatus}
-          onchange={(event) =>
-            updateField('watchStatus', event.currentTarget.value as VideoDraft['watchStatus'])}
-        >
-          <option value="unwatched">Unwatched</option>
-          <option value="watching">Watching</option>
-          <option value="watched">Watched</option>
-          <option value="unknown">Unknown</option>
-        </select>
-      </label>
+        <label>
+          Watch status
+          <select
+            value={session.draft.watchStatus}
+            onchange={(event) =>
+              updateField('watchStatus', event.currentTarget.value as VideoDraft['watchStatus'])}
+          >
+            <option value="unwatched">Unwatched</option>
+            <option value="watching">Watching</option>
+            <option value="watched">Watched</option>
+            <option value="unknown">Unknown</option>
+          </select>
+        </label>
 
-      <label>
-        Collection
-        <select
-          value={session.draft.collectionIds[0] ?? ''}
-          onchange={(event) =>
-            updateField(
-              'collectionIds',
-              event.currentTarget.value ? [event.currentTarget.value] : [],
-            )}
-        >
-          <option value="">No collection</option>
-          {#each collectionOptions as collection (collection)}
-            <option value={collection}>{collection}</option>
-          {/each}
-        </select>
-      </label>
+        <label>
+          Collection
+          <select
+            value={session.draft.collectionIds[0] ?? ''}
+            onchange={(event) =>
+              updateField(
+                'collectionIds',
+                event.currentTarget.value ? [event.currentTarget.value] : [],
+              )}
+          >
+            <option value="">No collection</option>
+            {#each collectionOptions as collection (collection)}
+              <option value={collection}>{collection}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
 
-      <label>
-        Summary
-        <textarea
-          rows={4}
-          value={session.draft.summary ?? ''}
-          oninput={(event) => updateField('summary', event.currentTarget.value || null)}></textarea>
-      </label>
+      {#if !isTargeted || initialTargetField === 'summary'}
+        <label>
+          Summary
+          <textarea
+            rows={4}
+            value={session.draft.summary ?? ''}
+            oninput={(event) => updateField('summary', event.currentTarget.value || null)}
+          ></textarea>
+        </label>
+      {/if}
 
-      <label>
-        Notes
-        <textarea
-          rows={3}
-          value={session.draft.notes ?? ''}
-          oninput={(event) => updateField('notes', event.currentTarget.value || null)}></textarea>
-      </label>
+      {#if !isTargeted || initialTargetField === 'notes'}
+        <label>
+          Notes
+          <textarea
+            rows={3}
+            value={session.draft.notes ?? ''}
+            oninput={(event) => updateField('notes', event.currentTarget.value || null)}></textarea>
+        </label>
+      {/if}
     </div>
 
     <div class="chip-editors">
-      <TagForm
-        label="Category"
-        chips={session.draft.category ? [session.draft.category] : []}
-        allowAddRemove={false}
-        ariaPrefix="Category"
-        placeholder="Category"
-        emptyLabel="No category"
-        onChange={(chips) => updateField('category', chips[0] ?? null)}
-      />
-      <TagForm
-        label="Tags"
-        chips={session.draft.tags}
-        ariaPrefix="Tag"
-        placeholder="Tag"
-        emptyLabel="No tags"
-        onChange={(chips) => updateField('tags', chips)}
-      />
+      {#if !isTargeted || initialTargetField === 'category'}
+        <TagForm
+          label="Category"
+          chips={session.draft.category ? [session.draft.category] : []}
+          allowAddRemove={false}
+          ariaPrefix="Category"
+          placeholder="Category"
+          emptyLabel="No category"
+          onChange={(chips) => updateField('category', chips[0] ?? null)}
+        />
+      {/if}
+      {#if !isTargeted || initialTargetField === 'tags'}
+        <TagForm
+          label="Tags"
+          chips={session.draft.tags}
+          ariaPrefix="Tag"
+          placeholder="Tag"
+          emptyLabel="No tags"
+          onChange={(chips) => updateField('tags', chips)}
+        />
+      {/if}
     </div>
 
     <footer>
@@ -364,7 +395,12 @@
       </p>
       <div>
         <button class="ghost" type="button" onclick={handleDiscard}>Discard changes</button>
-        <button class="primary" type="button" onclick={handleSave} disabled={saving}>
+        <button
+          class="primary"
+          type="button"
+          onclick={handleSave}
+          disabled={saving || saveDisabled}
+        >
           {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
