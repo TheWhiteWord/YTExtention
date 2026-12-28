@@ -15,6 +15,7 @@
     readOnly?: boolean;
     showRegenerate?: boolean;
     instruction?: string;
+    onChange?: (chips: string[]) => void;
     onRegenerate?: (instruction: string) => Promise<RegenerateResult>;
     onRegenerated?: () => void;
     onRegenerateError?: (message: string) => void;
@@ -31,6 +32,7 @@
     readOnly = false,
     showRegenerate = false,
     instruction = $bindable<string>(''),
+    onChange,
     onRegenerate,
     onRegenerated,
     onRegenerateError,
@@ -44,9 +46,14 @@
     return [...new Set(entries.map((entry) => entry.trim()).filter(Boolean))];
   }
 
+  function notifyChange() {
+    onChange?.(chips);
+  }
+
   function addChip() {
     selectedIndex = chips.length;
     chips = [...chips, ''];
+    notifyChange();
   }
 
   function removeChip() {
@@ -56,10 +63,12 @@
 
     chips = chips.filter((_, chipIndex) => chipIndex !== selectedIndex);
     selectedIndex = null;
+    notifyChange();
   }
 
   function updateChip(index: number, value: string) {
     chips = chips.map((entry, chipIndex) => (chipIndex === index ? value : entry));
+    notifyChange();
   }
 
   async function handleRegenerate() {
