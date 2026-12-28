@@ -488,6 +488,103 @@ export class YouTubeCollectionsBackground {
     };
   }
 
+  /**
+   * Generate a no-context AI-edit candidate for a SAVED video without persisting it.
+   * Uses only the current value, title/channel, optional advisory taxonomy, and instruction.
+   * @param {{videoEntryId:string, field:string, instruction?:string}} payload
+   */
+  async previewAiEditField({ videoEntryId, field, instruction }) {
+    if (!videoEntryId) {
+      throw new Error('Missing videoEntryId for preview-ai-edit-field');
+    }
+    if (!field || !['summary', 'category', 'tags'].includes(field)) {
+      throw new Error('Invalid field for AI edit. Must be summary, category, or tags');
+    }
+
+    console.log(`✨ Preview-AI-editing ${field} for video ${videoEntryId} (not persisted)`);
+    console.log(`📝 Instruction: ${instruction || '(none)'}`);
+
+    const entry = await this.videoRepo.findById(videoEntryId);
+    if (!entry) {
+      throw new Error(`Video entry ${videoEntryId} not found`);
+    }
+
+    const selectedModel = await this.resolveModel();
+    if (!selectedModel) {
+      return {
+        success: false,
+        error: 'AI edit failed: no AI model configured. Set a provider profile / endpoint first.',
+      };
+    }
+    this.summarizer.model = selectedModel;
+
+    const currentSummary = entry.aiInsights?.summary || '';
+    let value;
+    let partial;
+
+    if (field === 'summary') {
+      const prompt = this.promptTemplates.generateAiEditPrompt(
+        'summary',
+        entry,
+        currentSummary,
+        instruction,
+        { summary: currentSummary },
+      );
+      const response = await this.aiClient.generate(selectedModel, prompt, {
+        temperature: 0.4,
+      });
+      value = response.content.trim();
+      partial = { summary: value };
+    } else if (field === 'category') {
+      const existingCategories = (await this.categoryRepo.getAll()).map(
+        (category) => category.name,
+      );
+      const prompt = this.promptTemplates.generateAiEditPrompt(
+        'category',
+        entry,
+        entry.aiInsights?.suggestedCategoryId || '',
+        instruction,
+        {
+          summary: currentSummary,
+          existingCategories,
+        },
+      );
+      const response = await this.aiClient.generate(selectedModel, prompt, {
+        temperature: 0.3,
+      });
+      value = this.promptTemplates.parseCategoryResponse(response.content);
+      partial = { suggestedCategory: value };
+    } else {
+      const existingTags = (await this.tagRepo.getAll()).map((tag) => tag.name);
+      const prompt = this.promptTemplates.generateAiEditPrompt(
+        'tags',
+        entry,
+        entry.aiInsights?.generatedTags || [],
+        instruction,
+        {
+          summary: currentSummary,
+          existingTags,
+        },
+      );
+      const response = await this.aiClient.generate(selectedModel, prompt, {
+        temperature: 0.4,
+      });
+      value = this.promptTemplates.parseTagsResponse(response.content);
+      partial = { generatedTags: value };
+    }
+
+    return {
+      success: true,
+      data: {
+        videoEntryId,
+        field,
+        newValue: value,
+        partial,
+        persisted: false,
+      },
+    };
+  }
+
   async initializeRepositories() {
     try {
       console.log('🔄 Creating repository instances...');
@@ -1053,6 +1150,21 @@ export class YouTubeCollectionsBackground {
             sendResponse({
               success: false,
               error: `Preview regeneration failed: ${error.message}`,
+            });
+          }
+          break;
+        }
+
+        case 'preview-ai-edit-field': {
+          // Candidate-only AI edit for saved previews. Never persists.
+          try {
+            const result = await this.previewAiEditField(message.payload);
+            sendResponse(result);
+          } catch (error) {
+            console.error(`❌ Failed to preview AI-edit ${message.payload?.field}:`, error);
+            sendResponse({
+              success: false,
+              error: `Preview AI edit failed: ${error.message}`,
             });
           }
           break;

@@ -8,6 +8,7 @@
 
 import { YouTubeCollectionsBackground } from '../../../background.js';
 import { EmbeddingService } from '../../../services/EmbeddingService.js';
+import { PromptTemplates } from '../../../services/PromptTemplates.js';
 import assert from 'node:assert';
 
 class RegenerateAIFieldTestSuite {
@@ -40,40 +41,52 @@ class RegenerateAIFieldTestSuite {
       generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }),
       // Regen (Step-3 replay from saved leaves) — mirrors the new Summarizer.regenerateFromLeaves
       // contract: (sections, feedback, chapters) => revised string.
-      regenerateFromLeaves: async (sections, feedback) => `REGEN:${feedback || ''}`
+      regenerateFromLeaves: async (sections, feedback) => `REGEN:${feedback || ''}`,
     };
     const defaultEntry = {
-      videoEntryId: 'v1', title: 'T', channelTitle: 'C',
-      transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
-      aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'], sections: [{ chapterTitle: 'S', chapterIndex: 0, text: 'leaf' }] }
+      videoEntryId: 'v1',
+      title: 'T',
+      channelTitle: 'C',
+      transcript: [{ start: 0, end: 5, text: 'hello world' }],
+      chapters: [],
+      aiInsights: {
+        summary: 'old',
+        suggestedCategoryId: 'cat-1',
+        generatedTags: ['a'],
+        sections: [{ chapterTitle: 'S', chapterIndex: 0, text: 'leaf' }],
+      },
     };
     bg.videoRepo = {
-      findById: async (id) => (id === 'missing' ? null : (overrides.entry || defaultEntry)),
+      findById: async (id) => (id === 'missing' ? null : overrides.entry || defaultEntry),
       // Mirrors the real repo: `suggestedCategory`/`generatedTags` arrive as NAMES and are
       // RESOLVED to stored IDs before persisting (VideoEntryRepository._resolveRefToId), so a
       // name must never survive into suggestedCategoryId. Fake resolution as name -> "id-<name>".
       updateAIInsights: async (id, partial) => ({
         videoEntryId: id,
         aiInsights: {
-          summary: 'old', suggestedCategoryId: 'cat-1', suggestedTagIds: ['tag-a'],
+          summary: 'old',
+          suggestedCategoryId: 'cat-1',
+          suggestedTagIds: ['tag-a'],
           ...partial,
-          suggestedCategoryId: partial.suggestedCategory !== undefined
-            ? `id-${partial.suggestedCategory}`
-            : 'cat-1',
-          suggestedTagIds: partial.generatedTags !== undefined
-            ? partial.generatedTags.map(t => `id-${t}`)
-            : ['tag-a']
+          suggestedCategoryId:
+            partial.suggestedCategory !== undefined ? `id-${partial.suggestedCategory}` : 'cat-1',
+          suggestedTagIds:
+            partial.generatedTags !== undefined
+              ? partial.generatedTags.map((t) => `id-${t}`)
+              : ['tag-a'],
         },
-        uiMetadata: {}
-      })
+        uiMetadata: {},
+      }),
     };
     bg.categoryRepo = { getAll: async () => [{ name: 'Programming' }] };
     bg.tagRepo = { getAll: async () => [{ name: 'js' }] };
     bg.promptTemplates = {
+      generateAiEditPrompt: (field, video, current, instruction, context = {}) =>
+        `AI EDIT ${field} ${instruction || ''} ${current} ${context.summary || ''}`,
       generateCategoryPrompt: () => 'cat-prompt',
       parseCategoryResponse: () => 'Programming',
       generateTagsPrompt: () => 'tag-prompt',
-      parseTagsResponse: () => ['js', 'web']
+      parseTagsResponse: () => ['js', 'web'],
     };
     bg.aiClient = { generate: async () => ({ content: 'ok' }) };
     return Object.assign(bg, overrides);
@@ -84,8 +97,11 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance({
       videoRepo: {
         findById: async () => ({ videoEntryId: 'v1', transcript: [{ text: 'x' }], aiInsights: {} }),
-        updateAIInsights: async (id, p) => { calls.push(p); return { videoEntryId: id, aiInsights: p, uiMetadata: {} }; }
-      }
+        updateAIInsights: async (id, p) => {
+          calls.push(p);
+          return { videoEntryId: id, aiInsights: p, uiMetadata: {} };
+        },
+      },
     });
     const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
     assert.strictEqual(res.success, true);
@@ -100,13 +116,27 @@ class RegenerateAIFieldTestSuite {
     let seen = null;
     const bg = this.makeInstance({
       // First generation: no prior summary → full pipeline via generateSummary (transcript path).
-      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
-        transcript: [{ start: 0, end: 5, text: 'hello world' }], chapters: [],
-        aiInsights: { suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
-      summarizer: { model: null, generateSummary: async (vd) => { seen = vd; return { summary: 'S', summaryConfidence: 1 }; } }
+      entry: {
+        videoEntryId: 'v1',
+        title: 'T',
+        channelTitle: 'C',
+        transcript: [{ start: 0, end: 5, text: 'hello world' }],
+        chapters: [],
+        aiInsights: { suggestedCategoryId: 'cat-1', generatedTags: ['a'] },
+      },
+      summarizer: {
+        model: null,
+        generateSummary: async (vd) => {
+          seen = vd;
+          return { summary: 'S', summaryConfidence: 1 };
+        },
+      },
     });
     await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
-    assert.ok(seen && seen.transcript && seen.transcript.length > 0, 'transcript must reach Summarizer');
+    assert.ok(
+      seen && seen.transcript && seen.transcript.length > 0,
+      'transcript must reach Summarizer',
+    );
     assert.ok(!('description' in seen), 'description must NOT be passed (Spec 012)');
   }
 
@@ -119,8 +149,11 @@ class RegenerateAIFieldTestSuite {
     // ...but the PERSISTED field must hold the resolved ID, never the raw name.
     const persisted = res.data.updatedEntry.aiInsights.suggestedCategoryId;
     assert.strictEqual(persisted, 'id-Programming');
-    assert.notStrictEqual(persisted, 'Programming',
-      'suggestedCategoryId must be a resolved ID, not the category name');
+    assert.notStrictEqual(
+      persisted,
+      'Programming',
+      'suggestedCategoryId must be a resolved ID, not the category name',
+    );
   }
 
   async testTagsRegen() {
@@ -140,8 +173,11 @@ class RegenerateAIFieldTestSuite {
   async testMissingEntry() {
     const bg = this.makeInstance();
     let caught = null;
-    try { await bg.regenerateAIField({ videoEntryId: 'missing', field: 'summary' }); }
-    catch (e) { caught = e; }
+    try {
+      await bg.regenerateAIField({ videoEntryId: 'missing', field: 'summary' });
+    } catch (e) {
+      caught = e;
+    }
     assert.ok(caught, 'should throw');
     assert.match(caught.message, /not found/);
   }
@@ -149,8 +185,11 @@ class RegenerateAIFieldTestSuite {
   async testInvalidField() {
     const bg = this.makeInstance();
     let caught = null;
-    try { await bg.regenerateAIField({ videoEntryId: 'v1', field: 'bogus' }); }
-    catch (e) { caught = e; }
+    try {
+      await bg.regenerateAIField({ videoEntryId: 'v1', field: 'bogus' });
+    } catch (e) {
+      caught = e;
+    }
     assert.ok(caught, 'should throw');
     assert.match(caught.message, /Invalid field/);
   }
@@ -167,24 +206,42 @@ class RegenerateAIFieldTestSuite {
     let capturedSections = null;
     const leaves = [
       { chapterTitle: 'A', chapterIndex: 0, text: 'leaf A', embedding: null },
-      { chapterTitle: 'B', chapterIndex: 1, text: 'leaf B', embedding: null }
+      { chapterTitle: 'B', chapterIndex: 1, text: 'leaf B', embedding: null },
     ];
     const bg = this.makeInstance({
-      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
-        transcript: [{ start: 0, text: 'x' }], chapters: [],
+      entry: {
+        videoEntryId: 'v1',
+        title: 'T',
+        channelTitle: 'C',
+        transcript: [{ start: 0, text: 'x' }],
+        chapters: [],
         sections: leaves, // top-level entry.sections — the real persisted location (NOT aiInsights.sections)
-        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
+        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] },
+      },
       summarizer: {
         model: null,
         generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9 }),
-        regenerateFromLeaves: async (sections, feedback) => { capturedSections = sections; return `REGEN:${feedback || ''}`; }
-      }
+        regenerateFromLeaves: async (sections, feedback) => {
+          capturedSections = sections;
+          return `REGEN:${feedback || ''}`;
+        },
+      },
     });
-    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary', feedback: 'focus on A' });
+    const res = await bg.regenerateAIField({
+      videoEntryId: 'v1',
+      field: 'summary',
+      feedback: 'focus on A',
+    });
     assert.strictEqual(res.success, true, 'regen should succeed with raw leaves (no embedding)');
-    assert.ok(Array.isArray(capturedSections) && capturedSections.length === 2,
-      'regen must receive the saved leaves (embedding-independent)');
-    assert.strictEqual(capturedSections[0].text, 'leaf A', 'leaves must be the persisted RS leaves');
+    assert.ok(
+      Array.isArray(capturedSections) && capturedSections.length === 2,
+      'regen must receive the saved leaves (embedding-independent)',
+    );
+    assert.strictEqual(
+      capturedSections[0].text,
+      'leaf A',
+      'leaves must be the persisted RS leaves',
+    );
   }
 
   // Regression: when an existing summary is present BUT no RS leaves were persisted (e.g. entry saved
@@ -192,30 +249,51 @@ class RegenerateAIFieldTestSuite {
   // back to the full transcript pipeline — NOT throw "requires saved sections". Restores pre-014
   // robustness (regen worked as long as the transcript existed in the DB).
   async testRegenFallsBackToTranscriptWhenNoLeaves() {
-    let usedRegen = false, usedFullPipeline = false, seenTranscript = null;
+    let usedRegen = false,
+      usedFullPipeline = false,
+      seenTranscript = null;
     const bg = this.makeInstance({
-      entry: { videoEntryId: 'v1', title: 'T', channelTitle: 'C',
-        transcript: [{ start: 0, text: 'x' }], chapters: [],
+      entry: {
+        videoEntryId: 'v1',
+        title: 'T',
+        channelTitle: 'C',
+        transcript: [{ start: 0, text: 'x' }],
+        chapters: [],
         // summary present, but NO top-level sections (leaves never persisted)
-        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] } },
+        aiInsights: { summary: 'old', suggestedCategoryId: 'cat-1', generatedTags: ['a'] },
+      },
       summarizer: {
         model: null,
-        generateSummary: async (vd) => { usedFullPipeline = true; seenTranscript = vd.transcript; return { summary: 'S', summaryConfidence: 0.9 }; },
-        regenerateFromLeaves: async () => { usedRegen = true; return 'REGEN'; }
-      }
+        generateSummary: async (vd) => {
+          usedFullPipeline = true;
+          seenTranscript = vd.transcript;
+          return { summary: 'S', summaryConfidence: 0.9 };
+        },
+        regenerateFromLeaves: async () => {
+          usedRegen = true;
+          return 'REGEN';
+        },
+      },
     });
-    const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary', feedback: 'focus' });
+    const res = await bg.regenerateAIField({
+      videoEntryId: 'v1',
+      field: 'summary',
+      feedback: 'focus',
+    });
     assert.strictEqual(res.success, true, 'regen must succeed via transcript fallback');
     assert.strictEqual(usedRegen, false, 'must NOT call regenerateFromLeaves when leaves absent');
     assert.strictEqual(usedFullPipeline, true, 'must fall back to full pipeline from transcript');
-    assert.ok(seenTranscript && seenTranscript.length > 0, 'transcript must reach the fallback pipeline');
+    assert.ok(
+      seenTranscript && seenTranscript.length > 0,
+      'transcript must reach the fallback pipeline',
+    );
   }
 
   async testSharedCoreSummary() {
     const bg = this.makeInstance();
     const { partial, value } = await bg._generateSingleField(
       { transcript: [{ text: 'a' }], chapters: [], aiInsights: {} },
-      { field: 'summary', feedback: null, model: 'test-model' }
+      { field: 'summary', feedback: null, model: 'test-model' },
     );
     assert.strictEqual(value, 'S');
     assert.strictEqual(partial.summary, 'S');
@@ -226,7 +304,7 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance();
     const { partial, value } = await bg._generateSingleField(
       { transcript: [], chapters: [], aiInsights: { summary: 'old' } },
-      { field: 'category', feedback: null, model: 'test-model' }
+      { field: 'category', feedback: null, model: 'test-model' },
     );
     assert.strictEqual(value, 'Programming');
     assert.strictEqual(partial.suggestedCategory, 'Programming');
@@ -236,7 +314,7 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance();
     const { partial, value } = await bg._generateSingleField(
       { transcript: [], chapters: [], aiInsights: { summary: 'old' } },
-      { field: 'tags', feedback: null, model: 'test-model' }
+      { field: 'tags', feedback: null, model: 'test-model' },
     );
     assert.deepStrictEqual(value, ['js', 'web']);
     assert.deepStrictEqual(partial.generatedTags, ['js', 'web']);
@@ -249,17 +327,24 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance({
       videoRepo: {
         findById: async () => ({
-          videoEntryId: 'v1', transcript: [{ text: 'x' }],
+          videoEntryId: 'v1',
+          transcript: [{ text: 'x' }],
           aiInsights: { summary: 'old summary' },
-          contentHash: 'stale-hash' // different from what regen produces
+          contentHash: 'stale-hash', // different from what regen produces
         }),
-        updateAIInsights: async (id, p) => { calls.push(p); return { videoEntryId: id, aiInsights: p, uiMetadata: {} }; },
-        update: async (id, updates) => { calls.push(updates); return { videoEntryId: id, ...updates }; }
+        updateAIInsights: async (id, p) => {
+          calls.push(p);
+          return { videoEntryId: id, aiInsights: p, uiMetadata: {} };
+        },
+        update: async (id, updates) => {
+          calls.push(updates);
+          return { videoEntryId: id, ...updates };
+        },
       },
       summarizer: {
         model: null,
-        generateSummary: async () => ({ summary: 'new summary', summaryConfidence: 0.9 })
-      }
+        generateSummary: async () => ({ summary: 'new summary', summaryConfidence: 0.9 }),
+      },
     });
     // Stub embedding generation so the test runs without an endpoint.
     const origGenerate = EmbeddingService.generateEmbedding;
@@ -270,7 +355,7 @@ class RegenerateAIFieldTestSuite {
       const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
       assert.strictEqual(res.success, true);
       // Should have called updateAIInsights AND update (for embedding)
-      const hasEmbeddingUpdate = calls.some(u => u && u.contentHash !== undefined);
+      const hasEmbeddingUpdate = calls.some((u) => u && u.contentHash !== undefined);
       assert.ok(hasEmbeddingUpdate, 'should update contentHash when summary content changes');
     } finally {
       EmbeddingService.generateEmbedding = origGenerate;
@@ -285,17 +370,24 @@ class RegenerateAIFieldTestSuite {
     const bg = this.makeInstance({
       videoRepo: {
         findById: async () => ({
-          videoEntryId: 'v1', transcript: [{ text: 'x' }],
+          videoEntryId: 'v1',
+          transcript: [{ text: 'x' }],
           aiInsights: { summary: 'same summary' },
-          contentHash: EmbeddingService.hashText('same summary') // matches regen output
+          contentHash: EmbeddingService.hashText('same summary'), // matches regen output
         }),
-        updateAIInsights: async (id, p) => { calls.push(p); return { videoEntryId: id, aiInsights: p, uiMetadata: {} }; },
-        update: async (id, updates) => { calls.push(updates); return { videoEntryId: id, ...updates }; }
+        updateAIInsights: async (id, p) => {
+          calls.push(p);
+          return { videoEntryId: id, aiInsights: p, uiMetadata: {} };
+        },
+        update: async (id, updates) => {
+          calls.push(updates);
+          return { videoEntryId: id, ...updates };
+        },
       },
       summarizer: {
         model: null,
-        generateSummary: async () => ({ summary: 'same summary', summaryConfidence: 0.9 })
-      }
+        generateSummary: async () => ({ summary: 'same summary', summaryConfidence: 0.9 }),
+      },
     });
     // Stub embedding generation so the test runs without an endpoint.
     const origGenerate = EmbeddingService.generateEmbedding;
@@ -306,7 +398,7 @@ class RegenerateAIFieldTestSuite {
       const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
       assert.strictEqual(res.success, true);
       // Should only have updateAIInsights call, no embedding update
-      const embeddingUpdates = calls.filter(u => u && u.contentHash !== undefined);
+      const embeddingUpdates = calls.filter((u) => u && u.contentHash !== undefined);
       assert.strictEqual(embeddingUpdates.length, 0, 'should NOT re-embed when content unchanged');
     } finally {
       EmbeddingService.generateEmbedding = origGenerate;
@@ -317,10 +409,17 @@ class RegenerateAIFieldTestSuite {
   async testFeedbackReachesCategoryPrompt() {
     const bg = this.makeInstance();
     let captured = null;
-    bg.promptTemplates.generateRegenerationPrompt = (field, vd, cur, fb) => { captured = { field, fb }; return 'cat-regen-prompt'; };
+    bg.promptTemplates.generateRegenerationPrompt = (field, vd, cur, fb) => {
+      captured = { field, fb };
+      return 'cat-regen-prompt';
+    };
     await bg._generateSingleField(
-      { transcript: [], chapters: [], aiInsights: { summary: 'old', suggestedCategory: 'Programming' } },
-      { field: 'category', feedback: 'make it about history', model: 'test-model' }
+      {
+        transcript: [],
+        chapters: [],
+        aiInsights: { summary: 'old', suggestedCategory: 'Programming' },
+      },
+      { field: 'category', feedback: 'make it about history', model: 'test-model' },
     );
     assert.ok(captured, 'generateRegenerationPrompt should be used when feedback present');
     assert.strictEqual(captured.field, 'category');
@@ -330,10 +429,13 @@ class RegenerateAIFieldTestSuite {
   async testFeedbackReachesTagsPrompt() {
     const bg = this.makeInstance();
     let captured = null;
-    bg.promptTemplates.generateRegenerationPrompt = (field, vd, cur, fb) => { captured = { field, fb }; return 'tag-regen-prompt'; };
+    bg.promptTemplates.generateRegenerationPrompt = (field, vd, cur, fb) => {
+      captured = { field, fb };
+      return 'tag-regen-prompt';
+    };
     await bg._generateSingleField(
       { transcript: [], chapters: [], aiInsights: { summary: 'old', generatedTags: ['a'] } },
-      { field: 'tags', feedback: 'fewer, broader tags', model: 'test-model' }
+      { field: 'tags', feedback: 'fewer, broader tags', model: 'test-model' },
     );
     assert.ok(captured, 'generateRegenerationPrompt should be used when feedback present');
     assert.strictEqual(captured.field, 'tags');
@@ -346,13 +448,16 @@ class RegenerateAIFieldTestSuite {
         model: null,
         generateSummary: async (vd, opts) => {
           // capture whether feedback was forwarded into the summary pipeline
-          return { summary: opts.feedback ? `REFINED:${opts.feedback}` : 'S', summaryConfidence: 0.9 };
-        }
-      }
+          return {
+            summary: opts.feedback ? `REFINED:${opts.feedback}` : 'S',
+            summaryConfidence: 0.9,
+          };
+        },
+      },
     });
     const { value } = await bg._generateSingleField(
       { transcript: [{ text: 'a' }], chapters: [], aiInsights: {} },
-      { field: 'summary', feedback: 'make it shorter', model: 'test-model' }
+      { field: 'summary', feedback: 'make it shorter', model: 'test-model' },
     );
     assert.strictEqual(value, 'REFINED:make it shorter');
   }
@@ -360,10 +465,13 @@ class RegenerateAIFieldTestSuite {
   async testNoFeedbackUsesStandardPrompts() {
     const bg = this.makeInstance();
     let regenUsed = false;
-    bg.promptTemplates.generateRegenerationPrompt = () => { regenUsed = true; return 'x'; };
+    bg.promptTemplates.generateRegenerationPrompt = () => {
+      regenUsed = true;
+      return 'x';
+    };
     await bg._generateSingleField(
       { transcript: [], chapters: [], aiInsights: { summary: 'old' } },
-      { field: 'category', feedback: null, model: 'test-model' }
+      { field: 'category', feedback: null, model: 'test-model' },
     );
     assert.strictEqual(regenUsed, false, 'feedback-aware prompt must NOT be used when no feedback');
   }
@@ -382,9 +490,18 @@ class RegenerateAIFieldTestSuite {
     let tagsArgs = null;
     bg.getOllamaModels = async () => ['m'];
     bg._fetchTranscriptFromTab = async () => [{ text: 't' }];
-    bg.summarizer.generateSummary = async (vd, opts) => { summaryOpts = opts; return { summary: 'S', summaryConfidence: 0.9 }; };
-    bg.promptTemplates.generateCategoryPrompt = (vd, ctx) => { categoryArgs = ctx; return 'cat'; };
-    bg.promptTemplates.generateTagsPrompt = (vd, ctx) => { tagsArgs = ctx; return 'tags'; };
+    bg.summarizer.generateSummary = async (vd, opts) => {
+      summaryOpts = opts;
+      return { summary: 'S', summaryConfidence: 0.9 };
+    };
+    bg.promptTemplates.generateCategoryPrompt = (vd, ctx) => {
+      categoryArgs = ctx;
+      return 'cat';
+    };
+    bg.promptTemplates.generateTagsPrompt = (vd, ctx) => {
+      tagsArgs = ctx;
+      return 'tags';
+    };
     bg.promptTemplates.parseCategoryResponse = () => 'Programming';
     bg.promptTemplates.parseTagsResponse = () => ['js'];
     bg.aiClient.generate = async () => ({ content: 'ok' });
@@ -392,16 +509,32 @@ class RegenerateAIFieldTestSuite {
 
     let resolved = null;
     await bg.handleMessage(
-      { kind: 'generate-preview-insights', payload: { videoMetadata: { youtubeId: 'y1', title: 'T' }, userContext: { naturalInput: 'focus on technical details' } } },
+      {
+        kind: 'generate-preview-insights',
+        payload: {
+          videoMetadata: { youtubeId: 'y1', title: 'T' },
+          userContext: { naturalInput: 'focus on technical details' },
+        },
+      },
       {},
-      (r) => { resolved = r; }
+      (r) => {
+        resolved = r;
+      },
     );
 
     assert.ok(resolved && resolved.success, 'handler should succeed');
     assert.ok(summaryOpts, 'generateSummary should have been called');
-    assert.strictEqual(summaryOpts.feedback, 'focus on technical details', 'initial guidance must reach summary as feedback');
+    assert.strictEqual(
+      summaryOpts.feedback,
+      'focus on technical details',
+      'initial guidance must reach summary as feedback',
+    );
     assert.ok(categoryArgs, 'category prompt should be built');
-    assert.strictEqual(categoryArgs.feedback, undefined, 'category prompt must NOT receive guidance');
+    assert.strictEqual(
+      categoryArgs.feedback,
+      undefined,
+      'category prompt must NOT receive guidance',
+    );
     assert.ok(tagsArgs, 'tags prompt should be built');
     assert.strictEqual(tagsArgs.feedback, undefined, 'tags prompt must NOT receive guidance');
     globalThis.chrome = prevChrome;
@@ -411,7 +544,9 @@ class RegenerateAIFieldTestSuite {
   async testSummaryRegenTriggersConnectionInvalidation() {
     let discoveryCalled = false;
     const bg = this.makeInstance({
-      _runConnectionsDiscovery: async () => { discoveryCalled = true; }
+      _runConnectionsDiscovery: async () => {
+        discoveryCalled = true;
+      },
     });
     const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'summary' });
     assert.strictEqual(res.success, true);
@@ -422,7 +557,9 @@ class RegenerateAIFieldTestSuite {
   async testTagsRegenTriggersConnectionInvalidation() {
     let discoveryCalled = false;
     const bg = this.makeInstance({
-      _runConnectionsDiscovery: async () => { discoveryCalled = true; }
+      _runConnectionsDiscovery: async () => {
+        discoveryCalled = true;
+      },
     });
     const res = await bg.regenerateAIField({ videoEntryId: 'v1', field: 'tags' });
     assert.strictEqual(res.success, true);
@@ -438,7 +575,10 @@ class RegenerateAIFieldTestSuite {
           videoEntryId: 'v1',
           transcript: [{ text: 'x' }],
           chapters: [],
-          aiInsights: { summary: 'old', sections: [{ chapterTitle: 'S', chapterIndex: 0, text: 'leaf' }] },
+          aiInsights: {
+            summary: 'old',
+            sections: [{ chapterTitle: 'S', chapterIndex: 0, text: 'leaf' }],
+          },
         }),
         updateAIInsights: async () => {
           updateCalls += 1;
@@ -454,31 +594,114 @@ class RegenerateAIFieldTestSuite {
     assert.strictEqual(updateCalls, 0, 'preview regeneration must not write the entry');
   }
 
+  // Preview AI edits must never persist and must not receive transcript context.
+  async testPreviewAiEditDoesNotPersistOrUseTranscript() {
+    let updateCalls = 0;
+    let seenPrompt = '';
+    const bg = this.makeInstance({
+      videoRepo: {
+        findById: async () => ({
+          videoEntryId: 'v1',
+          title: 'T',
+          channelTitle: 'C',
+          transcript: [{ text: 'secret transcript' }],
+          aiInsights: {
+            summary: 'old summary',
+            suggestedCategoryId: 'cat-1',
+            generatedTags: ['a'],
+          },
+        }),
+        updateAIInsights: async () => {
+          updateCalls += 1;
+          return { videoEntryId: 'v1', aiInsights: {}, uiMetadata: {} };
+        },
+      },
+      promptTemplates: new PromptTemplates(),
+      aiClient: {
+        generate: async (_model, prompt) => {
+          seenPrompt = prompt;
+          return { content: 'Edited summary' };
+        },
+      },
+    });
+
+    const res = await bg.previewAiEditField({
+      videoEntryId: 'v1',
+      field: 'summary',
+      instruction: 'Make it shorter',
+    });
+
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.data.newValue, 'Edited summary');
+    assert.strictEqual(res.data.persisted, false);
+    assert.strictEqual(updateCalls, 0, 'preview AI edit must not write the entry');
+    assert.ok(seenPrompt.includes('Make it shorter'));
+    assert.ok(seenPrompt.includes('old summary'));
+    assert.ok(!seenPrompt.includes('secret transcript'));
+  }
+
   async runAllTests() {
     console.log('🔬 Testing: regenerateAIField handler (background.js)');
-    await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () => this.testSummaryRegenCallsUpdate());
-    await this.runTest('summary regen: passes transcript, not description', () => this.testSummaryPassesTranscriptNotDescription());
-    await this.runTest('category regen: returns suggested category', () => this.testCategoryRegen());
+    await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () =>
+      this.testSummaryRegenCallsUpdate(),
+    );
+    await this.runTest('summary regen: passes transcript, not description', () =>
+      this.testSummaryPassesTranscriptNotDescription(),
+    );
+    await this.runTest('category regen: returns suggested category', () =>
+      this.testCategoryRegen(),
+    );
     await this.runTest('tags regen: returns generated tags', () => this.testTagsRegen());
-    await this.runTest('no model configured: friendly failure (no throw)', () => this.testNoModelConfigured());
+    await this.runTest('no model configured: friendly failure (no throw)', () =>
+      this.testNoModelConfigured(),
+    );
     await this.runTest('missing entry: throws not-found', () => this.testMissingEntry());
     await this.runTest('invalid field: throws', () => this.testInvalidField());
-    await this.runTest('sets this.summarizer.model from resolved model', () => this.testSetsModel());
-    await this.runTest('regen reads saved leaves even without embeddings (014 fix)', () => this.testRegenReadsLeavesWithoutEmbedding());
-    await this.runTest('regen falls back to transcript when leaves absent (014 fix)', () => this.testRegenFallsBackToTranscriptWhenNoLeaves());
+    await this.runTest('sets this.summarizer.model from resolved model', () =>
+      this.testSetsModel(),
+    );
+    await this.runTest('regen reads saved leaves even without embeddings (014 fix)', () =>
+      this.testRegenReadsLeavesWithoutEmbedding(),
+    );
+    await this.runTest('regen falls back to transcript when leaves absent (014 fix)', () =>
+      this.testRegenFallsBackToTranscriptWhenNoLeaves(),
+    );
     await this.runTest('shared core: summary generation', () => this.testSharedCoreSummary());
     await this.runTest('shared core: category generation', () => this.testSharedCoreCategory());
     await this.runTest('shared core: tags generation', () => this.testSharedCoreTags());
-    await this.runTest('summary regen re-embeds L1 when content changed (D5)', () => this.testSummaryRegenReembedsWhenContentChanged());
-    await this.runTest('summary regen skips L1 re-embed when content unchanged (D5)', () => this.testSummaryRegenSkipsReembedWhenContentUnchanged());
-    await this.runTest('feedback reaches category regeneration prompt', () => this.testFeedbackReachesCategoryPrompt());
-    await this.runTest('feedback reaches tags regeneration prompt', () => this.testFeedbackReachesTagsPrompt());
-    await this.runTest('feedback reaches summary refinement', () => this.testFeedbackReachesSummaryRefinement());
-    await this.runTest('no feedback uses standard prompts (no regen path)', () => this.testNoFeedbackUsesStandardPrompts());
-    await this.runTest('initial AI guidance reaches summary only (not category/tags)', () => this.testInitialGuidanceReachesSummaryOnly());
-    await this.runTest('staleness: summary regen triggers connection invalidation', () => this.testSummaryRegenTriggersConnectionInvalidation());
-    await this.runTest('staleness: tags regen triggers connection invalidation', () => this.testTagsRegenTriggersConnectionInvalidation());
-    await this.runTest('preview regen: never persists the saved entry', () => this.testPreviewRegenerationDoesNotPersist());
+    await this.runTest('summary regen re-embeds L1 when content changed (D5)', () =>
+      this.testSummaryRegenReembedsWhenContentChanged(),
+    );
+    await this.runTest('summary regen skips L1 re-embed when content unchanged (D5)', () =>
+      this.testSummaryRegenSkipsReembedWhenContentUnchanged(),
+    );
+    await this.runTest('feedback reaches category regeneration prompt', () =>
+      this.testFeedbackReachesCategoryPrompt(),
+    );
+    await this.runTest('feedback reaches tags regeneration prompt', () =>
+      this.testFeedbackReachesTagsPrompt(),
+    );
+    await this.runTest('feedback reaches summary refinement', () =>
+      this.testFeedbackReachesSummaryRefinement(),
+    );
+    await this.runTest('no feedback uses standard prompts (no regen path)', () =>
+      this.testNoFeedbackUsesStandardPrompts(),
+    );
+    await this.runTest('initial AI guidance reaches summary only (not category/tags)', () =>
+      this.testInitialGuidanceReachesSummaryOnly(),
+    );
+    await this.runTest('staleness: summary regen triggers connection invalidation', () =>
+      this.testSummaryRegenTriggersConnectionInvalidation(),
+    );
+    await this.runTest('staleness: tags regen triggers connection invalidation', () =>
+      this.testTagsRegenTriggersConnectionInvalidation(),
+    );
+    await this.runTest('preview regen: never persists the saved entry', () =>
+      this.testPreviewRegenerationDoesNotPersist(),
+    );
+    await this.runTest('preview AI edit: never persists and stays transcript-free', () =>
+      this.testPreviewAiEditDoesNotPersistOrUseTranscript(),
+    );
     return this.getSummary();
   }
 
@@ -491,7 +714,7 @@ class RegenerateAIFieldTestSuite {
       failed: this.failed,
       duration,
       successRate: this.passed / (this.passed + this.failed || 1),
-      results: this.results
+      results: this.results,
     };
   }
 }
@@ -499,13 +722,18 @@ class RegenerateAIFieldTestSuite {
 // Self-executing runner: importing background.js alone does not call process.exit, so a bare
 // `node <file>` run would hang with the event loop alive. This makes the test bounded.
 if (import.meta.url === `file://${process.argv[1]}`) {
-  new RegenerateAIFieldTestSuite().runAllTests().then((summary) => {
-    console.log(`\n📊 ${summary.passed}/${summary.total} passed (${Math.round(summary.successRate * 100)}%)`);
-    process.exit(summary.failed > 0 ? 1 : 0);
-  }).catch((e) => {
-    console.error('Test runner crashed:', e);
-    process.exit(1);
-  });
+  new RegenerateAIFieldTestSuite()
+    .runAllTests()
+    .then((summary) => {
+      console.log(
+        `\n📊 ${summary.passed}/${summary.total} passed (${Math.round(summary.successRate * 100)}%)`,
+      );
+      process.exit(summary.failed > 0 ? 1 : 0);
+    })
+    .catch((e) => {
+      console.error('Test runner crashed:', e);
+      process.exit(1);
+    });
 }
 
 export { RegenerateAIFieldTestSuite };

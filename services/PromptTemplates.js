@@ -3,7 +3,7 @@
 
 /**
  * PromptTemplates - Category and Tag Generation Prompts
- * 
+ *
  * Provides prompts for:
  * - Category classification (single category selection)
  * - Tag generation (multiple relevant tags)
@@ -23,7 +23,7 @@ class PromptTemplates {
   generateCategoryPrompt(videoData, context = {}) {
     const existingCategories = context.existingCategories || [];
     const previousSummary = context.summary || '';
-    
+
     let prompt = `You are an expert content classifier. Analyze this YouTube video and select or suggest ONE most appropriate category.
 
 **Title**: ${videoData.title}
@@ -44,7 +44,7 @@ class PromptTemplates {
       prompt += `
 
 ## Existing Categories (Prefer these if applicable)
-${existingCategories.map(cat => `- ${cat}`).join('\n')}`;
+${existingCategories.map((cat) => `- ${cat}`).join('\n')}`;
     }
 
     prompt += `
@@ -77,7 +77,7 @@ Category:`;
     const userTags = context.userTags || [];
     const suggestedTags = context.suggestedTags || [];
     const maxTags = context.maxTags || 10;
-    
+
     let prompt = `You are an expert content tagger. Analyze this YouTube video and generate relevant, specific tags.
 
 **Title**: ${videoData.title}
@@ -151,13 +151,65 @@ Tags:`;
   }
 
   /**
+   * Build a no-context AI-edit prompt. It may use the current value, title/channel,
+   * and optional advisory taxonomy, but never the transcript/sources.
+   */
+  generateAiEditPrompt(fieldName, videoData, currentValue, instruction, context = {}) {
+    const summary = context.summary || '';
+    const category = context.category || '';
+    const existingCategories = context.existingCategories || [];
+    const existingTags = context.existingTags || [];
+
+    let prompt = `You are editing an existing "${fieldName}" value for a saved video. Use only the current value, the title/channel, and the user's instruction. Do not use the transcript, sources, or any other external context.
+
+**Title**: ${videoData.title}
+**Channel**: ${videoData.channelTitle || 'Unknown'}`;
+
+    if (summary && fieldName !== 'summary') {
+      prompt += `\n\n**Current Summary**: ${summary}`;
+    }
+
+    if (category && fieldName !== 'category') {
+      prompt += `\n\n**Current Category**: ${category}`;
+    }
+
+    prompt += `\n\n## Current ${fieldName}
+${typeof currentValue === 'object' ? JSON.stringify(currentValue, null, 2) : currentValue}`;
+
+    if (instruction) {
+      prompt += `\n\n## User Instruction\n${instruction}`;
+    } else {
+      prompt += `\n\n## User Instruction\nImprove the current value without adding new facts.`;
+    }
+
+    if (fieldName === 'summary') {
+      prompt += `\n\n## Task
+Rewrite the summary to follow the instruction. Preserve facts that are already in the current summary; do not invent new facts or sources. Output only the revised summary, with no labels or markdown wrapper.`;
+    } else if (fieldName === 'category') {
+      if (existingCategories.length > 0) {
+        prompt += `\n\n**Existing Categories**: ${existingCategories.join(', ')}`;
+      }
+      prompt += `\n\n## Task
+Return exactly one category name that follows the instruction. Prefer an existing category when it is a good fit; otherwise return a new category name. Output only the category name, nothing else.`;
+    } else if (fieldName === 'tags') {
+      if (existingTags.length > 0) {
+        prompt += `\n\n**Commonly Used Tags**: ${existingTags.slice(0, 50).join(', ')}`;
+      }
+      prompt += `\n\n## Task
+Return a JSON array of tags that follows the instruction. Reuse existing tags when they fit; add new tags only when the current value or instruction calls for them. Use lowercase with hyphens for multi-word tags. Output valid JSON array only.`;
+    }
+
+    return prompt;
+  }
+
+  /**
    * Generate regeneration prompt with user feedback
    * Regenerates category or tags based on feedback
    */
   generateRegenerationPrompt(fieldName, videoData, currentValue, feedback, context = {}) {
     const summary = context.summary || '';
     const category = context.category || '';
-    
+
     let prompt = `You are an expert content analyst. The user has requested regeneration of the "${fieldName}" field with specific feedback.
 
 **Title**: ${videoData.title}
@@ -232,10 +284,11 @@ Improved Tags:`;
     const contextItems = context.items || [];
     const hasContext = contextItems.length > 0;
     const history = context.messages || [];
-    const lastAiMessage = history.length > 0 && history[history.length - 1].role === 'assistant' 
-      ? history[history.length - 1].content 
-      : null;
-    
+    const lastAiMessage =
+      history.length > 0 && history[history.length - 1].role === 'assistant'
+        ? history[history.length - 1].content
+        : null;
+
     return `You are an intent classifier for a YouTube AI Assistant.
 Classify the user's message into exactly one of these categories:
 
@@ -277,24 +330,24 @@ Classification:`;
     }
 
     let cleaned = response.trim();
-    
+
     // Remove thinking blocks
     const thinkRegex = /<think>[\s\S]*?<\/think>\s*/gi;
     cleaned = cleaned.replace(thinkRegex, '');
-    
+
     // Extract content after "Category:" prefix
     const categoryMatch = cleaned.match(/Category:\s*([^\n]+)/i);
     if (categoryMatch) {
       cleaned = categoryMatch[1];
     }
-    
+
     // Clean up response
     let category = cleaned
-      .replace(/<\/?[^>]+(>|$)/g, '')     // Remove XML/HTML tags
-      .replace(/^["']|["']$/g, '')        // Remove quotes
-      .replace(/\*\*/g, '')               // Remove markdown bold
-      .replace(/^-\s*/, '')               // Remove leading dash
-      .split('\n')[0]                     // Take first line only
+      .replace(/<\/?[^>]+(>|$)/g, '') // Remove XML/HTML tags
+      .replace(/^["']|["']$/g, '') // Remove quotes
+      .replace(/\*\*/g, '') // Remove markdown bold
+      .replace(/^-\s*/, '') // Remove leading dash
+      .split('\n')[0] // Take first line only
       .trim();
 
     // Validate
@@ -309,7 +362,7 @@ Classification:`;
     // Capitalize first letter of each word
     category = category
       .split(' ')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
       .join(' ');
 
     return category;
@@ -325,7 +378,7 @@ Classification:`;
     }
 
     let tags = [];
-    
+
     // Remove thinking blocks
     let cleaned = response.trim();
     const thinkRegex = /<think>[\s\S]*?<\/think>\s*/gi;
@@ -338,16 +391,16 @@ Classification:`;
         .replace(/^```\s*/, '')
         .replace(/```\s*$/, '')
         .replace(/^Tags:\s*/i, '');
-      
+
       const jsonMatch = cleaned.match(/\[\s*["'][^\]]+\]/g);
       if (jsonMatch) {
         cleaned = jsonMatch[0];
       }
 
       const parsed = JSON.parse(cleaned);
-      
+
       if (Array.isArray(parsed)) {
-        tags = parsed.filter(tag => typeof tag === 'string' && tag.trim().length > 0);
+        tags = parsed.filter((tag) => typeof tag === 'string' && tag.trim().length > 0);
       } else {
         throw new Error('JSON response is not an array');
       }
@@ -358,45 +411,64 @@ Classification:`;
         .replace(/^\[|\]$/g, '')
         .replace(/["']/g, '')
         .split(/[,\n]/)
-        .map(tag => tag.trim())
-        .filter(tag => tag.length > 0);
+        .map((tag) => tag.trim())
+        .filter((tag) => tag.length > 0);
     }
 
     // Normalize tags
-    tags = tags.map(tag => {
-      return tag
-        .toLowerCase()
-        .trim()
-        .replace(/\s+/g, '-')
-        .replace(/[^a-z0-9-]/g, '')
-        .slice(0, 50);
-    }).filter(tag => {
-      // Filter out reasoning words and invalid tags
-      const reasoningWords = [
-        'think', 'okay', 'first', 'also', 'so', 'but', 'and', 'the', 
-        'lets', 'ill', 'i-need', 'maybe', 'which-might', 'not-sure',
-        'user-wants', 'make-sure', 'follow-that', 'see-what'
-      ];
-      
-      if (tag.length > 40) return false;
-      
-      for (const word of reasoningWords) {
-        if (tag === word || tag.startsWith(word + '-')) {
-          return false;
+    tags = tags
+      .map((tag) => {
+        return tag
+          .toLowerCase()
+          .trim()
+          .replace(/\s+/g, '-')
+          .replace(/[^a-z0-9-]/g, '')
+          .slice(0, 50);
+      })
+      .filter((tag) => {
+        // Filter out reasoning words and invalid tags
+        const reasoningWords = [
+          'think',
+          'okay',
+          'first',
+          'also',
+          'so',
+          'but',
+          'and',
+          'the',
+          'lets',
+          'ill',
+          'i-need',
+          'maybe',
+          'which-might',
+          'not-sure',
+          'user-wants',
+          'make-sure',
+          'follow-that',
+          'see-what',
+        ];
+
+        if (tag.length > 40) return false;
+
+        for (const word of reasoningWords) {
+          if (tag === word || tag.startsWith(word + '-')) {
+            return false;
+          }
         }
-      }
-      
-      if (tag.includes('tackle-this') || 
-          tag.includes('need-to') || 
+
+        if (
+          tag.includes('tackle-this') ||
+          tag.includes('need-to') ||
           tag.includes('make-sure') ||
           tag.includes('i-') ||
           tag.includes('might-be') ||
-          tag.includes('not-sure')) {
-        return false;
-      }
-      
-      return tag.length > 2;
-    });
+          tag.includes('not-sure')
+        ) {
+          return false;
+        }
+
+        return tag.length > 2;
+      });
 
     // Remove duplicates
     tags = [...new Set(tags)];
@@ -422,17 +494,17 @@ Classification:`;
       return {
         valid: false,
         error: 'Feedback must be a non-empty string',
-        suggestion: 'Try: "Make this more detailed" or "Focus on technical aspects"'
+        suggestion: 'Try: "Make this more detailed" or "Focus on technical aspects"',
       };
     }
 
     const trimmed = feedback.trim();
-    
+
     if (trimmed.length < 10) {
       return {
         valid: false,
         error: 'Feedback too short (minimum 10 characters)',
-        suggestion: 'Provide more context. Example: "Add more details about the implementation"'
+        suggestion: 'Provide more context. Example: "Add more details about the implementation"',
       };
     }
 
@@ -440,23 +512,24 @@ Classification:`;
       return {
         valid: false,
         error: 'Feedback too long (maximum 2000 characters)',
-        suggestion: 'Keep it concise and focused on specific improvements'
+        suggestion: 'Keep it concise and focused on specific improvements',
       };
     }
 
     // Check for vague feedback
     const vaguePhrases = ['make it better', 'improve this', 'fix it', 'change it'];
-    if (vaguePhrases.some(phrase => trimmed.toLowerCase() === phrase)) {
+    if (vaguePhrases.some((phrase) => trimmed.toLowerCase() === phrase)) {
       return {
         valid: false,
         error: 'Feedback too vague',
-        suggestion: 'Be specific. Example: "Include more code examples" or "Shorten to 2-3 sentences"'
+        suggestion:
+          'Be specific. Example: "Include more code examples" or "Shorten to 2-3 sentences"',
       };
     }
 
     return {
       valid: true,
-      feedback: trimmed
+      feedback: trimmed,
     };
   }
 
@@ -472,7 +545,7 @@ Classification:`;
         'This should be under "Business" not "Technology"',
         'Pick a category that focuses on the learning aspect',
         'Use a more general category',
-        'Create a new category for this topic'
+        'Create a new category for this topic',
       ],
       tags: [
         'Add more technical tags about frameworks used',
@@ -480,16 +553,18 @@ Classification:`;
         'Add domain-specific tags for the industry',
         'Remove generic tags, keep specific ones',
         'Add tags for the programming languages mentioned',
-        'Include tags about the video format (tutorial, demo, etc.)'
-      ]
+        'Include tags about the video format (tutorial, demo, etc.)',
+      ],
     };
 
-    return examples[fieldName] || [
-      'Be more specific',
-      'Add more detail',
-      'Make it shorter',
-      'Focus on different aspects'
-    ];
+    return (
+      examples[fieldName] || [
+        'Be more specific',
+        'Add more detail',
+        'Make it shorter',
+        'Focus on different aspects',
+      ]
+    );
   }
 
   // ==================== HELPER METHODS ====================
@@ -499,7 +574,7 @@ Classification:`;
    */
   formatDuration(seconds) {
     if (!seconds) return 'Unknown duration';
-    
+
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const remainingSeconds = seconds % 60;
@@ -528,18 +603,19 @@ Classification:`;
     // Extract quoted phrases
     const quotedMatches = feedback.match(/["']([^"']+)["']/g);
     if (quotedMatches) {
-      return quotedMatches.map(m => m.replace(/["']/g, ''));
+      return quotedMatches.map((m) => m.replace(/["']/g, ''));
     }
 
     // Extract topics after key phrases
-    const topicMatch = lower.match(/(?:focus on|about|regarding|emphasize|include)\s+([\w\s,]+?)(?:\.|$|,)/i);
+    const topicMatch = lower.match(
+      /(?:focus on|about|regarding|emphasize|include)\s+([\w\s,]+?)(?:\.|$|,)/i,
+    );
     if (topicMatch) {
       return topicMatch[1].trim();
     }
 
     return feedback;
   }
-
 }
 
 export { PromptTemplates };
