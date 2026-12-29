@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../shared/bridge/bridge', () => ({
+  bridge: {
+    request: vi.fn(),
+  },
+}));
+
+import { bridge } from '../../../shared/bridge/bridge';
+import type { VideoDraft } from '../../preview/session';
+import type { SavableVideo } from '../../chat/savableVideo';
+import { buildNewVideoSaveData, saveNewVideo } from './newVideo';
+
+const requestMock = vi.mocked(bridge.request);
+
+const metadata: SavableVideo = {
+  youtubeId: 'X5pKRuzYG_Y',
+  title: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
+  channelName: 'Fox News Clips',
+  thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
+  publishedAt: '2026-12-23T00:00:00Z',
+  durationSeconds: 207,
+  transcript: [{ start: 0, end: 5, text: 'Hello.' }],
+  chapters: [],
+};
+
+const draft: VideoDraft = {
+  title: 'Updated title',
+  watchStatus: 'watching',
+  collectionIds: ['collection-1'],
+  summary: 'A summary.',
+  notes: 'A note.',
+  category: 'News & Politics',
+  tags: ['ai', 'sam-altman'],
+};
+
+beforeEach(() => {
+  requestMock.mockReset();
+});
+
+describe('buildNewVideoSaveData', () => {
+  it('builds the legacy save payload from metadata and the draft', () => {
+    const payload = buildNewVideoSaveData(metadata, draft);
+
+    expect(payload.metadata).toEqual({
+      youtubeId: 'X5pKRuzYG_Y',
+      canonicalUrl: 'https://www.youtube.com/watch?v=X5pKRuzYG_Y',
+      title: 'Updated title',
+      channelTitle: 'Fox News Clips',
+      publishedAt: '2026-12-23T00:00:00Z',
+      durationSeconds: 207,
+      thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
+      transcript: [{ start: 0, end: 5, text: 'Hello.' }],
+      chapters: [],
+    });
+    expect(payload.userInputs).toEqual({
+      collections: ['collection-1'],
+      tags: ['ai', 'sam-altman'],
+      notes: 'A note.',
+    });
+    expect(payload.aiInsights.summary).toBe('A summary.');
+    expect(payload.aiInsights.suggestedCategory).toBe('News & Politics');
+    expect(payload.aiInsights.generatedTags).toEqual(['ai', 'sam-altman']);
+    expect(payload.aiInsights.processingStatus).toBe('complete');
+  });
+
+  it('requires a collection before building a save payload', () => {
+    expect(() => buildNewVideoSaveData(metadata, { ...draft, collectionIds: [] })).toThrow(
+      'Choose a collection before saving this video.',
+    );
+  });
+});
+
+describe('saveNewVideo', () => {
+  it('sends the legacy save command and normalizes the new entry', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        success: true,
+        entry: {
+          videoEntryId: 'video-1',
+          youtubeId: 'X5pKRuzYG_Y',
+          title: 'Updated title',
+          channelTitle: 'Fox News Clips',
+          thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
+          publishedAt: '2026-12-23T00:00:00Z',
+          durationSeconds: 207,
+          watchStatus: 'watching',
+          collections: ['collection-1'],
+          summary: 'A summary.',
+          notes: 'A note.',
+          category: 'News & Politics',
+          tags: ['ai', 'sam-altman'],
+          studies: [],
+        },
+      },
+    });
+
+    await expect(saveNewVideo(buildNewVideoSaveData(metadata, draft))).resolves.toEqual({
+      ok: true,
+      video: expect.objectContaining({
+        id: 'video-1',
+        youtubeId: 'X5pKRuzYG_Y',
+        title: 'Updated title',
+      }),
+    });
+    expect(requestMock).toHaveBeenCalledWith(
+      'save-video',
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          youtubeId: 'X5pKRuzYG_Y',
+          title: 'Updated title',
+        }),
+        userInputs: expect.objectContaining({
+          collections: ['collection-1'],
+          tags: ['ai', 'sam-altman'],
+        }),
+      }),
+    );
+  });
+
+  it('maps a not-connected bridge to a not-connected result', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
+    });
+
+    await expect(saveNewVideo(buildNewVideoSaveData(metadata, draft))).resolves.toEqual({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
+    });
+  });
+
+  it('rejects a save response without an entry', async () => {
+    requestMock.mockResolvedValue({ ok: true, data: { success: true } });
+
+    await expect(saveNewVideo(buildNewVideoSaveData(metadata, draft))).resolves.toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The save response did not include the new video.',
+    });
+  });
+});

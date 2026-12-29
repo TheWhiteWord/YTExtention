@@ -15,6 +15,24 @@ See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine
 - Browser checks at 1440x1000: full form and bulk success (`3 changed fields`), partial failure (category error + old `Machine learning`), new entry (Regenerate all disabled), save failure (error + open form with edit intact).
 - Verification: **234/234 UI tests**, **416/416 legacy**, svelte-check 0 errors, ESLint/Prettier clean, build succeeds.
 
+## 2026-12-29 — new-entry save groundwork
+
+- Added `src/features/chat/savableVideo.ts`: reads the active tab, detects a
+  YouTube watch URL, asks the existing content script for metadata plus
+  transcript (with content-script injection fallback), and normalizes the
+  result. Tests cover non-YouTube tabs, successful extraction, injection/retry,
+  and failed extraction.
+- Added `src/features/video/api/newVideo.ts`: builds the legacy
+  `metadata/userInputs/aiInsights` save payload from a `SavableVideo` and a
+  `VideoDraft`, and sends it through the existing `save-video` bridge command.
+  Tests cover payload construction, the required-collection guard, bridge
+  mapping, and response normalization.
+- ChatPanel now accepts a live `SavableVideo` and shows the thumbnail/channel/
+  duration, with `Save video` calling `onSaveVideo`. The production parent that
+  loads the active tab and opens the new-entry preview is still the next step.
+- Verification: **240/240 UI tests**, 416/416 legacy, svelte-check 0 errors,
+  ESLint/Prettier clean, build succeeds.
+
 ## 2026-12-29 — remove old standalone preview page
 
 - Removed `/video-preview.html`, `src/main-video-preview.ts`,

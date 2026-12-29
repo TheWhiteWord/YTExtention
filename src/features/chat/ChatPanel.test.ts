@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ChatPanel from './ChatPanel.svelte';
 import { chatBlocksFor, chatContexts, type ChatBlock } from './chatModel';
+import type { SavableVideo } from './savableVideo';
 
 afterEach(() => {
   cleanup();
@@ -136,6 +137,40 @@ describe('ChatPanel', () => {
     expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
     expect(screen.queryByText('Quick preview')).toBeNull();
     expect(screen.queryByText(/Savable YouTube video/)).toBeNull();
+  });
+
+  it('uses the live savable video metadata and saves it', () => {
+    const video: SavableVideo = {
+      youtubeId: 'X5pKRuzYG_Y',
+      title: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
+      channelName: 'Fox News Clips',
+      thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
+      publishedAt: '2026-12-23T00:00:00Z',
+      durationSeconds: 207,
+      transcript: [{ start: 0, end: 5, text: 'Hello.' }],
+      chapters: [],
+    };
+    const onSaveVideo = vi.fn();
+
+    render(ChatPanel, {
+      props: {
+        blocks,
+        video,
+        onSaveVideo,
+      },
+    });
+
+    expect(
+      screen.getByRole('heading', {
+        name: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Fox News Clips · 3:27 · Not saved yet')).toBeTruthy();
+    const thumbnail = document.querySelector('.context-thumb-image img');
+    expect(thumbnail?.getAttribute('src')).toBe('https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save video' }));
+    expect(onSaveVideo).toHaveBeenCalledWith(video);
   });
 
   it('shows the already-saved case in the context box', () => {

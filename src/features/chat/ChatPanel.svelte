@@ -1,5 +1,6 @@
 <script lang="ts">
   import { chatCatalogue, chatContexts, type ChatBlock, type ChatContext } from './chatModel';
+  import type { SavableVideo } from './savableVideo';
   import AnswerBlock from './AnswerBlock.svelte';
   import TranscriptBlock from './TranscriptBlock.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
@@ -8,11 +9,15 @@
     blocks = chatCatalogue,
     context = chatContexts[0],
     contextChips = [{ id: 'attention', label: 'Attention explained' }],
+    video = null,
+    onSaveVideo,
     panelHeight = 'min(760px, calc(100vh - 180px))',
   }: {
     blocks?: readonly ChatBlock[];
     context?: ChatContext;
     contextChips?: Array<{ id: string; label: string }>;
+    video?: SavableVideo | null;
+    onSaveVideo?: (video: SavableVideo) => void;
     panelHeight?: string;
   } = $props();
 
@@ -20,11 +25,31 @@
   let notice = $state('');
 
   const canSend = $derived(draft.trim().length > 0);
-  const activeContext = $derived(context ?? chatContexts[0]!);
+  const activeContext = $derived<ChatContext>(
+    video
+      ? {
+          id: 'savable-video',
+          title: video.title,
+          meta: `${video.channelName} · ${formatDuration(video.durationSeconds)} · Not saved yet`,
+          label: 'Savable video',
+        }
+      : (context ?? chatContexts[0]!),
+  );
   const visibleChips = $derived(activeContext.id === 'external-url' ? [] : contextChips);
 
   function preview(action: string): void {
     notice = `Prototype: ${action} is not wired yet.`;
+  }
+
+  function formatDuration(totalSeconds: number): string {
+    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0:00';
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = Math.floor(totalSeconds % 60);
+    if (hours > 0) {
+      return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    }
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
   }
 
   function handleComposerKeydown(event: Event & { key?: string; shiftKey?: boolean }): void {
@@ -54,7 +79,11 @@
       </button>
     </div>
     <div class="context-main">
-      {#if activeContext.id === 'savable-video' || activeContext.id === 'saved-video'}
+      {#if video}
+        <div class="context-thumb context-thumb-image">
+          <img src={video.thumbnailUrl} alt="" />
+        </div>
+      {:else if activeContext.id === 'savable-video' || activeContext.id === 'saved-video'}
         <div class="context-thumb" aria-hidden="true">▶</div>
       {/if}
       <div class="grow">
@@ -66,7 +95,17 @@
     </div>
     {#if activeContext.id === 'savable-video'}
       <div class="context-actions">
-        <button type="button" class="primary-green" onclick={() => preview('Save video')}>
+        <button
+          type="button"
+          class="primary-green"
+          onclick={() => {
+            if (video && onSaveVideo) {
+              onSaveVideo(video);
+            } else {
+              preview('Save video');
+            }
+          }}
+        >
           Save video
         </button>
       </div>
@@ -309,6 +348,18 @@
     background: #dda596;
     border: 2px solid #1d2f30;
     border-radius: 8px;
+  }
+
+  .context-thumb-image {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .context-thumb-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
 
   .context-actions {

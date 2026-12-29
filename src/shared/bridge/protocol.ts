@@ -9,6 +9,7 @@ export type BridgeCommand =
   | 'video.get'
   | 'video.update'
   | 'video.delete'
+  | 'save-video'
   | 'regenerate-ai-field'
   | 'preview-regenerate-ai-field'
   | 'preview-regenerate-all'
