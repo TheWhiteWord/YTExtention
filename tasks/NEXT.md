@@ -361,6 +361,13 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - Added adapter test for `library.list` → normalized shape and not-connected mapping. Verification: **268/268 UI tests**, build/lint/format clean. Commit `29b3c0d`.
 - Not yet verified in a live Chrome background session. The production library should now list saved entries, but the chat answer-source actions are still prototype actions; live chat has no source blocks yet.
 
+## 2026-12-29 — chat library icon and dist page URLs
+
+- Chat header library icon now opens `dist/library.html` via `chrome.tabs.create` instead of a prototype notice.
+- `openVideoEntry` and `openLibraryPage` now use `dist/video.html` / `dist/library.html`. The previous root-level paths produced `ERR_FILE_NOT_FOUND`; extension pages are built under `dist/`.
+- Added util tests for both URLs and a ChatPanel test for the library icon. Verification: **270/270 UI tests**, build/lint/format clean. Commit `ade876f`.
+- User must reload the unpacked extension and hard-reload `/library.html` after the build changes.
+
 ## Embedding work — deferred / needs data
 
 - Do not change the save-time embedding pipeline yet. It is save-critical, needs the real saved entry/logs to validate, and overlaps with the eventual refinement pass.
