@@ -1,0 +1,100 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../video/api/newVideo', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../video/api/newVideo')>();
+  return {
+    ...actual,
+    generateVideoInsights: vi.fn(),
+    regenerateNewVideoFieldPreview: vi.fn(),
+    regenerateNewVideoAllPreview: vi.fn(),
+    saveNewVideo: vi.fn(),
+  };
+});
+
+vi.mock('../video/api/collections', () => ({
+  loadCollections: vi.fn(),
+}));
+
+import NewVideoPreviewHost from './NewVideoPreviewHost.svelte';
+import type { SavableVideo } from './savableVideo';
+import { generateVideoInsights, saveNewVideo, type NewVideoInsights } from '../video/api/newVideo';
+import { loadCollections } from '../video/api/collections';
+
+const generateMock = vi.mocked(generateVideoInsights);
+const saveMock = vi.mocked(saveNewVideo);
+const collectionsMock = vi.mocked(loadCollections);
+
+const metadata: SavableVideo = {
+  youtubeId: 'X5pKRuzYG_Y',
+  title: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
+  channelName: 'Fox News Clips',
+  thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
+  publishedAt: '2026-12-23T00:00:00Z',
+  durationSeconds: 207,
+  transcript: [{ start: 0, end: 5, text: 'Hello.' }],
+  chapters: [],
+};
+
+const insights: NewVideoInsights = {
+  summary: 'A generated summary.',
+  category: 'News & Politics',
+  tags: ['ai', 'sam-altman'],
+};
+
+afterEach(() => {
+  cleanup();
+  generateMock.mockReset();
+  saveMock.mockReset();
+  collectionsMock.mockReset();
+});
+
+describe('NewVideoPreviewHost', () => {
+  it('opens the new-entry form with insights, saves, and reports the saved video', async () => {
+    collectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [{ id: 'collection-1', name: 'Research' }],
+    });
+    generateMock.mockResolvedValue({ ok: true, insights });
+    saveMock.mockResolvedValue({
+      ok: true,
+      video: {
+        id: 'video-1',
+        youtubeId: metadata.youtubeId,
+        title: 'Edited title',
+        channelName: metadata.channelName,
+        thumbnailUrl: metadata.thumbnailUrl,
+        publishedAt: metadata.publishedAt,
+        durationSeconds: metadata.durationSeconds,
+        watchStatus: 'unwatched',
+        collectionIds: ['collection-1'],
+        summary: 'A generated summary.',
+        notes: null,
+        studies: [],
+        category: 'News & Politics',
+        tags: ['ai', 'sam-altman'],
+      },
+    });
+    const onSaved = vi.fn();
+
+    render(NewVideoPreviewHost, { metadata, onSaved, onDiscard: vi.fn() });
+
+    await waitFor(() => expect(screen.getByLabelText('Title')).toBeTruthy());
+
+    fireEvent.input(screen.getByLabelText('Title'), {
+      target: { value: 'Edited title' },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    expect(saveMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ youtubeId: metadata.youtubeId }),
+        userInputs: expect.objectContaining({ collections: ['collection-1'] }),
+        aiInsights: expect.objectContaining({ summary: 'A generated summary.' }),
+      }),
+    );
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+});
