@@ -117,9 +117,8 @@ describe('VideoPage', () => {
     const video = normalizeVideoDetail({
       ...sampleVideoDetails[0],
       summary: null,
-      notes: null,
       aiInsights: { summary: 'Nested generated summary' },
-      userInputs: { notes: 'Nested saved note' },
+      notes: 'Nested saved note',
       collectionIds: ['ml'],
     });
 

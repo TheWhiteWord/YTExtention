@@ -570,6 +570,17 @@ class VideoEntryRepository extends BaseRepository {
       const updatedTagIds = updates.aiInsights?.generatedTags !== undefined
         ? await this._resolveRefsToIds(this.tagRepo, updates.aiInsights.generatedTags, 'tagId')
         : existing.aiInsights?.suggestedTagIds;
+      const existingUserInputs = existing.userInputs ?? {};
+      const updateUserInputs = updates.userInputs ?? {};
+      const userInputUpdates = Object.fromEntries(
+        Object.entries(updateUserInputs).filter(([key]) => key !== 'notes'),
+      );
+      const notes =
+        updateUserInputs.notes !== undefined
+          ? updateUserInputs.notes || ''
+          : updates.notes !== undefined
+            ? updates.notes || ''
+            : existing.notes ?? '';
 
       // Build updated entry carefully - preserve key fields that shouldn't change
       const updatedEntry = {
@@ -622,15 +633,16 @@ class VideoEntryRepository extends BaseRepository {
         },
         // Update user inputs
         userInputs: {
-          ...existing.userInputs,
-          ...updates.userInputs,
-          tags: updates.userInputs?.tags ?? existing.userInputs?.tags ?? [],
-          notes: updates.userInputs?.notes ?? existing.userInputs?.notes ?? '',
+          ...existingUserInputs,
+          ...userInputUpdates,
+          tags: updateUserInputs.tags ?? existingUserInputs.tags ?? [],
           // Accept watchStatus at the top level (callers often pass it flat) or nested.
-          watchStatus: updates.watchStatus ?? updates.userInputs?.watchStatus ?? existing.userInputs?.watchStatus ?? 'to-watch'
+          watchStatus: updates.watchStatus ?? updateUserInputs.watchStatus ?? existingUserInputs.watchStatus ?? 'to-watch'
         },
         // Update collections
-        collections: updates.collections ?? updates.userInputs?.collections ?? existing.collections ?? [],
+        collections: updates.collections ?? updateUserInputs.collections ?? existing.collections ?? [],
+        // Notes are stored at the top level of the entry, not nested in userInputs.
+        notes,
         // Update timestamps
         updatedAt: new Date().toISOString(),
         syncState: 'dirty' // Mark for sync
@@ -846,21 +858,21 @@ class VideoEntryRepository extends BaseRepository {
    * @param {boolean} append - Whether to append to existing notes (default: true)
    */
   async updateNotes(videoEntryId, notes, append = true) {
-     if (append) {
-       const existing = await this.findById(videoEntryId);
-       if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
-       
-       const currentNotes = existing.userInputs?.notes || '';
-       const newNotes = currentNotes ? `${currentNotes}\n\n${notes}` : notes;
-       
-       return await this.update(videoEntryId, {
-         userInputs: { notes: newNotes }
-       });
-     }
+    if (append) {
+      const existing = await this.findById(videoEntryId);
+      if (!existing) throw new Error(`Video entry ${videoEntryId} not found`);
 
-     return await this.update(videoEntryId, {
-       userInputs: { notes }
-     });
+      const currentNotes = existing.notes || '';
+      const newNotes = currentNotes ? `${currentNotes}\n\n${notes}` : notes;
+
+      return await this.update(videoEntryId, {
+        notes: newNotes
+      });
+    }
+
+    return await this.update(videoEntryId, {
+      notes
+    });
   }
 
   /**
