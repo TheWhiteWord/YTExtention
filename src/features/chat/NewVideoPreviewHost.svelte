@@ -4,6 +4,7 @@
   import type { VideoDraft, VideoPreviewField } from '../preview/session';
   import {
     buildNewVideoSaveData,
+    fetchNewVideoTranscript,
     generateVideoInsights,
     regenerateNewVideoAllPreview,
     regenerateNewVideoFieldPreview,
@@ -108,7 +109,12 @@
     patch: Partial<VideoDraft>,
   ): Promise<{ ok: true } | { ok: false; message: string }> {
     const draft = { ...baseDraft(), ...patch };
-    const payload = buildNewVideoSaveData(fullMetadata, draft);
+    let saveMetadata = fullMetadata;
+    if (!saveMetadata.transcript) {
+      const fetched = await fetchNewVideoTranscript(fullMetadata.youtubeId);
+      if (fetched) saveMetadata = { ...saveMetadata, transcript: fetched };
+    }
+    const payload = buildNewVideoSaveData(saveMetadata, draft);
     const result = await saveNewVideo(payload);
     if (result.ok) {
       onSaved(result.video);

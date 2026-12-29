@@ -11,6 +11,7 @@ export type BridgeCommand =
   | 'video.delete'
   | 'save-video'
   | 'get-collections'
+  | 'get-transcript'
   | 'regenerate-ai-field'
   | 'preview-regenerate-ai-field'
   | 'preview-regenerate-all'

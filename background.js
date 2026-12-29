@@ -1384,7 +1384,7 @@ export class YouTubeCollectionsBackground {
             break;
           }
           const transcript = await this._fetchTranscriptFromTab(youtubeId);
-          sendResponse({ success: !!transcript, transcript });
+          sendResponse({ success: !!transcript, data: { transcript } });
           break;
         }
 

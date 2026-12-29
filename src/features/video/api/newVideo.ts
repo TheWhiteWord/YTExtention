@@ -200,6 +200,18 @@ export async function generateVideoInsights(
   };
 }
 
+export async function fetchNewVideoTranscript(
+  youtubeId: string,
+): Promise<SavableVideo['transcript']> {
+  const result = await bridge.request<{ transcript?: SavableVideo['transcript'] }>(
+    'get-transcript',
+    { youtubeId },
+  );
+
+  if (!result.ok) return null;
+  return Array.isArray(result.data?.transcript) ? result.data.transcript : null;
+}
+
 export async function regenerateNewVideoFieldPreview(
   metadata: SavableVideo,
   field: 'summary' | 'category' | 'tags',
