@@ -6,6 +6,7 @@
   import DeleteVideoDialog from './DeleteVideoDialog.svelte';
   import VideoPreviewHost from '../preview/VideoPreviewHost.svelte';
   import type { VideoPreviewField } from '../preview/session';
+  import { createCollection, type CollectionOption } from './api/collections';
   import { deleteVideoDetail, regenerateVideoField, updateVideoDetail } from './api/video';
   import type { VideoDetail, VideoDetailPatch } from './model';
   import type { VideoDetailState } from './state/video';
@@ -13,18 +14,35 @@
   let {
     detail,
     sampleMode,
-    collectionOptions = [],
+    collectionOptions: collectionOptionsProp = [],
     onRetry,
     onUpdated,
     onDeleted,
   }: {
     detail: VideoDetailState;
     sampleMode: boolean;
-    collectionOptions?: readonly string[];
+    collectionOptions?: readonly (CollectionOption | string)[];
     onRetry: () => void;
     onUpdated?: (video: VideoDetail) => void;
     onDeleted?: (videoId: string, libraryHref: string) => void;
   } = $props();
+
+  const baseCollections = $derived(
+    collectionOptionsProp.map((collection) =>
+      typeof collection === 'string' ? { id: collection, name: collection } : collection,
+    ),
+  );
+  let extraCollections = $state<CollectionOption[]>([]);
+
+  const collectionOptions = $derived.by(() => {
+    const result: CollectionOption[] = [];
+    for (const collection of [...baseCollections, ...extraCollections]) {
+      if (!result.some((existing) => existing.id === collection.id)) {
+        result.push(collection);
+      }
+    }
+    return result;
+  });
 
   let editing = $state(false);
   let deleting = $state(false);
@@ -75,6 +93,16 @@
     }
 
     return { ok: false, message: result.message };
+  }
+
+  async function handleCreateCollection(name: string): Promise<CollectionOption> {
+    const result = await createCollection(name);
+    if (!result.ok) throw new Error(result.message);
+    extraCollections = [
+      result.collection,
+      ...extraCollections.filter((collection) => collection.id !== result.collection.id),
+    ];
+    return result.collection;
   }
 
   async function updateSection(
@@ -185,6 +213,7 @@
       <VideoEditDialog
         video={detail.video}
         {collectionOptions}
+        onCreateCollection={handleCreateCollection}
         onSave={saveVideo}
         onRegenerate={regenerateField}
         onClose={() => (editing = false)}
@@ -203,6 +232,7 @@
         video={detail.video}
         mode={preview.mode}
         collections={collectionOptions}
+        onCreateCollection={handleCreateCollection}
         onSaved={(updated) => {
           onUpdated?.(updated);
           preview = null;

@@ -1,6 +1,11 @@
 <script lang="ts">
   import VideoPreviewModal from './VideoPreviewModal.svelte';
   import {
+    createCollection,
+    loadCollections,
+    type CollectionOption,
+  } from '../video/api/collections';
+  import {
     aiEditVideoFieldPreview,
     regenerateVideoAllPreview,
     regenerateVideoFieldPreview,
@@ -14,14 +19,61 @@
     mode: 'saved-full' | 'saved-targeted';
     targetField?: VideoPreviewField;
     actionKind?: 'regeneration' | 'ai-edit';
-    collections: readonly string[];
+    collections: readonly (CollectionOption | string)[];
+    onCreateCollection?: (name: string) => Promise<CollectionOption>;
     onSaved: (video: VideoDetail) => void;
     onDiscard: () => void;
     onClosed?: (saved: boolean) => void;
   };
 
-  let { video, mode, targetField, actionKind, collections, onSaved, onDiscard, onClosed }: Props =
-    $props();
+  let {
+    video,
+    mode,
+    targetField,
+    actionKind,
+    collections,
+    onCreateCollection,
+    onSaved,
+    onDiscard,
+    onClosed,
+  }: Props = $props();
+
+  const baseCollections = $derived(
+    collections.map((collection) =>
+      typeof collection === 'string' ? { id: collection, name: collection } : collection,
+    ),
+  );
+  let remoteCollections = $state<CollectionOption[]>([]);
+  let extraCollections = $state<CollectionOption[]>([]);
+
+  const allCollections = $derived.by(() => {
+    const result: CollectionOption[] = [];
+    for (const collection of [...remoteCollections, ...baseCollections, ...extraCollections]) {
+      if (!result.some((existing) => existing.id === collection.id)) {
+        result.push(collection);
+      }
+    }
+    return result;
+  });
+
+  $effect(() => {
+    let cancelled = false;
+    void loadCollections()
+      .then((result) => {
+        if (!cancelled && result.ok) remoteCollections = result.collections;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  async function handleCreateCollection(name: string): Promise<CollectionOption> {
+    const result = await createCollection(name);
+    if (!result.ok) throw new Error(result.message);
+    extraCollections = [result.collection, ...extraCollections];
+    return result.collection;
+  }
 
   async function handleSave(
     patch: VideoDetailPatch,
@@ -67,7 +119,8 @@
   {video}
   entryId={video.id}
   {mode}
-  {collections}
+  collections={allCollections}
+  onCreateCollection={onCreateCollection ?? handleCreateCollection}
   onSave={handleSave}
   {onDiscard}
   {onClosed}

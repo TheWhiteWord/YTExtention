@@ -2,6 +2,11 @@
   import VideoPage from './VideoPage.svelte';
   import { loadLibraryVideos } from '../library/api/library';
   import {
+    loadCollections,
+    type CollectionOption,
+    type LoadCollectionsResult,
+  } from '../video/api/collections';
+  import {
     initialVideoDetailState,
     loadVideoDetailState,
     type VideoDetailState,
@@ -16,11 +21,9 @@
     sampleMode ? initialVideoDetailState : { status: 'loading' },
   );
   let retryToken = $state(0);
-  let collectionOptions = $state<string[]>([]);
+  let collectionOptions = $state<CollectionOption[]>([]);
 
-  function collectionOptionsFrom(
-    videos: readonly { collectionIds: readonly string[] }[],
-  ): string[] {
+  function collectionIdsFrom(videos: readonly { collectionIds: readonly string[] }[]): string[] {
     const seen: string[] = [];
     for (const video of videos) {
       for (const collectionId of video.collectionIds) {
@@ -32,20 +35,42 @@
     return seen;
   }
 
+  function collectionOptionsFromIds(ids: readonly string[]): CollectionOption[] {
+    const result: CollectionOption[] = [];
+    for (const id of ids) {
+      if (!result.some((collection) => collection.id === id)) {
+        result.push({ id, name: id });
+      }
+    }
+    return result;
+  }
+
   $effect(() => {
     if (sampleMode) {
       void import('../library/fixtures/sampleLibrary').then((module) => {
-        collectionOptions = collectionOptionsFrom(module.sampleLibraryVideos);
+        collectionOptions = collectionOptionsFromIds(collectionIdsFrom(module.sampleLibraryVideos));
       });
       return;
     }
 
     let cancelled = false;
-    void loadLibraryVideos()
-      .then((result) => {
-        if (!cancelled && result.ok) {
-          collectionOptions = collectionOptionsFrom(result.response.items);
-        }
+    const libraryPromise = loadLibraryVideos();
+    const collectionsPromise: Promise<LoadCollectionsResult> = loadCollections().catch(() => ({
+      ok: false,
+      kind: 'not-connected',
+      message: 'Collections are not available.',
+    }));
+    Promise.all([libraryPromise, collectionsPromise])
+      .then(([libraryResult, collectionsResult]) => {
+        if (cancelled || !libraryResult.ok) return;
+        const byId = new Map(
+          collectionsResult.ok
+            ? collectionsResult.collections.map((collection) => [collection.id, collection])
+            : [],
+        );
+        collectionOptions = collectionIdsFrom(libraryResult.response.items).map(
+          (id) => byId.get(id) ?? { id, name: id },
+        );
       })
       .catch(() => {
         collectionOptions = [];

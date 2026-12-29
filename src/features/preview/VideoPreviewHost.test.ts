@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VideoPreviewHost from './VideoPreviewHost.svelte';
 import {
   aiEditVideoFieldPreview,
@@ -7,7 +7,13 @@ import {
   regenerateVideoFieldPreview,
   updateVideoDetail,
 } from '../video/api/video';
+import { createCollection, loadCollections } from '../video/api/collections';
 import { sampleVideoDetails } from '../video/fixtures/sampleVideoDetails';
+
+vi.mock('../video/api/collections', () => ({
+  loadCollections: vi.fn(),
+  createCollection: vi.fn(),
+}));
 
 vi.mock('../video/api/video', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../video/api/video')>();
@@ -24,6 +30,13 @@ const updateMock = vi.mocked(updateVideoDetail);
 const regenerateMock = vi.mocked(regenerateVideoFieldPreview);
 const aiEditMock = vi.mocked(aiEditVideoFieldPreview);
 const regenerateAllMock = vi.mocked(regenerateVideoAllPreview);
+const loadCollectionsMock = vi.mocked(loadCollections);
+const createCollectionMock = vi.mocked(createCollection);
+
+beforeEach(() => {
+  loadCollectionsMock.mockResolvedValue({ ok: true, collections: [] });
+  createCollectionMock.mockReset();
+});
 
 afterEach(() => {
   cleanup();
@@ -31,6 +44,9 @@ afterEach(() => {
   regenerateMock.mockReset();
   aiEditMock.mockReset();
   regenerateAllMock.mockReset();
+  loadCollectionsMock.mockReset();
+  createCollectionMock.mockReset();
+  loadCollectionsMock.mockResolvedValue({ ok: true, collections: [] });
 });
 
 describe('VideoPreviewHost', () => {
@@ -63,6 +79,56 @@ describe('VideoPreviewHost', () => {
       expect.objectContaining({ title: 'Renamed host preview' }),
     );
     expect(onSaved).toHaveBeenCalledWith(updated);
+  });
+
+  it('creates a collection in the saved preview and saves into it', async () => {
+    loadCollectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [{ id: 'ml', name: 'Machine learning' }],
+    });
+    createCollectionMock.mockResolvedValue({
+      ok: true,
+      collection: { id: 'new-collection', name: 'New collection' },
+    });
+    updateMock.mockResolvedValue({
+      ok: true,
+      video: { ...video, collectionIds: ['new-collection'] },
+    });
+
+    render(VideoPreviewHost, {
+      props: {
+        video,
+        mode: 'saved-full',
+        collections: ['ml'],
+        onSaved: vi.fn(),
+        onDiscard: vi.fn(),
+      },
+    });
+
+    await waitFor(() => expect(screen.getByLabelText('Collection')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Collection'), {
+      target: { value: '__new__' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('New collection name')).toBeTruthy());
+    fireEvent.input(screen.getByLabelText('New collection name'), {
+      target: { value: 'New collection' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(createCollectionMock).toHaveBeenCalledWith('New collection'));
+    await waitFor(() =>
+      expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe(
+        'new-collection',
+      ),
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+    expect(updateMock).toHaveBeenCalledWith(
+      video.id,
+      expect.objectContaining({ collectionIds: ['new-collection'] }),
+    );
   });
 
   it('regenerates a targeted field and saves only that dirty field', async () => {

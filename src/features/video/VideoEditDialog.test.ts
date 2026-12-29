@@ -104,6 +104,45 @@ describe('VideoEditDialog', () => {
     expect(screen.queryByText(/Edit classification fields/)).toBeNull();
   });
 
+  it('creates a collection from the edit dialog and saves into it', async () => {
+    const onCreateCollection = vi
+      .fn()
+      .mockResolvedValue({ id: 'new-collection', name: 'New collection' });
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+
+    render(VideoEditDialog, {
+      props: {
+        video: sampleVideo,
+        collectionOptions: [{ id: 'ml', name: 'Machine learning' }],
+        onCreateCollection,
+        onSave,
+        onClose: vi.fn(),
+      },
+    });
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Collection: Machine learning' }));
+    await tick();
+    fireEvent.click(screen.getByRole('option', { name: 'New collection' }));
+    await waitFor(() => expect(screen.getByLabelText('New collection name')).toBeTruthy());
+    fireEvent.input(screen.getByLabelText('New collection name'), {
+      target: { value: 'New collection' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(onCreateCollection).toHaveBeenCalledWith('New collection'));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Collection: New collection' })).toBeTruthy(),
+    );
+
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ collectionIds: ['new-collection'] }),
+    );
+  });
+
   it('regenerates category and tags with a short instruction', async () => {
     const onRegenerate = vi
       .fn()

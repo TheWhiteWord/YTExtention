@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { VideoDetail, VideoDetailPatch } from './model';
+  import type { CollectionOption } from '../video/api/collections';
   import TagForm from '../../shared/ui/TagForm.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
 
@@ -11,12 +12,14 @@
   let {
     video,
     collectionOptions = [],
+    onCreateCollection,
     onSave,
     onRegenerate,
     onClose,
   }: {
     video: VideoDetail;
-    collectionOptions?: readonly string[];
+    collectionOptions?: readonly (CollectionOption | string)[];
+    onCreateCollection?: (name: string) => Promise<CollectionOption>;
     onSave: (patch: VideoDetailPatch) => Promise<{ ok: true } | { ok: false; message: string }>;
     onRegenerate?: (
       field: RegenerateField,
@@ -32,6 +35,10 @@
   // svelte-ignore state_referenced_locally
   let collectionId = $state(video.collectionIds[0] ?? '');
   let collectionOpen = $state(false);
+  let newCollectionOpen = $state(false);
+  let newCollectionName = $state('');
+  let creatingCollection = $state(false);
+  let extraCollections = $state<CollectionOption[]>([]);
   // svelte-ignore state_referenced_locally
   let categories = $state<string[]>(video.category ? [video.category] : []);
   // svelte-ignore state_referenced_locally
@@ -57,12 +64,53 @@
   function selectCollection(collection: string) {
     collectionId = collection;
     collectionOpen = false;
+    newCollectionOpen = false;
+    newCollectionName = '';
   }
 
-  const selectableCollections = $derived(
-    collectionId && !collectionOptions.includes(collectionId)
-      ? [collectionId, ...collectionOptions]
-      : collectionOptions,
+  async function handleCollectionCreate() {
+    if (!onCreateCollection || creatingCollection) return;
+    const name = newCollectionName.trim();
+    if (!name) return;
+
+    creatingCollection = true;
+    error = null;
+    try {
+      const created = await onCreateCollection(name);
+      extraCollections = [
+        created,
+        ...extraCollections.filter((collection) => collection.id !== created.id),
+      ];
+      collectionId = created.id;
+      collectionOpen = false;
+      newCollectionOpen = false;
+      newCollectionName = '';
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not create the collection.';
+    } finally {
+      creatingCollection = false;
+    }
+  }
+
+  const baseCollections = $derived(
+    collectionOptions.map((collection) =>
+      typeof collection === 'string' ? { id: collection, name: collection } : collection,
+    ),
+  );
+
+  const selectableCollections = $derived.by(() => {
+    const all = [...baseCollections, ...extraCollections];
+    const unique = all.filter(
+      (collection, index) => all.findIndex((candidate) => candidate.id === collection.id) === index,
+    );
+    if (collectionId && !unique.some((collection) => collection.id === collectionId)) {
+      unique.unshift({ id: collectionId, name: collectionId });
+    }
+    return unique;
+  });
+
+  const currentCollectionName = $derived(
+    selectableCollections.find((collection) => collection.id === collectionId)?.name ?? '',
   );
 
   const dirty = $derived(
@@ -195,11 +243,11 @@
           aria-haspopup="listbox"
           aria-expanded={collectionOpen}
           aria-controls="collection-options"
-          aria-label={`Collection: ${collectionId || 'No collection'}`}
+          aria-label={`Collection: ${currentCollectionName || 'No collection'}`}
           disabled={saving}
           onclick={() => (collectionOpen = !collectionOpen)}
         >
-          <span>{collectionId || 'No collection'}</span>
+          <span>{currentCollectionName || 'No collection'}</span>
           <Icon name="chevron-down" size={16} />
         </button>
         {#if collectionOpen}
@@ -218,17 +266,50 @@
             >
               No collection
             </button>
-            {#each selectableCollections as option (option)}
+            {#each selectableCollections as option (option.id)}
               <button
                 type="button"
                 role="option"
-                aria-selected={collectionId === option}
+                aria-selected={collectionId === option.id}
                 class="collection-option"
-                onclick={() => selectCollection(option)}
+                onclick={() => selectCollection(option.id)}
               >
-                {option}
+                {option.name}
               </button>
             {/each}
+            {#if onCreateCollection}
+              {#if newCollectionOpen}
+                <div class="new-collection-form">
+                  <input
+                    bind:value={newCollectionName}
+                    aria-label="New collection name"
+                    placeholder="Collection name"
+                    disabled={creatingCollection}
+                  />
+                  <button
+                    type="button"
+                    class="new-collection-create"
+                    onclick={handleCollectionCreate}
+                    disabled={creatingCollection || !newCollectionName.trim()}
+                  >
+                    {creatingCollection ? 'Creating…' : 'Create'}
+                  </button>
+                </div>
+              {:else}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  class="collection-option new-collection-option"
+                  onclick={() => {
+                    newCollectionOpen = true;
+                    newCollectionName = '';
+                  }}
+                >
+                  New collection
+                </button>
+              {/if}
+            {/if}
           </div>
         {/if}
       </div>
@@ -447,6 +528,45 @@
   .collection-option:hover,
   .collection-option[aria-selected='true'] {
     background: #dda596;
+  }
+
+  .new-collection-option {
+    font-style: italic;
+  }
+
+  .new-collection-form {
+    display: flex;
+    gap: 6px;
+    padding: 6px 8px;
+    border-top: 1px solid #d8d0c1;
+  }
+
+  .new-collection-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 9px;
+    color: #1d2f30;
+    font: inherit;
+    background: #fff;
+    border: 1px solid #9a9184;
+    border-radius: 6px;
+  }
+
+  .new-collection-create {
+    padding: 7px 10px;
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    color: #1d2f30;
+    background: #dda596;
+    border: 1px solid #1d2f30;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .new-collection-create:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   .chip-editor {
