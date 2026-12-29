@@ -42,6 +42,18 @@ describe('StudiesPageEntry', () => {
     expect(loadMock).not.toHaveBeenCalled();
   });
 
+  it('renders the real empty studies library without sample entries', async () => {
+    loadMock.mockResolvedValue({
+      ok: true,
+      response: { items: [], total: 0 },
+    });
+
+    render(StudiesPageEntry);
+
+    expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    expect(screen.queryByText('Attention, compared')).toBeNull();
+  });
+
   it('retries after a not-connected state', async () => {
     loadMock
       .mockResolvedValueOnce({

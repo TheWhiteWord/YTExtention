@@ -35,8 +35,6 @@ async function loadProviderSettingsFromStorage(): Promise<ProviderSettings | nul
     const profile = result[KEY_PROVIDER_PROFILE];
     const endpoints = result[KEY_SAVED_ENDPOINTS];
 
-    if (profile === undefined && endpoints === undefined) return null;
-
     return normalizeProviderSettings({
       activeProfile: profile ?? null,
       endpoints: Array.isArray(endpoints) ? endpoints : [],

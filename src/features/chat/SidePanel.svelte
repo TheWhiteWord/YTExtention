@@ -13,7 +13,7 @@
   let notice = $state('');
 
   function openSavedEntry(saved: SavableVideo): void {
-    openVideoEntry(saved.youtubeId);
+    openVideoEntry(saved.videoEntryId ?? saved.youtubeId);
   }
 
   const liveVideo = $derived<SavableVideo | null>(

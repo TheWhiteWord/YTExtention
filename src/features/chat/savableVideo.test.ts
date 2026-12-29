@@ -171,7 +171,7 @@ describe('loadSavableVideo', () => {
 
     await expect(loadSavableVideo()).resolves.toMatchObject({
       ok: true,
-      video: { youtubeId: 'SAVED_YOUTUBE_ID', saved: true },
+      video: { youtubeId: 'SAVED_YOUTUBE_ID', saved: true, videoEntryId: 'entry-1' },
     });
     expect(runtimeSendMessage).toHaveBeenCalledWith({
       kind: 'check-video-saved',

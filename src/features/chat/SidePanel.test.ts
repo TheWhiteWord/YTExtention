@@ -73,7 +73,10 @@ describe('SidePanel', () => {
   });
 
   it('opens the saved entry page instead of a preview', async () => {
-    loadMock.mockResolvedValue({ ok: true, video: { ...video, saved: true } });
+    loadMock.mockResolvedValue({
+      ok: true,
+      video: { ...video, saved: true, videoEntryId: 'entry-1' },
+    });
     const tabsCreate = vi.fn();
     vi.stubGlobal('chrome', {
       runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
@@ -89,7 +92,7 @@ describe('SidePanel', () => {
 
     await waitFor(() =>
       expect(tabsCreate).toHaveBeenCalledWith({
-        url: 'chrome-extension://test/dist/video.html?video=X5pKRuzYG_Y',
+        url: 'chrome-extension://test/dist/video.html?video=entry-1',
       }),
     );
   });

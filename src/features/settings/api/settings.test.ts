@@ -6,6 +6,21 @@ describe('loadProviderSettings', () => {
     vi.unstubAllGlobals();
   });
 
+  it('renders empty settings immediately when storage has no provider', async () => {
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: vi.fn().mockResolvedValue({}),
+        },
+      },
+    });
+
+    await expect(loadProviderSettings()).resolves.toEqual({
+      ok: true,
+      settings: { activeProviderId: null, providers: [] },
+    });
+  });
+
   it('reads provider settings from extension storage directly', async () => {
     vi.stubGlobal('chrome', {
       storage: {

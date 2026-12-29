@@ -8,6 +8,7 @@ export type SavableVideoTranscriptSegment = {
 
 export type SavableVideo = {
   youtubeId: string;
+  videoEntryId?: string | null;
   title: string;
   channelName: string;
   thumbnailUrl: string;
@@ -254,6 +255,9 @@ export async function loadSavableVideo(): Promise<SavableVideoResult> {
       return { ok: false, kind: 'unavailable', message: status.message };
     }
     result.video.saved = status.saved;
+    if (status.entryId) {
+      result.video.videoEntryId = status.entryId;
+    }
   }
 
   return result;
