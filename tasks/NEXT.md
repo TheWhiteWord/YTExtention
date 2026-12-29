@@ -376,6 +376,21 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - Verification: **272/272 UI tests**, build/lint/format clean. Commit `3216455`.
 - Still needs a live Chrome reload check: reload the unpacked extension, then open a saved video entry and a study.
 
+## 2026-12-29 — one entry id, empty settings, empty studies
+
+- Chat “Open saved entry” now passes the saved video’s `videoEntryId` (from `check-video-saved`) to `video.html`, not the YouTube ID. Library links already use `videoEntryId`. This is the one-entry-id fix.
+- `SavableVideo` carries `videoEntryId` when the background reports it; tests cover both the status mapping and the chat open URL.
+- Settings page reads extension storage directly and now returns an empty settings object immediately when no profile/endpoints exist, instead of falling through to the slow bridge path.
+- Added a regression test that a real empty studies list renders only the empty state, with no sample entries.
+- Verification: **274/274 UI tests**, build/lint/format clean. Commit `caacf79`.
+- Still needs live reload check: chat Open saved entry should use the entry UUID; settings should appear without the wait; studies empty should show only the empty state.
+
+## Sample / mock policy
+
+- Production pages should be clean: no sample fixtures, no prototype notices, no fake data. Dev-only `?sample=library` remains for UI iteration and is already guarded by `import.meta.env.DEV`.
+- Current production paths use real data: library `library.list`, video `video.get`, studies `studies.list`/`studies.get`, settings direct storage. The remaining prototype notices are mostly in the chat design preview and the study edit dialog; those need a separate cleanup pass before they are used for real saves.
+- I would not delete sample fixtures yet: keep them as explicit dev-only references, but make production ignore them and stop advertising them.
+
 ## Embedding work — deferred / needs data
 
 - Do not change the save-time embedding pipeline yet. It is save-critical, needs the real saved entry/logs to validate, and overlaps with the eventual refinement pass.
