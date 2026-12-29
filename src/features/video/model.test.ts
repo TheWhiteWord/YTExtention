@@ -78,6 +78,20 @@ describe('normalizeVideoDetail', () => {
     ).toMatchObject({ tags: ['attention', 'transformers'] });
   });
 
+  it('resolves category and generated tag IDs to names when details are available', () => {
+    expect(
+      normalizeVideoDetail({
+        ...baseVideo,
+        aiInsights: {
+          suggestedCategory: 'category-1',
+          suggestedCategoryDetails: { name: 'Machine learning' },
+          generatedTags: ['tag-1'],
+          generatedTagDetails: [{ id: 'tag-1', name: 'attention' }],
+        },
+      }),
+    ).toMatchObject({ category: 'Machine learning', tags: ['attention'] });
+  });
+
   it('rejects a missing title', () => {
     expect(() => normalizeVideoDetail({ video: { ...baseVideo, title: '' } })).toThrow(/title/);
   });

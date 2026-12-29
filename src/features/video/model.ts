@@ -88,12 +88,26 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
 
   const aiInsights = isRecord(source.aiInsights) ? source.aiInsights : {};
 
+  const categoryDetails = isRecord(aiInsights.suggestedCategoryDetails)
+    ? aiInsights.suggestedCategoryDetails
+    : {};
+
+  const category =
+    optionalString(categoryDetails.name) ??
+    optionalString(aiInsights.generatedCategory) ??
+    optionalString(source.category) ??
+    optionalString(aiInsights.suggestedCategory);
+
   const resolvedTags =
     Array.isArray(source.tagDetails) && source.tagDetails.length > 0
       ? source.tagDetails
           .filter((tag): tag is { name: string } => isRecord(tag) && typeof tag.name === 'string')
           .map((tag) => tag.name)
-      : (source.tags ?? aiInsights.generatedTags ?? aiInsights.suggestedTags);
+      : Array.isArray(aiInsights.generatedTagDetails) && aiInsights.generatedTagDetails.length > 0
+        ? aiInsights.generatedTagDetails
+            .filter((tag): tag is { name: string } => isRecord(tag) && typeof tag.name === 'string')
+            .map((tag) => tag.name)
+        : (source.tags ?? aiInsights.generatedTags ?? aiInsights.suggestedTags);
 
   return {
     id: requireString(source.videoEntryId ?? source.id, 'videoEntryId/id'),
@@ -112,10 +126,7 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
     summary: optionalString(source.summary),
     notes: optionalString(source.notes),
     studies: normalizeStudies(source.studies ?? source.usedInStudies),
-    category:
-      optionalString(source.category) ??
-      optionalString(aiInsights.suggestedCategory) ??
-      optionalString(aiInsights.generatedCategory),
+    category,
     tags: normalizeTagList(resolvedTags),
   };
 }
