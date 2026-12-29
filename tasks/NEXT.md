@@ -5,7 +5,7 @@ Latest feature commit: `c2bd5f7` — chore: remove obsolete standalone video pre
 
 ## Preview form plan
 
-See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine has 8 tests, the video full/targeted preview modal has 9 tests, and non-persisting saved regeneration exists behind background commands plus API with 25/25 background tests. The saved-entry host has 4 tests and is wired from the video detail page, covering full saves, targeted regeneration patches, bulk regenerate-all, and AI edits. New-entry save and study support are still open. It records the locked decisions, field/action matrix, session/save rules, study change-history approach, backend gaps, phases, and tests.
+See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine has 8 tests, the video full/targeted preview modal has 9 tests, and non-persisting saved regeneration exists behind background commands plus API with 25/25 background tests. The saved-entry host has 4 tests and is wired from the video detail page, covering full saves, targeted regeneration patches, bulk regenerate-all, and AI edits. New-entry save is wired for live metadata/collections/insights; its remaining gaps are the no-collection/empty-collection path and a real end-to-end save check. Study support remains open. It records the locked decisions, field/action matrix, session/save rules, study change-history approach, backend gaps, phases, and tests.
 
 ## 2026-12-29 — dev-only preview gallery
 
@@ -280,7 +280,7 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - Initial sidepanel extraction now requests metadata only (`includeTranscript: false`); transcript/insights are fetched when the save preview is generated, and the preview shows the video metadata while that runs.
 - Active-tab source of truth: the sidepanel only reads the focused/active tab; it no longer falls back to a YouTube tab elsewhere in the window. It also listens for `tabs.onActivated` and refreshes only for the active tab on `tabs.onUpdated`.
 - SPA navigation fix: stale `ytInitialPlayerResponse` is rejected after ~500ms and extraction falls back to DOM/meta tags with the correct video thumbnail/duration; retry budget is capped at ~1.5s instead of ~11s.
-- `loadSavableVideo` now falls back to the single YouTube watch tab when the side panel itself is the focused/active tab, and `TabsQueryOptions` supports URL filtering.
+- The active tab is the only source of truth: `loadSavableVideo()` no longer falls back to another YouTube tab, and `subscribeActiveTab()` listens for `tabs.onActivated` plus active-tab-filtered URL updates.
 - Production sidepanel now passes an empty block list for a savable video, so it no longer renders the design catalogue; the catalogue remains available to the chat preview. Actual chat answers are still a prototype (`Send` shows “Prototype: Send is not wired yet”). The real capabilities evaluated here are live context extraction, the new-entry form, AI insights/regeneration, collection selection, and save.
 
 ## Important caveats
@@ -320,6 +320,13 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).
 - The side panel mounts the real ChatPanel shell with live video context and a working new-entry save preview, but actual chat answers remain prototype-only.
 
+## 2026-12-29 — current state / next
+
+- New-entry save is wired end-to-end at the API level: live metadata, collections, insights, transcript fetch, `buildNewVideoSaveData`, and `save-video`. The preview component covers the new-full flow and shows metadata while insights/transcript load.
+- Remaining new-entry gaps: (a) with zero collections the preview has no create-collection path and Save is effectively disabled without a clear reason; (b) the real save round-trip has not been exercised against a live background/Chrome session in this environment.
+- SPA/stale-player fallback is ~500ms and falls back to DOM/meta tags; active-tab filtering is covered by 252 UI tests.
+- Recommended next, in order: fix the no-collection/empty-collection path (create collection or explicit blocked state), then run a real save smoke test (new video → collection → generate → save → library/duplicate). After that, continue Chat/Agent display work (review block/action parity), then study support. The roadmap and preview-form plan disagree on whether Chat/Agent or study support comes next; the unverified save path should come first because it is the current risk.
+
 ## Roadmap / next work
 
 Read `tasks/ROADMAP.md`. The user-reordered working order is:
@@ -342,16 +349,14 @@ Phase 8, Save Phase 6). Scope is unchanged; only the sequence is.
 
 ## Start tomorrow
 
-1. Read `tasks/ROADMAP.md` and this handoff.
-2. Continue **Chat/Agent**: the frame, catalogue, integrated savable/saved quick
-   previews, external empty state, answer/source block, and transcript block are
-   built; next is the review block.
-   Studies/Settings destructive data/reset is built; the individual reader, provider,
-   data/stats, preferences, About, and destructive slices are built and verified;
-   study cards link to the reader.
-3. Build the Chat/Agent components incrementally; Save stays parked until the panel exists.
+1. Read this handoff and `tasks/PREVIEW_FORM_PLAN.md`.
+2. Close the new-entry save gaps: give the zero-collection state a clear blocked
+   state or a create-collection path, then run a real save smoke test
+   (new video → collection → generate → save → library/duplicate).
+3. After that, continue Chat/Agent display work (review block/action parity),
+   then study support. Do not treat the roadmap and preview-form plan as having
+   the same next step; the unverified save path is the current risk.
 4. Add tests and verify at 1440/360 with `npm run verify:ui`.
-5. Do not start Save yet; it depends on the chat panel.
 
 Useful commands:
 
