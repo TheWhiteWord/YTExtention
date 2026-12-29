@@ -233,11 +233,23 @@ class YouTubeExtractor {
           onPriority3Complete(initialData);
         }
       } else {
-        // Fallback to meta tags or DOM
-        metaData = this.extractFromMetaTags(videoId);
-        if (!metaData || !metaData.title) {
-          metaData = this.extractFromDOM(videoId);
-        }
+        // Fall back to page metadata immediately. The player response may be
+        // stale on SPA navigation; DOM/meta tags still carry title, channel,
+        // duration and a reliable thumbnail for the sidepanel preview.
+        const metaDataFromTags = this.extractFromMetaTags(videoId);
+        const domData = this.extractFromDOM(videoId);
+        metaData = {
+          ...domData,
+          youtubeId: videoId,
+          title: domData?.title || metaDataFromTags?.title || 'Unknown Title',
+          channelTitle: domData?.channelTitle || metaDataFromTags?.channelTitle || 'Unknown Channel',
+          thumbnailUrl: ExtractionHelpers.buildThumbnailUrl(videoId),
+          durationSeconds: domData?.durationSeconds || metaDataFromTags?.durationSeconds || 0,
+          publishedAt: metaDataFromTags?.publishedAt || domData?.publishedAt || null,
+          viewCount: domData?.viewCount || metaDataFromTags?.viewCount || null,
+          extractionMethod: ExtractionHelpers.ExtractionMethods.META_TAGS,
+          canonicalUrl: window.location.href,
+        };
       }
       
       // DON'T extract from DOM - it includes UI elements and other junk
@@ -970,9 +982,11 @@ class YouTubeExtractor {
    * @returns {Promise<Object>} Extracted metadata with extractionMethod field
    */
   async extractWithFallback(videoId, options = {}) {
-    // Try ytInitialPlayerResponse first (best quality)
-    const playerData = this.extractPlayerResponse();
-    
+    // Try ytInitialPlayerResponse first (best quality), but never block on a
+    // stale SPA player response. The retry helper has a short budget and
+    // returns null so we can fall through to the page metadata below.
+    const playerData = await this.extractPlayerResponseWithRetry(5, 200, videoId);
+
     if (playerData && !this.mockUnavailablePlayerResponse) {
       const priority1 = this.extractPriority1FromPlayerResponse(playerData, videoId);
       const priority2 = this.extractPriority2FromPlayerResponse(playerData);
@@ -1153,60 +1167,65 @@ class YouTubeExtractor {
    * @returns {Promise<Object|null>} Player response data or null after all retries fail
    */
   async extractPlayerResponseWithRetry(maxRetries = 5, initialDelay = 200, expectedVideoId = null) {
-    let firstMismatch = true; // Track if we've logged the initial detection
-    
-    // Step 1: Wait for player element to appear (up to 5 seconds)
-    const playerElement = await this.waitForPlayerElement(5000);
+    const startedAt = Date.now();
+    const maxWaitMs = 1500;
+    const staleWaitMs = 500;
+
+    // Step 1: Wait for player element to appear, but not forever. On an SPA
+    // navigation the old player is often still in the DOM; waiting 5s there
+    // makes every new video feel broken before we can fall back to the page.
+    const playerElement = await this.waitForPlayerElement(1000);
     if (!playerElement) {
-      console.warn('[YTExtension] ⚠️ Player element never appeared - video may not be ready');
-      // Continue anyway - might work with other methods (ytplayer, script tags)
+      console.warn('[YTExtension] ⚠️ Player element not ready - trying other sources');
     }
-    
-    // Step 2: Retry extraction with exponential backoff
+
+    // Step 2: Retry extraction with a bounded budget. The old 6.2s backoff
+    // was invisible in UI terms and only helped when the player response
+    // arrived almost immediately; a 1.5s cap keeps the sidepanel snappy.
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      if (Date.now() - startedAt > maxWaitMs) break;
+
       const data = this.extractPlayerResponse();
-      
+
       if (data) {
         // Validate that this is the correct video (not stale SPA data)
-        if (expectedVideoId && data.videoDetails?.videoId !== expectedVideoId) {
-          // Only log warning on first detection (reduce console noise)
-          if (firstMismatch) {
-            console.warn(
-              `[YTExtension] ⚠️ Stale player response detected (YouTube SPA bug)\n` +
-              `  Found: ${data.videoDetails?.videoId} | Expected: ${expectedVideoId}\n` +
-              `  Retrying with exponential backoff...`
-            );
-            firstMismatch = false;
-          } else {
-            // Intermediate retries use debug level (hidden by default)
-            console.debug(`[YTExtension] Retry ${attempt + 1}/${maxRetries + 1}: Still stale, backing off...`);
-          }
-          
-          // Don't return stale data - retry
-          if (attempt < maxRetries) {
-            const delay = initialDelay * Math.pow(2, attempt); // Exponential backoff
-            await new Promise(resolve => setTimeout(resolve, delay));
-            continue;
-          }
-        } else {
-          // Correct video ID - success!
+        if (!expectedVideoId || data.videoDetails?.videoId === expectedVideoId) {
           if (attempt > 0) {
             console.log(`[YTExtension] ✅ Player response extracted on retry ${attempt}`);
           }
           return data;
         }
-      }
-      
-      // No data found - retry with backoff (use debug for intermediate attempts)
-      if (attempt < maxRetries) {
-        const delay = initialDelay * Math.pow(2, attempt); // Exponential backoff: 200ms, 400ms, 800ms, 1600ms, 3200ms
+
         if (attempt === 0) {
-          console.debug(`[YTExtension] Player response not ready, retrying in ${delay}ms...`);
+          console.warn(
+            `[YTExtension] ⚠️ Stale player response detected (YouTube SPA bug)\n` +
+              `  Found: ${data.videoDetails?.videoId} | Expected: ${expectedVideoId}\n` +
+              `  Falling back to page metadata shortly...`
+          );
+        } else {
+          console.debug(`[YTExtension] Retry ${attempt + 1}/${maxRetries + 1}: Still stale, backing off...`);
         }
-        await new Promise(resolve => setTimeout(resolve, delay));
+
+        // Don't return stale data. Give YouTube a short window to swap the
+        // player response; if it doesn't, fall back immediately.
+        if (Date.now() - startedAt >= staleWaitMs) {
+          console.warn('[YTExtension] ⚠️ Stale player response persisted; falling back to page metadata');
+          return null;
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 250));
+        continue;
       }
+
+      // No data found - retry with a short, bounded backoff.
+      if (Date.now() - startedAt > maxWaitMs) break;
+      const delay = Math.min(initialDelay * Math.pow(2, attempt), 800);
+      if (attempt === 0) {
+        console.debug(`[YTExtension] Player response not ready, retrying in ${delay}ms...`);
+      }
+      await new Promise(resolve => setTimeout(resolve, delay));
     }
-    
+
     console.warn(`[YTExtension] ⚠️ Falling back to meta tags (player response unavailable after ${maxRetries + 1} attempts)`);
     return null;
   }
