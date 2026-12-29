@@ -362,6 +362,10 @@
     {/if}
   </main>
 
+  <footer class="settings-footer">
+    <span>Build 2026-12-29-settings-empty-shell</span>
+  </footer>
+
   {#if dialogMode}
     <ProviderDialog
       mode={dialogMode}
@@ -504,6 +508,16 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 360px));
     gap: var(--space-3);
     justify-content: start;
+  }
+
+  .settings-footer {
+    display: flex;
+    justify-content: flex-end;
+    width: min(1200px, 100%);
+    margin: 0 auto;
+    padding: 0 var(--space-5) var(--space-4);
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 11px;
   }
 
   @media (max-width: 620px) {

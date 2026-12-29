@@ -94,6 +94,45 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('button', { name: 'Use Cloud endpoint' })).toBeTruthy();
   });
 
+  it('renders the page with no providers, defaults, and data counts', async () => {
+    renderPage({ status: 'ready', settings: emptyProviderSettings });
+
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(screen.getByText('No providers yet.')).toBeTruthy();
+    expect(
+      screen.queryAllByRole('article').filter((node) => node.classList.contains('provider-card')),
+    ).toHaveLength(0);
+
+    const preferences = screen.getByRole('region', { name: 'Preferences' });
+    await waitFor(() => expect(within(preferences).getByText('Standard')).toBeTruthy());
+    expect(within(preferences).getByText('Technical')).toBeTruthy();
+
+    const data = screen.getByRole('region', { name: 'Data' });
+    await waitFor(() => expect(within(data).getByText('Videos')).toBeTruthy());
+    expect(within(data).getByText('2')).toBeTruthy();
+    expect(within(data).getByText('Collections')).toBeTruthy();
+    expect(within(data).getByText('1')).toBeTruthy();
+  });
+
+  it('shows saved preferences when they differ from the defaults', async () => {
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: {
+        ...samplePreferences,
+        insightDepth: 'deep',
+        directions: ['legal'],
+        activeDirections: ['legal'],
+        defaultDirection: 'legal',
+      },
+    });
+
+    renderPage({ status: 'ready', settings: emptyProviderSettings });
+
+    const preferences = screen.getByRole('region', { name: 'Preferences' });
+    await waitFor(() => expect(within(preferences).getByText('Deep')).toBeTruthy());
+    expect(within(preferences).getByText('Legal')).toBeTruthy();
+  });
+
   it('opens an edit dialog with the selected provider values', async () => {
     renderPage({ status: 'ready', settings: sampleProviderSettings });
 
