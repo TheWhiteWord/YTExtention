@@ -342,6 +342,24 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - `SidePanel` preserves the loaded saved flag instead of overwriting it with an empty session list.
 - Verification: **263/263 UI tests**, svelte-check 0 errors, lint/format clean, build passes. Commit `defc393`.
 
+## 2026-12-29 — open saved entry in library
+
+- `ChatPanel` gained `onOpenSavedEntry`; `SidePanel` passes `openSavedEntry`, which opens `video.html?video=<id>` in a new tab via `chrome.tabs.create`.
+- `Open saved entry` no longer shows a prototype notice. The saved catalogue sample still uses the prototype fallback.
+- Added `src/shared/openVideoEntry.ts` + test; `SidePanel` test asserts the entry URL is opened.
+- Verification: **266/266 UI tests**, build/lint/format clean. Commits `f71f3b6`.
+
+## 2026-12-29 — saved tag IDs resolved to names
+
+- `normalizeVideoDetail` now prefers `tagDetails[].name` over raw `tags` IDs. Real entries store `tags` as IDs; the entry page was displaying IDs instead of tag names.
+- Added a regression test. Verification: part of the 266/266 suite. Commit `78b819b`.
+
+## Embedding work — deferred / needs data
+
+- Do not change the save-time embedding pipeline yet. It is save-critical, needs the real saved entry/logs to validate, and overlaps with the eventual refinement pass.
+- The concrete tag bug above is fixed; if the user’s “tags count” symptom is different (e.g. zero tags, duplicate tags, count mismatch in the preview), capture the saved entry payload or the preview/log lines before changing save logic.
+- Embedding count/size expectations should be checked against `embeddingDim` and section count in the saved entry, not inferred from the UI.
+
 ## Roadmap / next work
 
 Read `tasks/ROADMAP.md`. The user-reordered working order is:
