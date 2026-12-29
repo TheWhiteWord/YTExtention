@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VideoPage from './VideoPage.svelte';
 import { sampleVideoDetails } from './fixtures/sampleVideoDetails';
+import { normalizeVideoDetail } from './model';
 import {
   aiEditVideoFieldPreview,
   deleteVideoDetail,
@@ -112,7 +113,35 @@ describe('VideoPage', () => {
     expect(screen.queryByText('Tags')).toBeNull();
   });
 
-  it('offers inline section editing and keeps the study card read-only', () => {
+  it('shows the stored summary, notes, and collection name', () => {
+    const video = normalizeVideoDetail({
+      ...sampleVideoDetails[0],
+      summary: null,
+      notes: null,
+      aiInsights: { summary: 'Nested generated summary' },
+      userInputs: { notes: 'Nested saved note' },
+      collectionIds: ['ml'],
+    });
+
+    render(VideoPage, {
+      props: {
+        detail: { status: 'success', video },
+        sampleMode: false,
+        collectionOptions: [{ id: 'ml', name: 'Machine learning' }],
+        onRetry: vi.fn(),
+      },
+    });
+
+    expect(screen.getByText('Nested generated summary')).toBeTruthy();
+    expect(screen.getByText('Nested saved note')).toBeTruthy();
+    const chips = Array.from(document.querySelectorAll('.detail-chip')).map(
+      (chip) => chip.textContent,
+    );
+    expect(chips[0]).toBe('Machine learning');
+    expect(chips).not.toContain('ml');
+  });
+
+  it('opens an inline section editor and keeps the study card read-only', () => {
     const sampleVideo = sampleVideoDetails[0];
     if (!sampleVideo) {
       throw new Error('Expected the sample detail fixture to contain a video.');

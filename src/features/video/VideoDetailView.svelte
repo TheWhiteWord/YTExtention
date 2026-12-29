@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { VideoDetail } from './model';
+  import type { CollectionOption } from './api/collections';
   import EditableDetailSection from './EditableDetailSection.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
   import { formatDuration, watchStatusLabel } from '../library/format';
@@ -9,17 +10,28 @@
 
   let {
     video,
+    collectionOptions = [],
     onUpdateSection,
     onEdit,
     onDelete,
     onPreview,
   }: {
     video: VideoDetail;
+    collectionOptions?: readonly CollectionOption[];
     onUpdateSection: (section: SectionId, value: string) => Promise<SectionSaveResult>;
     onEdit: () => void;
     onDelete?: () => void;
     onPreview?: () => void;
   } = $props();
+
+  const collectionNames = $derived(
+    new Map(collectionOptions.map((collection) => [collection.id, collection.name])),
+  );
+  const primaryCollection = $derived(
+    video.collectionIds[0]
+      ? (collectionNames.get(video.collectionIds[0]) ?? video.collectionIds[0])
+      : null,
+  );
 </script>
 
 <article class="video-detail">
@@ -81,9 +93,9 @@
       </p>
 
       <div class="detail-classification" aria-label="Video classification">
-        {#if video.collectionIds[0]}
+        {#if primaryCollection}
           <div class="detail-classification-row">
-            <span class="detail-chip">{video.collectionIds[0]}</span>
+            <span class="detail-chip">{primaryCollection}</span>
           </div>
         {/if}
         {#if video.category}

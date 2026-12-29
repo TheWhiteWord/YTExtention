@@ -87,6 +87,7 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
   }
 
   const aiInsights = isRecord(source.aiInsights) ? source.aiInsights : {};
+  const userInputs = isRecord(source.userInputs) ? source.userInputs : null;
 
   const categoryDetails = isRecord(aiInsights.suggestedCategoryDetails)
     ? aiInsights.suggestedCategoryDetails
@@ -109,6 +110,12 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
             .map((tag) => tag.name)
         : (source.tags ?? aiInsights.generatedTags ?? aiInsights.suggestedTags);
 
+  const summary = optionalString(source.summary) ?? optionalString(aiInsights.summary);
+  const notes =
+    userInputs && 'notes' in userInputs
+      ? optionalString(userInputs.notes)
+      : optionalString(source.notes);
+
   return {
     id: requireString(source.videoEntryId ?? source.id, 'videoEntryId/id'),
     youtubeId: requireString(source.youtubeId, 'youtubeId'),
@@ -123,8 +130,8 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
       : Array.isArray(source.collectionIds)
         ? source.collectionIds.filter((entry): entry is string => typeof entry === 'string')
         : [],
-    summary: optionalString(source.summary),
-    notes: optionalString(source.notes),
+    summary,
+    notes,
     studies: normalizeStudies(source.studies ?? source.usedInStudies),
     category,
     tags: normalizeTagList(resolvedTags),

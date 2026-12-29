@@ -202,6 +202,7 @@
     {/if}
     <VideoDetailView
       video={detail.video}
+      {collectionOptions}
       onUpdateSection={updateSection}
       onEdit={() => (editing = true)}
       onDelete={() => (deleting = true)}

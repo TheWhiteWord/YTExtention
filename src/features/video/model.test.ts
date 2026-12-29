@@ -65,6 +65,26 @@ describe('normalizeVideoDetail', () => {
     ).toMatchObject({ category: 'Research', tags: ['retrieval', 'evaluation'] });
   });
 
+  it('reads summary and notes from the stored entry shape', () => {
+    expect(
+      normalizeVideoDetail({
+        ...baseVideo,
+        aiInsights: { summary: 'Generated summary' },
+        userInputs: { notes: 'Saved note' },
+      }),
+    ).toMatchObject({ summary: 'Generated summary', notes: 'Saved note' });
+  });
+
+  it('prefers userInputs notes over a stale top-level notes field', () => {
+    expect(
+      normalizeVideoDetail({
+        ...baseVideo,
+        notes: 'old top-level note',
+        userInputs: { notes: 'current note' },
+      }),
+    ).toMatchObject({ notes: 'current note' });
+  });
+
   it('resolves stored tag IDs to their names when details are available', () => {
     expect(
       normalizeVideoDetail({
