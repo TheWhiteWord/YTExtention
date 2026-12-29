@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../video/api/newVideo', async (importOriginal) => {
@@ -107,6 +107,30 @@ describe('NewVideoPreviewHost', () => {
         userInputs: expect.objectContaining({ collections: ['new-collection'] }),
       }),
     );
+  });
+
+  it('shows the seeded default collections', async () => {
+    collectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [
+        { id: 'watch-later', name: '📺 Watch Later' },
+        { id: 'learning', name: '🎓 Learning' },
+        { id: 'favorites', name: '⭐ Favorites' },
+      ],
+    });
+    generateMock.mockResolvedValue({
+      ok: true,
+      insights,
+      transcript: metadata.transcript,
+    });
+
+    render(NewVideoPreviewHost, { metadata, onSaved: vi.fn(), onDiscard: vi.fn() });
+
+    await waitFor(() => expect(screen.getByLabelText('Collection')).toBeTruthy());
+    const collectionSelect = screen.getByLabelText('Collection') as HTMLSelectElement;
+    expect(within(collectionSelect).getByRole('option', { name: '📺 Watch Later' })).toBeTruthy();
+    expect(within(collectionSelect).getByRole('option', { name: '🎓 Learning' })).toBeTruthy();
+    expect(within(collectionSelect).getByRole('option', { name: '⭐ Favorites' })).toBeTruthy();
   });
 
   it('opens the new-entry form with insights, saves, and reports the saved video', async () => {

@@ -40,6 +40,26 @@ describe('loadCollections', () => {
     expect(requestMock).toHaveBeenCalledWith('get-collections');
   });
 
+  it('accepts repository-shaped collections with collectionId', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        collections: [
+          { collectionId: 'collection-1', name: 'Research' },
+          { collectionId: 'collection-2', name: '  Video essays  ' },
+        ],
+      },
+    });
+
+    await expect(loadCollections()).resolves.toEqual({
+      ok: true,
+      collections: [
+        { id: 'collection-1', name: 'Research' },
+        { id: 'collection-2', name: 'Video essays' },
+      ],
+    });
+  });
+
   it('maps a bridge failure', async () => {
     requestMock.mockResolvedValue({
       ok: false,

@@ -1191,7 +1191,10 @@ export class YouTubeCollectionsBackground {
           const collectionsResponse = {
             success: true,
             data: {
-              collections: JSON.parse(JSON.stringify(collections)),
+              collections: collections.map((collection) => ({
+                id: collection.collectionId,
+                name: collection.name,
+              })),
             },
           };
           sendResponse(collectionsResponse);
