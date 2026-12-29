@@ -328,6 +328,13 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - SPA/stale-player fallback is ~500ms and falls back to DOM/meta tags; active-tab filtering is covered by 252 UI tests.
 - Recommended next, in order: fix the no-collection/empty-collection path (create collection or explicit blocked state), then run a real save smoke test (new video → collection → generate → save → library/duplicate). After that, continue Chat/Agent display work (review block/action parity), then study support. The roadmap and preview-form plan disagree on whether Chat/Agent or study support comes next; the unverified save path should come first because it is the current risk.
 
+## 2026-12-29 — collection bridge fix
+
+- Root cause: collection APIs imported the stub `shared/bridge/bridge` instead of the real extension bridge, so `get-collections` never reached the background and the form saw an empty list. `bridge.ts` now exports `createExtensionBridge()`; `createBridge()` remains the test stub.
+- Removed legacy `id` / `collectionId` shape fallbacks after the user confirmed no existing data. One path: background maps repository `collectionId` to `id`, frontend expects `id`.
+- Verification: **260/260 UI tests**, svelte-check 0 errors, lint/format clean, build passes. Commits `d3b1298`, `fe5dcc7`.
+- Next: live save smoke test in real Chrome — new YouTube video → collection/insights → save → confirm library entry, collection membership, transcript/summary, and reopen/duplicate behavior. Component/API tests cannot prove persistence.
+
 ## Roadmap / next work
 
 Read `tasks/ROADMAP.md`. The user-reordered working order is:
