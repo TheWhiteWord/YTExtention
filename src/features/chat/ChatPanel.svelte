@@ -11,6 +11,7 @@
     contextChips = [{ id: 'attention', label: 'Attention explained' }],
     video = null,
     onSaveVideo,
+    onOpenSavedEntry,
     panelHeight = 'min(760px, calc(100vh - 180px))',
   }: {
     blocks?: readonly ChatBlock[];
@@ -18,6 +19,7 @@
     contextChips?: Array<{ id: string; label: string }>;
     video?: SavableVideo | null;
     onSaveVideo?: (video: SavableVideo) => void;
+    onOpenSavedEntry?: (video: SavableVideo) => void;
     panelHeight?: string;
   } = $props();
 
@@ -41,6 +43,18 @@
 
   function preview(action: string): void {
     notice = `Prototype: ${action} is not wired yet.`;
+  }
+
+  function openSavedEntry(): void {
+    if (!video) {
+      preview('Open saved entry');
+      return;
+    }
+    if (onOpenSavedEntry) {
+      onOpenSavedEntry(video);
+    } else {
+      preview('Open saved entry');
+    }
   }
 
   function formatDuration(totalSeconds: number): string {
@@ -113,9 +127,7 @@
       </div>
     {:else if activeContext.id === 'saved-video'}
       <div class="context-actions">
-        <button type="button" onclick={() => preview('Open saved entry')}>
-          Open saved entry
-        </button>
+        <button type="button" onclick={openSavedEntry}> Open saved entry </button>
         {#if !video}
           <button type="button" onclick={() => preview('Update video')}>Update video</button>
         {/if}

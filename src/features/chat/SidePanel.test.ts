@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./savableVideo', () => ({
@@ -70,5 +70,27 @@ describe('SidePanel', () => {
     );
     expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
+  });
+
+  it('opens the saved entry page instead of a preview', async () => {
+    loadMock.mockResolvedValue({ ok: true, video: { ...video, saved: true } });
+    const tabsCreate = vi.fn();
+    vi.stubGlobal('chrome', {
+      runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
+      tabs: { create: tabsCreate },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open saved entry' }));
+
+    await waitFor(() =>
+      expect(tabsCreate).toHaveBeenCalledWith({
+        url: 'chrome-extension://test/video.html?video=X5pKRuzYG_Y',
+      }),
+    );
   });
 });

@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import ChatPanel from './ChatPanel.svelte';
   import NewVideoPreviewHost from './NewVideoPreviewHost.svelte';
+  import { openVideoEntry } from '../../shared/openVideoEntry';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
   import { chatBlocksFor, chatContexts } from './chatModel';
   import type { VideoDetail } from '../video/model';
@@ -10,6 +11,10 @@
   let previewMetadata = $state<SavableVideo | null>(null);
   let savedIds = $state<string[]>([]);
   let notice = $state('');
+
+  function openSavedEntry(saved: SavableVideo): void {
+    openVideoEntry(saved.youtubeId);
+  }
 
   const liveVideo = $derived<SavableVideo | null>(
     video
@@ -76,7 +81,13 @@
   {/if}
 
   <div class="chat-host">
-    <ChatPanel video={liveVideo} {blocks} onSaveVideo={openPreview} {context} />
+    <ChatPanel
+      video={liveVideo}
+      {blocks}
+      onSaveVideo={openPreview}
+      onOpenSavedEntry={openSavedEntry}
+      {context}
+    />
   </div>
 
   {#if previewMetadata}
