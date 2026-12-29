@@ -9,7 +9,13 @@ vi.mock('../../../shared/bridge/bridge', () => ({
 import { bridge } from '../../../shared/bridge/bridge';
 import type { VideoDraft } from '../../preview/session';
 import type { SavableVideo } from '../../chat/savableVideo';
-import { buildNewVideoSaveData, saveNewVideo } from './newVideo';
+import {
+  buildNewVideoSaveData,
+  generateVideoInsights,
+  regenerateNewVideoAllPreview,
+  regenerateNewVideoFieldPreview,
+  saveNewVideo,
+} from './newVideo';
 
 const requestMock = vi.mocked(bridge.request);
 
@@ -76,8 +82,7 @@ describe('saveNewVideo', () => {
     requestMock.mockResolvedValue({
       ok: true,
       data: {
-        success: true,
-        entry: {
+        video: {
           videoEntryId: 'video-1',
           youtubeId: 'X5pKRuzYG_Y',
           title: 'Updated title',
@@ -133,12 +138,90 @@ describe('saveNewVideo', () => {
   });
 
   it('rejects a save response without an entry', async () => {
-    requestMock.mockResolvedValue({ ok: true, data: { success: true } });
+    requestMock.mockResolvedValue({ ok: true, data: {} });
 
     await expect(saveNewVideo(buildNewVideoSaveData(metadata, draft))).resolves.toEqual({
       ok: false,
       kind: 'error',
       message: 'The save response did not include the new video.',
+    });
+  });
+});
+
+describe('generateVideoInsights', () => {
+  it('maps generated insights into the new-entry form values', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        insights: {
+          summary: 'A generated summary.',
+          suggestedCategoryName: 'News & Politics',
+          suggestedTagNames: ['ai', 'sam-altman'],
+        },
+      },
+    });
+
+    await expect(generateVideoInsights(metadata)).resolves.toEqual({
+      ok: true,
+      insights: {
+        summary: 'A generated summary.',
+        category: 'News & Politics',
+        tags: ['ai', 'sam-altman'],
+      },
+    });
+    expect(requestMock).toHaveBeenCalledWith('generate-preview-insights', {
+      videoMetadata: metadata,
+    });
+  });
+
+  it('returns an error when generation fails', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'REQUEST_FAILED', message: 'AI endpoint unavailable.' },
+    });
+
+    await expect(generateVideoInsights(metadata)).resolves.toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'AI endpoint unavailable.',
+    });
+  });
+});
+
+describe('new-entry regeneration', () => {
+  it('sends a single field request for the unsaved video', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { newValue: 'A revised summary.' },
+    });
+
+    await expect(
+      regenerateNewVideoFieldPreview(metadata, 'summary', 'Make it shorter'),
+    ).resolves.toEqual({ ok: true, value: 'A revised summary.' });
+    expect(requestMock).toHaveBeenCalledWith('preview-regenerate-new-field', {
+      metadata,
+      field: 'summary',
+      feedback: 'Make it shorter',
+    });
+  });
+
+  it('maps a full candidate bundle for the unsaved video', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        newValues: { summary: 'S', category: 'C', tags: ['t'] },
+        errors: { tags: 'Tag generation failed.' },
+      },
+    });
+
+    await expect(regenerateNewVideoAllPreview(metadata, 'Use the feedback')).resolves.toEqual({
+      ok: true,
+      newValues: { summary: 'S', category: 'C', tags: ['t'] },
+      errors: { tags: 'Tag generation failed.' },
+    });
+    expect(requestMock).toHaveBeenCalledWith('preview-regenerate-new-all', {
+      metadata,
+      feedback: 'Use the feedback',
     });
   });
 });

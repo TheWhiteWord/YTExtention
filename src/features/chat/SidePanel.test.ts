@@ -7,11 +7,12 @@ afterEach(() => {
 });
 
 describe('SidePanel', () => {
-  it('renders a chat-only placeholder with no library navigation', () => {
+  it('renders the chat shell with the external context and no library navigation', () => {
     render(SidePanel);
 
     expect(screen.getByRole('heading', { name: 'Chat' })).toBeTruthy();
-    expect(screen.getByText('Chat is not built yet')).toBeTruthy();
+    expect(screen.getByText('Nothing to see here')).toBeTruthy();
+    expect(screen.queryByText('Chat is not built yet')).toBeNull();
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.queryByText('My shelf')).toBeNull();
     expect(screen.queryByText('Videos')).toBeNull();

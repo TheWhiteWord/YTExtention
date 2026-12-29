@@ -489,6 +489,157 @@ export class YouTubeCollectionsBackground {
   }
 
   /**
+   * Generate ONE AI field candidate for a NEW video without persisting it.
+   * Builds an in-memory source from the extracted metadata/transcript and uses
+   * the same generation core as saved previews. Used by the new-entry preview.
+   * @param {{metadata: object, field: string, feedback?: string}} payload
+   */
+  async previewRegenerateNewField({ metadata, field, feedback }) {
+    if (!metadata?.youtubeId) {
+      throw new Error('Missing metadata for preview-regenerate-new-field');
+    }
+    if (!field || !['summary', 'category', 'tags'].includes(field)) {
+      throw new Error('Invalid field for new-entry preview regeneration.');
+    }
+
+    console.log(`🔮 Preview-regenerating ${field} for new video (not persisted)`);
+    console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+    const selectedModel = await this.resolveModel();
+    if (!selectedModel) {
+      return {
+        success: false,
+        error:
+          'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.',
+      };
+    }
+    this.summarizer.model = selectedModel;
+
+    const source = {
+      videoEntryId: 'new-entry',
+      youtubeId: metadata.youtubeId,
+      title: metadata.title,
+      channelTitle: metadata.channelName,
+      transcript: metadata.transcript,
+      chapters: metadata.chapters,
+      aiInsights: {
+        summary: null,
+        suggestedCategory: null,
+        generatedTags: [],
+      },
+    };
+
+    const { value } = await this._generateSingleField(source, {
+      field,
+      feedback,
+      model: selectedModel,
+    });
+
+    return {
+      success: true,
+      data: {
+        field,
+        newValue: value,
+        persisted: false,
+      },
+    };
+  }
+
+  /**
+   * Generate a full non-persisting candidate bundle for a NEW video: summary
+   * first, then category and tags using the new summary. Never persists.
+   * @param {{metadata: object, feedback?: string}} payload
+   */
+  async previewRegenerateNewAll({ metadata, feedback }) {
+    if (!metadata?.youtubeId) {
+      throw new Error('Missing metadata for preview-regenerate-new-all');
+    }
+
+    console.log('🔮 Preview-regenerating all fields for new video (not persisted)');
+    console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+    const selectedModel = await this.resolveModel();
+    if (!selectedModel) {
+      return {
+        success: false,
+        error:
+          'Regeneration failed: no AI model configured. Set a provider profile / endpoint first.',
+      };
+    }
+    this.summarizer.model = selectedModel;
+
+    const source = {
+      videoEntryId: 'new-entry',
+      youtubeId: metadata.youtubeId,
+      title: metadata.title,
+      channelTitle: metadata.channelName,
+      transcript: metadata.transcript,
+      chapters: metadata.chapters,
+      aiInsights: {
+        summary: null,
+        suggestedCategory: null,
+        generatedTags: [],
+      },
+    };
+
+    const newValues = {};
+    const errors = {};
+
+    const summaryResult = await this._generateSingleField(source, {
+      field: 'summary',
+      feedback,
+      model: selectedModel,
+    });
+    newValues.summary = summaryResult.value;
+
+    let working = {
+      ...source,
+      aiInsights: {
+        ...source.aiInsights,
+        summary: summaryResult.value,
+      },
+    };
+
+    try {
+      const categoryResult = await this._generateSingleField(working, {
+        field: 'category',
+        feedback,
+        model: selectedModel,
+      });
+      newValues.category = categoryResult.value;
+      working = {
+        ...working,
+        aiInsights: {
+          ...working.aiInsights,
+          suggestedCategory: categoryResult.value,
+        },
+      };
+    } catch (caught) {
+      errors.category = caught instanceof Error ? caught.message : 'Category regeneration failed.';
+    }
+
+    try {
+      const tagsResult = await this._generateSingleField(working, {
+        field: 'tags',
+        feedback,
+        model: selectedModel,
+      });
+      newValues.tags = tagsResult.value;
+    } catch (caught) {
+      errors.tags = caught instanceof Error ? caught.message : 'Tags regeneration failed.';
+    }
+
+    return {
+      success: true,
+      data: {
+        newValues,
+        errors,
+        persisted: false,
+      },
+    };
+  }
+
+  /**
    * Generate a full non-persisting candidate bundle for a SAVED video: summary first, then
    * category and tags using the new summary. Never persists. Used by the full preview's
    * "Regenerate all" action.
@@ -533,9 +684,7 @@ export class YouTubeCollectionsBackground {
         ...entry.aiInsights,
         summary: summaryResult.value,
         summaryConfidence:
-          summaryResult.partial.summaryConfidence ??
-          entry.aiInsights?.summaryConfidence ??
-          0.8,
+          summaryResult.partial.summaryConfidence ?? entry.aiInsights?.summaryConfidence ?? 0.8,
         processingStatus: 'complete',
       },
     };
@@ -556,8 +705,7 @@ export class YouTubeCollectionsBackground {
         },
       };
     } catch (caught) {
-      errors.category =
-        caught instanceof Error ? caught.message : 'Category regeneration failed.';
+      errors.category = caught instanceof Error ? caught.message : 'Category regeneration failed.';
     }
 
     try {
@@ -960,10 +1108,24 @@ export class YouTubeCollectionsBackground {
       }
 
       switch (action) {
+        case 'get-collections': {
+          const collections = await this.getCollections();
+          sendResponse({
+            success: true,
+            data: {
+              collections: collections.map((collection) => ({
+                id: collection.collectionId,
+                name: collection.name,
+              })),
+            },
+          });
+          break;
+        }
+
         case 'save-video':
           const saveResult = await this.saveVideo(message.payload);
           if (saveResult.success) {
-            sendResponse({ success: true, video: saveResult.entry });
+            sendResponse({ success: true, data: { video: saveResult.entry } });
           } else {
             sendResponse({ success: false, error: saveResult.errors?.join(', ') || 'Save failed' });
           }
@@ -1020,7 +1182,9 @@ export class YouTubeCollectionsBackground {
           const collections = await this.getCollections();
           const collectionsResponse = {
             success: true,
-            collections: JSON.parse(JSON.stringify(collections)),
+            data: {
+              collections: JSON.parse(JSON.stringify(collections)),
+            },
           };
           sendResponse(collectionsResponse);
           break;
@@ -1194,9 +1358,11 @@ export class YouTubeCollectionsBackground {
 
             sendResponse({
               success: true,
-              insights,
-              processingId,
-              transcript: transcript, // Return transcript so UI can store it
+              data: {
+                insights,
+                processingId,
+                transcript: transcript, // Return transcript so UI can store it
+              },
             });
           } catch (error) {
             console.error('❌ Failed to generate preview insights:', error);
@@ -1255,7 +1421,10 @@ export class YouTubeCollectionsBackground {
             const result = await this.previewRegenerateAll(message.payload);
             sendResponse(result);
           } catch (error) {
-            console.error(`❌ Failed to preview-regenerate all for ${message.payload?.videoEntryId}:`, error);
+            console.error(
+              `❌ Failed to preview-regenerate all for ${message.payload?.videoEntryId}:`,
+              error,
+            );
             sendResponse({
               success: false,
               error: `Preview regeneration failed: ${error.message}`,

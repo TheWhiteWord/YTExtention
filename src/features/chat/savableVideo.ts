@@ -35,6 +35,10 @@ type ChromeApi = {
   tabs: {
     query: (query: TabsQueryOptions) => Promise<ChromeTab[]>;
     sendMessage: (tabId: number, message: unknown) => Promise<unknown>;
+    onUpdated?: {
+      addListener: (listener: (tabId: number, changeInfo: { url?: string }) => void) => void;
+      removeListener: (listener: (tabId: number, changeInfo: { url?: string }) => void) => void;
+    };
   };
   scripting?: ChromeScripting;
 };
@@ -228,6 +232,21 @@ export async function loadSavableVideo(): Promise<SavableVideoResult> {
   }
 
   return result;
+}
+
+export function subscribeActiveTab(callback: () => void): () => void {
+  const chromeApi = getChromeApi();
+  const onUpdated = chromeApi?.tabs?.onUpdated;
+  if (!onUpdated) return () => {};
+
+  const listener = (_tabId: number, changeInfo: { url?: string }) => {
+    if (changeInfo.url) callback();
+  };
+
+  onUpdated.addListener(listener);
+  return () => {
+    onUpdated.removeListener(listener);
+  };
 }
 
 export async function fetchSavableTranscript(

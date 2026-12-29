@@ -40,6 +40,31 @@ export type NewVideoSaveResult =
   | { ok: false; kind: 'not-connected'; message: string }
   | { ok: false; kind: 'error'; message: string };
 
+export type NewVideoInsights = {
+  summary: string | null;
+  category: string | null;
+  tags: string[];
+};
+
+export type NewVideoInsightsResult =
+  | { ok: true; insights: NewVideoInsights }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
+export type NewVideoRegenerateResult =
+  | { ok: true; value: string | string[] }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
+export type NewVideoRegenerateAllResult =
+  | {
+      ok: true;
+      newValues: Partial<Record<'summary' | 'category' | 'tags', string | string[]>>;
+      errors: Partial<Record<'summary' | 'category' | 'tags', string>>;
+    }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
 const DIRECTIONAL_SUMMARIES = {
   technical: null,
   educational: null,
@@ -91,10 +116,11 @@ export function buildNewVideoSaveData(
 }
 
 export async function saveNewVideo(payload: NewVideoSavePayload): Promise<NewVideoSaveResult> {
-  const result = await bridge.request<{ entry?: unknown; success?: boolean }>(
-    'save-video',
-    payload,
-  );
+  const result = await bridge.request<{
+    entry?: unknown;
+    video?: unknown;
+    success?: boolean;
+  }>('save-video', payload);
 
   if (!result.ok) {
     if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
@@ -103,7 +129,7 @@ export async function saveNewVideo(payload: NewVideoSavePayload): Promise<NewVid
     return { ok: false, kind: 'error', message: result.error.message };
   }
 
-  const entry = result.data?.entry;
+  const entry = result.data?.entry ?? result.data?.video;
   if (!entry) {
     return {
       ok: false,
@@ -121,4 +147,107 @@ export async function saveNewVideo(payload: NewVideoSavePayload): Promise<NewVid
       message: 'The saved video was in an unexpected shape.',
     };
   }
+}
+
+export async function generateVideoInsights(
+  metadata: SavableVideo,
+): Promise<NewVideoInsightsResult> {
+  const result = await bridge.request<{
+    success?: boolean;
+    insights?: {
+      summary?: string | null;
+      suggestedCategoryName?: string | null;
+      suggestedTagNames?: string[] | null;
+    };
+    error?: string;
+  }>('generate-preview-insights', { videoMetadata: metadata });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  const insights = result.data?.insights;
+  if (!insights) {
+    return {
+      ok: false,
+      kind: 'error',
+      message: result.data?.error ?? 'Insight generation failed.',
+    };
+  }
+  return {
+    ok: true,
+    insights: {
+      summary:
+        typeof insights.summary === 'string' && insights.summary.trim() ? insights.summary : null,
+      category:
+        typeof insights.suggestedCategoryName === 'string' && insights.suggestedCategoryName.trim()
+          ? insights.suggestedCategoryName
+          : null,
+      tags: Array.isArray(insights.suggestedTagNames)
+        ? insights.suggestedTagNames.filter(
+            (tag): tag is string => typeof tag === 'string' && tag.trim().length > 0,
+          )
+        : [],
+    },
+  };
+}
+
+export async function regenerateNewVideoFieldPreview(
+  metadata: SavableVideo,
+  field: 'summary' | 'category' | 'tags',
+  instruction: string,
+): Promise<NewVideoRegenerateResult> {
+  const result = await bridge.request<{
+    success?: boolean;
+    newValue?: string | string[] | null;
+    error?: string;
+  }>('preview-regenerate-new-field', { metadata, field, feedback: instruction });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  const value = result.data?.newValue;
+  if (value == null) {
+    return {
+      ok: false,
+      kind: 'error',
+      message: 'New-entry regeneration returned no value.',
+    };
+  }
+
+  return { ok: true, value };
+}
+
+export async function regenerateNewVideoAllPreview(
+  metadata: SavableVideo,
+  instruction: string,
+): Promise<NewVideoRegenerateAllResult> {
+  const result = await bridge.request<{
+    success?: boolean;
+    newValues?: Record<string, string | string[] | null>;
+    errors?: Record<string, string>;
+    error?: string;
+  }>('preview-regenerate-new-all', { metadata, feedback: instruction });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  return {
+    ok: true,
+    newValues: (result.data?.newValues ?? {}) as Partial<
+      Record<'summary' | 'category' | 'tags', string | string[]>
+    >,
+    errors: (result.data?.errors ?? {}) as Partial<Record<'summary' | 'category' | 'tags', string>>,
+  };
 }

@@ -267,6 +267,17 @@ Current verification:
   Data, About) and Provider/Data action buttons; Preferences includes a Connections
   heading and a Refresh Connections text-plus-icon button; no horizontal overflow.
 
+## 2026-12-29 — live side-panel chat wiring
+
+The production sidepanel now mounts the real chat shell instead of the placeholder:
+
+- `src/main.ts` still mounts `SidePanel.svelte`; that component now loads the active YouTube tab through `loadSavableVideo()` and re-reads on `chrome.tabs.onUpdated` URL changes.
+- It passes the live `SavableVideo` into `ChatPanel`, so the context header shows thumbnail/title/channel/duration and the `Save video` action opens `NewVideoPreviewHost`.
+- `NewVideoPreviewHost` loads collections via `get-collections` and initial insights via `generate-preview-insights`, renders `VideoPreviewModal` in `new-full` mode, supports per-field/bulk regeneration for unsaved videos via `preview-regenerate-new-field` / `preview-regenerate-new-all`, and saves via the legacy `save-video` payload from `buildNewVideoSaveData` + `saveNewVideo`.
+- Background responses for `get-collections`, `generate-preview-insights`, and `save-video` were wrapped in the bridge’s `{ data: ... }` envelope so the sidepanel API reads the real payload.
+- Verified with `npm run verify:ui`: 247/247 UI tests, svelte-check 0 errors (5 pre-existing warnings), lint/format clean, build succeeds. The built sidepanel no longer contains the placeholder text.
+- Still not live: actual chat answers are still a prototype (`Send` shows “Prototype: Send is not wired yet”). The real capabilities evaluated here are live context extraction, the new-entry form, AI insights/regeneration, collection selection, and save.
+
 ## Important caveats
 
 - Production data is **not connected**. The built Library and Video pages show honest
@@ -302,7 +313,7 @@ Current verification:
   not links. Export/version history are not wired; the reader is read-only and
   displays version plus a read-only footer.
 - Real Chrome unpacked load is still unverified (no Chrome/Chromium binary in the environment).
-- The side panel has no real chat/Agent implementation yet; it says “Chat is not built yet.”
+- The side panel mounts the real ChatPanel shell with live video context and a working new-entry save preview, but actual chat answers remain prototype-only.
 
 ## Roadmap / next work
 
