@@ -13,6 +13,7 @@ export type SavableVideo = {
   durationSeconds: number;
   transcript: SavableVideoTranscriptSegment[] | null;
   chapters: readonly unknown[] | null;
+  saved?: boolean;
 };
 
 export type SavableVideoResult =

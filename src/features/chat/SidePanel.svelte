@@ -3,11 +3,20 @@
   import ChatPanel from './ChatPanel.svelte';
   import NewVideoPreviewHost from './NewVideoPreviewHost.svelte';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
-  import { chatContexts } from './chatModel';
+  import { chatBlocksFor, chatContexts } from './chatModel';
+  import type { VideoDetail } from '../video/model';
 
   let video = $state<SavableVideo | null>(null);
   let previewMetadata = $state<SavableVideo | null>(null);
+  let savedIds = $state<string[]>([]);
   let notice = $state('');
+
+  const liveVideo = $derived<SavableVideo | null>(
+    video ? { ...video, saved: savedIds.includes(video.youtubeId) } : null,
+  );
+
+  const context = chatContexts.find((entry) => entry.id === 'external-url') ?? chatContexts[0]!;
+  const blocks = $derived(video ? [] : chatBlocksFor(context));
 
   let unsubscribe = () => {};
 
@@ -28,7 +37,8 @@
     previewMetadata = null;
   }
 
-  function handleSaved() {
+  function handleSaved(saved: VideoDetail) {
+    savedIds = [...savedIds, saved.youtubeId];
     closePreview();
     void refresh();
   }
@@ -54,11 +64,7 @@
   {/if}
 
   <div class="chat-host">
-    <ChatPanel
-      {video}
-      onSaveVideo={openPreview}
-      context={chatContexts.find((entry) => entry.id === 'external-url') ?? chatContexts[0]!}
-    />
+    <ChatPanel video={liveVideo} {blocks} onSaveVideo={openPreview} {context} />
   </div>
 
   {#if previewMetadata}
