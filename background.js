@@ -1210,6 +1210,27 @@ export class YouTubeCollectionsBackground {
           sendResponse(videosResponse);
           break;
 
+        case 'library.list': {
+          const videos = await this.getVideos();
+          const items = videos.map((video) => ({
+            videoEntryId: video.videoEntryId ?? video.id,
+            youtubeId: video.youtubeId,
+            title: video.title,
+            channelTitle: video.channelTitle ?? video.channelName,
+            thumbnailUrl: video.thumbnailUrl ?? null,
+            publishedAt: video.publishedAt ?? null,
+            durationSeconds:
+              typeof video.durationSeconds === 'number' ? video.durationSeconds : null,
+            watchStatus: video.watchStatus ?? 'unknown',
+            collections: Array.isArray(video.collections) ? video.collections : [],
+          }));
+          sendResponse({
+            success: true,
+            data: { items, total: videos.length },
+          });
+          break;
+        }
+
         case 'get-video-details': {
           const videoId = message.payload?.videoId;
           if (!videoId) {
