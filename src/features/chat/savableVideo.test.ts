@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadSavableVideo } from './savableVideo';
+import { loadSavableVideo, subscribeActiveTab } from './savableVideo';
 
-type Tab = { id: number; url: string };
+type Tab = { id: number; url: string; active?: boolean };
 
 function chromeApi(options: {
   tabs: Tab[];
@@ -41,33 +41,52 @@ describe('loadSavableVideo', () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it('falls back to the single YouTube watch tab when the active tab is the side panel', async () => {
+  it('does not fall back to another YouTube tab when the active tab is not savable', async () => {
+    const sendMessage = vi.fn();
+    vi.stubGlobal(
+      'chrome',
+      chromeApi({
+        tabs: [
+          { id: 1, url: 'https://example.com', active: true },
+          { id: 7, url: 'https://www.youtube.com/watch?v=X5pKRuzYG_Y', active: false },
+        ],
+        sendMessage,
+      }),
+    );
+
+    await expect(loadSavableVideo()).resolves.toEqual({
+      ok: false,
+      kind: 'not-youtube',
+      message: 'Open a YouTube video page to see its information and save it.',
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('extracts only the active YouTube tab when several are open', async () => {
     const sendMessage = vi.fn().mockResolvedValue({
       success: true,
       data: {
-        youtubeId: 'X5pKRuzYG_Y',
-        title: 'Fallback YouTube video',
-        channelTitle: 'Test Channel',
+        youtubeId: 'ACTIVE_YOUTUBE_ID',
+        title: 'Active YouTube video',
+        channelTitle: 'Active Channel',
         publishedAt: '2026-01-01T00:00:00Z',
-        durationSeconds: 60,
-        transcript: [],
-        chapters: [],
+        durationSeconds: 120,
       },
     });
-    const query = vi
-      .fn()
-      .mockResolvedValueOnce([{ id: 9, url: 'chrome-extension://test/sidepanel.html' }])
-      .mockResolvedValueOnce([
-        { id: 7, url: 'https://www.youtube.com/watch?v=X5pKRuzYG_Y', active: false },
-      ]);
-
+    const query = vi.fn().mockResolvedValue([
+      { id: 7, url: 'https://www.youtube.com/watch?v=ACTIVE_YOUTUBE_ID', active: true },
+      { id: 8, url: 'https://www.youtube.com/watch?v=INACTIVE_YOUTUBE_ID', active: false },
+    ]);
     vi.stubGlobal('chrome', { tabs: { query, sendMessage } });
 
     await expect(loadSavableVideo()).resolves.toMatchObject({
       ok: true,
-      video: { youtubeId: 'X5pKRuzYG_Y', title: 'Fallback YouTube video' },
+      video: { youtubeId: 'ACTIVE_YOUTUBE_ID', title: 'Active YouTube video' },
     });
-    expect(query).toHaveBeenNthCalledWith(2, { url: 'https://www.youtube.com/watch*' });
+    expect(sendMessage).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ kind: 'extract-video-metadata' }),
+    );
   });
 
   it('extracts metadata and transcript from the active YouTube tab', async () => {
@@ -168,5 +187,26 @@ describe('loadSavableVideo', () => {
       kind: 'extract-failed',
       message: 'No video data available',
     });
+  });
+
+  it('reacts when the active tab changes', () => {
+    const activatedAdd = vi.fn();
+    const activatedRemove = vi.fn();
+    vi.stubGlobal('chrome', {
+      tabs: {
+        onActivated: { addListener: activatedAdd, removeListener: activatedRemove },
+      },
+    });
+
+    const callback = vi.fn();
+    const unsubscribe = subscribeActiveTab(callback);
+
+    expect(activatedAdd).toHaveBeenCalledTimes(1);
+    const listener = activatedAdd.mock.calls[0]?.[0] as () => void;
+    listener();
+    expect(callback).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    expect(activatedRemove).toHaveBeenCalledWith(listener);
   });
 });

@@ -19,11 +19,18 @@
   const blocks = $derived(video ? [] : chatBlocksFor(context));
 
   let unsubscribe = () => {};
+  let refreshRequest = 0;
 
   async function refresh() {
+    const request = ++refreshRequest;
     const result = await loadSavableVideo();
-    video = result.ok ? result.video : null;
-    if (!result.ok) {
+    if (request !== refreshRequest) return;
+
+    if (result.ok) {
+      video = result.video;
+      notice = '';
+    } else {
+      video = null;
       notice = result.message;
     }
   }

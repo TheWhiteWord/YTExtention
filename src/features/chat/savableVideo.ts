@@ -39,8 +39,16 @@ type ChromeApi = {
     query: (query: TabsQueryOptions) => Promise<ChromeTab[]>;
     sendMessage: (tabId: number, message: unknown) => Promise<unknown>;
     onUpdated?: {
-      addListener: (listener: (tabId: number, changeInfo: { url?: string }) => void) => void;
-      removeListener: (listener: (tabId: number, changeInfo: { url?: string }) => void) => void;
+      addListener: (
+        listener: (tabId: number, changeInfo: { url?: string; status?: string }) => void,
+      ) => void;
+      removeListener: (
+        listener: (tabId: number, changeInfo: { url?: string; status?: string }) => void,
+      ) => void;
+    };
+    onActivated?: {
+      addListener: (listener: () => void) => void;
+      removeListener: (listener: () => void) => void;
     };
   };
   scripting?: ChromeScripting;
@@ -200,21 +208,10 @@ async function getSavableTab(chromeApi: ChromeApi): Promise<ChromeTab | null> {
   const tabs = await getActiveTabs(chromeApi);
   const active = tabs?.[0];
 
-  // In the side panel the focused tab can be the extension surface. Fall back
-  // to the single YouTube watch tab in the window when the active tab isn't one.
-  if (active && isYouTubeWatchUrl(active.url)) return active;
-
-  try {
-    const youtubeTabs = await chromeApi.tabs.query({ url: 'https://www.youtube.com/watch*' });
-    const matches = youtubeTabs.filter((tab) => tab.id && isYouTubeWatchUrl(tab.url));
-    if (matches.length === 1) return matches[0]!;
-    if (matches.length > 1) {
-      return matches.find((tab) => tab.active) ?? matches[0]!;
-    }
-  } catch {
-    // Fall through to the active tab so the caller can report a useful error.
-  }
-
+  // The active tab is the only source of truth. Never fall back to another
+  // YouTube tab in the window: if the user switched away from a video, the
+  // panel should show that the current tab isn't savable instead of silently
+  // following the stale tab.
   return active ?? null;
 }
 
@@ -255,15 +252,36 @@ export async function loadSavableVideo(): Promise<SavableVideoResult> {
 export function subscribeActiveTab(callback: () => void): () => void {
   const chromeApi = getChromeApi();
   const onUpdated = chromeApi?.tabs?.onUpdated;
-  if (!onUpdated) return () => {};
+  const onActivated = chromeApi?.tabs?.onActivated;
+  if (!onUpdated && !onActivated) return () => {};
 
-  const listener = (_tabId: number, changeInfo: { url?: string }) => {
-    if (changeInfo.url) callback();
+  const refreshIfActive = async (tabId?: number) => {
+    if (tabId === undefined) {
+      callback();
+      return;
+    }
+
+    try {
+      const active = (await getActiveTabs(chromeApi!))?.[0];
+      if (active?.id === tabId) callback();
+    } catch {
+      callback();
+    }
   };
 
-  onUpdated.addListener(listener);
+  const updatedListener = (tabId: number, changeInfo: { url?: string; status?: string }) => {
+    if (changeInfo.url || changeInfo.status === 'complete') {
+      void refreshIfActive(tabId);
+    }
+  };
+  const activatedListener = () => callback();
+
+  onUpdated?.addListener(updatedListener);
+  onActivated?.addListener(activatedListener);
+
   return () => {
-    onUpdated.removeListener(listener);
+    onUpdated?.removeListener(updatedListener);
+    onActivated?.removeListener(activatedListener);
   };
 }
 
