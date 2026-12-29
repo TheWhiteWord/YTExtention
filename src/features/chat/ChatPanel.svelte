@@ -1,6 +1,7 @@
 <script lang="ts">
   import { chatCatalogue, chatContexts, type ChatBlock, type ChatContext } from './chatModel';
   import type { SavableVideo } from './savableVideo';
+  import { openLibraryPage } from '../../shared/openVideoEntry';
   import AnswerBlock from './AnswerBlock.svelte';
   import TranscriptBlock from './TranscriptBlock.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
@@ -85,12 +86,7 @@
   <header class="panel-card context-header" data-variant={activeContext.id}>
     <div class="context-topline">
       <p class="eyebrow">Context</p>
-      <button
-        type="button"
-        class="library-button"
-        aria-label="Library"
-        onclick={() => preview('Library')}
-      >
+      <button type="button" class="library-button" aria-label="Library" onclick={openLibraryPage}>
         <Icon name="library" size={16} />
       </button>
     </div>

@@ -89,7 +89,7 @@ describe('SidePanel', () => {
 
     await waitFor(() =>
       expect(tabsCreate).toHaveBeenCalledWith({
-        url: 'chrome-extension://test/video.html?video=X5pKRuzYG_Y',
+        url: 'chrome-extension://test/dist/video.html?video=X5pKRuzYG_Y',
       }),
     );
   });

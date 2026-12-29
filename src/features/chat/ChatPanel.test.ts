@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ChatPanel from './ChatPanel.svelte';
 import { chatBlocksFor, chatContexts, type ChatBlock } from './chatModel';
@@ -6,6 +6,7 @@ import type { SavableVideo } from './savableVideo';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 const blocks: ChatBlock[] = [
@@ -99,6 +100,23 @@ describe('ChatPanel', () => {
     expect(screen.getByText('Guidance for AI (optional)')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeTruthy();
     expect(screen.getByLabelText('Message')).toBeTruthy();
+  });
+
+  it('opens the library from the header icon', async () => {
+    const tabsCreate = vi.fn();
+    vi.stubGlobal('chrome', {
+      runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
+      tabs: { create: tabsCreate },
+    });
+
+    render(ChatPanel, { props: { blocks, context: chatContexts[0]! } });
+    fireEvent.click(screen.getByRole('button', { name: 'Library' }));
+
+    await waitFor(() =>
+      expect(tabsCreate).toHaveBeenCalledWith({
+        url: 'chrome-extension://test/dist/library.html',
+      }),
+    );
   });
 
   it('renders every context variant', () => {
