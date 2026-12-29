@@ -26,6 +26,8 @@ export type SavableVideoResult =
 type ChromeTab = {
   id?: number;
   url?: string;
+  active?: boolean;
+  lastAccessed?: number;
 };
 
 type ChromeScripting = {
@@ -45,8 +47,10 @@ type ChromeApi = {
 };
 
 type TabsQueryOptions = {
-  active: boolean;
-  currentWindow: boolean;
+  active?: boolean;
+  currentWindow?: boolean;
+  lastFocusedWindow?: boolean;
+  url?: string | string[];
 };
 
 function getChromeApi(): ChromeApi | null {
@@ -192,6 +196,28 @@ async function getActiveTabs(chromeApi: ChromeApi): Promise<ChromeTab[] | null> 
   }
 }
 
+async function getSavableTab(chromeApi: ChromeApi): Promise<ChromeTab | null> {
+  const tabs = await getActiveTabs(chromeApi);
+  const active = tabs?.[0];
+
+  // In the side panel the focused tab can be the extension surface. Fall back
+  // to the single YouTube watch tab in the window when the active tab isn't one.
+  if (active && isYouTubeWatchUrl(active.url)) return active;
+
+  try {
+    const youtubeTabs = await chromeApi.tabs.query({ url: 'https://www.youtube.com/watch*' });
+    const matches = youtubeTabs.filter((tab) => tab.id && isYouTubeWatchUrl(tab.url));
+    if (matches.length === 1) return matches[0]!;
+    if (matches.length > 1) {
+      return matches.find((tab) => tab.active) ?? matches[0]!;
+    }
+  } catch {
+    // Fall through to the active tab so the caller can report a useful error.
+  }
+
+  return active ?? null;
+}
+
 export async function loadSavableVideo(): Promise<SavableVideoResult> {
   const chromeApi = getChromeApi();
   if (!chromeApi) {
@@ -202,16 +228,7 @@ export async function loadSavableVideo(): Promise<SavableVideoResult> {
     };
   }
 
-  const tabs = await getActiveTabs(chromeApi);
-  if (!tabs) {
-    return {
-      ok: false,
-      kind: 'unavailable',
-      message: 'Could not read the active tab.',
-    };
-  }
-
-  const tab = tabs[0];
+  const tab = await getSavableTab(chromeApi);
   if (!tab?.id) {
     return { ok: false, kind: 'no-tab', message: 'No active tab was found.' };
   }

@@ -41,6 +41,35 @@ describe('loadSavableVideo', () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
+  it('falls back to the single YouTube watch tab when the active tab is the side panel', async () => {
+    const sendMessage = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        youtubeId: 'X5pKRuzYG_Y',
+        title: 'Fallback YouTube video',
+        channelTitle: 'Test Channel',
+        publishedAt: '2026-01-01T00:00:00Z',
+        durationSeconds: 60,
+        transcript: [],
+        chapters: [],
+      },
+    });
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: 9, url: 'chrome-extension://test/sidepanel.html' }])
+      .mockResolvedValueOnce([
+        { id: 7, url: 'https://www.youtube.com/watch?v=X5pKRuzYG_Y', active: false },
+      ]);
+
+    vi.stubGlobal('chrome', { tabs: { query, sendMessage } });
+
+    await expect(loadSavableVideo()).resolves.toMatchObject({
+      ok: true,
+      video: { youtubeId: 'X5pKRuzYG_Y', title: 'Fallback YouTube video' },
+    });
+    expect(query).toHaveBeenNthCalledWith(2, { url: 'https://www.youtube.com/watch*' });
+  });
+
   it('extracts metadata and transcript from the active YouTube tab', async () => {
     const sendMessage = vi.fn().mockResolvedValue({
       success: true,
