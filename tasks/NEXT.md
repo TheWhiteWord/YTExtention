@@ -335,6 +335,13 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - Verification: **260/260 UI tests**, svelte-check 0 errors, lint/format clean, build passes. Commits `d3b1298`, `fe5dcc7`.
 - Next: live save smoke test in real Chrome — new YouTube video → collection/insights → save → confirm library entry, collection membership, transcript/summary, and reopen/duplicate behavior. Component/API tests cannot prove persistence.
 
+## 2026-12-29 — duplicate save guard
+
+- `loadSavableVideo()` now calls background `check-video-saved` after extraction and sets `saved` from the result. If the check fails, the panel does not offer a save preview.
+- `ChatPanel` switches a live saved video to the `saved-video` context: “Already in your library”, no **Save video**, no **Update video** in the live panel; **Open saved entry** remains a prototype action. The saved catalogue sample still shows Update video.
+- `SidePanel` preserves the loaded saved flag instead of overwriting it with an empty session list.
+- Verification: **263/263 UI tests**, svelte-check 0 errors, lint/format clean, build passes. Commit `defc393`.
+
 ## Roadmap / next work
 
 Read `tasks/ROADMAP.md`. The user-reordered working order is:
