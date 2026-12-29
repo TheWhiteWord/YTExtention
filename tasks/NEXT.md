@@ -379,6 +379,8 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 ## 2026-12-29 — one entry id, empty settings, empty studies
 
 - Chat “Open saved entry” now passes the saved video’s `videoEntryId` (from `check-video-saved`) to `video.html`, not the YouTube ID. Library links already use `videoEntryId`. This is the one-entry-id fix.
+- `normalizeVideoDetail` now resolves `suggestedCategoryDetails.name` and `generatedTagDetails` names, so the chat-opened entry and library entry both show human-readable category/tags. This was the remaining coded-ID cause.
+
 - `SavableVideo` carries `videoEntryId` when the background reports it; tests cover both the status mapping and the chat open URL.
 - Settings page reads extension storage directly and now returns an empty settings object immediately when no profile/endpoints exist, instead of falling through to the slow bridge path.
 - Added a regression test that a real empty studies list renders only the empty state, with no sample entries.
