@@ -368,6 +368,14 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - Added util tests for both URLs and a ChatPanel test for the library icon. Verification: **270/270 UI tests**, build/lint/format clean. Commit `ade876f`.
 - User must reload the unpacked extension and hard-reload `/library.html` after the build changes.
 
+## 2026-12-29 — entry/study links and fast settings load
+
+- Added background `video.get` and `studies.list` / `studies.get` commands. Individual video entries and study pages now resolve instead of failing with “Unknown message kind”.
+- Study summaries/details are enriched from their source videos, so cards/detail pages can show source metadata; `sourceCount` now falls back to `sourceVideoIds` when `sources` is absent.
+- Settings page reads `chrome.storage.local` directly for the initial provider list, avoiding a background round-trip on every switch; falls back to `settings.get` when storage is unavailable/empty.
+- Verification: **272/272 UI tests**, build/lint/format clean. Commit `3216455`.
+- Still needs a live Chrome reload check: reload the unpacked extension, then open a saved video entry and a study.
+
 ## Embedding work — deferred / needs data
 
 - Do not change the save-time embedding pipeline yet. It is save-critical, needs the real saved entry/logs to validate, and overlaps with the eventual refinement pass.
