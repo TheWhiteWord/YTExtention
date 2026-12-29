@@ -3,6 +3,7 @@ import { loadProviderSettings } from './settings';
 
 describe('loadProviderSettings', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -10,7 +11,9 @@ describe('loadProviderSettings', () => {
     vi.stubGlobal('chrome', {
       storage: {
         local: {
-          get: vi.fn().mockResolvedValue({}),
+          get: vi.fn((_keys: string[], callback: (items: Record<string, unknown>) => void) => {
+            callback({});
+          }),
         },
       },
     });
@@ -21,7 +24,42 @@ describe('loadProviderSettings', () => {
     });
   });
 
-  it('falls back to the callback form of chrome.storage.local.get', async () => {
+  it('reports a local storage failure instead of waiting on the background bridge', async () => {
+    vi.stubGlobal('chrome', {});
+
+    await expect(loadProviderSettings({ allowBridge: false })).resolves.toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The saved settings could not be read from local extension storage.',
+    });
+  });
+
+  it('gives up on a hung storage read after two seconds', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: vi.fn((_keys: string[], _callback: (items: Record<string, unknown>) => void) => {
+            void _keys;
+            void _callback;
+            // Intentionally never calls back.
+          }),
+        },
+      },
+    });
+
+    const promise = loadProviderSettings({ allowBridge: false });
+    await vi.advanceTimersByTimeAsync(2001);
+
+    await expect(promise).resolves.toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The saved settings could not be read from local extension storage.',
+    });
+    vi.useRealTimers();
+  });
+
+  it('reads provider settings through the chrome.storage callback form', async () => {
     vi.stubGlobal('chrome', {
       storage: {
         local: {
@@ -69,15 +107,17 @@ describe('loadProviderSettings', () => {
     vi.stubGlobal('chrome', {
       storage: {
         local: {
-          get: vi.fn().mockResolvedValue({
-            aiProviderProfile: {
-              preset: 'custom',
-              baseUrl: 'http://127.0.0.1:1234',
-              apiKey: '',
-              model: 'llama3',
-              embedModel: 'nomic',
-            },
-            aiSavedEndpoints: [],
+          get: vi.fn((_keys: string[], callback: (items: Record<string, unknown>) => void) => {
+            callback({
+              aiProviderProfile: {
+                preset: 'custom',
+                baseUrl: 'http://127.0.0.1:1234',
+                apiKey: 'secret',
+                model: 'llama3',
+                embedModel: 'nomic',
+              },
+              aiSavedEndpoints: [],
+            });
           }),
         },
       },
@@ -92,7 +132,7 @@ describe('loadProviderSettings', () => {
             id: 'active:http://127.0.0.1:1234',
             name: 'Current provider',
             baseUrl: 'http://127.0.0.1:1234',
-            apiKey: '',
+            apiKey: 'secret',
             model: 'llama3',
             embedModel: 'nomic',
             isActive: true,

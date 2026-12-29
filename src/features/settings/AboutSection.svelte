@@ -2,12 +2,14 @@
   import extensionManifest from '../../../manifest.json';
   import Icon from '../../shared/ui/Icon.svelte';
   import SettingsPanel from './SettingsPanel.svelte';
+
+  const BUILD_LABEL = '2026-12-29-ui';
 </script>
 
 <SettingsPanel title="About">
   <div class="about-row">
     <p class="app-name">YouTube Knowledge Shelf</p>
-    <p class="app-version">Version {extensionManifest.version}</p>
+    <p class="app-version">Version {extensionManifest.version} · Build {BUILD_LABEL}</p>
     <button class="secondary-button update-button" type="button">
       <Icon name="refresh" size={18} />
       Update

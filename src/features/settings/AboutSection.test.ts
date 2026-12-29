@@ -12,7 +12,7 @@ describe('AboutSection', () => {
 
     const row = screen.getByText('YouTube Knowledge Shelf').closest('.about-row');
     expect(row).toBeTruthy();
-    expect(within(row as HTMLElement).getByText('Version 1.0.0')).toBeTruthy();
+    expect(within(row as HTMLElement).getByText(/^Version 1\.0\.0 · Build /)).toBeTruthy();
     expect(within(row as HTMLElement).getByRole('button', { name: 'Update' })).toBeTruthy();
     expect(screen.queryByText('Updates via Chrome.')).toBeNull();
   });
