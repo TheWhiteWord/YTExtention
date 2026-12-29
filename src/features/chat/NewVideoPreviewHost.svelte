@@ -12,7 +12,11 @@
     type NewVideoInsights,
   } from '../video/api/newVideo';
   import type { RegenerateVideoAllCandidate } from '../video/api/video';
-  import { loadCollections, type CollectionOption } from '../video/api/collections';
+  import {
+    loadCollections,
+    createCollection,
+    type CollectionOption,
+  } from '../video/api/collections';
   import type { SavableVideo } from '../chat/savableVideo';
 
   type Props = {
@@ -93,6 +97,16 @@
     void loadInsightsAndCollections();
   });
 
+  async function handleCreateCollection(name: string): Promise<CollectionOption> {
+    const result = await createCollection(name);
+    if (!result.ok) throw new Error(result.message);
+    collections = [
+      result.collection,
+      ...collections.filter((collection) => collection.id !== result.collection.id),
+    ];
+    return result.collection;
+  }
+
   function baseDraft(): VideoDraft {
     return {
       title: stub.title,
@@ -166,7 +180,8 @@
     video={stub}
     entryId={null}
     mode="new-full"
-    collections={collections.map((collection) => collection.id)}
+    {collections}
+    onCreateCollection={handleCreateCollection}
     onSave={handleSave}
     {onDiscard}
     onRegenerate={handleRegenerate}

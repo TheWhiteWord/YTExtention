@@ -1175,7 +1175,15 @@ export class YouTubeCollectionsBackground {
 
         case 'create-collection':
           const collection = await this.createCollection(message.payload);
-          sendResponse({ success: true, collection });
+          sendResponse({
+            success: true,
+            data: {
+              collection: {
+                id: collection.collectionId,
+                name: collection.name,
+              },
+            },
+          });
           break;
 
         case 'get-collections':

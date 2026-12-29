@@ -47,6 +47,49 @@ describe('VideoPreviewModal', () => {
     expect(screen.getByRole('status').textContent).toContain('Saved.');
   });
 
+  it('creates a collection from the new-collection option', async () => {
+    const onCreateCollection = vi
+      .fn()
+      .mockResolvedValue({ id: 'new-collection', name: 'New collection' });
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: null,
+        mode: 'new-full',
+        collections: [{ id: 'ml', name: 'Machine learning' }],
+        onCreateCollection,
+        onSave,
+        onDiscard: vi.fn(),
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('Collection'), {
+      target: { value: '__new__' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('New collection name')).toBeTruthy());
+    fireEvent.input(screen.getByLabelText('New collection name'), {
+      target: { value: '  New collection  ' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(onCreateCollection).toHaveBeenCalledWith('New collection'));
+
+    fireEvent.input(screen.getByLabelText('Title'), {
+      target: { value: 'Created collection video' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Created collection video',
+        collectionIds: ['new-collection'],
+      }),
+    );
+  });
+
   it('updates tags and category through the shared chip editor', async () => {
     const onSave = vi.fn().mockResolvedValue({ ok: true });
 

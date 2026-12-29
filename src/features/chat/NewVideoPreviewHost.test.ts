@@ -14,16 +14,18 @@ vi.mock('../video/api/newVideo', async (importOriginal) => {
 
 vi.mock('../video/api/collections', () => ({
   loadCollections: vi.fn(),
+  createCollection: vi.fn(),
 }));
 
 import NewVideoPreviewHost from './NewVideoPreviewHost.svelte';
 import type { SavableVideo } from './savableVideo';
 import { generateVideoInsights, saveNewVideo, type NewVideoInsights } from '../video/api/newVideo';
-import { loadCollections } from '../video/api/collections';
+import { loadCollections, createCollection } from '../video/api/collections';
 
 const generateMock = vi.mocked(generateVideoInsights);
 const saveMock = vi.mocked(saveNewVideo);
 const collectionsMock = vi.mocked(loadCollections);
+const createCollectionMock = vi.mocked(createCollection);
 
 const metadata: SavableVideo = {
   youtubeId: 'X5pKRuzYG_Y',
@@ -47,9 +49,66 @@ afterEach(() => {
   generateMock.mockReset();
   saveMock.mockReset();
   collectionsMock.mockReset();
+  createCollectionMock.mockReset();
 });
 
 describe('NewVideoPreviewHost', () => {
+  it('creates a collection and saves into it', async () => {
+    collectionsMock.mockResolvedValue({ ok: true, collections: [] });
+    createCollectionMock.mockResolvedValue({
+      ok: true,
+      collection: { id: 'new-collection', name: 'New collection' },
+    });
+    generateMock.mockResolvedValue({
+      ok: true,
+      insights,
+      transcript: metadata.transcript,
+    });
+    saveMock.mockResolvedValue({
+      ok: true,
+      video: {
+        id: 'video-1',
+        youtubeId: metadata.youtubeId,
+        title: 'Created collection video',
+        channelName: metadata.channelName,
+        thumbnailUrl: metadata.thumbnailUrl,
+        publishedAt: metadata.publishedAt,
+        durationSeconds: metadata.durationSeconds,
+        watchStatus: 'unwatched',
+        collectionIds: ['new-collection'],
+        summary: 'A generated summary.',
+        notes: null,
+        studies: [],
+        category: 'News & Politics',
+        tags: ['ai', 'sam-altman'],
+      },
+    });
+
+    render(NewVideoPreviewHost, { metadata, onSaved: vi.fn(), onDiscard: vi.fn() });
+
+    await waitFor(() => expect(screen.getByLabelText('Collection')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Collection'), {
+      target: { value: '__new__' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('New collection name')).toBeTruthy());
+    fireEvent.input(screen.getByLabelText('New collection name'), {
+      target: { value: 'New collection' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(createCollectionMock).toHaveBeenCalledWith('New collection'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    expect(saveMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userInputs: expect.objectContaining({ collections: ['new-collection'] }),
+      }),
+    );
+  });
+
   it('opens the new-entry form with insights, saves, and reports the saved video', async () => {
     collectionsMock.mockResolvedValue({
       ok: true,

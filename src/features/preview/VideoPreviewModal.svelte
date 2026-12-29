@@ -1,6 +1,7 @@
 <script lang="ts">
   import TagForm from '../../shared/ui/TagForm.svelte';
   import type { VideoDetail } from '../video/model';
+  import type { CollectionOption } from '../video/api/collections';
   import type { RegenerateVideoAllCandidate } from '../video/api/video';
   import {
     createVideoPreviewSession,
@@ -18,7 +19,8 @@
     targetField?: VideoPreviewField | undefined;
     actionKind?: 'regeneration' | 'ai-edit' | undefined;
     caseLabel?: string | undefined;
-    collections: readonly string[];
+    collections: readonly (CollectionOption | string)[];
+    onCreateCollection?: (name: string) => Promise<CollectionOption>;
     onSave: (patch: Partial<VideoDraft>) => Promise<{ ok: true } | { ok: false; message: string }>;
     onDiscard: () => void;
     onClosed?: ((saved: boolean) => void) | undefined;
@@ -38,6 +40,7 @@
     onRegenerate,
     onRegenerateAll,
     onAiEdit,
+    onCreateCollection,
     targetField,
     actionKind = 'regeneration',
     caseLabel,
@@ -68,6 +71,11 @@
   let notice = $state<string | null>(null);
   let instruction = $state('');
   let lastActions = $state<Partial<Record<VideoPreviewField, 'regeneration' | 'ai-edit'>>>({});
+  let extraCollections = $state<CollectionOption[]>([]);
+  let newCollectionOpen = $state(false);
+  let newCollectionName = $state('');
+  let creatingCollection = $state(false);
+  let collectionError = $state<string | null>(null);
 
   const actionFields: VideoPreviewField[] = ['summary', 'category', 'tags'];
   const regenerateFields: Array<'summary' | 'category' | 'tags'> = ['summary', 'category', 'tags'];
@@ -86,11 +94,16 @@
   const targetedAiOnly = isTargeted && actionKind === 'ai-edit';
 
   const collectionOptions = $derived.by(() => {
+    const base = collections.map((collection) =>
+      typeof collection === 'string' ? { id: collection, name: collection } : collection,
+    );
+    const seen = new Set(base.map((collection) => collection.id));
+    const items = [...base, ...extraCollections.filter((collection) => !seen.has(collection.id))];
     const current = session.draft.collectionIds[0] ?? '';
-    if (current && !collections.includes(current)) {
-      return [current, ...collections];
+    if (current && !items.some((collection) => collection.id === current)) {
+      return [{ id: current, name: current }, ...items];
     }
-    return [...collections];
+    return items;
   });
 
   const saveDisabled = $derived(isTargeted && session.dirtyFields.length === 0);
@@ -128,6 +141,41 @@
     if (session.pendingFields.length > 0) return false;
     if (field === 'summary') return session.draft.summary !== null;
     return true;
+  }
+
+  async function createNewCollection() {
+    const name = newCollectionName.trim();
+    if (!name) {
+      collectionError = 'Enter a collection name.';
+      return;
+    }
+    if (!onCreateCollection) return;
+
+    creatingCollection = true;
+    collectionError = null;
+    try {
+      const created = await onCreateCollection(name);
+      extraCollections = [...extraCollections, created];
+      updateField('collectionIds', [created.id]);
+      newCollectionOpen = false;
+      newCollectionName = '';
+    } catch (caught) {
+      collectionError =
+        caught instanceof Error ? caught.message : 'Could not create the collection.';
+    } finally {
+      creatingCollection = false;
+    }
+  }
+
+  function handleCollectionChange(value: string) {
+    if (value === '__new__') {
+      newCollectionOpen = true;
+      newCollectionName = '';
+      collectionError = null;
+      return;
+    }
+    newCollectionOpen = false;
+    updateField('collectionIds', value ? [value] : []);
   }
 
   async function runRegenerateAll() {
@@ -379,19 +427,48 @@
 
         <label>
           Collection
-          <select
-            value={session.draft.collectionIds[0] ?? ''}
-            onchange={(event) =>
-              updateField(
-                'collectionIds',
-                event.currentTarget.value ? [event.currentTarget.value] : [],
-              )}
-          >
-            <option value="">No collection</option>
-            {#each collectionOptions as collection (collection)}
-              <option value={collection}>{collection}</option>
-            {/each}
-          </select>
+          {#if newCollectionOpen}
+            <span class="inline-collection">
+              <input
+                aria-label="New collection name"
+                placeholder="Collection name"
+                bind:value={newCollectionName}
+                onkeydown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void createNewCollection();
+                  } else if (event.key === 'Escape') {
+                    newCollectionOpen = false;
+                    newCollectionName = '';
+                    collectionError = null;
+                  }
+                }}
+              />
+              <button
+                type="button"
+                onclick={() => void createNewCollection()}
+                disabled={creatingCollection}
+              >
+                {creatingCollection ? 'Creating…' : 'Create'}
+              </button>
+            </span>
+            {#if collectionError}
+              <p class="field-error">{collectionError}</p>
+            {/if}
+          {:else}
+            <select
+              value={session.draft.collectionIds[0] ?? ''}
+              onchange={(event) => handleCollectionChange(event.currentTarget.value)}
+            >
+              <option value="">No collection</option>
+              {#each collectionOptions as collection (collection.id)}
+                <option value={collection.id}>{collection.name}</option>
+              {/each}
+              {#if onCreateCollection}
+                <option value="__new__">New collection</option>
+              {/if}
+            </select>
+          {/if}
         </label>
       {/if}
 
@@ -533,6 +610,20 @@
     background: #fffdf7;
     border: 1.5px solid #b9ad97;
     border-radius: 10px;
+  }
+
+  .inline-collection {
+    display: flex;
+    gap: 6px;
+  }
+
+  .inline-collection input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .inline-collection button {
+    flex: 0 0 auto;
   }
 
   textarea {

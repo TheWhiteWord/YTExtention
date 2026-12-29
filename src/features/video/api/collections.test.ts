@@ -7,7 +7,7 @@ vi.mock('../../../shared/bridge/bridge', () => ({
 }));
 
 import { bridge } from '../../../shared/bridge/bridge';
-import { loadCollections } from './collections';
+import { createCollection, loadCollections } from './collections';
 
 const requestMock = vi.mocked(bridge.request);
 
@@ -63,6 +63,36 @@ describe('loadCollections', () => {
       ok: false,
       kind: 'error',
       message: 'Collections unavailable.',
+    });
+  });
+});
+
+describe('createCollection', () => {
+  it('creates a collection and returns its id and name', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { collection: { collectionId: 'new-collection', name: 'New collection' } },
+    });
+
+    await expect(createCollection('  New collection  ')).resolves.toEqual({
+      ok: true,
+      collection: { id: 'new-collection', name: 'New collection' },
+    });
+    expect(requestMock).toHaveBeenCalledWith('create-collection', {
+      name: 'New collection',
+    });
+  });
+
+  it('maps a bridge failure', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
+    });
+
+    await expect(createCollection('New')).resolves.toEqual({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
     });
   });
 });
