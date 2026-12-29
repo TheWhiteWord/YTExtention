@@ -65,6 +65,19 @@ describe('normalizeVideoDetail', () => {
     ).toMatchObject({ category: 'Research', tags: ['retrieval', 'evaluation'] });
   });
 
+  it('resolves stored tag IDs to their names when details are available', () => {
+    expect(
+      normalizeVideoDetail({
+        ...baseVideo,
+        tags: ['tag-1', 'tag-2'],
+        tagDetails: [
+          { id: 'tag-1', name: 'attention' },
+          { id: 'tag-2', name: 'transformers' },
+        ],
+      }),
+    ).toMatchObject({ tags: ['attention', 'transformers'] });
+  });
+
   it('rejects a missing title', () => {
     expect(() => normalizeVideoDetail({ video: { ...baseVideo, title: '' } })).toThrow(/title/);
   });

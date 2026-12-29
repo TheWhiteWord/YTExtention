@@ -88,6 +88,13 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
 
   const aiInsights = isRecord(source.aiInsights) ? source.aiInsights : {};
 
+  const resolvedTags =
+    Array.isArray(source.tagDetails) && source.tagDetails.length > 0
+      ? source.tagDetails
+          .filter((tag): tag is { name: string } => isRecord(tag) && typeof tag.name === 'string')
+          .map((tag) => tag.name)
+      : (source.tags ?? aiInsights.generatedTags ?? aiInsights.suggestedTags);
+
   return {
     id: requireString(source.videoEntryId ?? source.id, 'videoEntryId/id'),
     youtubeId: requireString(source.youtubeId, 'youtubeId'),
@@ -109,6 +116,6 @@ export function normalizeVideoDetail(payload: unknown): VideoDetail {
       optionalString(source.category) ??
       optionalString(aiInsights.suggestedCategory) ??
       optionalString(aiInsights.generatedCategory),
-    tags: normalizeTagList(source.tags ?? aiInsights.generatedTags ?? aiInsights.suggestedTags),
+    tags: normalizeTagList(resolvedTags),
   };
 }
