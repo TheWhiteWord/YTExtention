@@ -12,7 +12,12 @@
   let notice = $state('');
 
   const liveVideo = $derived<SavableVideo | null>(
-    video ? { ...video, saved: savedIds.includes(video.youtubeId) } : null,
+    video
+      ? {
+          ...video,
+          saved: video.saved || savedIds.includes(video.youtubeId),
+        }
+      : null,
   );
 
   const context = chatContexts.find((entry) => entry.id === 'external-url') ?? chatContexts[0]!;

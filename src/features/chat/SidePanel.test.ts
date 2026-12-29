@@ -59,4 +59,16 @@ describe('SidePanel', () => {
     expect(screen.queryByText('Review before saving')).toBeNull();
     expect(screen.getByPlaceholderText(/Ask, type/)).toBeTruthy();
   });
+
+  it('shows a live saved video as already saved without a save action', async () => {
+    loadMock.mockResolvedValue({ ok: true, video: { ...video, saved: true } });
+
+    render(SidePanel);
+
+    await waitFor(() =>
+      expect(screen.getByText('Fox News Clips · 3:27 · Already in your library')).toBeTruthy(),
+    );
+    expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
+  });
 });

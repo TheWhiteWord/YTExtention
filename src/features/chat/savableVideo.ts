@@ -1,3 +1,5 @@
+import { checkVideoSaved } from '../video/api/savedStatus';
+
 export type SavableVideoTranscriptSegment = {
   start: number;
   end: number;
@@ -244,6 +246,14 @@ export async function loadSavableVideo(): Promise<SavableVideoResult> {
     if (injected) {
       result = await extractFromTab(tab.id);
     }
+  }
+
+  if (result.ok) {
+    const status = await checkVideoSaved(result.video.youtubeId);
+    if (!status.ok) {
+      return { ok: false, kind: 'unavailable', message: status.message };
+    }
+    result.video.saved = status.saved;
   }
 
   return result;

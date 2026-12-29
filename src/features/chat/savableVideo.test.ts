@@ -6,13 +6,18 @@ type Tab = { id: number; url: string; active?: boolean };
 function chromeApi(options: {
   tabs: Tab[];
   sendMessage: ReturnType<typeof vi.fn>;
+  runtimeSendMessage?: ReturnType<typeof vi.fn>;
   executeScript?: ReturnType<typeof vi.fn>;
 }) {
+  const runtimeSendMessage =
+    options.runtimeSendMessage ??
+    vi.fn().mockResolvedValue({ success: true, data: { saved: false, entryId: null } });
   return {
     tabs: {
       query: vi.fn().mockResolvedValue(options.tabs),
       sendMessage: options.sendMessage,
     },
+    runtime: { sendMessage: runtimeSendMessage },
     scripting: options.executeScript ? { executeScript: options.executeScript } : undefined,
   };
 }
@@ -77,7 +82,14 @@ describe('loadSavableVideo', () => {
       { id: 7, url: 'https://www.youtube.com/watch?v=ACTIVE_YOUTUBE_ID', active: true },
       { id: 8, url: 'https://www.youtube.com/watch?v=INACTIVE_YOUTUBE_ID', active: false },
     ]);
-    vi.stubGlobal('chrome', { tabs: { query, sendMessage } });
+    vi.stubGlobal('chrome', {
+      tabs: { query, sendMessage },
+      runtime: {
+        sendMessage: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { saved: false, entryId: null } }),
+      },
+    });
 
     await expect(loadSavableVideo()).resolves.toMatchObject({
       ok: true,
@@ -121,6 +133,7 @@ describe('loadSavableVideo', () => {
         durationSeconds: 207,
         transcript: null,
         chapters: [],
+        saved: false,
       },
     });
     expect(sendMessage).toHaveBeenCalledWith(
@@ -130,6 +143,41 @@ describe('loadSavableVideo', () => {
         payload: expect.objectContaining({ includeTranscript: false }),
       }),
     );
+  });
+
+  it('marks a video already saved from the background check', async () => {
+    const sendMessage = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        youtubeId: 'SAVED_YOUTUBE_ID',
+        title: 'Already saved video',
+        channelTitle: 'Saved Channel',
+        publishedAt: '2026-01-01T00:00:00Z',
+        durationSeconds: 90,
+      },
+    });
+    const runtimeSendMessage = vi.fn().mockResolvedValue({
+      success: true,
+      data: { saved: true, entryId: 'entry-1' },
+    });
+    vi.stubGlobal(
+      'chrome',
+      chromeApi({
+        tabs: [{ id: 7, url: 'https://www.youtube.com/watch?v=SAVED_YOUTUBE_ID' }],
+        sendMessage,
+        runtimeSendMessage,
+      }),
+    );
+
+    await expect(loadSavableVideo()).resolves.toMatchObject({
+      ok: true,
+      video: { youtubeId: 'SAVED_YOUTUBE_ID', saved: true },
+    });
+    expect(runtimeSendMessage).toHaveBeenCalledWith({
+      kind: 'check-video-saved',
+      payload: { videoId: 'SAVED_YOUTUBE_ID' },
+      source: 'sidepanel',
+    });
   });
 
   it('injects the content script when extraction is not available and retries', async () => {

@@ -28,12 +28,12 @@
   const activeContext = $derived<ChatContext>(
     video
       ? {
-          id: 'savable-video',
+          id: video.saved ? 'saved-video' : 'savable-video',
           title: video.title,
           meta: `${video.channelName} · ${formatDuration(video.durationSeconds)} · ${
-            video.saved ? 'Saved' : 'Not saved yet'
+            video.saved ? 'Already in your library' : 'Not saved yet'
           }`,
-          label: 'Savable video',
+          label: video.saved ? 'Already saved' : 'Savable video',
         }
       : (context ?? chatContexts[0]!),
   );
@@ -116,7 +116,9 @@
         <button type="button" onclick={() => preview('Open saved entry')}>
           Open saved entry
         </button>
-        <button type="button" onclick={() => preview('Update video')}>Update video</button>
+        {#if !video}
+          <button type="button" onclick={() => preview('Update video')}>Update video</button>
+        {/if}
       </div>
     {:else if activeContext.id === 'external-url'}
       <div class="context-actions">

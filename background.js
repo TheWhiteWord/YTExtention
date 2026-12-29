@@ -2100,8 +2100,10 @@ export class YouTubeCollectionsBackground {
             const existingEntry = await this.videoRepo.findByYoutubeId(videoId);
             sendResponse({
               success: true,
-              saved: !!existingEntry,
-              entryId: existingEntry ? existingEntry.videoEntryId : null,
+              data: {
+                saved: !!existingEntry,
+                entryId: existingEntry ? existingEntry.videoEntryId : null,
+              },
             });
           } catch (error) {
             console.error('Error checking video saved status:', error);

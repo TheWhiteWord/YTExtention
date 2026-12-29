@@ -173,6 +173,27 @@ describe('ChatPanel', () => {
     expect(onSaveVideo).toHaveBeenCalledWith(video);
   });
 
+  it('uses saved state for a live video that already exists', () => {
+    const savedVideo: SavableVideo = {
+      youtubeId: 'X5pKRuzYG_Y',
+      title: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
+      channelName: 'Fox News Clips',
+      thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
+      publishedAt: '2026-12-23T00:00:00Z',
+      durationSeconds: 207,
+      transcript: [],
+      chapters: [],
+      saved: true,
+    };
+
+    render(ChatPanel, { blocks, video: savedVideo });
+
+    expect(screen.getByText('Fox News Clips · 3:27 · Already in your library')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update video' })).toBeNull();
+  });
+
   it('shows the already-saved case in the context box', () => {
     render(ChatPanel, {
       props: {

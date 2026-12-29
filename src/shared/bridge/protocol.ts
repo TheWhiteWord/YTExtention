@@ -10,6 +10,7 @@ export type BridgeCommand =
   | 'video.update'
   | 'video.delete'
   | 'save-video'
+  | 'check-video-saved'
   | 'get-collections'
   | 'create-collection'
   | 'get-transcript'
