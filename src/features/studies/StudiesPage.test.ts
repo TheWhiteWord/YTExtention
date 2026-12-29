@@ -79,10 +79,13 @@ describe('StudiesPage', () => {
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(3));
   });
 
-  it('renders an empty state', () => {
+  it('renders an empty state inside the page shell', () => {
     renderPage({ status: 'empty' });
 
-    expect(screen.getByText('Nothing here yet')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Studies' })).toBeTruthy();
+    expect(screen.getByRole('searchbox', { name: 'Search studies' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Nothing here yet' })).toBeTruthy();
+    expect(screen.getByText('No studies yet. Studies are made from several videos.')).toBeTruthy();
     expect(screen.queryByRole('article')).toBeNull();
   });
 

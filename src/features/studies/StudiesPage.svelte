@@ -79,11 +79,7 @@
         <StatePanel state="error" title="Something went wrong" description={studiesState.message} />
       {/if}
     {:else if studiesState.status === 'empty'}
-      <StatePanel
-        state="empty"
-        title="Nothing here yet"
-        description="No studies yet. Studies are made from several videos."
-      />
+      <StudiesResults studies={[]} {sampleMode} />
     {:else if studiesState.status === 'partial'}
       <StudiesResults studies={studiesState.items} {sampleMode} />
       <p class="partial-note" role="status">Some content is available, but it may be incomplete.</p>
@@ -99,7 +95,7 @@
   </main>
 
   <footer class="studies-footer">
-    <span>Build 2026-12-29-studies-list</span>
+    <span>Build 2026-12-29-studies-empty-shell</span>
   </footer>
 </div>
 
