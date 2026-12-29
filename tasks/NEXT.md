@@ -354,6 +354,13 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - `normalizeVideoDetail` now prefers `tagDetails[].name` over raw `tags` IDs. Real entries store `tags` as IDs; the entry page was displaying IDs instead of tag names.
 - Added a regression test. Verification: part of the 266/266 suite. Commit `78b819b`.
 
+## 2026-12-29 — production library connected to saved videos
+
+- Added `library.list` in background: reads `videoRepo.getAll()` via `getVideos()` and maps to the normalized `LibraryVideo` shape (`videoEntryId`, `youtubeId`, title/channel/thumbnail/duration/watch status/collections).
+- `LibraryPage` / `VideoPageEntry` now get real saved videos instead of `not-connected`; `?sample=library` remains design-only and is not used by production.
+- Added adapter test for `library.list` → normalized shape and not-connected mapping. Verification: **268/268 UI tests**, build/lint/format clean. Commit `29b3c0d`.
+- Not yet verified in a live Chrome background session. The production library should now list saved entries, but the chat answer-source actions are still prototype actions; live chat has no source blocks yet.
+
 ## Embedding work — deferred / needs data
 
 - Do not change the save-time embedding pipeline yet. It is save-critical, needs the real saved entry/logs to validate, and overlaps with the eventual refinement pass.
