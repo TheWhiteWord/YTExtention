@@ -134,7 +134,7 @@ async function extractFromTab(tabId: number): Promise<SavableVideoResult> {
     const response = await getChromeApi()!.tabs.sendMessage(tabId, {
       kind: 'extract-video-metadata',
       payload: {
-        includeTranscript: true,
+        includeTranscript: false,
         includeChapters: false,
         timestamp: new Date().toISOString(),
       },

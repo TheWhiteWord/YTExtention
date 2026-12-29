@@ -80,10 +80,6 @@ describe('loadSavableVideo', () => {
         thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
         publishedAt: '2026-12-23T00:00:00Z',
         durationSeconds: 207,
-        transcript: [
-          { start: 0, end: 5, text: 'Hello.' },
-          { start: 5, end: 9, text: 'World.' },
-        ],
         chapters: [],
       },
     });
@@ -104,10 +100,7 @@ describe('loadSavableVideo', () => {
         thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
         publishedAt: '2026-12-23T00:00:00Z',
         durationSeconds: 207,
-        transcript: [
-          { start: 0, end: 5, text: 'Hello.' },
-          { start: 5, end: 9, text: 'World.' },
-        ],
+        transcript: null,
         chapters: [],
       },
     });
@@ -115,7 +108,7 @@ describe('loadSavableVideo', () => {
       7,
       expect.objectContaining({
         kind: 'extract-video-metadata',
-        payload: expect.objectContaining({ includeTranscript: true }),
+        payload: expect.objectContaining({ includeTranscript: false }),
       }),
     );
   });

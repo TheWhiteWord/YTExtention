@@ -24,8 +24,25 @@
 
   let collections = $state<CollectionOption[]>([]);
   let insights = $state<NewVideoInsights | null>(null);
+  let transcript = $state<SavableVideo['transcript']>(null);
   let ready = $state(false);
   let notice = $state<string | null>(null);
+
+  const fullMetadata = $derived<SavableVideo>({
+    ...metadata,
+    transcript: transcript ?? metadata.transcript,
+  });
+
+  function formatDuration(totalSeconds: number): string {
+    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0:00';
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = Math.floor(totalSeconds % 60);
+    if (hours > 0) {
+      return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    }
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  }
 
   const stub = $derived<VideoDetail>({
     id: 'new-entry',
@@ -60,6 +77,7 @@
 
       if (insightsResult.ok) {
         insights = insightsResult.insights;
+        transcript = insightsResult.transcript;
       } else {
         notice = `AI insights unavailable: ${insightsResult.message}. You can edit manually and save.`;
       }
@@ -90,7 +108,7 @@
     patch: Partial<VideoDraft>,
   ): Promise<{ ok: true } | { ok: false; message: string }> {
     const draft = { ...baseDraft(), ...patch };
-    const payload = buildNewVideoSaveData(metadata, draft);
+    const payload = buildNewVideoSaveData(fullMetadata, draft);
     const result = await saveNewVideo(payload);
     if (result.ok) {
       onSaved(result.video);
@@ -101,7 +119,7 @@
 
   async function handleRegenerate(field: VideoPreviewField, instruction: string) {
     const result = await regenerateNewVideoFieldPreview(
-      metadata,
+      fullMetadata,
       field as 'summary' | 'category' | 'tags',
       instruction,
     );
@@ -110,7 +128,7 @@
   }
 
   async function handleRegenerateAll(instruction: string): Promise<RegenerateVideoAllCandidate> {
-    const result = await regenerateNewVideoAllPreview(metadata, instruction);
+    const result = await regenerateNewVideoAllPreview(fullMetadata, instruction);
     if (!result.ok) throw new Error(result.message);
     return {
       values: result.newValues as RegenerateVideoAllCandidate['values'],
@@ -124,7 +142,14 @@
 </script>
 
 {#if !ready}
-  <div class="preview-loading" role="status">Preparing new-entry preview…</div>
+  <div class="preview-loading" role="status" aria-busy="true">
+    <img class="preview-thumb" src={metadata.thumbnailUrl} alt="" />
+    <div class="preview-copy">
+      <strong>{metadata.title}</strong>
+      <span>{metadata.channelName} · {formatDuration(metadata.durationSeconds)}</span>
+      <p>Preparing the save preview…</p>
+    </div>
+  </div>
 {:else}
   <div class="notice-slot">
     {#if notice}
@@ -146,11 +171,41 @@
 
 <style>
   .preview-loading {
-    display: grid;
-    place-items: center;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
     min-height: 100%;
+    padding: 16px;
     color: var(--muted, #6b7280);
     font-size: 14px;
+  }
+
+  .preview-thumb {
+    width: 120px;
+    flex: 0 0 120px;
+    border-radius: 8px;
+    background: var(--color-surface-strong, #e5e7eb);
+    object-fit: cover;
+  }
+
+  .preview-copy {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .preview-copy strong {
+    color: var(--color-text);
+    font-size: 14px;
+  }
+
+  .preview-copy span {
+    font-size: 12px;
+  }
+
+  .preview-copy p {
+    margin: 8px 0 0;
   }
 
   .notice-slot {

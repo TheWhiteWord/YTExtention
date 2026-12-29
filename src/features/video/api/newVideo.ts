@@ -47,7 +47,11 @@ export type NewVideoInsights = {
 };
 
 export type NewVideoInsightsResult =
-  | { ok: true; insights: NewVideoInsights }
+  | {
+      ok: true;
+      insights: NewVideoInsights;
+      transcript: SavableVideo['transcript'];
+    }
   | { ok: false; kind: 'not-connected'; message: string }
   | { ok: false; kind: 'error'; message: string };
 
@@ -153,12 +157,12 @@ export async function generateVideoInsights(
   metadata: SavableVideo,
 ): Promise<NewVideoInsightsResult> {
   const result = await bridge.request<{
-    success?: boolean;
     insights?: {
       summary?: string | null;
       suggestedCategoryName?: string | null;
       suggestedTagNames?: string[] | null;
     };
+    transcript?: SavableVideo['transcript'];
     error?: string;
   }>('generate-preview-insights', { videoMetadata: metadata });
 
@@ -192,6 +196,7 @@ export async function generateVideoInsights(
           )
         : [],
     },
+    transcript: result.data?.transcript ?? null,
   };
 }
 

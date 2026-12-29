@@ -168,6 +168,7 @@ describe('generateVideoInsights', () => {
         category: 'News & Politics',
         tags: ['ai', 'sam-altman'],
       },
+      transcript: null,
     });
     expect(requestMock).toHaveBeenCalledWith('generate-preview-insights', {
       videoMetadata: metadata,

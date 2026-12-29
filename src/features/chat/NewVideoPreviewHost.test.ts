@@ -55,7 +55,11 @@ describe('NewVideoPreviewHost', () => {
       ok: true,
       collections: [{ id: 'collection-1', name: 'Research' }],
     });
-    generateMock.mockResolvedValue({ ok: true, insights });
+    generateMock.mockResolvedValue({
+      ok: true,
+      insights,
+      transcript: metadata.transcript,
+    });
     saveMock.mockResolvedValue({
       ok: true,
       video: {
@@ -79,7 +83,7 @@ describe('NewVideoPreviewHost', () => {
 
     render(NewVideoPreviewHost, { metadata, onSaved, onDiscard: vi.fn() });
 
-    await waitFor(() => expect(screen.getByLabelText('Title')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy());
 
     fireEvent.input(screen.getByLabelText('Title'), {
       target: { value: 'Edited title' },
