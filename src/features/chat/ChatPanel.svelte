@@ -30,7 +30,9 @@
       ? {
           id: 'savable-video',
           title: video.title,
-          meta: `${video.channelName} · ${formatDuration(video.durationSeconds)} · Not saved yet`,
+          meta: `${video.channelName} · ${formatDuration(video.durationSeconds)} · ${
+            video.saved ? 'Saved' : 'Not saved yet'
+          }`,
           label: 'Savable video',
         }
       : (context ?? chatContexts[0]!),
