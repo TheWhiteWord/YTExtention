@@ -72,16 +72,10 @@ export async function loadCollections(): Promise<LoadCollectionsResult> {
   const collections = raw
     .map((collection: unknown) => {
       if (!collection || typeof collection !== 'object') return null;
-      const candidate = collection as { id?: unknown; collectionId?: unknown; name?: unknown };
-      const id =
-        typeof candidate.id === 'string' && candidate.id
-          ? candidate.id
-          : typeof candidate.collectionId === 'string' && candidate.collectionId
-            ? candidate.collectionId
-            : '';
-      if (!id) return null;
+      const candidate = collection as { id?: unknown; name?: unknown };
+      if (typeof candidate.id !== 'string' || !candidate.id) return null;
       if (typeof candidate.name !== 'string' || !candidate.name.trim()) return null;
-      return { id, name: candidate.name.trim() };
+      return { id: candidate.id, name: candidate.name.trim() };
     })
     .filter((collection): collection is CollectionOption => collection !== null);
 

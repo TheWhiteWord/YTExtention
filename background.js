@@ -1114,7 +1114,7 @@ export class YouTubeCollectionsBackground {
             success: true,
             data: {
               collections: collections.map((collection) => ({
-                id: collection.collectionId ?? collection.id,
+                id: collection.collectionId,
                 name: collection.name,
               })),
             },
@@ -1179,7 +1179,7 @@ export class YouTubeCollectionsBackground {
             success: true,
             data: {
               collection: {
-                id: collection.collectionId ?? collection.id,
+                id: collection.collectionId,
                 name: collection.name,
               },
             },
@@ -1192,7 +1192,7 @@ export class YouTubeCollectionsBackground {
             success: true,
             data: {
               collections: collections.map((collection) => ({
-                id: collection.collectionId ?? collection.id,
+                id: collection.collectionId,
                 name: collection.name,
               })),
             },
@@ -2809,14 +2809,6 @@ export class YouTubeCollectionsBackground {
 
       // Use repository ONLY - it handles all logic internally
       let collections = await this.collectionRepo.getAll();
-
-      // Older records used `id`; the repository key is `collectionId`. Normalize
-      // both shapes so collection lists do not silently drop to zero.
-      collections = collections.map((collection) =>
-        collection.collectionId
-          ? collection
-          : { ...collection, collectionId: collection.id ?? collection.collectionId },
-      );
 
       // Ensure default collections exist
       if (collections.length === 0) {
