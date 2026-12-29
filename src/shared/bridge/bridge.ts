@@ -1,4 +1,5 @@
 import type { AppEvent, Bridge, BridgeResult, BridgeStatus } from './protocol';
+import { createExtensionBridge } from './extension';
 
 export function createBridge(status: BridgeStatus = 'stub'): Bridge {
   return {
@@ -21,4 +22,4 @@ export function createBridge(status: BridgeStatus = 'stub'): Bridge {
   };
 }
 
-export const bridge = createBridge();
+export const bridge = createExtensionBridge();
