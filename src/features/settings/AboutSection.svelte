@@ -3,7 +3,7 @@
   import Icon from '../../shared/ui/Icon.svelte';
   import SettingsPanel from './SettingsPanel.svelte';
 
-  const BUILD_LABEL = '2026-12-29-ui';
+  const BUILD_LABEL = '2026-12-29-legacy-key';
 </script>
 
 <SettingsPanel title="About">

@@ -81,7 +81,7 @@ See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine
   bridge round-trip.
 - Category and Tags each have a refresh icon and an optional short instruction
   input. Regeneration calls `regenerate-ai-field` with `{ videoEntryId, field,
-  feedback }` and updates the chip list on success. Refresh buttons exist only for
+feedback }` and updates the chip list on success. Refresh buttons exist only for
   category/tags. The dialog is max-height/scrollable on small screens.
 - Added `regenerateVideoField` API/bridge command and model fields `category` /
   `tags` (normalized from top-level or `aiInsights`). Sample fixtures now carry
@@ -99,7 +99,7 @@ See [PREVIEW_FORM_PLAN.md](./PREVIEW_FORM_PLAN.md) — the session state machine
   collection dropdown.
 - Collection is a custom button/listbox popup, not a native `<select>`: the
   popup is absolutely positioned directly below the trigger (`top: calc(100% +
-  6px)`, full trigger width, `z-index: 20`), closes on outside click or Escape,
+6px)`, full trigger width, `z-index: 20`), closes on outside click or Escape,
   and uses a shared `chevron-down` icon. The native popup's top-left placement
   is gone.
 - The main video view shows classification chips only, with no Collection/
@@ -385,7 +385,7 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - Settings page reads extension storage directly and now returns an empty settings object immediately when no profile/endpoints exist, instead of falling through to the slow bridge path.
 - Settings storage read now supports both promise and callback forms of `chrome.storage.local.get`; a callback-only implementation used to resolve `null`, which sent the page to the slow background bridge.
 - Added dev-only timing logs for direct storage vs `settings.get` bridge so the next slow load can be pinpointed from the console.
-- Production settings load now reads local extension storage only; the background bridge is not in the initial page load path. Direct reads time out after 2s and show an error instead of hanging for ~10s. The About panel shows `Build 2026-12-29-ui` so a stale build is identifiable.
+- Production settings load now reads local extension storage only; the background bridge is not in the initial page load path. Direct reads time out after 2s and show an error instead of hanging for ~10s. The About panel shows `Build 2026-12-29-legacy-key` so a stale build is identifiable.
 - The user's data stores endpoints under the legacy key `aiSavedEndPoints` while the code read `aiSavedEndpoints`; settings now reads both keys and dedupes by id. `readStorage` also tries both promise and callback forms of `chrome.storage.local.get` and resolves on the first answer, so neither form can leave the page stuck.
 - Added a regression test that a real empty studies list renders only the empty state, with no sample entries.
 - Verification: **280/280 UI tests**, build/lint/format clean. Commit `caacf79`.
