@@ -78,7 +78,7 @@
         onAction={onRetry}
       />
     {:else if libraryState.status === 'empty' || (libraryState.status === 'success' && libraryState.items.length === 0)}
-      <StatePanel state="empty" title="Nothing here yet" description="No saved videos yet." />
+      <LibraryResults videos={[]} {sampleMode} />
     {:else if libraryState.status === 'partial' || libraryState.status === 'success'}
       <LibraryResults videos={libraryState.items} {sampleMode} />
       {#if libraryState.status === 'partial'}
@@ -88,6 +88,10 @@
       {/if}
     {/if}
   </main>
+
+  <footer class="library-footer">
+    <span>Build 2026-12-29-library-empty-shell</span>
+  </footer>
 </div>
 
 <style>
@@ -169,6 +173,16 @@
     color: #ffffff;
     font-size: var(--font-size-sm);
     opacity: 0.8;
+  }
+
+  .library-footer {
+    display: flex;
+    justify-content: flex-end;
+    width: min(1200px, 100%);
+    margin: 0 auto;
+    padding: 0 var(--space-5) var(--space-4);
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 11px;
   }
 
   @media (max-width: 620px) {

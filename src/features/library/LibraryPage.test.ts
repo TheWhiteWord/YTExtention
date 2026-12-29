@@ -66,10 +66,13 @@ describe('LibraryPage', () => {
     expect(screen.queryByText('Design sample')).toBeNull();
   });
 
-  it('renders an empty state', () => {
+  it('renders an empty state inside the page shell', () => {
     renderPage({ status: 'empty' });
 
-    expect(screen.getByText('Nothing here yet')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'My shelf' })).toBeTruthy();
+    expect(screen.getByRole('searchbox', { name: 'Search videos' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Nothing here yet' })).toBeTruthy();
+    expect(screen.getByText('No saved videos yet.')).toBeTruthy();
     expect(screen.queryByRole('article')).toBeNull();
   });
 
