@@ -86,6 +86,19 @@ describe('StudiesPage', () => {
     expect(screen.queryByRole('article')).toBeNull();
   });
 
+  it('offers a refresh outside sample mode', () => {
+    const onRetry = renderPage({ status: 'empty' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('does not offer refresh in sample mode', () => {
+    renderPage({ status: 'success', items: sampleStudies, total: 3 }, true);
+
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
+
   it('renders an error state and retries when retryable', () => {
     const onRetry = renderPage({
       status: 'error',

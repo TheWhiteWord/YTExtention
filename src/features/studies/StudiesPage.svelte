@@ -33,6 +33,9 @@
       <a class="nav-item" href={sampleMode ? './settings.html?sample=library' : './settings.html'}>
         Settings
       </a>
+      {#if !sampleMode && studiesState.status !== 'loading'}
+        <button type="button" class="nav-button" onclick={onRetry}>Refresh</button>
+      {/if}
     </nav>
   </header>
 
@@ -94,6 +97,10 @@
       />
     {/if}
   </main>
+
+  <footer class="studies-footer">
+    <span>Build 2026-12-29-studies-list</span>
+  </footer>
 </div>
 
 <style>
@@ -142,7 +149,8 @@
   }
 
   .nav-item,
-  .studies-nav a {
+  .studies-nav a,
+  .studies-nav button {
     padding: 8px 14px;
     font: inherit;
     font-size: var(--font-size-sm);
@@ -155,7 +163,8 @@
     cursor: pointer;
   }
 
-  .nav-item.active {
+  .nav-item.active,
+  .studies-nav button:disabled {
     color: #566666;
     background: #f3efe2;
   }
@@ -165,7 +174,8 @@
     background: #dda596;
   }
 
-  .studies-nav a:hover {
+  .studies-nav a:hover,
+  .studies-nav button:hover {
     color: #1d2f30;
   }
 
@@ -180,6 +190,16 @@
     color: #ffffff;
     font-size: var(--font-size-sm);
     opacity: 0.8;
+  }
+
+  .studies-footer {
+    display: flex;
+    justify-content: flex-end;
+    width: min(1200px, 100%);
+    margin: 0 auto;
+    padding: 0 var(--space-5) var(--space-4);
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 11px;
   }
 
   @media (max-width: 620px) {
