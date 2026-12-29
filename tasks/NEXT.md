@@ -385,8 +385,9 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - Settings page reads extension storage directly and now returns an empty settings object immediately when no profile/endpoints exist, instead of falling through to the slow bridge path.
 - Settings storage read now supports both promise and callback forms of `chrome.storage.local.get`; a callback-only implementation used to resolve `null`, which sent the page to the slow background bridge.
 - Added dev-only timing logs for direct storage vs `settings.get` bridge so the next slow load can be pinpointed from the console.
+- Production settings load now reads local extension storage only; the background bridge is not in the initial page load path. Direct reads time out after 2s and show an error instead of hanging for ~10s. The About panel shows `Build 2026-12-29-ui` so a stale build is identifiable.
 - Added a regression test that a real empty studies list renders only the empty state, with no sample entries.
-- Verification: **276/276 UI tests**, build/lint/format clean. Commit `caacf79`.
+- Verification: **278/278 UI tests**, build/lint/format clean. Commit `caacf79`.
 - Still needs live reload check: chat Open saved entry should use the entry UUID; settings should appear without the wait; studies empty should show only the empty state. For the settings wait, check the dev console for `[settings] direct storage hit/miss`; if it says `bridge settings.get`, the direct read is not resolving and the background path is being used.
 
 ## Sample / mock policy
