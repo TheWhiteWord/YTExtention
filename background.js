@@ -119,6 +119,18 @@ const saveLogger = new SaveWorkflowLogger('background');
 const saveValidator = new SaveDataValidator();
 const saveTransformer = new PreviewDataTransformer();
 
+function toStudySummary(study) {
+  return {
+    studyId: study.studyId ?? study.id,
+    title: study.title,
+    sourceVideoIds: Array.isArray(study.sourceVideoIds) ? study.sourceVideoIds : [],
+    tags: Array.isArray(study.tags) ? study.tags : [],
+    createdAt: study.createdDate ?? null,
+    updatedAt: study.lastModified ?? null,
+    version: study.version ?? 1,
+  };
+}
+
 export class YouTubeCollectionsBackground {
   constructor() {
     // Services will be lazy loaded when needed
@@ -1228,6 +1240,54 @@ export class YouTubeCollectionsBackground {
             success: true,
             data: { items, total: videos.length },
           });
+          break;
+        }
+
+        case 'studies.list': {
+          const studies = await this.studyRepo.getAll();
+          const items = await Promise.all(studies.map((study) => this.toStudySummary(study)));
+          sendResponse({
+            success: true,
+            data: { items, total: studies.length },
+          });
+          break;
+        }
+
+        case 'studies.get': {
+          const studyId = message.payload?.studyId;
+          if (!studyId) {
+            throw new Error('Missing studyId for studies.get');
+          }
+          const study = await this.studyRepo.get(studyId);
+          if (!study) {
+            sendResponse({ success: false, error: 'Study not found' });
+            break;
+          }
+          const enriched = await this.toStudySummary(study);
+          sendResponse({
+            success: true,
+            data: { ...study, sources: enriched.sources, sourceCount: enriched.sourceCount },
+          });
+          break;
+        }
+
+        case 'video.get': {
+          const videoId = message.payload?.videoId;
+          if (!videoId) {
+            throw new Error('Missing videoId for video.get');
+          }
+
+          let videoDetails = await this.videoRepo.findById(videoId);
+          if (!videoDetails) {
+            videoDetails = await this.videoRepo.findByYoutubeId(videoId);
+          }
+
+          if (!videoDetails) {
+            sendResponse({ success: false, error: 'Video not found' });
+            break;
+          }
+
+          sendResponse({ success: true, data: videoDetails });
           break;
         }
 
@@ -2427,6 +2487,30 @@ export class YouTubeCollectionsBackground {
   // OLD DATABASE HELPER METHODS REMOVED
   // Removed: getAllFromStore(), getFromStore(), putInStore()
   // All data access now through repositories
+
+  async toStudySummary(study) {
+    const summary = toStudySummary(study);
+    const sourceVideoIds = summary.sourceVideoIds;
+
+    if (sourceVideoIds.length === 0 || !this.videoRepo) {
+      return { ...summary, sources: [] };
+    }
+
+    const videos = await Promise.all(
+      sourceVideoIds.map((id) => this.videoRepo.findByYoutubeId(id).catch(() => null)),
+    );
+    const sources = videos.filter(Boolean).map((video) => ({
+      youtubeId: video.youtubeId,
+      title: video.title ?? null,
+      thumbnailUrl: video.thumbnailUrl ?? null,
+      channelName: video.channelTitle ?? video.channelName ?? null,
+      durationSeconds: video.durationSeconds ?? null,
+      watchStatus: video.watchStatus ?? 'unknown',
+      collectionIds: Array.isArray(video.collections) ? video.collections : [],
+    }));
+
+    return { ...summary, sources, sourceCount: sources.length || sourceVideoIds.length };
+  }
 
   async getVideos(collectionId = null) {
     try {

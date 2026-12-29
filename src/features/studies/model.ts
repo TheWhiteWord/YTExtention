@@ -104,7 +104,8 @@ function normalizeSummary(value: unknown): StudySummary {
     title: requireString(value.title, 'title'),
     sourceVideoIds: ids,
     sources,
-    sourceCount: optionalNumber(value.sourceCount) ?? sources.length ?? ids.length,
+    sourceCount:
+      optionalNumber(value.sourceCount) ?? (sources.length > 0 ? sources.length : ids.length),
     tags: stringArray(value.tags),
     createdAt: optionalString(value.createdAt ?? value.createdDate),
     updatedAt: optionalString(value.updatedAt ?? value.lastModified),

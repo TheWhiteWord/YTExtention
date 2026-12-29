@@ -51,6 +51,21 @@ describe('studies model', () => {
     expect(detail.version).toBe(1);
   });
 
+  it('derives sourceCount from sourceVideoIds when sources are absent', () => {
+    const result = normalizeStudyList({
+      items: [
+        {
+          studyId: 'study-3',
+          title: 'Source-only study',
+          sourceVideoIds: ['sample-1', 'sample-2', 'sample-3'],
+        },
+      ],
+      total: 1,
+    });
+
+    expect(result.items[0]?.sourceCount).toBe(3);
+  });
+
   it('rejects an invalid list shape', () => {
     expect(() => normalizeStudyList({ items: 'nope' })).toThrow(/items array/);
   });
