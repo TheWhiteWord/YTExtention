@@ -3,11 +3,48 @@ import {
   normalizeProviderSettings,
   type ProviderDraft,
   type ProviderMutationResult,
+  type ProviderSettings,
   type ProviderSettingsLoadResult,
   type ProviderTestResult,
 } from '../model';
 
 const bridge = createExtensionBridge();
+
+const KEY_PROVIDER_PROFILE = 'aiProviderProfile';
+const KEY_SAVED_ENDPOINTS = 'aiSavedEndpoints';
+
+type StorageArea = {
+  get(keys: string[]): Promise<Record<string, unknown>>;
+};
+
+function getStorageArea(): StorageArea | null {
+  const candidate = (
+    globalThis as unknown as {
+      chrome?: { storage?: { local?: StorageArea } };
+    }
+  ).chrome?.storage?.local;
+  return candidate && typeof candidate.get === 'function' ? candidate : null;
+}
+
+async function loadProviderSettingsFromStorage(): Promise<ProviderSettings | null> {
+  const storage = getStorageArea();
+  if (!storage) return null;
+
+  try {
+    const result = await storage.get([KEY_PROVIDER_PROFILE, KEY_SAVED_ENDPOINTS]);
+    const profile = result[KEY_PROVIDER_PROFILE];
+    const endpoints = result[KEY_SAVED_ENDPOINTS];
+
+    if (profile === undefined && endpoints === undefined) return null;
+
+    return normalizeProviderSettings({
+      activeProfile: profile ?? null,
+      endpoints: Array.isArray(endpoints) ? endpoints : [],
+    });
+  } catch {
+    return null;
+  }
+}
 
 function mapError(result: {
   ok: false;
@@ -20,6 +57,9 @@ function mapError(result: {
 }
 
 export async function loadProviderSettings(): Promise<ProviderSettingsLoadResult> {
+  const cached = await loadProviderSettingsFromStorage();
+  if (cached) return { ok: true, settings: cached };
+
   const result = await bridge.request<unknown>('settings.get');
 
   if (!result.ok) {

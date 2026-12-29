@@ -1,0 +1,48 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadProviderSettings } from './settings';
+
+describe('loadProviderSettings', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads provider settings from extension storage directly', async () => {
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: vi.fn().mockResolvedValue({
+            aiProviderProfile: {
+              preset: 'custom',
+              baseUrl: 'http://127.0.0.1:1234',
+              apiKey: '',
+              model: 'llama3',
+              embedModel: 'nomic',
+            },
+            aiSavedEndpoints: [],
+          }),
+        },
+      },
+    });
+
+    await expect(loadProviderSettings()).resolves.toEqual({
+      ok: true,
+      settings: {
+        activeProviderId: 'active:http://127.0.0.1:1234',
+        providers: [
+          {
+            id: 'active:http://127.0.0.1:1234',
+            name: 'Current provider',
+            baseUrl: 'http://127.0.0.1:1234',
+            apiKey: '',
+            model: 'llama3',
+            embedModel: 'nomic',
+            isActive: true,
+            saved: false,
+            createdAt: null,
+            updatedAt: null,
+          },
+        ],
+      },
+    });
+  });
+});
