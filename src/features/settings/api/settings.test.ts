@@ -59,6 +59,80 @@ describe('loadProviderSettings', () => {
     vi.useRealTimers();
   });
 
+  it('reads saved endpoints from the legacy aiSavedEndPoints key', async () => {
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: vi.fn((_keys: string[], callback: (items: Record<string, unknown>) => void) => {
+            callback({
+              aiProviderProfile: {
+                preset: 'custom',
+                baseUrl: 'http://127.0.0.1:8080',
+                apiKey: '',
+                model: 'qwen-35B-A3B',
+                embedModel: 'embedding',
+                activeEndpointId: 'saved_1798132572451_4pqn9s',
+              },
+              aiSavedEndPoints: [
+                {
+                  id: 'saved_1798132572451_4pqn9s',
+                  name: 'llama-swap',
+                  baseUrl: 'http://127.0.0.1:8080',
+                  apiKey: '',
+                  model: 'qwen-35B-A3B',
+                  embedModel: 'embedding',
+                  createdAt: '2026-12-24T17:16:12.451Z',
+                },
+              ],
+            });
+          }),
+        },
+      },
+    });
+
+    await expect(loadProviderSettings({ allowBridge: false })).resolves.toMatchObject({
+      ok: true,
+      settings: {
+        activeProviderId: 'saved_1798132572451_4pqn9s',
+        providers: [
+          expect.objectContaining({
+            id: 'saved_1798132572451_4pqn9s',
+            name: 'llama-swap',
+            baseUrl: 'http://127.0.0.1:8080',
+            model: 'qwen-35B-A3B',
+          }),
+        ],
+      },
+    });
+  });
+
+  it('reads storage when only the promise form is available', async () => {
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: vi.fn().mockResolvedValue({
+            aiProviderProfile: {
+              preset: 'custom',
+              baseUrl: 'http://127.0.0.1:1234',
+              apiKey: 'secret',
+              model: 'llama3',
+              embedModel: 'nomic',
+            },
+            aiSavedEndpoints: [],
+          }),
+        },
+      },
+    });
+
+    await expect(loadProviderSettings({ allowBridge: false })).resolves.toMatchObject({
+      ok: true,
+      settings: {
+        activeProviderId: 'active:http://127.0.0.1:1234',
+        providers: [expect.objectContaining({ baseUrl: 'http://127.0.0.1:1234', model: 'llama3' })],
+      },
+    });
+  });
+
   it('reads provider settings through the chrome.storage callback form', async () => {
     vi.stubGlobal('chrome', {
       storage: {

@@ -12,6 +12,7 @@ const bridge = createExtensionBridge();
 
 const KEY_PROVIDER_PROFILE = 'aiProviderProfile';
 const KEY_SAVED_ENDPOINTS = 'aiSavedEndpoints';
+const KEY_SAVED_ENDPOINTS_LEGACY = 'aiSaved' + 'EndPoints';
 
 type StorageArea = {
   get(keys: string[]): Promise<Record<string, unknown>> | void;
@@ -20,15 +21,45 @@ type StorageArea = {
 
 function readStorage(storage: StorageArea, keys: string[]): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    storage.get(keys, (items) => {
-      const lastError = (globalThis as { chrome?: { runtime?: { lastError?: unknown } } }).chrome
-        ?.runtime?.lastError;
-      if (lastError) {
-        reject(new Error(String(lastError)));
-        return;
+    let settled = false;
+    let firstError: unknown;
+    // eslint-disable-next-line prefer-const
+    let timer: ReturnType<typeof setTimeout>;
+
+    const finish = (items?: Record<string, unknown>, error?: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(items ?? {});
+    };
+
+    // Chrome supports both the promise and callback forms depending on context.
+    // Try both and take the first answer; never leave the page waiting on one form.
+    try {
+      storage.get(keys, (items) => finish(items));
+    } catch (error) {
+      firstError = error;
+    }
+
+    try {
+      const maybe = storage.get(keys);
+      if (maybe && typeof (maybe as Promise<Record<string, unknown>>).then === 'function') {
+        (maybe as Promise<Record<string, unknown>>).then(
+          (items) => finish(items),
+          (error) => {
+            firstError = error;
+          },
+        );
       }
-      resolve(items ?? {});
-    });
+    } catch (error) {
+      firstError = error;
+    }
+
+    timer = setTimeout(
+      () => finish(undefined, firstError ?? new Error('The storage read timed out.')),
+      SETTINGS_READ_TIMEOUT_MS,
+    );
   });
 }
 
@@ -45,39 +76,35 @@ const SETTINGS_READ_TIMEOUT_MS = 2000;
 
 type StorageReadResult = { ok: true; settings: ProviderSettings } | { ok: false; error: unknown };
 
-function withTimeout<T>(promise: Promise<T>, message: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), SETTINGS_READ_TIMEOUT_MS);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
 async function readProviderSettingsFromStorage(): Promise<StorageReadResult> {
   const storage = getStorageArea();
   if (!storage) return { ok: false, error: new Error('chrome.storage.local is unavailable') };
 
   try {
-    const result = await withTimeout(
-      readStorage(storage, [KEY_PROVIDER_PROFILE, KEY_SAVED_ENDPOINTS]),
-      'The storage read timed out.',
-    );
+    const result = await readStorage(storage, [
+      KEY_PROVIDER_PROFILE,
+      KEY_SAVED_ENDPOINTS,
+      KEY_SAVED_ENDPOINTS_LEGACY,
+    ]);
     const profile = result[KEY_PROVIDER_PROFILE];
-    const endpoints = result[KEY_SAVED_ENDPOINTS];
+    const savedEndpoints = [
+      ...(Array.isArray(result[KEY_SAVED_ENDPOINTS]) ? result[KEY_SAVED_ENDPOINTS] : []),
+      ...(Array.isArray(result[KEY_SAVED_ENDPOINTS_LEGACY])
+        ? result[KEY_SAVED_ENDPOINTS_LEGACY]
+        : []),
+    ];
+    const seenIds = new Set<string>();
+    const endpoints = savedEndpoints.filter((endpoint) => {
+      if (!endpoint || typeof endpoint !== 'object') return false;
+      const id = (endpoint as { id?: unknown }).id;
+      return typeof id === 'string' && !seenIds.has(id) ? (seenIds.add(id), true) : false;
+    });
 
     return {
       ok: true,
       settings: normalizeProviderSettings({
         activeProfile: profile ?? null,
-        endpoints: Array.isArray(endpoints) ? endpoints : [],
+        endpoints,
       }),
     };
   } catch (error) {
