@@ -275,7 +275,7 @@ The production sidepanel now mounts the real chat shell instead of the placehold
 - It passes the live `SavableVideo` into `ChatPanel`, so the context header shows thumbnail/title/channel/duration and the `Save video` action opens `NewVideoPreviewHost`.
 - `NewVideoPreviewHost` loads collections via `get-collections` and initial insights via `generate-preview-insights`, renders `VideoPreviewModal` in `new-full` mode, supports per-field/bulk regeneration for unsaved videos via `preview-regenerate-new-field` / `preview-regenerate-new-all`, and saves via the legacy `save-video` payload from `buildNewVideoSaveData` + `saveNewVideo`.
 - Background responses for `get-collections`, `generate-preview-insights`, and `save-video` were wrapped in the bridge’s `{ data: ... }` envelope so the sidepanel API reads the real payload.
-- Verified with `npm run verify:ui`: 247/247 UI tests, svelte-check 0 errors (5 pre-existing warnings), lint/format clean, build succeeds. The built sidepanel no longer contains the placeholder text.
+- Verified with `npm run verify:ui`: 248/248 UI tests (including a component test for the new-entry save flow), svelte-check 0 errors (5 pre-existing warnings), lint/format clean, build succeeds. The built sidepanel no longer contains the placeholder text.
 - Still not live: actual chat answers are still a prototype (`Send` shows “Prototype: Send is not wired yet”). The real capabilities evaluated here are live context extraction, the new-entry form, AI insights/regeneration, collection selection, and save.
 
 ## Important caveats
