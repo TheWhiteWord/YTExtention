@@ -1549,6 +1549,66 @@ export class YouTubeCollectionsBackground {
           break;
         }
 
+        case 'preview-study-ai-edit': {
+          // Candidate-only AI edit of an UNSAVED study draft: the current markdown is
+          // revised in place per the user's instruction and returned to the preview.
+          // Never persists — no repository is touched; the later explicit Save persists.
+          // Local try/catch (studies.update style) so failures answer with the same
+          // { success: false, error } envelope the bridge expects.
+          try {
+            const { content, instruction } = message.payload || {};
+            if (typeof content !== 'string' || !content.trim()) {
+              throw new Error('Missing content/instruction for preview-study-ai-edit');
+            }
+            if (typeof instruction !== 'string' || !instruction.trim()) {
+              throw new Error('Missing content/instruction for preview-study-ai-edit');
+            }
+
+            console.log('✨ Preview-AI-editing unsaved study draft (not persisted)');
+            console.log(`📝 Instruction: ${instruction.trim()}`);
+
+            // Same model resolution path as the preview regenerate commands.
+            const selectedModel = await this.resolveModel();
+            if (!selectedModel) {
+              sendResponse({
+                success: false,
+                error:
+                  'AI edit failed: no AI model configured. Set a provider profile / endpoint first.',
+              });
+              break;
+            }
+            this.summarizer.model = selectedModel;
+
+            const prompt = [
+              'Revise the study markdown below according to the instruction.',
+              'Return ONLY the full revised markdown — no commentary, no preamble, no code fences.',
+              '',
+              '--- INSTRUCTION ---',
+              instruction.trim(),
+              '',
+              '--- CURRENT STUDY MARKDOWN ---',
+              content,
+              '',
+              '--- END ---',
+            ].join('\n');
+
+            const response = await this.aiClient.generate(selectedModel, prompt, {
+              maxTokens: 8000,
+            });
+            const revised = (response.content || '').trim();
+            if (!revised) {
+              sendResponse({ success: false, error: 'The AI returned an empty revision.' });
+              break;
+            }
+
+            sendResponse({ success: true, data: { content: revised } });
+          } catch (error) {
+            console.error('❌ Failed to preview-study-ai-edit:', error);
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
         case 'generate-ai-field': {
           // Generate a single AI field for an UNSAVED video (preview before save). Reuses the
           // same shared core as regenerateAIField — no separate generation logic. Does NOT persist;

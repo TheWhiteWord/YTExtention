@@ -53,6 +53,7 @@ const SUITES = [
   { file: 'tests/unit/background/execute-agent-command.test.js', export: 'ExecuteAgentCommandTestSuite', group: 'unit', name: 'Execute Agent Command Handler (018 agent action bar)' },
   { file: 'tests/unit/background/execute-agent-command-context.test.js', export: 'ExecuteAgentCommandContextTestSuite', group: 'unit', name: 'Agent Command Context Pass-through' },
   { file: 'tests/unit/background/save-embedding-sections.test.js', export: 'SaveEmbeddingSectionsTestSuite', group: 'unit', name: 'Save Embedding Sections & Errors' },
+  { file: 'tests/unit/background/preview-study-ai-edit.test.js', export: 'PreviewStudyAiEditTestSuite', group: 'unit', name: 'Preview Study AI Edit' },
   { file: 'tests/unit/lib/ai-status-manager.test.js', export: 'AIStatusManagerTestSuite', group: 'unit', name: 'AI Status Manager Tests' },
   { file: 'tests/unit/lib/semaphore.test.js', export: 'SemaphoreTestSuite', group: 'unit', name: 'Semaphore Tests' },
   { file: 'tests/unit/content-scripts/extraction-helpers.test.js', export: 'ExtractionHelpersTestSuite', group: 'unit', name: 'Extraction Helpers Tests (Phase 2 F1)' },
