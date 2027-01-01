@@ -224,9 +224,12 @@ class VideoEntryRepository extends BaseRepository {
    * @param {{findById: Function, getOrCreate: Function, incrementUsage: Function}} repo
    * @param {string|number|null|undefined} ref - existing ID or a display name
    * @param {string} idField - entity key holding the id ('categoryId' | 'tagId')
+   * @param {Set<string|number>} [countedIds] - IDs already usage-counted in this
+   *   save; when provided, incrementUsage is skipped for IDs already in the Set
+   *   (shared across lists so one save counts each tag at most once)
    * @returns {Promise<string|number|null>} stored ID, or null when there is nothing to resolve
    */
-  async _resolveRefToId(repo, ref, idField) {
+  async _resolveRefToId(repo, ref, idField, countedIds = null) {
     if (ref === null || ref === undefined || ref === '') {
       return null;
     }
@@ -243,25 +246,44 @@ class VideoEntryRepository extends BaseRepository {
       return null;
     }
 
-    // A name: get-or-create, and count the new usage.
+    // A name: get-or-create, and count the new usage — at most once per ID per
+    // save when a `countedIds` Set is shared across the resolved lists.
     const record = await repo.getOrCreate(ref);
-    await repo.incrementUsage(record[idField]);
+    if (!countedIds || !countedIds.has(record[idField])) {
+      await repo.incrementUsage(record[idField]);
+      if (countedIds) {
+        countedIds.add(record[idField]);
+      }
+    }
     return record[idField];
   }
 
   /**
-   * Resolve a list of category/tag references to stored IDs. Order is preserved and
+   * Resolve a list of category/tag references to stored IDs. Order is preserved,
+   * duplicate refs (exact string) and duplicate resolved IDs are dropped, and
    * unresolvable entries are dropped rather than persisted as dangling references.
+   * Usage is incremented at most once per ID per call — pass a shared `countedIds`
+   * Set to count an ID only once across several lists of the same save.
    * @private
    */
-  async _resolveRefsToIds(repo, refs, idField) {
+  async _resolveRefsToIds(repo, refs, idField, countedIds = new Set()) {
     if (!Array.isArray(refs)) {
       return [];
     }
     const ids = [];
+    const seenRefs = new Set();
+    const seenIds = new Set();
     for (const ref of refs) {
-      const id = await this._resolveRefToId(repo, ref, idField);
-      if (id !== null) {
+      // Exact-string dedupe of the input refs, order preserved.
+      if (seenRefs.has(ref)) {
+        continue;
+      }
+      seenRefs.add(ref);
+      const id = await this._resolveRefToId(repo, ref, idField, countedIds);
+      // Dedupe the resolved IDs too — distinct names can resolve to one record
+      // via semantic dedup, and the persisted list must not carry it twice.
+      if (id !== null && !seenIds.has(id)) {
+        seenIds.add(id);
         ids.push(id);
       }
     }
@@ -301,17 +323,23 @@ class VideoEntryRepository extends BaseRepository {
         this._validateChapters(input.youtubeChapters);
       }
       
-      // Process tags: resolve names/IDs to stored IDs, creating by name where needed
-      const tagIds = await this._resolveRefsToIds(this.tagRepo, input.tags, 'tagId');
+      // Process tags: resolve names/IDs to stored IDs, creating by name where needed.
+      // One counted-ids Set is shared with the AI-generated-tag resolution below, so
+      // a name appearing in both lists is created and usage-counted exactly once
+      // per save (the new UI sends the same tag names in userInputs.tags and
+      // aiInsights.generatedTags).
+      const countedTagIds = new Set();
+      const tagIds = await this._resolveRefsToIds(this.tagRepo, input.tags, 'tagId', countedTagIds);
 
       // Process AI-generated category: resolve name/ID to a stored ID
       const suggestedCategoryId = await this._resolveRefToId(
         this.categoryRepo, input.aiInsights?.suggestedCategory, 'categoryId'
       );
 
-      // Process AI-generated tags: resolve names/IDs to stored IDs
+      // Process AI-generated tags: resolve names/IDs to stored IDs (same counted-ids
+      // Set as the user tags above, so overlap between the two lists counts once)
       const generatedTagIds = await this._resolveRefsToIds(
-        this.tagRepo, input.aiInsights?.generatedTags, 'tagId'
+        this.tagRepo, input.aiInsights?.generatedTags, 'tagId', countedTagIds
       );
       
       const videoEntry = {

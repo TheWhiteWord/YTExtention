@@ -24,7 +24,7 @@
  * - EmbeddingService statics (generateEmbedding/normalize/hashText/
  *   generateSectionEmbeddings) — the real ones hit the network; fakes are
  *   deterministic per-text vectors so category/tag semantic dedup (cosine
- *   threshold 0.85) never false-matches distinct names.
+ *   threshold 0.93) never false-matches distinct names.
  * - bg._runConnectionsDiscovery — fire-and-forget, silenced.
  */
 
@@ -49,7 +49,7 @@ function fakeHash(text) {
 
 // mulberry32 PRNG seeded by the text hash — same text always yields the same
 // vector, different texts land far apart (worst pairwise |cos| ≈ 0.32 for the
-// strings this suite embeds, well under the 0.85 dedup threshold).
+// strings this suite embeds, well under the 0.93 tag dedup threshold).
 function fakeEmbedding(text) {
   const vec = new Float32Array(FAKE_EMBEDDING_DIM);
   let seed = fakeHash(text) || 1;

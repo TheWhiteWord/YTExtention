@@ -7,7 +7,11 @@ import { EmbeddingService } from '../services/EmbeddingService.js';
 
 // Cosine similarity threshold for tag/category dedup. High — only force-reuse
 // for near-duplicates. Below this, a new entry is created.
-const TAG_DEDUP_THRESHOLD = 0.85;
+// Tag threshold raised 0.85 -> 0.93 (user decision 2027-01-01): with 768-dim
+// embedding models, short tag phrases over-merged at 0.85 (live save logs showed
+// 'fireworks-ban' force-reused as 'fireworks-safety' at cosine 0.866). The category
+// threshold stays 0.85 (see CategoryRepository.js).
+const TAG_DEDUP_THRESHOLD = 0.93;
 const CATEGORY_DEDUP_THRESHOLD = 0.85;
 
 /**

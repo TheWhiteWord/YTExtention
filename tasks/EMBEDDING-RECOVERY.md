@@ -211,3 +211,19 @@ Agent relevance (uses existing assets):
     jump-to-player timestamp link on source cards (015_A T5).
 
 Top 3 when we get there: #1, #7, #5 (plus small #2 with #1).
+
+## 2027-01-01 — tag duplication & counting fix (save process)
+
+Live save logs showed suggestedTagIds with 8 entries / 4 unique ids and tag
+usage inflated to 8 in one save. Root cause: create() resolves userInputs.tags
+and aiInsights.generatedTags separately; _resolveRefToId incremented usage per
+name even when getOrCreate reused an existing tag via semantic dedup, and
+_resolveRefsToIds never deduped resolved ids. Also TAG_DEDUP_THRESHOLD 0.85
+over-merged short phrases with 768-dim embeddings (fireworks-ban ->
+fireworks-safety at 0.866).
+
+Fix: _resolveRefsToIds dedupes refs and resolved ids (order preserved) and
+counts usage at most once per id per call via a shared countedIds Set; create()
+shares one Set across both tag lists; TAG_DEDUP_THRESHOLD 0.85 -> 0.93 (category
+stays 0.85). New suite Tag Dedup & Counting 4/4 (dedup, semantic merge at 0.95,
+no-merge at 0.87, duplicate names). npm test 448/448, UI 387/387.
