@@ -41,7 +41,8 @@ export type BridgeCommand =
   // side-panel chat slice ('execute-agent-command' and 'save-study' land later).
   | 'execute-chat'
   | 'execute-agent-command'
-  | 'save-study';
+  | 'save-study'
+  | 'preview-study-ai-edit';
 
 export type BridgeStatus = 'stub' | 'connected' | 'error';
 
