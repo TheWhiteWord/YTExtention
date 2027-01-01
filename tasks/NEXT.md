@@ -572,3 +572,14 @@ Open follow-ups recorded:
   placeholder text 'e.g. nomic-embed-text' — sample fixtures do NOT leak
   into production bundles (verified 2027-01-01).
 - Live-Chrome sanity check remains user-side (no Chrome binary here).
+
+## 2027-01-01 — embedding workstream (digression, now closed)
+
+`specs/` recovered from git history (`04738a0^`, 244 files, local-only) — side
+effect: `npm test` fully green (444/444). Root-caused the save-time embedding
+error live against llama-swap (model-id routing + swallowed error surfacing as a
+downstream normalize(null) message). Fixed: RS sections now flow through the new
+save flow (ede3606), saveVideo has a sections safety net and reports the real
+embedding cause (fe8bf2d). Live-verified the full chain (summary + RS leaves +
+L1/L2 768-dim embeddings) against 127.0.0.1:8080. Log: tasks/EMBEDDING-RECOVERY.md.
+Current: `npm run verify:ui` green (387/387 UI), `npm test` 444/444.
