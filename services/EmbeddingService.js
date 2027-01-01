@@ -40,6 +40,11 @@ const MAX_TEXT_LENGTH = 8000;
 export class EmbeddingService {
   static cache = new Map();
   static maxCacheSize = 100;
+  // Underlying cause of the most recent generateEmbedding failure (null when the
+  // last attempt succeeded). generateEmbedding keeps its return-null contract, so
+  // callers that need the REAL reason (e.g. saveVideo) read this instead of
+  // reverse-engineering it from a downstream normalize(null) error.
+  static lastError = null;
   // Actual embedding dimension, recorded on first successful call so a later
   // call returning a different length can be flagged (model/dimension changed
   // for the configured embed model — see Work Item 2 re-index flow in spec 015).
@@ -113,6 +118,10 @@ export class EmbeddingService {
       return cached;
     }
     
+    // Clear any previous failure cause before attempting generation; the catch
+    // below records the new one. A successful call leaves lastError null.
+    this.lastError = null;
+
     try {
       // aiClient.embeddings() handles the API call (OpenAI format); an empty
       // model string is omitted by aiClient so the endpoint uses its default.
@@ -154,6 +163,7 @@ export class EmbeddingService {
       return embedding;
       
     } catch (error) {
+      this.lastError = error;
       console.warn(`❌ Embedding: Generation failed - ${error.message}`);
       return null; // Graceful degradation
     }
@@ -312,7 +322,9 @@ export class EmbeddingService {
       }
       const embedding = await this.generateEmbedding(section.text);
       if (!embedding) {
-        throw new Error(`Failed to generate embedding for section ${i}`);
+        throw new Error(
+          `Failed to generate embedding for section ${i} (cause: ${EmbeddingService.lastError?.message ?? 'unknown'})`,
+        );
       }
       // Tag the section with model+dim+hash so future re-index can detect mismatches.
       // The save flow's `...section` spread persists these tags.

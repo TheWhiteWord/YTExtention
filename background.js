@@ -2282,6 +2282,49 @@ export class YouTubeCollectionsBackground {
         transformed.videoEntryId = existingEntry.videoEntryId;
       }
 
+      // 4b. Sections safety net: the save payload can carry a summary but no RS
+      // leaves (sections null/empty) while a transcript exists — the new Svelte
+      // save flow drops them. Re-derive the leaves once via the full pipeline so
+      // L2 embeddings and leaf-replay regen still have their substrate. The safety
+      // net itself never fails the save: warn and continue with existing sections.
+      if (
+        transformed.aiInsights?.summary &&
+        (!Array.isArray(transformed.aiInsights.sections) ||
+          transformed.aiInsights.sections.length === 0) &&
+        Array.isArray(transformed.transcript) &&
+        transformed.transcript.length > 0
+      ) {
+        try {
+          console.log(
+            '🛟 Save: summary present but no RS sections — re-deriving leaves via the full pipeline (safety net)',
+          );
+          const summaryResult = await this.summarizer.generateSummary(
+            {
+              youtubeId: transformed.youtubeId,
+              title: transformed.title,
+              channelTitle: transformed.channelTitle,
+              transcript: transformed.transcript,
+              chapters: transformed.chapters,
+            },
+            {},
+          );
+          if (Array.isArray(summaryResult?.sections) && summaryResult.sections.length > 0) {
+            transformed.aiInsights.sections = summaryResult.sections;
+            console.log(
+              `🛟 Save: safety net re-derived ${summaryResult.sections.length} RS sections`,
+            );
+          } else {
+            console.warn(
+              '⚠️ Save: sections safety net returned no sections — continuing with existing sections',
+            );
+          }
+        } catch (safetyNetError) {
+          console.warn(
+            `⚠️ Save: sections safety net failed (${safetyNetError.message}) — continuing with existing sections`,
+          );
+        }
+      }
+
       // 5. Generate embeddings BEFORE create (Fix C: atomic save with embeddings).
       // If embedding generation fails, the save fails — the user sees the error and can retry.
       // This prevents orphaned entries without embeddings if the process dies mid-save.
@@ -2298,6 +2341,14 @@ export class YouTubeCollectionsBackground {
 
           // Generate L1 summary embedding
           const summaryEmbedding = await EmbeddingService.generateEmbedding(summary);
+          // generateEmbedding returns null on failure (its contract) and records the
+          // underlying cause on EmbeddingService.lastError — surface THAT cause here
+          // instead of the downstream normalize(null) 'must be array' message.
+          if (!summaryEmbedding) {
+            throw new Error(
+              `Embedding generation failed: ${EmbeddingService.lastError?.message || 'unknown cause'}`,
+            );
+          }
           const normalizedSummaryEmbedding = EmbeddingService.normalize(summaryEmbedding);
           const summaryHash = EmbeddingService.hashText(summary);
           console.log(
@@ -2328,6 +2379,11 @@ export class YouTubeCollectionsBackground {
         } catch (embeddingError) {
           console.error('❌ Error generating embeddings:', embeddingError);
           saveLogger.error('❌', 'Embedding generation failed', embeddingError.message);
+          // The null-check above already carries the real cause with the prefix —
+          // rethrow as-is so the save error doesn't double-prefix it.
+          if (embeddingError.message.startsWith('Embedding generation failed:')) {
+            throw embeddingError;
+          }
           throw new Error(`Embedding generation failed: ${embeddingError.message}`);
         }
       }
