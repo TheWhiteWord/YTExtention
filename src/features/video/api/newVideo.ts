@@ -266,6 +266,19 @@ export async function generateVideoInsights(
   };
 }
 
+/**
+ * AI progress for the new-entry preview streams in as bridge stage events
+ * while generate-preview-insights runs; forward only the 'ai' stream's labels
+ * so the loading overlay can show each stage as it happens.
+ */
+export function subscribeAiProgress(handler: (label: string) => void): () => void {
+  return bridge.subscribeEvents((event) => {
+    if (event.type === 'stage' && event.id === 'ai') {
+      handler(event.label);
+    }
+  });
+}
+
 export async function fetchNewVideoTranscript(
   youtubeId: string,
 ): Promise<SavableVideo['transcript']> {

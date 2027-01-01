@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../shared/bridge/bridge', () => ({
   bridge: {
     request: vi.fn(),
+    subscribeEvents: vi.fn(),
   },
 }));
 
 import { bridge } from '../../../shared/bridge/bridge';
+import type { AppEvent } from '../../../shared/bridge/protocol';
 import type { VideoDraft } from '../../preview/session';
 import type { SavableVideo } from '../../chat/savableVideo';
 import {
@@ -15,10 +17,12 @@ import {
   regenerateNewVideoAllPreview,
   regenerateNewVideoFieldPreview,
   saveNewVideo,
+  subscribeAiProgress,
   type NewVideoSection,
 } from './newVideo';
 
 const requestMock = vi.mocked(bridge.request);
+const subscribeEventsMock = vi.mocked(bridge.subscribeEvents);
 
 const metadata: SavableVideo = {
   youtubeId: 'X5pKRuzYG_Y',
@@ -64,6 +68,7 @@ const sections: NewVideoSection[] = [
 
 beforeEach(() => {
   requestMock.mockReset();
+  subscribeEventsMock.mockReset();
 });
 
 describe('buildNewVideoSaveData', () => {
@@ -303,6 +308,52 @@ describe('generateVideoInsights', () => {
       kind: 'error',
       message: 'AI endpoint unavailable.',
     });
+  });
+});
+
+describe('subscribeAiProgress', () => {
+  let eventHandler: ((event: AppEvent) => void) | null = null;
+  const unsubscribeMock = vi.fn();
+
+  beforeEach(() => {
+    unsubscribeMock.mockReset();
+    eventHandler = null;
+    subscribeEventsMock.mockImplementation((handler) => {
+      eventHandler = handler;
+      return unsubscribeMock;
+    });
+  });
+
+  it("forwards the 'ai' stage labels to the handler", () => {
+    const labels: string[] = [];
+    subscribeAiProgress((label) => labels.push(label));
+
+    eventHandler?.({ type: 'stage', id: 'ai', label: 'Fetching video transcript...' });
+    eventHandler?.({ type: 'stage', id: 'ai', label: 'Generating smart summary...' });
+
+    expect(labels).toEqual(['Fetching video transcript...', 'Generating smart summary...']);
+  });
+
+  it('ignores other event ids and types', () => {
+    const labels: string[] = [];
+    subscribeAiProgress((label) => labels.push(label));
+
+    eventHandler?.({ type: 'stage', id: 'agent', label: 'Agent stage' });
+    eventHandler?.({ type: 'partial', id: 'ai', payload: 'chunk' });
+    eventHandler?.({ type: 'started', id: 'ai', label: 'Started' });
+    eventHandler?.({ type: 'completed', id: 'ai', payload: {} });
+    eventHandler?.({ type: 'failed', id: 'ai', message: 'nope' });
+    eventHandler?.({ type: 'cancelled', id: 'ai' });
+
+    expect(labels).toEqual([]);
+  });
+
+  it('returns the bridge unsubscribe so callers can stop listening', () => {
+    const unsubscribe = subscribeAiProgress(() => {});
+
+    expect(subscribeEventsMock).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    expect(unsubscribeMock).toHaveBeenCalledTimes(1);
   });
 });
 

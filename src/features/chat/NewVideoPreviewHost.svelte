@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import type { VideoDetail } from '../video/model';
   import VideoPreviewModal from '../preview/VideoPreviewModal.svelte';
+  import PreviewLoadingOverlay from '../preview/PreviewLoadingOverlay.svelte';
   import type { VideoDraft, VideoPreviewField } from '../preview/session';
   import {
     buildNewVideoSaveData,
@@ -9,6 +11,7 @@
     regenerateNewVideoAllPreview,
     regenerateNewVideoFieldPreview,
     saveNewVideo,
+    subscribeAiProgress,
     type NewVideoInsights,
     type NewVideoSavePayload,
   } from '../video/api/newVideo';
@@ -33,6 +36,14 @@
   let transcript = $state<SavableVideo['transcript']>(null);
   let ready = $state(false);
   let notice = $state<string | null>(null);
+  let stages = $state<string[]>([]);
+  let unsubscribeAiProgress: (() => void) | null = null;
+
+  onDestroy(() => {
+    // The panel can close mid-preparation; never leave a bridge listener behind.
+    unsubscribeAiProgress?.();
+    unsubscribeAiProgress = null;
+  });
 
   const fullMetadata = $derived<SavableVideo>({
     ...metadata,
@@ -69,6 +80,11 @@
 
   async function loadInsightsAndCollections() {
     notice = null;
+    // AI stage labels stream in while generate-preview-insights runs; collect
+    // them so the loading overlay can show progress as it happens.
+    unsubscribeAiProgress = subscribeAiProgress((label) => {
+      stages = [...stages, label];
+    });
     try {
       const [collectionsResult, insightsResult] = await Promise.all([
         loadCollections(),
@@ -91,6 +107,9 @@
       notice = error instanceof Error ? error.message : 'Could not prepare the new-entry preview.';
     } finally {
       ready = true;
+      // The modal replaces the overlay once ready; stop collecting stages.
+      unsubscribeAiProgress?.();
+      unsubscribeAiProgress = null;
     }
   }
 
@@ -173,14 +192,12 @@
 </script>
 
 {#if !ready}
-  <div class="preview-loading" role="status" aria-busy="true">
-    <img class="preview-thumb" src={metadata.thumbnailUrl} alt="" />
-    <div class="preview-copy">
-      <strong>{metadata.title}</strong>
-      <span>{metadata.channelName} · {formatDuration(metadata.durationSeconds)}</span>
-      <p>Preparing the save preview…</p>
-    </div>
-  </div>
+  <PreviewLoadingOverlay
+    title={metadata.title}
+    meta="{metadata.channelName} · {formatDuration(metadata.durationSeconds)}"
+    thumbnailUrl={metadata.thumbnailUrl}
+    {stages}
+  />
 {:else}
   <div class="notice-slot">
     {#if notice}
@@ -202,44 +219,6 @@
 {/if}
 
 <style>
-  .preview-loading {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    min-height: 100%;
-    padding: 16px;
-    color: var(--muted, #6b7280);
-    font-size: 14px;
-  }
-
-  .preview-thumb {
-    width: 120px;
-    flex: 0 0 120px;
-    border-radius: 8px;
-    background: var(--color-surface-strong, #e5e7eb);
-    object-fit: cover;
-  }
-
-  .preview-copy {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .preview-copy strong {
-    color: var(--color-text);
-    font-size: 14px;
-  }
-
-  .preview-copy span {
-    font-size: 12px;
-  }
-
-  .preview-copy p {
-    margin: 8px 0 0;
-  }
-
   .notice-slot {
     position: fixed;
     inset: 0 0 auto 0;

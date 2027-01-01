@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../video/api/newVideo', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../video/api/newVideo')>();
@@ -9,6 +10,7 @@ vi.mock('../video/api/newVideo', async (importOriginal) => {
     regenerateNewVideoFieldPreview: vi.fn(),
     regenerateNewVideoAllPreview: vi.fn(),
     saveNewVideo: vi.fn(),
+    subscribeAiProgress: vi.fn(),
   };
 });
 
@@ -22,6 +24,7 @@ import type { SavableVideo } from './savableVideo';
 import {
   generateVideoInsights,
   saveNewVideo,
+  subscribeAiProgress,
   type NewVideoInsights,
   type NewVideoSavePayload,
 } from '../video/api/newVideo';
@@ -29,8 +32,22 @@ import { loadCollections, createCollection } from '../video/api/collections';
 
 const generateMock = vi.mocked(generateVideoInsights);
 const saveMock = vi.mocked(saveNewVideo);
+const subscribeAiProgressMock = vi.mocked(subscribeAiProgress);
 const collectionsMock = vi.mocked(loadCollections);
 const createCollectionMock = vi.mocked(createCollection);
+
+let progressHandler: ((label: string) => void) | null = null;
+const unsubscribeAiProgressMock = vi.fn();
+
+beforeEach(() => {
+  // Default: capture the label handler and hand back a trackable unsubscribe.
+  progressHandler = null;
+  unsubscribeAiProgressMock.mockReset();
+  subscribeAiProgressMock.mockImplementation((handler) => {
+    progressHandler = handler;
+    return unsubscribeAiProgressMock;
+  });
+});
 
 const metadata: SavableVideo = {
   youtubeId: 'X5pKRuzYG_Y',
@@ -54,6 +71,7 @@ afterEach(() => {
   cleanup();
   generateMock.mockReset();
   saveMock.mockReset();
+  subscribeAiProgressMock.mockReset();
   collectionsMock.mockReset();
   createCollectionMock.mockReset();
 });
@@ -280,5 +298,70 @@ describe('NewVideoPreviewHost', () => {
       'First leaf text.',
       'Second leaf text.',
     ]);
+  });
+
+  it('shows the loading overlay with live AI progress stages while preparing', async () => {
+    collectionsMock.mockResolvedValue({ ok: true, collections: [] });
+    // Never resolves: the host stays in the loading state for this test.
+    generateMock.mockReturnValue(new Promise<never>(() => {}));
+
+    const { container } = render(NewVideoPreviewHost, {
+      metadata,
+      onSaved: vi.fn(),
+      onDiscard: vi.fn(),
+    });
+
+    await waitFor(() => expect(subscribeAiProgressMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('status').textContent).toBe('Preparing the save preview…');
+    expect(screen.getByText(metadata.title)).toBeTruthy();
+    expect(screen.getByText('Fox News Clips · 3:27')).toBeTruthy();
+
+    progressHandler?.('Fetching video transcript...');
+    await tick();
+    expect(screen.getByRole('status').textContent).toBe('Fetching video transcript...');
+
+    progressHandler?.('Generating smart summary...');
+    await tick();
+    expect(screen.getByRole('status').textContent).toBe('Generating smart summary...');
+
+    const items = [...container.querySelectorAll('.loading-stages li')].map(
+      (item) => item.textContent,
+    );
+    expect(items).toEqual(['Fetching video transcript...', 'Generating smart summary...']);
+  });
+
+  it('swaps the overlay for the modal once ready and stops listening', async () => {
+    collectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [{ id: 'collection-1', name: 'Research' }],
+    });
+    generateMock.mockResolvedValue({
+      ok: true,
+      insights,
+      transcript: metadata.transcript,
+    });
+
+    render(NewVideoPreviewHost, { metadata, onSaved: vi.fn(), onDiscard: vi.fn() });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy());
+    expect(screen.queryByText('Preparing the save preview…')).toBeNull();
+    expect(unsubscribeAiProgressMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('unsubscribes from AI progress when destroyed mid-preparation', async () => {
+    collectionsMock.mockResolvedValue({ ok: true, collections: [] });
+    generateMock.mockReturnValue(new Promise<never>(() => {}));
+
+    const { unmount } = render(NewVideoPreviewHost, {
+      metadata,
+      onSaved: vi.fn(),
+      onDiscard: vi.fn(),
+    });
+
+    await waitFor(() => expect(subscribeAiProgressMock).toHaveBeenCalledTimes(1));
+    expect(unsubscribeAiProgressMock).not.toHaveBeenCalled();
+
+    unmount();
+    expect(unsubscribeAiProgressMock).toHaveBeenCalledTimes(1);
   });
 });
