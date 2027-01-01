@@ -287,6 +287,7 @@ export async function sendAgentCommand(
   command: string,
   context: ChatContextPayload,
   handlers?: AgentCommandHandlers,
+  instructions?: string,
 ): Promise<AgentCommandResult> {
   // Agent progress arrives as bridge stage events while the request is in flight.
   const unsubscribe = bridge.subscribeEvents((event) => {
@@ -301,9 +302,13 @@ export async function sendAgentCommand(
   try {
     // Same envelope as execute-chat: the bridge reads data, so the agent
     // result lives at data.result.
+    const directive = typeof instructions === 'string' ? instructions.trim() : '';
     const response = await bridge.request<{ result?: unknown }>('execute-agent-command', {
       command,
       context,
+      // The backend turns this into a 'User directive:' section on the
+      // synthesis prompt (study preview Regenerate); omitted when blank.
+      ...(directive ? { instructions: directive } : {}),
     });
 
     if (!response.ok) {

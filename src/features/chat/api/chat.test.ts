@@ -272,6 +272,23 @@ describe('sendAgentCommand', () => {
     });
   });
 
+  it('includes a trimmed instructions directive in the payload only when provided', async () => {
+    requestMock.mockResolvedValue({ ok: true, data: { result: { status: 'completed' } } });
+
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, '  focus on conclusions  ');
+    expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
+      command: '/analyze entry-1 "T"',
+      context,
+      instructions: 'focus on conclusions',
+    });
+
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, '   ');
+    expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
+      command: '/analyze entry-1 "T"',
+      context,
+    });
+  });
+
   it('maps result cards to sources for the result block actions', async () => {
     requestMock.mockResolvedValue({
       ok: true,

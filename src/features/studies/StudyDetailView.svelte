@@ -7,9 +7,15 @@
   let {
     study,
     onEdit,
+    versionLabel,
+    emptySourcesNote,
   }: {
     study: StudyDetail;
     onEdit?: () => void;
+    /** Draft previews have no version number; show an honest label instead. */
+    versionLabel?: string;
+    /** Draft previews only know source ids, not source-card metadata. */
+    emptySourcesNote?: string;
   } = $props();
 
   const categoryTag = $derived(study.category?.trim() ? study.category : null);
@@ -73,7 +79,7 @@
     </div>
 
     {#if study.sources.length === 0}
-      <p class="empty">No sources are linked to this study.</p>
+      <p class="empty">{emptySourcesNote ?? 'No sources are linked to this study.'}</p>
     {:else}
       <div class="source-grid">
         {#each study.sources as source (source.youtubeId)}
@@ -86,7 +92,7 @@
   <footer class="detail-footer">
     <p class="meta-primary">
       <span class="meta-label">Version</span>
-      <span class="meta-value">v{study.version}</span>
+      <span class="meta-value">{versionLabel ?? `v${study.version}`}</span>
     </p>
     <div class="meta-secondary">
       <p class="meta-item">
