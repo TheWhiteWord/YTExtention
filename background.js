@@ -1198,20 +1198,6 @@ export class YouTubeCollectionsBackground {
           });
           break;
 
-        case 'get-collections':
-          const collections = await this.getCollections();
-          const collectionsResponse = {
-            success: true,
-            data: {
-              collections: collections.map((collection) => ({
-                id: collection.collectionId,
-                name: collection.name,
-              })),
-            },
-          };
-          sendResponse(collectionsResponse);
-          break;
-
         case 'get-videos':
           const videos = await this.getVideos(message.payload?.collectionId);
           // Deep clone to ensure serializable (Chrome structured cloning requirement)
@@ -2033,38 +2019,6 @@ export class YouTubeCollectionsBackground {
           });
           break;
         }
-
-        case 'export-data': {
-          try {
-            const allData = await this.exportData(message.payload);
-            sendResponse({ success: true, data: allData });
-          } catch (error) {
-            sendResponse({
-              success: false,
-              error: error instanceof Error ? error.message : 'Export failed.',
-            });
-          }
-          break;
-        }
-
-        case 'import-data': {
-          try {
-            const result = await this.importData(message.payload);
-            sendResponse({ success: true, data: result });
-          } catch (error) {
-            sendResponse({
-              success: false,
-              error: error instanceof Error ? error.message : 'Import failed.',
-            });
-          }
-          break;
-        }
-
-        case 'clear-cache':
-          console.log('🔄 Clearing cache...');
-          await this.clearCacheData();
-          sendResponse({ success: true });
-          break;
 
         case 'execute-chat':
           // Handle chat execution via PipelineOrchestrator
