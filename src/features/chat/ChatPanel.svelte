@@ -12,11 +12,18 @@
     quickActionLabels,
     quickActionsFor,
     contextItemFromSource,
+    DEFAULT_CHAT_DEPTH,
     type ContextItem,
     type QuickAction,
   } from './contextSession';
   import { loadLibraryVideos } from '../library/api/library';
   import { loadStudies } from '../studies/api/studies';
+  import {
+    SUMMARY_DEPTHS,
+    SUMMARY_DEPTH_LABELS,
+    directionLabel,
+    type SummaryDepth,
+  } from '../settings/preferencesModel';
   import AnswerBlock from './AnswerBlock.svelte';
   import ContextBox from './ContextBox.svelte';
   import TranscriptBlock from './TranscriptBlock.svelte';
@@ -49,6 +56,13 @@
     onOpenStudyDraft,
     onDismissStudy,
     onOpenSavedStudy,
+    // Settings row (session-local): the parent owns depth + directions so the
+    // values survive thread updates; defaults keep the prototype honest.
+    depth = DEFAULT_CHAT_DEPTH,
+    availableDirections = [],
+    activeDirections = [],
+    onDepthChange,
+    onToggleDirection,
   }: {
     blocks?: readonly ChatBlock[];
     panelHeight?: string;
@@ -66,6 +80,11 @@
     onOpenStudyDraft?: (block: ResultChatBlock) => void;
     onDismissStudy?: (block: ResultChatBlock) => void;
     onOpenSavedStudy?: (studyId: string) => void;
+    depth?: SummaryDepth;
+    availableDirections?: readonly string[];
+    activeDirections?: readonly string[];
+    onDepthChange?: (depth: SummaryDepth) => void;
+    onToggleDirection?: (direction: string) => void;
   } = $props();
 
   let draft = $state('');
@@ -132,6 +151,28 @@
       return;
     }
     preview(quickActionLabels[action]);
+  }
+
+  // Settings row handlers: the state lives in the parent (session-local
+  // override); without a handler the control stays an honest prototype notice.
+  function handleDepthSelect(event: Event): void {
+    // Structural cast: the svelte eslint globals omit HTMLSelectElement.
+    const target = event.target as { value?: unknown } | null;
+    const value = typeof target?.value === 'string' ? target.value : '';
+    if (value !== 'quick' && value !== 'standard' && value !== 'deep') return;
+    if (onDepthChange) {
+      onDepthChange(value);
+      return;
+    }
+    preview('Depth');
+  }
+
+  function handleDirectionToggle(direction: string): void {
+    if (onToggleDirection) {
+      onToggleDirection(direction);
+      return;
+    }
+    preview(`Direction ${directionLabel(direction)}`);
   }
 
   // 'Save as study' is the END of the agent pipeline (design §4): it sends the
@@ -501,6 +542,39 @@
     </nav>
   {/if}
 
+  <!-- Second row under the ContextBox (design 2027-01-01): session-local
+       depth override + direction chips. Settings stays the source of the
+       defaults; the quick-actions row above stays the first row. -->
+  <div class="context-settings">
+    <div class="settings-field">
+      <label for="chat-depth">Depth</label>
+      <select id="chat-depth" value={depth} onchange={handleDepthSelect}>
+        {#each SUMMARY_DEPTHS as option (option)}
+          <option value={option}>{SUMMARY_DEPTH_LABELS[option]}</option>
+        {/each}
+      </select>
+    </div>
+    <div class="settings-field">
+      <span class="settings-label" id="chat-directions-label">Directions</span>
+      {#if availableDirections.length > 0}
+        <div class="row direction-chips" role="group" aria-labelledby="chat-directions-label">
+          {#each availableDirections as direction (direction)}
+            <button
+              type="button"
+              class="direction-chip"
+              aria-pressed={activeDirections.includes(direction)}
+              onclick={() => handleDirectionToggle(direction)}
+            >
+              {directionLabel(direction)}
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <p class="meta">No directions configured in Settings</p>
+      {/if}
+    </div>
+  </div>
+
   <div class="composer">
     <div class="composer-input">
       <textarea
@@ -689,6 +763,51 @@
 
   .quick-actions {
     gap: 6px;
+  }
+
+  .context-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: #fffdf7;
+    border: 2px solid #1d2f30;
+    border-radius: 8px;
+  }
+
+  .settings-field {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .settings-field label,
+  .settings-label {
+    margin-top: 0;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .context-settings select {
+    width: auto;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  .direction-chips {
+    gap: 6px;
+  }
+
+  button.direction-chip {
+    padding: 2px 10px;
+    font-size: 12px;
+  }
+
+  button.direction-chip[aria-pressed='true'] {
+    background: #d9e7c5;
+    border-color: #5d7a5d;
+    color: #273b2b;
   }
 
   label {

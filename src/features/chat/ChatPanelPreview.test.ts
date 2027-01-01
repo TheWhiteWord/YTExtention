@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import ChatPanelPreview from './ChatPanelPreview.svelte';
 
@@ -69,5 +69,29 @@ describe('ChatPanelPreview', () => {
     expect(screen.queryByRole('heading', { name: 'Review before saving' })).toBeNull();
     // Context is explicit: the D&D box still renders regardless of page state.
     expect(screen.getByRole('group', { name: 'Chat context' })).toBeTruthy();
+  });
+
+  it('shows the settings row with sample depth and direction chips', async () => {
+    render(ChatPanelPreview);
+
+    // Sample session-local state: standard depth, 'technical' active.
+    expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('standard');
+    const group = screen.getByRole('group', { name: 'Directions' });
+    expect(
+      within(group).getByRole('button', { name: 'Technical' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      within(group).getByRole('button', { name: 'Educational' }).getAttribute('aria-pressed'),
+    ).toBe('false');
+
+    // The catalogue toggles the chips locally (session-local state).
+    await fireEvent.click(within(group).getByRole('button', { name: 'Educational' }));
+    expect(
+      within(group).getByRole('button', { name: 'Educational' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    // The depth selector drives the sample state too.
+    await fireEvent.change(screen.getByLabelText('Depth'), { target: { value: 'deep' } });
+    expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('deep');
   });
 });

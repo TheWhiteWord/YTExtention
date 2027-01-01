@@ -760,6 +760,212 @@ describe('SidePanel', () => {
     );
   });
 
+  it('initializes the settings row from preferences with no direction active', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: {
+        insightDepth: 'deep',
+        directions: ['technical', 'research'],
+        activeDirections: ['technical'],
+      },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    // The depth selector starts on the Settings default...
+    await waitFor(() =>
+      expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('deep'),
+    );
+
+    // ...and the direction chips start with NONE active ('default is no
+    // direction'), even when Settings has activeDirections persisted.
+    const group = screen.getByRole('group', { name: 'Directions' });
+    expect(
+      within(group).getByRole('button', { name: 'Technical' }).getAttribute('aria-pressed'),
+    ).toBe('false');
+    expect(
+      within(group).getByRole('button', { name: 'Research' }).getAttribute('aria-pressed'),
+    ).toBe('false');
+  });
+
+  it('changes the agent command string with the chat-local depth, without persisting', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: { insightDepth: 'standard', directions: ['technical'], activeDirections: [] },
+    });
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { status: 'completed', result: { title: 'Done' } } },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    await dropContextItem(contextVideo);
+
+    // Session-local override: quick instead of the Settings default.
+    await fireEvent.change(screen.getByLabelText('Depth'), { target: { value: 'quick' } });
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
+        command: '/analyze entry-1 "How transformers work" --depth=quick',
+        context: {
+          items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
+          messages: [],
+        },
+      }),
+    );
+    // The override is session-local: nothing writes back to Settings.
+    expect(savePreferencesMock).not.toHaveBeenCalled();
+  });
+
+  it('adds toggled directions to the agent payload and the chat context', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: {
+        insightDepth: 'standard',
+        directions: ['technical', 'research'],
+        activeDirections: [],
+      },
+    });
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { status: 'completed', result: { title: 'Done' } } },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    await dropContextItem(contextVideo);
+
+    const group = screen.getByRole('group', { name: 'Directions' });
+    const chip = within(group).getByRole('button', { name: 'Technical' });
+    await fireEvent.click(chip);
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    // The active set rides top-level and inside the context payload.
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
+        command: '/analyze entry-1 "How transformers work" --depth=standard',
+        context: {
+          items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
+          messages: [],
+          directions: ['technical'],
+        },
+        directions: ['technical'],
+      }),
+    );
+  });
+
+  it('includes the active directions in the execute-chat context, dropping them when toggled off', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: { insightDepth: 'standard', directions: ['technical'], activeDirections: [] },
+    });
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { type: 'conversation', message: 'Hi' } },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    await dropContextItem(contextVideo);
+
+    const group = screen.getByRole('group', { name: 'Directions' });
+    const chip = within(group).getByRole('button', { name: 'Technical' });
+    await fireEvent.click(chip);
+
+    const message = screen.getByLabelText('Message');
+    fireEvent.input(message, { target: { value: 'Summarize this' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-chat', {
+        message: 'Summarize this',
+        context: {
+          items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
+          messages: [],
+          directions: ['technical'],
+        },
+      }),
+    );
+
+    // Toggling the chip off keeps the next payload in the legacy shape.
+    await fireEvent.click(chip);
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.input(message, { target: { value: 'Again' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-chat', {
+        message: 'Again',
+        context: {
+          items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
+          messages: [
+            { role: 'user', content: 'Summarize this' },
+            { role: 'assistant', content: 'Hi' },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('passes the active directions through slash routing', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: { insightDepth: 'standard', directions: ['technical'], activeDirections: [] },
+    });
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: { status: 'completed', result: { title: 'Gaps result', items: ['Gap A'] } },
+      },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    const group = screen.getByRole('group', { name: 'Directions' });
+    await fireEvent.click(within(group).getByRole('button', { name: 'Technical' }));
+
+    const message = screen.getByLabelText('Message');
+    fireEvent.input(message, { target: { value: '/gaps "attention domain"' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
+        command: '/gaps "attention domain"',
+        context: { items: [], messages: [], directions: ['technical'] },
+        directions: ['technical'],
+      }),
+    );
+    expect(requestMock).not.toHaveBeenCalledWith('execute-chat', expect.anything());
+  });
+
   it('offers no Save as study quick action on raw context (design §4)', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
 

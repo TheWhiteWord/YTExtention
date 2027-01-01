@@ -268,6 +268,100 @@ describe('ChatPanel', () => {
     );
   });
 
+  it('renders the settings row below the quick-actions row with depth options and chips', () => {
+    render(ChatPanel, {
+      props: {
+        blocks,
+        contextItems: [contextVideo],
+        depth: 'standard',
+        availableDirections: ['technical', 'research'],
+        activeDirections: ['technical'],
+      },
+    });
+
+    // The quick-actions row stays the first row under the ContextBox.
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    const settings = document.querySelector('.context-settings');
+    expect(settings).not.toBeNull();
+    expect(nav.compareDocumentPosition(settings!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Depth selector: three options, reflecting the depth prop.
+    const depthSelect = screen.getByLabelText('Depth') as HTMLSelectElement;
+    expect(depthSelect.value).toBe('standard');
+    expect(
+      within(depthSelect)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Quick', 'Standard', 'Deep']);
+
+    // Direction chips: one toggle per available direction, aria-pressed state.
+    const group = screen.getByRole('group', { name: 'Directions' });
+    const technical = within(group).getByRole('button', { name: 'Technical' });
+    expect(technical.getAttribute('aria-pressed')).toBe('true');
+    const research = within(group).getByRole('button', { name: 'Research' });
+    expect(research.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows the muted empty state when no directions are configured', () => {
+    render(ChatPanel, { props: { blocks } });
+
+    expect(screen.getByText('No directions configured in Settings')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Directions' })).toBeNull();
+    // The depth selector still renders with its default.
+    expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('standard');
+  });
+
+  it('fires onDepthChange and onToggleDirection from the settings row', async () => {
+    const onDepthChange = vi.fn();
+    const onToggleDirection = vi.fn();
+    render(ChatPanel, {
+      props: {
+        blocks,
+        depth: 'standard',
+        availableDirections: ['technical'],
+        activeDirections: [],
+        onDepthChange,
+        onToggleDirection,
+      },
+    });
+
+    await fireEvent.change(screen.getByLabelText('Depth'), { target: { value: 'deep' } });
+    expect(onDepthChange).toHaveBeenCalledWith('deep');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Technical' }));
+    expect(onToggleDirection).toHaveBeenCalledWith('technical');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('reflects aria-pressed toggling when the parent updates activeDirections', async () => {
+    const { rerender } = render(ChatPanel, {
+      props: { blocks, availableDirections: ['technical'], activeDirections: [] },
+    });
+
+    const chip = screen.getByRole('button', { name: 'Technical' });
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+
+    await rerender({ availableDirections: ['technical'], activeDirections: ['technical'] });
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+
+    await rerender({ availableDirections: ['technical'], activeDirections: [] });
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('keeps the prototype notice for settings row controls without handlers', async () => {
+    render(ChatPanel, { props: { blocks, availableDirections: ['technical'] } });
+
+    await fireEvent.change(screen.getByLabelText('Depth'), { target: { value: 'quick' } });
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Depth is not wired yet.',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Technical' }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Direction Technical is not wired yet.',
+    );
+  });
+
   it('makes video source cards draggable with the context payload on dragstart', async () => {
     render(ChatPanel, { props: { blocks } });
 

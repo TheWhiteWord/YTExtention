@@ -64,6 +64,36 @@ describe('buildChatContext', () => {
 
     expect(buildChatContext({ messages: [] })).toEqual({ items: [], messages: [] });
   });
+
+  it('includes the session-local directions only when non-empty', () => {
+    expect(
+      buildChatContext({ items: [videoItem], messages: [], directions: ['technical'] }),
+    ).toEqual({
+      items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
+      messages: [],
+      directions: ['technical'],
+    });
+
+    // Empty or blank-only selections keep the legacy payload shape.
+    expect(buildChatContext({ messages: [], directions: [] })).toEqual({
+      items: [],
+      messages: [],
+    });
+    expect(buildChatContext({ messages: [], directions: ['  '] })).toEqual({
+      items: [],
+      messages: [],
+    });
+  });
+
+  it('trims and dedupes the directions list', () => {
+    expect(
+      buildChatContext({ messages: [], directions: [' technical ', 'technical', 'research'] }),
+    ).toEqual({
+      items: [],
+      messages: [],
+      directions: ['technical', 'research'],
+    });
+  });
 });
 
 describe('sendChatMessage', () => {
@@ -328,6 +358,42 @@ describe('sendAgentCommand', () => {
     expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
       command: '/analyze entry-1 "T"',
       context,
+    });
+  });
+
+  it('includes the session-local directions in the payload only when non-empty', async () => {
+    requestMock.mockResolvedValue({ ok: true, data: { result: { status: 'completed' } } });
+
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, [
+      'technical',
+      'research',
+    ]);
+    expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
+      command: '/analyze entry-1 "T"',
+      context,
+      directions: ['technical', 'research'],
+    });
+
+    // Empty or blank-only selections stay off the payload (legacy shape).
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, []);
+    expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
+      command: '/analyze entry-1 "T"',
+      context,
+    });
+
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, ['  ']);
+    expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
+      command: '/analyze entry-1 "T"',
+      context,
+    });
+
+    // Directions compose with the instructions directive.
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, 'focus', ['technical']);
+    expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
+      command: '/analyze entry-1 "T"',
+      context,
+      instructions: 'focus',
+      directions: ['technical'],
     });
   });
 

@@ -12,9 +12,11 @@ export type ChatContextItem = {
 };
 
 // Matches the legacy sidepanel context shape: history entries carry `content`.
+// `directions` rides along for the backend to consume later (not yet wired).
 export type ChatContextPayload = {
   items: ChatContextItem[];
   messages: Array<{ role: string; content: string }>;
+  directions?: string[] | undefined;
 };
 
 export type NormalizedChatResult = {
@@ -61,10 +63,16 @@ export type AgentCommandHandlers = {
 
 // Context is explicit only: the items come from the D&D box / @ mentions, never
 // from the detected page video. History entries carry `content` (legacy shape).
+// The session-local direction set travels in `directions` only when non-empty,
+// so payloads without an active selection keep the legacy shape.
 export function buildChatContext(input: {
   items?: readonly ChatContextItem[];
   messages: readonly ChatMessage[];
+  directions?: readonly string[];
 }): ChatContextPayload {
+  const directions = [
+    ...new Set((input.directions ?? []).map((direction) => direction.trim()).filter(Boolean)),
+  ];
   return {
     items: (input.items ?? []).map((item) => ({
       id: item.id,
@@ -72,6 +80,7 @@ export function buildChatContext(input: {
       title: item.title,
     })),
     messages: input.messages.map((entry) => ({ role: entry.role, content: entry.text })),
+    ...(directions.length > 0 ? { directions } : {}),
   };
 }
 
@@ -300,6 +309,7 @@ export async function sendAgentCommand(
   context: ChatContextPayload,
   handlers?: AgentCommandHandlers,
   instructions?: string,
+  directions?: readonly string[],
 ): Promise<AgentCommandResult> {
   // Agent progress arrives as bridge stage events while the request is in flight.
   const unsubscribe = bridge.subscribeEvents((event) => {
@@ -315,12 +325,19 @@ export async function sendAgentCommand(
     // Same envelope as execute-chat: the bridge reads data, so the agent
     // result lives at data.result.
     const directive = typeof instructions === 'string' ? instructions.trim() : '';
+    // The session-local direction set rides along for the backend to consume
+    // later; omitted when the selection is empty so the payload keeps its
+    // legacy shape.
+    const activeDirections = [
+      ...new Set((directions ?? []).map((direction) => direction.trim()).filter(Boolean)),
+    ];
     const response = await bridge.request<{ result?: unknown }>('execute-agent-command', {
       command,
       context,
       // The backend turns this into a 'User directive:' section on the
       // synthesis prompt (study preview Regenerate); omitted when blank.
       ...(directive ? { instructions: directive } : {}),
+      ...(activeDirections.length > 0 ? { directions: activeDirections } : {}),
     });
 
     if (!response.ok) {

@@ -1,4 +1,5 @@
 import type { ChatSource } from './chatModel';
+import type { SummaryDepth } from '../settings/preferencesModel';
 
 // Thin context refs, per the locked design: the backend resolves full material
 // by id, so cards only carry what a drop or mention needs to identify them.
@@ -118,4 +119,22 @@ export function filterContextItems(items: readonly ContextItem[], query: string)
   const needle = query.trim().toLowerCase();
   if (!needle) return [...items];
   return items.filter((item) => item.title.toLowerCase().includes(needle));
+}
+
+// Settings row state (design 2027-01-01): the depth override and the active
+// direction set are session-local to the chat. Settings stays the source of
+// the defaults (insightDepth / directions); nothing here writes back.
+export type DepthRowState = {
+  depth: SummaryDepth;
+  activeDirections: readonly string[];
+};
+
+// Fallback when Settings cannot be read (not connected / load error).
+export const DEFAULT_CHAT_DEPTH: SummaryDepth = 'standard';
+
+// Chip toggle for the session-local direction set: pure, never mutates.
+export function toggleDirection(list: readonly string[], direction: string): string[] {
+  return list.includes(direction)
+    ? list.filter((item) => item !== direction)
+    : [...list, direction];
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONTEXT_MIME,
+  DEFAULT_CHAT_DEPTH,
   addContextItem,
   contextItemFromSource,
   filterContextItems,
@@ -10,7 +11,9 @@ import {
   quickActionsFor,
   removeContextItem,
   serializeContextItem,
+  toggleDirection,
   type ContextItem,
+  type DepthRowState,
 } from './contextSession';
 
 const video: ContextItem = { type: 'video', id: 'entry-1', title: 'How transformers work' };
@@ -144,5 +147,36 @@ describe('filterContextItems', () => {
     expect(filterContextItems(items, 'ATT')).toEqual([study, items[2]!]);
     expect(filterContextItems(items, 'transformers')).toEqual([video]);
     expect(filterContextItems(items, 'zzz')).toEqual([]);
+  });
+});
+
+describe('settings row state', () => {
+  it('defaults the chat depth to standard when Settings cannot be read', () => {
+    expect(DEFAULT_CHAT_DEPTH).toBe('standard');
+  });
+
+  it('types the session-local row state (depth + active directions)', () => {
+    const state: DepthRowState = { depth: 'deep', activeDirections: ['technical'] };
+    expect(state.depth).toBe('deep');
+    expect(state.activeDirections).toEqual(['technical']);
+  });
+});
+
+describe('toggleDirection', () => {
+  it('adds a direction that is not active yet', () => {
+    expect(toggleDirection([], 'technical')).toEqual(['technical']);
+    expect(toggleDirection(['research'], 'technical')).toEqual(['research', 'technical']);
+  });
+
+  it('removes a direction that is already active', () => {
+    expect(toggleDirection(['technical', 'research'], 'technical')).toEqual(['research']);
+    expect(toggleDirection(['technical'], 'technical')).toEqual([]);
+  });
+
+  it('never mutates the input list', () => {
+    const list = ['technical'];
+    const next = toggleDirection(list, 'research');
+    expect(list).toEqual(['technical']);
+    expect(next).not.toBe(list);
   });
 });

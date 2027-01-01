@@ -1,12 +1,24 @@
 <script lang="ts">
   import ChatPanel from './ChatPanel.svelte';
   import { chatBlocksFor, chatContexts } from './chatModel';
-  import { addContextItem, removeContextItem, type ContextItem } from './contextSession';
+  import {
+    addContextItem,
+    removeContextItem,
+    toggleDirection,
+    type ContextItem,
+  } from './contextSession';
+  import type { SummaryDepth } from '../settings/preferencesModel';
 
   // The preview owns a small local context so the D&D box is demonstrable.
   let previewContextItems = $state<ContextItem[]>([
     { type: 'video', id: 'abcDEF12345', title: 'How transformers work' },
   ]);
+
+  // Sample settings-row state so the catalogue shows the depth selector and
+  // direction chips (session-local, like the real SidePanel).
+  let previewDepth = $state<SummaryDepth>('standard');
+  let previewDirections = $state<string[]>(['technical']);
+  const previewAvailableDirections = ['technical', 'educational', 'research'];
 
   const selectedContext = $derived(
     chatContexts.find(
@@ -35,6 +47,12 @@
     contextItems={previewContextItems}
     onAddContext={(item) => (previewContextItems = addContextItem(previewContextItems, item))}
     onRemoveContext={(item) => (previewContextItems = removeContextItem(previewContextItems, item))}
+    depth={previewDepth}
+    availableDirections={previewAvailableDirections}
+    activeDirections={previewDirections}
+    onDepthChange={(next) => (previewDepth = next)}
+    onToggleDirection={(direction) =>
+      (previewDirections = toggleDirection(previewDirections, direction))}
     panelHeight="min(760px, calc(100vh - 260px))"
   />
 

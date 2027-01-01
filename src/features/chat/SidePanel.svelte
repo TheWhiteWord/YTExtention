@@ -28,6 +28,8 @@
   import {
     addContextItem,
     removeContextItem,
+    toggleDirection,
+    DEFAULT_CHAT_DEPTH,
     type ContextItem,
     type QuickAction,
   } from './contextSession';
@@ -48,6 +50,7 @@
     selectChatView,
     setDraftKey,
     updateAgentProgress,
+    type ChatMessage,
     type ChatSessionState,
   } from './chatSession';
   import {
@@ -57,6 +60,7 @@
     sendAgentCommand,
     sendChatMessage,
     type ChatContextItem,
+    type ChatContextPayload,
     type SaveStudyRequest,
   } from './api/chat';
   import { loadPreferences } from '../settings/api/preferences';
@@ -74,7 +78,13 @@
   let savedIds = $state<string[]>([]);
   let notice = $state('');
   let session = $state<ChatSessionState>(createChatSession());
-  let depth = $state<SummaryDepth>('standard');
+  // Settings row state, session-local: the depth default comes from Settings
+  // (insightDepth) and can be overridden per chat session; the direction set
+  // starts empty ('default is no direction'). Nothing here writes back to
+  // Settings — it stays the source of the defaults.
+  let chatDepth = $state<SummaryDepth>(DEFAULT_CHAT_DEPTH);
+  let chatDirections = $state<string[]>([]);
+  let availableDirections = $state<string[]>([]);
   // Chat context is explicit and curated here (D&D box + @ mentions) so it
   // survives thread updates; the detected page video is never auto-added.
   let contextItems = $state<ContextItem[]>([]);
@@ -156,9 +166,18 @@
     contextItems = removeContextItem(contextItems, item);
   }
 
-  // The payload carries the curated context items only — thin refs by id.
+  // The payload carries the curated context items only — thin refs by id —
+  // plus the session-local direction set when one is active.
   function contextPayloadItems(): ChatContextItem[] {
     return contextItems.map((item) => ({ id: item.id, type: item.type, title: item.title }));
+  }
+
+  function chatContext(history: readonly ChatMessage[]): ChatContextPayload {
+    return buildChatContext({
+      items: contextPayloadItems(),
+      messages: history,
+      directions: chatDirections,
+    });
   }
 
   async function handleChatSend(
@@ -175,16 +194,20 @@
       // Hidden power shortcut: '/…' routes to the agent endpoint as-is.
       session = beginAgentRun(appendUserMessage(session, message), {
         command: slashCommand,
-        depth,
+        depth: chatDepth,
       });
       const result = await sendAgentCommand(
         message,
-        buildChatContext({ items: contextPayloadItems(), messages: history }),
+        chatContext(history),
         {
           onProgress: (event) => {
             session = updateAgentProgress(session, event);
           },
         },
+        // No instructions directive on the slash path; the session-local
+        // direction set rides along for the backend to consume later.
+        undefined,
+        chatDirections,
       );
       if (result.ok) {
         session = finalizeAgentRun(session, {
@@ -198,7 +221,7 @@
           // Study-card metadata (design §4): the meta line label, the depth,
           // and the raw '/' message the draft's Regenerate reuses verbatim.
           mode: isAgentCommand(slashCommand) ? slashCommand : undefined,
-          depth,
+          depth: chatDepth,
           command: message,
         });
       } else {
@@ -209,16 +232,12 @@
 
     session = beginAssistantReply(appendUserMessage(session, message));
 
-    const result = await sendChatMessage(
-      message,
-      buildChatContext({ items: contextPayloadItems(), messages: history }),
-      {
-        onChunk: (chunk) => {
-          session = appendChunk(session, chunk);
-          handlers.onChunk(chunk);
-        },
+    const result = await sendChatMessage(message, chatContext(history), {
+      onChunk: (chunk) => {
+        session = appendChunk(session, chunk);
+        handlers.onChunk(chunk);
       },
-    );
+    });
 
     if (result.ok) {
       session = finalizeReply(session, result.result);
@@ -234,6 +253,16 @@
     void runAgentAction(action);
   }
 
+  // Session-local settings row handlers: no persistence — Settings stays the
+  // source of the defaults for the next panel session.
+  function handleDepthChange(next: SummaryDepth): void {
+    chatDepth = next;
+  }
+
+  function handleToggleDirection(direction: string): void {
+    chatDirections = toggleDirection(chatDirections, direction);
+  }
+
   async function runAgentAction(command: AgentCommand): Promise<void> {
     if (session.pending) return;
     if (!contextItems.some((item) => item.type === 'video')) {
@@ -242,17 +271,19 @@
     }
     const history = session.messages;
     notice = '';
-    session = beginAgentRun(session, { command, depth });
+    session = beginAgentRun(session, { command, depth: chatDepth });
 
-    const commandString = buildAgentCommand(command, contextPayloadItems(), depth);
+    const commandString = buildAgentCommand(command, contextPayloadItems(), chatDepth);
     const result = await sendAgentCommand(
       commandString,
-      buildChatContext({ items: contextPayloadItems(), messages: history }),
+      chatContext(history),
       {
         onProgress: (event) => {
           session = updateAgentProgress(session, event);
         },
       },
+      undefined,
+      chatDirections,
     );
 
     if (result.ok) {
@@ -267,7 +298,7 @@
         // Study-card metadata (design §4); the built command string is what
         // the draft's Regenerate reuses verbatim.
         mode: command,
-        depth,
+        depth: chatDepth,
         command: commandString,
       });
     } else {
@@ -361,7 +392,7 @@
         tags: block.tags,
         category: block.category,
         mode: draftMode(block),
-        depth: block.depth ?? depth,
+        depth: block.depth ?? chatDepth,
         command: block.command ?? '',
         state: 'open',
         // saveStudyDraft restamps updatedAt on every write; the type requires
@@ -411,11 +442,13 @@
         content: draft.content,
       });
     });
-    // Depth lives in Settings only; the persisted value applies to the next
-    // request. On error or not-connected the local default ('standard') stands.
+    // The settings row defaults come from Settings; the chat-local override
+    // and direction set stay session-local (no write-back). On error or
+    // not-connected the local defaults stand.
     void loadPreferences().then((loaded) => {
       if (loaded.ok) {
-        depth = loaded.preferences.insightDepth;
+        chatDepth = loaded.preferences.insightDepth;
+        availableDirections = loaded.preferences.directions;
       }
     });
   });
@@ -484,6 +517,11 @@
         onOpenStudyDraft={handleOpenStudyDraft}
         onDismissStudy={handleDismissStudy}
         onOpenSavedStudy={handleOpenSavedStudy}
+        depth={chatDepth}
+        {availableDirections}
+        activeDirections={chatDirections}
+        onDepthChange={handleDepthChange}
+        onToggleDirection={handleToggleDirection}
       />
     </div>
   {/if}
