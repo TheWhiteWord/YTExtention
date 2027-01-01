@@ -583,3 +583,23 @@ save flow (ede3606), saveVideo has a sections safety net and reports the real
 embedding cause (fe8bf2d). Live-verified the full chain (summary + RS leaves +
 L1/L2 768-dim embeddings) against 127.0.0.1:8080. Log: tasks/EMBEDDING-RECOVERY.md.
 Current: `npm run verify:ui` green (387/387 UI), `npm test` 444/444.
+
+## 2027-01-01 — save-process fixes + progress overlay (final saving batch)
+
+- `7ed7abf` — added the missing `video.delete` bridge handler (deletes fell
+  through to 'Unknown message kind'); shared `_deleteVideoWithCascade` with
+  the legacy `delete-video` case. Round-trip suite 12/12.
+- `61cd393` — tag dedup/counting fix: `_resolveRefsToIds` dedupes refs + resolved
+  ids, usage counted once per id per save (shared set across userInputs.tags and
+  generatedTags); tag semantic-dedup threshold 0.85 → 0.93 (category stays 0.85).
+- `3317ed9` — clear-data/settings.reset actually work: IDBDatabaseWrapper proxies
+  objectStoreNames; clearData wipes EVERY store except preferences/uiState (+ 
+  studies/chat unless 'clear everything'), both embedding caches; settings.reset
+  also wipes legacy `aiSavedEndPoints`. Suite 6/6.
+- `43bf0e1` — new-entry save preview now shows the legacy-style full-panel white
+  translucent overlay with spinner + live ai-progress stages (new
+  `PreviewLoadingOverlay.svelte` + `subscribeAiProgress`), swapping to the
+  preview modal when ready.
+- Zero-usage tags/categories intentionally persist (dedup memory); manual delete
+  guarded at usageCount===0. Logged as a possible Settings cleanup action later.
+- State: `npm run verify:ui` green (398/398 UI), `npm test` **456/456, 0 failed**.
