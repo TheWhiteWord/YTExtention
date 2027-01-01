@@ -14,6 +14,7 @@ import type { SavableVideo } from '../../chat/savableVideo';
 import {
   buildNewVideoSaveData,
   generateVideoInsights,
+  previewVideoAiEdit,
   regenerateNewVideoAllPreview,
   regenerateNewVideoFieldPreview,
   saveNewVideo,
@@ -309,6 +310,74 @@ describe('generateVideoInsights', () => {
       message: 'AI endpoint unavailable.',
     });
   });
+
+  it('threads the pre-save options into the payload, dropping blank fields', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { insights: { summary: 'A generated summary.' } },
+    });
+
+    await generateVideoInsights(metadata, {
+      depth: 'deep',
+      direction: 'technical',
+      instructions: '  Focus on the trade-offs.  ',
+    });
+    expect(requestMock).toHaveBeenCalledWith('generate-preview-insights', {
+      videoMetadata: metadata,
+      options: {
+        depth: 'deep',
+        direction: 'technical',
+        instructions: 'Focus on the trade-offs.',
+      },
+    });
+
+    // Blank and null fields are omitted so the backend applies its defaults.
+    await generateVideoInsights(metadata, { depth: '  ', direction: null, instructions: '' });
+    expect(requestMock).toHaveBeenLastCalledWith('generate-preview-insights', {
+      videoMetadata: metadata,
+    });
+  });
+});
+
+describe('previewVideoAiEdit', () => {
+  it('returns the edited content from the data envelope', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { content: 'A revised summary.' },
+    });
+
+    await expect(previewVideoAiEdit('A summary.', 'Make it shorter')).resolves.toEqual({
+      ok: true,
+      content: 'A revised summary.',
+    });
+    expect(requestMock).toHaveBeenCalledWith('preview-video-ai-edit', {
+      content: 'A summary.',
+      instruction: 'Make it shorter',
+    });
+  });
+
+  it('maps a not-connected bridge to a not-connected result', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
+    });
+
+    await expect(previewVideoAiEdit('A summary.', 'Make it shorter')).resolves.toEqual({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
+    });
+  });
+
+  it('returns an error when the response carries no content', async () => {
+    requestMock.mockResolvedValue({ ok: true, data: {} });
+
+    await expect(previewVideoAiEdit('A summary.', 'Make it shorter')).resolves.toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The AI edit response did not include content.',
+    });
+  });
 });
 
 describe('subscribeAiProgress', () => {
@@ -389,6 +458,31 @@ describe('new-entry regeneration', () => {
       errors: { tags: 'Tag generation failed.' },
     });
     expect(requestMock).toHaveBeenCalledWith('preview-regenerate-new-all', {
+      metadata,
+      feedback: 'Use the feedback',
+    });
+  });
+
+  it('threads the pre-save options into the regenerate-all payload', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { newValues: { summary: 'S' }, errors: {} },
+    });
+
+    await regenerateNewVideoAllPreview(metadata, 'Use the feedback', {
+      depth: 'quick',
+      direction: null,
+      instructions: '',
+    });
+    expect(requestMock).toHaveBeenCalledWith('preview-regenerate-new-all', {
+      metadata,
+      feedback: 'Use the feedback',
+      options: { depth: 'quick' },
+    });
+
+    // No usable options: the key is omitted entirely.
+    await regenerateNewVideoAllPreview(metadata, 'Use the feedback');
+    expect(requestMock).toHaveBeenLastCalledWith('preview-regenerate-new-all', {
       metadata,
       feedback: 'Use the feedback',
     });

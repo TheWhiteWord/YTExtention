@@ -23,9 +23,9 @@ vi.mock('../video/api/newVideo', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../video/api/newVideo')>();
   return {
     ...actual,
-    // Never resolves: keeps the save preview on its loading overlay so the
-    // tab-switch assertions below are deterministic.
-    generateVideoInsights: vi.fn(() => new Promise<never>(() => {})),
+    // Default (set in beforeEach): never resolves, keeping the save preview on
+    // its loading overlay so the tab-switch assertions below are deterministic.
+    generateVideoInsights: vi.fn(),
   };
 });
 
@@ -44,10 +44,12 @@ vi.mock('../../shared/bridge/bridge', () => ({
 import SidePanel from './SidePanel.svelte';
 import { loadSavableVideo, type SavableVideo } from './savableVideo';
 import { loadVideoDetail } from '../video/api/video';
-import { loadCollections } from '../video/api/collections';
+import { createCollection, loadCollections } from '../video/api/collections';
+import { generateVideoInsights, type NewVideoInsights } from '../video/api/newVideo';
 import { loadPreferences, savePreferences } from '../settings/api/preferences';
 import { bridge } from '../../shared/bridge/bridge';
 import { loadStudyDraft } from '../../shared/studyDraft';
+import { loadVideoDraft } from '../../shared/videoDraft';
 import type { AppEvent } from '../../shared/bridge/protocol';
 import type { VideoDetail } from '../video/model';
 import { CONTEXT_MIME, serializeContextItem, type ContextItem } from './contextSession';
@@ -55,6 +57,8 @@ import { CONTEXT_MIME, serializeContextItem, type ContextItem } from './contextS
 const loadMock = vi.mocked(loadSavableVideo);
 const loadDetailMock = vi.mocked(loadVideoDetail);
 const loadCollectionsMock = vi.mocked(loadCollections);
+const createCollectionMock = vi.mocked(createCollection);
+const generateMock = vi.mocked(generateVideoInsights);
 const loadPreferencesMock = vi.mocked(loadPreferences);
 const savePreferencesMock = vi.mocked(savePreferences);
 const requestMock = vi.mocked(bridge.request);
@@ -90,6 +94,13 @@ const detail: VideoDetail = {
 
 const contextVideo: ContextItem = { type: 'video', id: 'entry-1', title: 'How transformers work' };
 const contextVideo2: ContextItem = { type: 'video', id: 'entry-2', title: 'Attention explained' };
+
+const insights: NewVideoInsights = {
+  summary: 'A generated summary.',
+  category: 'News & Politics',
+  tags: ['ai', 'sam-altman'],
+  sections: null,
+};
 
 function contextDataTransfer(item: ContextItem) {
   return {
@@ -217,6 +228,11 @@ beforeEach(() => {
     ok: true,
     collections: [{ id: 'collection-1', name: 'Research' }],
   });
+  createCollectionMock.mockReset();
+  generateMock.mockReset();
+  // Never resolves by default: keeps the save preview on its loading overlay
+  // so the tab-switch assertions are deterministic. Draft-flow tests override.
+  generateMock.mockReturnValue(new Promise<never>(() => {}));
   requestMock.mockReset();
   subscribeEventsMock.mockReset();
   subscribeEventsMock.mockReturnValue(() => {});
@@ -305,7 +321,11 @@ describe('SidePanel', () => {
 
     render(SidePanel);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy());
+    // The Save button enables once the default collection has loaded.
+    await waitFor(() => {
+      const saveButton = screen.getByRole('button', { name: 'Save video' }) as HTMLButtonElement;
+      expect(saveButton.disabled).toBe(false);
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save video' }));
 
     // The new-video host shows its progress overlay while insights load.
@@ -444,7 +464,9 @@ describe('SidePanel', () => {
       'The bridge is not connected yet.',
     );
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(loadCollectionsMock).not.toHaveBeenCalled();
+    // Collections load once at mount for the pre-save defaults; the failed
+    // update does not reload them.
+    expect(loadCollectionsMock).toHaveBeenCalledTimes(1);
   });
 
   it('sends a chat message end-to-end and renders the streamed answer', async () => {
@@ -1332,5 +1354,263 @@ describe('SidePanel', () => {
     });
     expect(screen.getByText('Regenerated analysis')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open preview' })).toBeTruthy();
+  });
+});
+
+describe('SidePanel pre-save fields and video drafts', () => {
+  it('defaults the pre-save fields from preferences and the watch-later collection', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: {
+        insightDepth: 'deep',
+        directions: ['technical', 'research'],
+        activeDirections: [],
+        defaultDirection: 'research',
+      },
+    });
+    loadCollectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [
+        { id: 'collection-1', name: 'Research' },
+        { id: 'watch-later', name: 'Watch Later' },
+      ],
+    });
+
+    render(SidePanel);
+
+    await waitFor(() =>
+      expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe('watch-later'),
+    );
+    expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('deep');
+    expect((screen.getByLabelText('Direction') as HTMLSelectElement).value).toBe('research');
+    expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('falls back to the first collection when watch-later is absent', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadCollectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [
+        { id: 'collection-1', name: 'Research' },
+        { id: 'collection-2', name: 'Reading' },
+      ],
+    });
+
+    render(SidePanel);
+
+    await waitFor(() =>
+      expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe('collection-1'),
+    );
+    expect((screen.getByRole('button', { name: 'Save video' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it('disables Save with a hint when no collection exists', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadCollectionsMock.mockResolvedValue({ ok: true, collections: [] });
+
+    render(SidePanel);
+
+    // The detected card renders only after the mount-time loads settle.
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    expect((screen.getByRole('button', { name: 'Save video' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByText('Choose a collection to save into')).toBeTruthy();
+    expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('creates a collection inline from the Save card and selects it', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    createCollectionMock.mockResolvedValue({
+      ok: true,
+      collection: { id: 'new-collection', name: 'Fresh' },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() =>
+      expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe('collection-1'),
+    );
+
+    fireEvent.change(screen.getByLabelText('Collection'), { target: { value: '__new__' } });
+    const input = await screen.findByLabelText('New collection name');
+    fireEvent.input(input, { target: { value: 'Fresh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(createCollectionMock).toHaveBeenCalledWith('Fresh'));
+    await waitFor(() =>
+      expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe(
+        'new-collection',
+      ),
+    );
+    const select = screen.getByLabelText('Collection') as HTMLSelectElement;
+    expect(within(select).getByRole('option', { name: 'Fresh' })).toBeTruthy();
+  });
+
+  it('saves with the pre-save options, opens the draft window, and offers Reopen preview', async () => {
+    const chrome = stubChromeSession();
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: {
+        insightDepth: 'deep',
+        directions: ['technical', 'research'],
+        activeDirections: [],
+        defaultDirection: 'research',
+      },
+    });
+    loadCollectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [
+        { id: 'collection-1', name: 'Research' },
+        { id: 'watch-later', name: 'Watch Later' },
+      ],
+    });
+    generateMock.mockResolvedValue({ ok: true, insights, transcript: video.transcript });
+
+    render(SidePanel);
+
+    await waitFor(() =>
+      expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe('watch-later'),
+    );
+
+    // Session-local override before saving.
+    fireEvent.input(screen.getByLabelText('Instructions'), {
+      target: { value: 'Focus on the bunker.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save video' }));
+
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(1));
+    const url = (chrome.tabsCreate.mock.calls[0]?.[0] as { url: string }).url;
+    expect(url).toMatch(/^chrome-extension:\/\/test\/dist\/video\.html\?draft=/);
+    const key = draftKeyFromUrl(url);
+
+    // The generation received the pre-save options.
+    expect(generateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ youtubeId: video.youtubeId }),
+      { depth: 'deep', direction: 'research', instructions: 'Focus on the bunker.' },
+    );
+
+    // The shared draft carries the options and the seeded fields.
+    const draft = (await loadVideoDraft(key))!;
+    expect(draft).toMatchObject({
+      key,
+      state: 'open',
+      metadata: expect.objectContaining({ youtubeId: video.youtubeId }),
+      options: {
+        collectionId: 'watch-later',
+        depth: 'deep',
+        direction: 'research',
+        instructions: 'Focus on the bunker.',
+      },
+      draft: {
+        title: video.title,
+        watchStatus: 'unwatched',
+        collectionIds: ['watch-later'],
+        summary: 'A generated summary.',
+        notes: null,
+        category: 'News & Politics',
+        tags: ['ai', 'sam-altman'],
+      },
+    });
+
+    // While the draft is open the card offers Reopen preview.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Reopen preview' })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen preview' }));
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(2));
+    expect((chrome.tabsCreate.mock.calls[1]?.[0] as { url: string }).url).toBe(url);
+  });
+
+  it('marks the video saved when the draft window saves the draft', async () => {
+    const chrome = stubChromeSession();
+    loadMock.mockResolvedValue({ ok: true, video });
+    generateMock.mockResolvedValue({ ok: true, insights, transcript: video.transcript });
+
+    render(SidePanel);
+
+    await waitFor(() => {
+      const saveButton = screen.getByRole('button', { name: 'Save video' }) as HTMLButtonElement;
+      expect(saveButton.disabled).toBe(false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save video' }));
+
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(1));
+    const key = draftKeyFromUrl((chrome.tabsCreate.mock.calls[0]?.[0] as { url: string }).url);
+    const draft = (await loadVideoDraft(key))!;
+
+    // The preview page saves the draft: the panel mirrors it via storage events.
+    await chrome.area.set({
+      [`videoDraft:${key}`]: { ...draft, state: 'saved', savedEntryId: 'entry-9' },
+    });
+
+    await waitFor(() => expect(screen.getByText('Already in your library')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reopen preview' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
+  });
+
+  it('resets the pre-save fields to their defaults when the draft is dismissed', async () => {
+    const chrome = stubChromeSession();
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: {
+        insightDepth: 'deep',
+        directions: ['technical'],
+        activeDirections: [],
+        defaultDirection: 'technical',
+      },
+    });
+    loadCollectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [
+        { id: 'watch-later', name: 'Watch Later' },
+        { id: 'collection-1', name: 'Research' },
+      ],
+    });
+    generateMock.mockResolvedValue({ ok: true, insights, transcript: video.transcript });
+
+    render(SidePanel);
+
+    await waitFor(() =>
+      expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe('watch-later'),
+    );
+
+    // Move every field away from its default, then save.
+    fireEvent.change(screen.getByLabelText('Collection'), { target: { value: 'collection-1' } });
+    fireEvent.change(screen.getByLabelText('Depth'), { target: { value: 'quick' } });
+    fireEvent.change(screen.getByLabelText('Direction'), { target: { value: '' } });
+    fireEvent.input(screen.getByLabelText('Instructions'), { target: { value: 'Custom' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save video' }));
+
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(1));
+    const key = draftKeyFromUrl((chrome.tabsCreate.mock.calls[0]?.[0] as { url: string }).url);
+    const draft = (await loadVideoDraft(key))!;
+    expect(draft.options).toEqual({
+      collectionId: 'collection-1',
+      depth: 'quick',
+      direction: null,
+      instructions: 'Custom',
+    });
+
+    // The preview page dismisses the draft: back to savable, fields reset.
+    await chrome.area.set({ [`videoDraft:${key}`]: { ...draft, state: 'dismissed' } });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Reopen preview' })).toBeNull(),
+    );
+    await waitFor(() =>
+      expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('deep'),
+    );
+    expect((screen.getByLabelText('Collection') as HTMLSelectElement).value).toBe('watch-later');
+    expect((screen.getByLabelText('Direction') as HTMLSelectElement).value).toBe('technical');
+    expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
+    expect(screen.queryByText('Already in your library')).toBeNull();
   });
 });

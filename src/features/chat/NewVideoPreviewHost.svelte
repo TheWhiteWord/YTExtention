@@ -1,37 +1,29 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import type { VideoDetail } from '../video/model';
-  import VideoPreviewModal from '../preview/VideoPreviewModal.svelte';
   import PreviewLoadingOverlay from '../preview/PreviewLoadingOverlay.svelte';
-  import type { VideoDraft, VideoPreviewField } from '../preview/session';
   import {
-    buildNewVideoSaveData,
-    fetchNewVideoTranscript,
     generateVideoInsights,
-    regenerateNewVideoAllPreview,
-    regenerateNewVideoFieldPreview,
-    saveNewVideo,
     subscribeAiProgress,
     type NewVideoInsights,
-    type NewVideoSavePayload,
   } from '../video/api/newVideo';
-  import type { RegenerateVideoAllCandidate } from '../video/api/video';
-  import {
-    loadCollections,
-    createCollection,
-    type CollectionOption,
-  } from '../video/api/collections';
+  import { loadCollections } from '../video/api/collections';
   import type { SavableVideo } from '../chat/savableVideo';
+  import {
+    newVideoDraftKey,
+    saveVideoDraft,
+    type VideoDraft,
+    type VideoSaveOptions,
+  } from '../../shared/videoDraft';
+  import { openVideoDraft } from '../../shared/openVideoEntry';
 
   type Props = {
     metadata: SavableVideo;
-    onSaved: (video: VideoDetail) => void;
-    onDiscard: () => void;
+    options: VideoSaveOptions;
+    onOpened: (key: string) => void;
   };
 
-  let { metadata, onSaved, onDiscard }: Props = $props();
+  let { metadata, options, onOpened }: Props = $props();
 
-  let collections = $state<CollectionOption[]>([]);
   let insights = $state<NewVideoInsights | null>(null);
   let transcript = $state<SavableVideo['transcript']>(null);
   let ready = $state(false);
@@ -61,24 +53,48 @@
     return `${minutes}:${String(seconds).padStart(2, '0')}`;
   }
 
-  const stub = $derived<VideoDetail>({
-    id: 'new-entry',
-    youtubeId: metadata.youtubeId,
-    title: metadata.title,
-    channelName: metadata.channelName,
-    thumbnailUrl: metadata.thumbnailUrl,
-    publishedAt: metadata.publishedAt || new Date().toISOString(),
-    durationSeconds: metadata.durationSeconds,
-    watchStatus: 'unwatched',
-    collectionIds: collections[0] ? [collections[0].id] : [],
-    summary: insights?.summary ?? null,
-    notes: null,
-    studies: [],
-    category: insights?.category ?? null,
-    tags: insights?.tags ?? [],
-  });
+  /**
+   * The inline preview modal is gone: the result is written as a shared video
+   * draft (chrome.storage.session) and the preview opens in a new window via
+   * dist/video.html?draft=<key>, which owns editing, regenerating and saving.
+   * Generation failures still open the window with null insights so the user
+   * can edit manually and save; the notice explains why the fields are empty.
+   */
+  async function openDraftWindow(): Promise<void> {
+    const key = newVideoDraftKey();
+    const record: VideoDraft = {
+      key,
+      metadata: fullMetadata,
+      transcript: transcript ?? metadata.transcript,
+      sections: insights?.sections ?? null,
+      draft: {
+        title: metadata.title,
+        watchStatus: 'unwatched',
+        collectionIds: options.collectionId ? [options.collectionId] : [],
+        summary: insights?.summary ?? null,
+        notes: null,
+        category: insights?.category ?? null,
+        tags: [...(insights?.tags ?? [])],
+      },
+      options,
+      state: 'open',
+      // saveVideoDraft restamps updatedAt on every write; the type requires
+      // the field on the literal.
+      updatedAt: Date.now(),
+    };
+    try {
+      await saveVideoDraft(record);
+    } catch (error) {
+      notice = error instanceof Error ? error.message : 'Could not save the preview draft.';
+      ready = true;
+      return;
+    }
+    ready = true;
+    openVideoDraft(key);
+    onOpened(key);
+  }
 
-  async function loadInsightsAndCollections() {
+  async function loadInsightsAndOpenDraft() {
     notice = null;
     // AI stage labels stream in while generate-preview-insights runs; collect
     // them so the loading overlay can show progress as it happens.
@@ -88,13 +104,15 @@
     try {
       const [collectionsResult, insightsResult] = await Promise.all([
         loadCollections(),
-        generateVideoInsights(metadata),
+        generateVideoInsights(metadata, {
+          depth: options.depth,
+          direction: options.direction,
+          instructions: options.instructions,
+        }),
       ]);
 
       if (!collectionsResult.ok) {
         notice = `Collections unavailable: ${collectionsResult.message}`;
-      } else {
-        collections = collectionsResult.collections;
       }
 
       if (insightsResult.ok) {
@@ -106,89 +124,16 @@
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Could not prepare the new-entry preview.';
     } finally {
-      ready = true;
-      // The modal replaces the overlay once ready; stop collecting stages.
+      // The draft window replaces the overlay once ready; stop collecting stages.
       unsubscribeAiProgress?.();
       unsubscribeAiProgress = null;
     }
+    await openDraftWindow();
   }
 
   $effect(() => {
-    void loadInsightsAndCollections();
+    void loadInsightsAndOpenDraft();
   });
-
-  async function handleCreateCollection(name: string): Promise<CollectionOption> {
-    const result = await createCollection(name);
-    if (!result.ok) throw new Error(result.message);
-    collections = [
-      result.collection,
-      ...collections.filter((collection) => collection.id !== result.collection.id),
-    ];
-    return result.collection;
-  }
-
-  function baseDraft(): VideoDraft {
-    return {
-      title: stub.title,
-      watchStatus: stub.watchStatus,
-      collectionIds: [...stub.collectionIds],
-      summary: stub.summary,
-      notes: stub.notes,
-      category: stub.category,
-      tags: [...stub.tags],
-    };
-  }
-
-  async function handleSave(
-    patch: Partial<VideoDraft>,
-  ): Promise<{ ok: true } | { ok: false; message: string }> {
-    const draft = { ...baseDraft(), ...patch };
-    let saveMetadata = fullMetadata;
-    if (!saveMetadata.transcript) {
-      const fetched = await fetchNewVideoTranscript(fullMetadata.youtubeId);
-      if (fetched) saveMetadata = { ...saveMetadata, transcript: fetched };
-    }
-    let payload: NewVideoSavePayload;
-    try {
-      // Carry the RS leaves through so the save persists L2 section embeddings.
-      payload = buildNewVideoSaveData(saveMetadata, draft, insights?.sections ?? null);
-    } catch (caught) {
-      // The modal blocks empty-collection saves; keep the onSave contract total anyway.
-      return {
-        ok: false,
-        message: caught instanceof Error ? caught.message : 'Could not prepare the save data.',
-      };
-    }
-    const result = await saveNewVideo(payload);
-    if (result.ok) {
-      onSaved(result.video);
-      return { ok: true };
-    }
-    return { ok: false, message: result.message };
-  }
-
-  async function handleRegenerate(field: VideoPreviewField, instruction: string) {
-    const result = await regenerateNewVideoFieldPreview(
-      fullMetadata,
-      field as 'summary' | 'category' | 'tags',
-      instruction,
-    );
-    if (!result.ok) throw new Error(result.message);
-    return result.value;
-  }
-
-  async function handleRegenerateAll(instruction: string): Promise<RegenerateVideoAllCandidate> {
-    const result = await regenerateNewVideoAllPreview(fullMetadata, instruction);
-    if (!result.ok) throw new Error(result.message);
-    return {
-      values: result.newValues as RegenerateVideoAllCandidate['values'],
-      errors: result.errors,
-    };
-  }
-
-  async function handleAiEdit(field: VideoPreviewField, instruction: string) {
-    return handleRegenerate(field, instruction);
-  }
 </script>
 
 {#if !ready}
@@ -198,24 +143,10 @@
     thumbnailUrl={metadata.thumbnailUrl}
     {stages}
   />
-{:else}
+{:else if notice}
   <div class="notice-slot">
-    {#if notice}
-      <div class="notice" role="status">{notice}</div>
-    {/if}
+    <div class="notice" role="status">{notice}</div>
   </div>
-  <VideoPreviewModal
-    video={stub}
-    entryId={null}
-    mode="new-full"
-    {collections}
-    onCreateCollection={handleCreateCollection}
-    onSave={handleSave}
-    {onDiscard}
-    onRegenerate={handleRegenerate}
-    onRegenerateAll={handleRegenerateAll}
-    onAiEdit={handleAiEdit}
-  />
 {/if}
 
 <style>

@@ -86,6 +86,22 @@ export type NewVideoRegenerateAllResult =
   | { ok: false; kind: 'not-connected'; message: string }
   | { ok: false; kind: 'error'; message: string };
 
+export type NewVideoAiEditResult =
+  | { ok: true; content: string }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
+/**
+ * The pre-save decisions from the Save-tab autodetect card. Each field is
+ * optional on the wire: blank values are dropped so the backend falls back to
+ * its own defaults.
+ */
+export type NewVideoGenerationOptions = {
+  depth?: string;
+  direction?: string | null;
+  instructions?: string;
+};
+
 const DIRECTIONAL_SUMMARIES = {
   technical: null,
   educational: null,
@@ -107,6 +123,22 @@ function asStringArray(value: unknown): string[] {
 
 function asFiniteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * Drop blank option fields so the backend applies its own defaults for
+ * anything the Save-tab card left unset. Returns undefined when nothing is
+ * left, so the payload omits the key entirely.
+ */
+function normalizeGenerationOptions(
+  options?: NewVideoGenerationOptions,
+): Record<string, string> | undefined {
+  if (!options) return undefined;
+  const normalized: Record<string, string> = {};
+  if (options.depth?.trim()) normalized.depth = options.depth.trim();
+  if (options.direction?.trim()) normalized.direction = options.direction.trim();
+  if (options.instructions?.trim()) normalized.instructions = options.instructions.trim();
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
 /**
@@ -219,7 +251,9 @@ export async function saveNewVideo(payload: NewVideoSavePayload): Promise<NewVid
 
 export async function generateVideoInsights(
   metadata: SavableVideo,
+  options?: NewVideoGenerationOptions,
 ): Promise<NewVideoInsightsResult> {
+  const normalizedOptions = normalizeGenerationOptions(options);
   const result = await bridge.request<{
     insights?: {
       summary?: string | null;
@@ -229,7 +263,10 @@ export async function generateVideoInsights(
     };
     transcript?: SavableVideo['transcript'];
     error?: string;
-  }>('generate-preview-insights', { videoMetadata: metadata });
+  }>('generate-preview-insights', {
+    videoMetadata: metadata,
+    ...(normalizedOptions ? { options: normalizedOptions } : {}),
+  });
 
   if (!result.ok) {
     if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
@@ -264,6 +301,37 @@ export async function generateVideoInsights(
     },
     transcript: result.data?.transcript ?? null,
   };
+}
+
+/**
+ * AI edit of an arbitrary content block (the draft page's per-field AI edit).
+ * Same result union as saveNewVideo; the edited text rides on data.content.
+ */
+export async function previewVideoAiEdit(
+  content: string,
+  instruction: string,
+): Promise<NewVideoAiEditResult> {
+  const result = await bridge.request<{ content?: unknown; error?: string }>(
+    'preview-video-ai-edit',
+    { content, instruction },
+  );
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  const edited = result.data?.content;
+  if (typeof edited !== 'string' || !edited.trim()) {
+    return {
+      ok: false,
+      kind: 'error',
+      message: result.data?.error ?? 'The AI edit response did not include content.',
+    };
+  }
+  return { ok: true, content: edited };
 }
 
 /**
@@ -324,13 +392,19 @@ export async function regenerateNewVideoFieldPreview(
 export async function regenerateNewVideoAllPreview(
   metadata: SavableVideo,
   instruction: string,
+  options?: NewVideoGenerationOptions,
 ): Promise<NewVideoRegenerateAllResult> {
+  const normalizedOptions = normalizeGenerationOptions(options);
   const result = await bridge.request<{
     success?: boolean;
     newValues?: Record<string, string | string[] | null>;
     errors?: Record<string, string>;
     error?: string;
-  }>('preview-regenerate-new-all', { metadata, feedback: instruction });
+  }>('preview-regenerate-new-all', {
+    metadata,
+    feedback: instruction,
+    ...(normalizedOptions ? { options: normalizedOptions } : {}),
+  });
 
   if (!result.ok) {
     if (result.error.code === 'BRIDGE_NOT_CONNECTED') {

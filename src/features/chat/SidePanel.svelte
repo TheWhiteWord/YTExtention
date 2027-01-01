@@ -9,6 +9,7 @@
     openLibraryPage,
     openStudyDraft,
     openStudyPage,
+    openVideoDraft,
     openVideoEntry,
   } from '../../shared/openVideoEntry';
   import {
@@ -18,6 +19,7 @@
     updateStudyDraft,
     type StudyDraft,
   } from '../../shared/studyDraft';
+  import { onVideoDraftsChanged, type VideoSaveOptions } from '../../shared/videoDraft';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
   import {
     isAgentCommand,
@@ -64,14 +66,20 @@
     type SaveStudyRequest,
   } from './api/chat';
   import { loadPreferences } from '../settings/api/preferences';
-  import type { SummaryDepth } from '../settings/preferencesModel';
+  import type { Preferences, SummaryDepth } from '../settings/preferencesModel';
   import { loadVideoDetail } from '../video/api/video';
-  import { loadCollections, type CollectionOption } from '../video/api/collections';
+  import {
+    createCollection,
+    loadCollections,
+    type CollectionOption,
+  } from '../video/api/collections';
   import type { VideoDetail } from '../video/model';
 
   let video = $state<SavableVideo | null>(null);
   let view = $state<'save' | 'chat'>('save');
   let previewMetadata = $state<SavableVideo | null>(null);
+  let previewOptions = $state<VideoSaveOptions | null>(null);
+  let previewKey = $state<string | null>(null);
   let updatePreview = $state<VideoDetail | null>(null);
   let updateCollections = $state<CollectionOption[]>([]);
   let updatePending = $state(false);
@@ -85,6 +93,18 @@
   let chatDepth = $state<SummaryDepth>(DEFAULT_CHAT_DEPTH);
   let chatDirections = $state<string[]>([]);
   let availableDirections = $state<string[]>([]);
+  // Pre-save decision fields on the Save-tab autodetect card (design
+  // 2027-01-02): session-local, initialized from Settings + collections.
+  let saveCollections = $state<CollectionOption[]>([]);
+  let saveOptions = $state<VideoSaveOptions>({
+    collectionId: null,
+    depth: DEFAULT_CHAT_DEPTH,
+    direction: null,
+    instructions: '',
+  });
+  // The loaded Settings row, kept so a dismissed draft can reset the pre-save
+  // fields to the same defaults they started from.
+  let defaultPreferences: Preferences | null = null;
   // Chat context is explicit and curated here (D&D box + @ mentions) so it
   // survives thread updates; the detected page video is never auto-added.
   let contextItems = $state<ContextItem[]>([]);
@@ -106,6 +126,7 @@
 
   let unsubscribe = () => {};
   let unsubscribeDrafts = () => {};
+  let unsubscribeVideoDrafts = () => {};
   let refreshRequest = 0;
 
   async function refresh() {
@@ -122,13 +143,73 @@
     }
   }
 
-  function openPreview(savableVideo: SavableVideo) {
+  function openPreview(savableVideo: SavableVideo, options: VideoSaveOptions) {
     previewMetadata = savableVideo;
+    previewOptions = options;
     notice = '';
   }
 
   function closePreview() {
     previewMetadata = null;
+    previewOptions = null;
+  }
+
+  function handleSaveVideo(savableVideo: SavableVideo, options: VideoSaveOptions) {
+    openPreview(savableVideo, options);
+  }
+
+  function handlePreviewOpened(key: string) {
+    previewKey = key;
+  }
+
+  function handleReopenPreview() {
+    if (previewKey) openVideoDraft(previewKey);
+  }
+
+  // The pre-save defaults: the 'watch-later' collection when present (matched
+  // by id or name), else the first collection; depth and direction from
+  // Settings. Session-local — nothing writes back to Settings.
+  function defaultCollectionId(collections: readonly CollectionOption[]): string | null {
+    const watchLater = collections.find(
+      (collection) =>
+        collection.id === 'watch-later' || collection.name.trim().toLowerCase() === 'watch-later',
+    );
+    return (watchLater ?? collections[0])?.id ?? null;
+  }
+
+  function defaultSaveOptions(): VideoSaveOptions {
+    return {
+      collectionId: defaultCollectionId(saveCollections),
+      depth: defaultPreferences?.insightDepth ?? DEFAULT_CHAT_DEPTH,
+      direction: defaultPreferences?.defaultDirection ?? null,
+      instructions: '',
+    };
+  }
+
+  function handleSaveCollectionChange(id: string | null): void {
+    saveOptions = { ...saveOptions, collectionId: id };
+  }
+
+  function handleSaveDepthChange(depth: SummaryDepth): void {
+    saveOptions = { ...saveOptions, depth };
+  }
+
+  function handleSaveDirectionChange(direction: string | null): void {
+    saveOptions = { ...saveOptions, direction };
+  }
+
+  function handleSaveInstructionsChange(instructions: string): void {
+    saveOptions = { ...saveOptions, instructions };
+  }
+
+  async function handleCreateSaveCollection(name: string): Promise<string | null> {
+    const result = await createCollection(name);
+    if (!result.ok) return null;
+    saveCollections = [
+      result.collection,
+      ...saveCollections.filter((collection) => collection.id !== result.collection.id),
+    ];
+    return result.collection.id;
   }
 
   async function openUpdatePreview(target: SavableVideo): Promise<void> {
@@ -442,20 +523,43 @@
         content: draft.content,
       });
     });
-    // The settings row defaults come from Settings; the chat-local override
-    // and direction set stay session-local (no write-back). On error or
-    // not-connected the local defaults stand.
-    void loadPreferences().then((loaded) => {
-      if (loaded.ok) {
-        chatDepth = loaded.preferences.insightDepth;
-        availableDirections = loaded.preferences.directions;
+    // The new-video preview window shares draft state through
+    // chrome.storage.session (src/shared/videoDraft.ts); mirror the draft this
+    // panel opened — saved marks the video saved, dismissed returns the card
+    // to savable with the pre-save fields reset to their defaults.
+    unsubscribeVideoDrafts = onVideoDraftsChanged((draft, key) => {
+      if (!draft || key !== previewKey) return;
+      if (draft.state === 'saved') {
+        savedIds = [...savedIds, draft.metadata.youtubeId];
+        previewKey = null;
+        closePreview();
+        void refresh();
+      } else if (draft.state === 'dismissed') {
+        previewKey = null;
+        closePreview();
+        saveOptions = defaultSaveOptions();
       }
     });
+    // The settings row and the pre-save field defaults come from Settings and
+    // the collection list; the local overrides stay session-local (no
+    // write-back). On error or not-connected the local defaults stand.
+    void Promise.all([loadPreferences(), loadCollections()]).then(
+      ([loadedPreferences, loadedCollections]) => {
+        defaultPreferences = loadedPreferences.ok ? loadedPreferences.preferences : null;
+        if (defaultPreferences) {
+          chatDepth = defaultPreferences.insightDepth;
+          availableDirections = defaultPreferences.directions;
+        }
+        saveCollections = loadedCollections.ok ? loadedCollections.collections : [];
+        saveOptions = defaultSaveOptions();
+      },
+    );
   });
 
   onDestroy(() => {
     unsubscribe();
     unsubscribeDrafts();
+    unsubscribeVideoDrafts();
   });
 </script>
 
@@ -491,10 +595,22 @@
     <DetectView
       video={liveVideo}
       {notice}
-      onSaveVideo={openPreview}
+      onSaveVideo={handleSaveVideo}
       onOpenSavedEntry={openSavedEntry}
       onUpdateVideo={openUpdatePreview}
       updateVideoPending={updatePending}
+      collections={saveCollections}
+      collectionId={saveOptions.collectionId}
+      depth={saveOptions.depth}
+      {availableDirections}
+      direction={saveOptions.direction}
+      instructions={saveOptions.instructions}
+      onCollectionChange={handleSaveCollectionChange}
+      onCreateCollection={handleCreateSaveCollection}
+      onDepthChange={handleSaveDepthChange}
+      onDirectionChange={handleSaveDirectionChange}
+      onInstructionsChange={handleSaveInstructionsChange}
+      onReopenPreview={previewKey ? handleReopenPreview : undefined}
     />
   {:else}
     <!-- The Save tab renders the notice inside DetectView; show it here only on
@@ -526,11 +642,11 @@
     </div>
   {/if}
 
-  {#if previewMetadata}
+  {#if previewMetadata && previewOptions}
     <NewVideoPreviewHost
       metadata={previewMetadata}
-      onSaved={handleSaved}
-      onDiscard={closePreview}
+      options={previewOptions}
+      onOpened={handlePreviewOpened}
     />
   {/if}
 
