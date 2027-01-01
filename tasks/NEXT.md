@@ -535,3 +535,40 @@ and Send wiring with streaming/answer/error states; (2) agent action bar
 preview form (PREVIEW_FORM_PLAN Phase 4) reusing the preview modal pattern;
 (4) cleanup pass for remaining prototype notices in the dev catalogue;
 (5) live-Chrome sanity check by the user (no Chrome binary here).
+
+## 2027-01-01 — real chat Send + agent action bar (third batch)
+
+- `5d74400` — real chat answers in the side panel: bridge protocol gains
+  `execute-chat`/`execute-agent-command`/`save-study`; extension bridge
+  `subscribeEvents` maps `chat-stream-chunk`/`agent-progress`/`ai-progress`
+  runtime messages to AppEvents (with unsubscribe); new typed
+  `src/features/chat/api/chat.ts` (sendChatMessage + buildChatContext) and a
+  pure `chatSession.ts` reducer (user/assistant blocks, streaming chunks,
+  finalize with source cards, error state block). SidePanel owns the session;
+  ChatPanel Send is real when `onSend` is wired, prototype otherwise.
+  background `execute-chat` response additively carries `data.result`.
+  New background suite `tests/unit/background/execute-chat.test.js` (4/4).
+- `86848e5` — agent action bar wired: Analyze/Compare/Find gaps send
+  `execute-agent-command` with a parser-correct command string
+  (`/analyze <entryId> "<title>" --depth=<d>`; `/gaps "<title>" --depth=<d>`),
+  depth comes from persisted preferences (`insightDepth`) and the Depth
+  button cycles + persists it; agent-progress streams into a progress block
+  that finalizes into a result block (Copy real, Save as study prototype).
+  History stays prototype (needs session persistence). New suite
+  `tests/unit/background/execute-agent-command.test.js` (5/5).
+
+Verification: `npm run verify:ui` green — **382/382 UI tests** (53 files),
+svelte-check 0 errors (5 pre-existing warnings), build OK. `npm test`:
+**375 passed / 3 failed** — still only the pre-existing missing gitignored
+`specs/` contract suites.
+
+Open follow-ups recorded:
+- background's `agent-progress` payload is `{ currentStage, allStages }` but
+  the bridge reads `message`/`progress` — additively include both in the
+  background payload (small, next slice).
+- 'Save as study' action still prototype — wire `save-study` command next.
+- Study preview form (PREVIEW_FORM_PLAN Phase 4) not started.
+- Production purity check: the only 'nomic' in dist is the ProviderForm
+  placeholder text 'e.g. nomic-embed-text' — sample fixtures do NOT leak
+  into production bundles (verified 2027-01-01).
+- Live-Chrome sanity check remains user-side (no Chrome binary here).
