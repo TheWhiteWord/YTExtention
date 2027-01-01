@@ -9,6 +9,10 @@
     onEdit,
     versionLabel,
     emptySourcesNote,
+    editable = false,
+    onSaveContent,
+    aiEditable = false,
+    onAiEdit,
   }: {
     study: StudyDetail;
     onEdit?: () => void;
@@ -16,6 +20,12 @@
     versionLabel?: string;
     /** Draft previews only know source ids, not source-card metadata. */
     emptySourcesNote?: string;
+    /** Content section: manual edit (saved studies and the unsaved draft). */
+    editable?: boolean;
+    onSaveContent?: ((content: string) => Promise<boolean> | boolean) | undefined;
+    /** Content section: AI edit (unsaved draft only). */
+    aiEditable?: boolean;
+    onAiEdit?: ((instruction: string) => Promise<string | null>) | undefined;
   } = $props();
 
   const categoryTag = $derived(study.category?.trim() ? study.category : null);
@@ -69,7 +79,7 @@
 
   <section class="detail-content" aria-labelledby="study-content-title">
     <h2 id="study-content-title">Content</h2>
-    <StudyContentView content={study.content} />
+    <StudyContentView content={study.content} {editable} {onSaveContent} {aiEditable} {onAiEdit} />
   </section>
 
   <section class="detail-sources" aria-labelledby="study-sources-title">

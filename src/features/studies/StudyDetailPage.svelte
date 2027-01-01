@@ -54,6 +54,29 @@
     notice = 'Study updated.';
     return { ok: true };
   }
+
+  // Inline content edit (pencil on the content section): a content change
+  // bumps the study version backend-side (locked rule).
+  async function handleSaveContent(content: string): Promise<boolean> {
+    if (!currentStudy) {
+      noticeTone = 'error';
+      notice = 'The study is not available.';
+      return false;
+    }
+
+    const result = await updateStudy(currentStudy.id, { content });
+    if (!result.ok) {
+      // Honest failure: the editor stays open and surfaces the real error.
+      noticeTone = 'error';
+      notice = result.message;
+      return false;
+    }
+
+    currentStudy = result.study;
+    noticeTone = 'success';
+    notice = 'Study updated.';
+    return true;
+  }
 </script>
 
 <div class="study-page">
@@ -68,7 +91,12 @@
     {#if sampleMode}
       {#if studyState.status === 'success'}
         {#if study}
-          <StudyDetailView {study} onEdit={() => (editing = true)} />
+          <StudyDetailView
+            {study}
+            onEdit={() => (editing = true)}
+            editable
+            onSaveContent={handleSaveContent}
+          />
           {#if editing}
             <StudyEditDialog {study} onSave={handleSave} onClose={() => (editing = false)} />
           {/if}
@@ -108,7 +136,12 @@
       />
     {:else if studyState.status === 'success'}
       {#if study}
-        <StudyDetailView {study} onEdit={() => (editing = true)} />
+        <StudyDetailView
+          {study}
+          onEdit={() => (editing = true)}
+          editable
+          onSaveContent={handleSaveContent}
+        />
         {#if editing}
           <StudyEditDialog {study} onSave={handleSave} onClose={() => (editing = false)} />
         {/if}

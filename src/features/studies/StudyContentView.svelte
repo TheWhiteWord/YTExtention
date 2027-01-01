@@ -1,8 +1,25 @@
 <script lang="ts">
   import DOMPurify from 'dompurify';
   import { marked } from 'marked';
+  import Icon from '../../shared/ui/Icon.svelte';
 
-  let { content }: { content: string } = $props();
+  let {
+    content,
+    editable = false,
+    onSaveContent,
+    aiEditable = false,
+    onAiEdit,
+  }: {
+    content: string;
+    /** Show the manual-edit pencil; onSaveContent persists the textarea value. */
+    editable?: boolean;
+    /** Return false (or throw) to keep the editor open with an inline error. */
+    onSaveContent?: ((content: string) => Promise<boolean> | boolean) | undefined;
+    /** Draft only: show the AI-edit sparkle pencil. */
+    aiEditable?: boolean;
+    /** Returns the revised content, or null when the AI edit failed. */
+    onAiEdit?: ((instruction: string) => Promise<string | null>) | undefined;
+  } = $props();
 
   const html = $derived(
     DOMPurify.sanitize(marked.parse(content ?? '', { gfm: true, breaks: true }) as string, {
@@ -11,6 +28,70 @@
   );
 
   let container: ReturnType<typeof window.document.createElement> | undefined = $state();
+
+  let editing = $state(false);
+  let draftContent = $state('');
+  let saving = $state(false);
+  let editError = $state('');
+
+  let aiOpen = $state(false);
+  let instruction = $state('');
+  let aiPending = $state(false);
+  let aiError = $state('');
+
+  function startEdit(): void {
+    draftContent = content;
+    editError = '';
+    editing = true;
+  }
+
+  async function handleSave(): Promise<void> {
+    if (saving || !onSaveContent) return;
+    saving = true;
+    editError = '';
+    try {
+      const ok = await onSaveContent(draftContent);
+      if (ok === false) {
+        // The parent surfaces the real reason via its notice; keep the
+        // editor open so the text is not lost.
+        editError = 'The content could not be saved. Your edit is still below.';
+        return;
+      }
+      editing = false;
+    } catch {
+      editError = 'The content could not be saved. Your edit is still below.';
+    } finally {
+      saving = false;
+    }
+  }
+
+  function toggleAiEdit(): void {
+    aiOpen = !aiOpen;
+    aiError = '';
+  }
+
+  async function handleAiApply(): Promise<void> {
+    const trimmed = instruction.trim();
+    if (aiPending || !onAiEdit || !trimmed) return;
+    aiPending = true;
+    aiError = '';
+    try {
+      const revised = await onAiEdit(trimmed);
+      if (revised === null) {
+        // The parent surfaces the real reason via its notice; the content
+        // itself is untouched on failure.
+        aiError = 'The AI edit failed. The content is unchanged.';
+        return;
+      }
+      // The parent patches the content prop with the revised text.
+      aiOpen = false;
+      instruction = '';
+    } catch {
+      aiError = 'The AI edit failed. The content is unchanged.';
+    } finally {
+      aiPending = false;
+    }
+  }
 
   $effect(() => {
     if (!container || !html) return;
@@ -32,17 +113,205 @@
   });
 </script>
 
-<div class="study-content" bind:this={container}>
-  <!-- eslint-disable svelte/no-at-html-tags -->
-  {#if content.trim()}
-    {@html html}
-  {:else}
-    <p class="empty">This study has no content yet.</p>
-  {/if}
-  <!-- eslint-enable svelte/no-at-html-tags -->
-</div>
+{#if editable || aiEditable}
+  <div class="content-toolbar">
+    {#if editable}
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Edit content"
+        disabled={editing}
+        onclick={startEdit}
+      >
+        <Icon name="edit" size={18} />
+      </button>
+    {/if}
+    {#if aiEditable}
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Edit with AI"
+        aria-expanded={aiOpen}
+        onclick={toggleAiEdit}
+      >
+        <Icon name="edit-ai" size={18} />
+      </button>
+    {/if}
+  </div>
+{/if}
+
+{#if aiOpen}
+  <div class="ai-edit">
+    <label class="field-label">
+      Instruction for the AI edit
+      <input
+        type="text"
+        bind:value={instruction}
+        placeholder="e.g. Make the introduction shorter"
+        disabled={aiPending}
+      />
+    </label>
+    <div class="editor-actions">
+      <button
+        type="button"
+        class="action"
+        disabled={aiPending || !instruction.trim()}
+        onclick={handleAiApply}
+      >
+        {aiPending ? 'Applying…' : 'Apply'}
+      </button>
+      <button
+        type="button"
+        class="action"
+        disabled={aiPending}
+        onclick={() => {
+          aiOpen = false;
+          aiError = '';
+        }}
+      >
+        Cancel
+      </button>
+    </div>
+    {#if aiError}
+      <p class="inline-error" role="alert">{aiError}</p>
+    {/if}
+  </div>
+{/if}
+
+{#if editing}
+  <div class="content-editor">
+    <label class="field-label">
+      Content
+      <textarea rows={12} bind:value={draftContent} disabled={saving}></textarea>
+    </label>
+    <div class="editor-actions">
+      <button type="button" class="action" disabled={saving} onclick={handleSave}>
+        {saving ? 'Saving…' : 'Save'}
+      </button>
+      <button
+        type="button"
+        class="action"
+        disabled={saving}
+        onclick={() => {
+          editing = false;
+          editError = '';
+        }}
+      >
+        Cancel
+      </button>
+    </div>
+    {#if editError}
+      <p class="inline-error" role="alert">{editError}</p>
+    {/if}
+  </div>
+{:else}
+  <div class="study-content" bind:this={container}>
+    <!-- eslint-disable svelte/no-at-html-tags -->
+    {#if content.trim()}
+      {@html html}
+    {:else}
+      <p class="empty">This study has no content yet.</p>
+    {/if}
+    <!-- eslint-enable svelte/no-at-html-tags -->
+  </div>
+{/if}
 
 <style>
+  .content-toolbar {
+    display: flex;
+    gap: var(--space-2);
+    justify-content: flex-end;
+    margin-bottom: var(--space-2);
+  }
+
+  .icon-button {
+    display: inline-grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    padding: 0;
+    color: #1d2f30;
+    background: #fffdf7;
+    border: 2px solid #1d2f30;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .icon-button:hover:not(:disabled) {
+    background: #dda596;
+  }
+
+  .icon-button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .content-editor,
+  .ai-edit {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+
+  .field-label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: #1d2f30;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+  }
+
+  .field-label input,
+  .field-label textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--space-2);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 400;
+    color: #1d2f30;
+    background: #fffdf7;
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    resize: vertical;
+  }
+
+  .editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .action {
+    padding: 8px 14px;
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    color: #1d2f30;
+    background: #fffdf7;
+    border: 2px solid #1d2f30;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .action:hover:not(:disabled) {
+    background: #e4ded0;
+  }
+
+  .action:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .inline-error {
+    margin: 0;
+    color: #7d2b24;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+  }
+
   .study-content {
     color: #3b4a4b;
     font-size: 15px;

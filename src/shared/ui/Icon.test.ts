@@ -6,6 +6,7 @@ describe('Icon', () => {
   it.each([
     ['add', 2],
     ['edit', 2],
+    ['edit-ai', 4],
     ['remove', 1],
     ['refresh', 2],
     ['chevron-down', 1],

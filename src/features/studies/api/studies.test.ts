@@ -7,7 +7,7 @@ vi.mock('../../../shared/bridge/bridge', () => ({
 }));
 
 import { bridge } from '../../../shared/bridge/bridge';
-import { updateStudy } from './studies';
+import { previewStudyAiEdit, updateStudy } from './studies';
 
 const requestMock = vi.mocked(bridge.request);
 
@@ -127,6 +127,68 @@ describe('updateStudy', () => {
       ok: false,
       kind: 'error',
       message: 'The study data was in an unexpected shape.',
+    });
+  });
+
+  it('accepts a content-only patch (content change bumps the version backend-side)', async () => {
+    requestMock.mockResolvedValue({ ok: true, data: { study: rawStudy({ version: 4 }) } });
+
+    await updateStudy('study-1', { content: '# Revised body' });
+
+    expect(requestMock).toHaveBeenCalledWith('studies.update', {
+      studyId: 'study-1',
+      updates: { content: '# Revised body' },
+    });
+  });
+});
+
+describe('previewStudyAiEdit', () => {
+  it('sends the content and instruction to the preview-study-ai-edit command', async () => {
+    requestMock.mockResolvedValue({ ok: true, data: { content: 'Revised content' } });
+
+    await expect(previewStudyAiEdit('# Draft', 'Make it shorter')).resolves.toEqual({
+      ok: true,
+      content: 'Revised content',
+    });
+    expect(requestMock).toHaveBeenCalledWith('preview-study-ai-edit', {
+      content: '# Draft',
+      instruction: 'Make it shorter',
+    });
+  });
+
+  it('maps a not-connected bridge failure', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
+    });
+
+    await expect(previewStudyAiEdit('# Draft', 'Make it shorter')).resolves.toEqual({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
+    });
+  });
+
+  it('maps a failed background response', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'REQUEST_FAILED', message: 'The provider rejected the instruction.' },
+    });
+
+    await expect(previewStudyAiEdit('# Draft', 'Make it shorter')).resolves.toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The provider rejected the instruction.',
+    });
+  });
+
+  it('rejects a success payload without a content string', async () => {
+    requestMock.mockResolvedValue({ ok: true, data: { content: 42 } });
+
+    await expect(previewStudyAiEdit('# Draft', 'Make it shorter')).resolves.toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The AI-edit response was in an unexpected shape.',
     });
   });
 });

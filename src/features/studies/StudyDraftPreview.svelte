@@ -15,6 +15,7 @@
     type ChatContextItem,
     type SaveStudyRequest,
   } from '../chat/api/chat';
+  import { previewStudyAiEdit } from './api/studies';
   import type { StudyDetail } from './model';
   import StudyDetailView from './StudyDetailView.svelte';
 
@@ -59,15 +60,16 @@
 
   // A draft is not a persisted study: synthesize the StudyDetail shape the
   // shared view renders, with honest empty metadata. The version number is
-  // never shown — the footer label is overridden with 'draft'.
+  // never shown — the footer label is overridden with 'draft'. The header
+  // shows the draft's own category/tags (refreshed by Regenerate).
   const study = $derived<StudyDetail | null>(
     draft
       ? {
           id: draft.key,
           title: draft.title,
           content: draft.content,
-          category: null,
-          tags: [],
+          category: draft.category ?? null,
+          tags: draft.tags ?? [],
           sourceVideoIds: draft.sourceIds,
           sources: [],
           sourceCount: draft.sourceIds.length,
@@ -197,6 +199,10 @@
     if (generated.title) patch.title = generated.title;
     if (generated.content) patch.content = generated.content;
     if (sourceIds.length > 0) patch.sourceIds = sourceIds;
+    // The new agent result is authoritative for tags/category too: refresh
+    // them so the header and the eventual save carry the fresh values.
+    patch.tags = generated.tags;
+    patch.category = generated.category;
     // An empty box leaves the previous instructions untouched (patch semantics).
     if (trimmed.length > 0) patch.instructions = trimmed;
     await updateStudyDraft(current.key, patch);
@@ -206,6 +212,38 @@
     progressLabel = '';
     noticeTone = 'success';
     notice = 'Draft regenerated.';
+  }
+
+  // Manual content edit on the unsaved draft: patch the draft only, nothing
+  // is persisted to the studies store until 'Save to study'.
+  async function handleSaveContent(content: string): Promise<boolean> {
+    const current = draft;
+    if (!current) return false;
+    await updateStudyDraft(current.key, { content });
+    // Re-render immediately; the storage subscription mirrors the same write.
+    draft = { ...current, content };
+    noticeTone = 'success';
+    notice = 'Draft content updated.';
+    return true;
+  }
+
+  // AI edit on the unsaved draft: the bridge returns revised content without
+  // persisting anything; on success patch the draft (tags/category kept).
+  async function handleAiEdit(instruction: string): Promise<string | null> {
+    const current = draft;
+    if (!current) return null;
+    const result = await previewStudyAiEdit(current.content, instruction);
+    if (!result.ok) {
+      // Honest failure: the draft content is untouched; surface the error.
+      noticeTone = 'error';
+      notice = result.message;
+      return null;
+    }
+    await updateStudyDraft(current.key, { content: result.content });
+    draft = { ...current, content: result.content };
+    noticeTone = 'success';
+    notice = 'Draft content revised.';
+    return result.content;
   }
 </script>
 
@@ -298,7 +336,15 @@
         {/if}
       </section>
 
-      <StudyDetailView study={view.study} versionLabel="draft" {emptySourcesNote} />
+      <StudyDetailView
+        study={view.study}
+        versionLabel="draft"
+        {emptySourcesNote}
+        editable={draftState === 'open'}
+        onSaveContent={handleSaveContent}
+        aiEditable={draftState === 'open'}
+        onAiEdit={handleAiEdit}
+      />
     {:else}
       <StatePanel
         state="empty"

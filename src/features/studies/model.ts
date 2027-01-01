@@ -27,7 +27,13 @@ export interface StudyDetail extends StudySummary {
   category: string | null;
 }
 
-export type StudyDetailPatch = Pick<StudyDetail, 'title' | 'category' | 'tags'>;
+/**
+ * Fields studies.update accepts; omitted fields stay untouched. A content
+ * change bumps the study version backend-side (locked rule).
+ */
+export type StudyDetailPatch = Partial<
+  Pick<StudyDetail, 'title' | 'category' | 'tags' | 'content'>
+>;
 
 export interface StudyListResponse {
   items: readonly StudySummary[];

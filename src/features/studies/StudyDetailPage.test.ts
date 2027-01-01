@@ -183,4 +183,63 @@ describe('StudyDetailPage', () => {
 
     expect(screen.getByText('Study not found')).toBeTruthy();
   });
+
+  describe('inline content edit', () => {
+    it('saves content through studies.update and shows a success notice', async () => {
+      const study = sampleStudyDetails['study-1']!;
+      updateMock.mockResolvedValue({
+        ok: true,
+        study: { ...study, content: 'Revised body', version: study.version + 1 },
+      });
+      renderPage({ status: 'success', study }, true);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Edit content' }));
+      await fireEvent.input(screen.getByRole('textbox', { name: 'Content' }), {
+        target: { value: 'Revised body' },
+      });
+      await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() =>
+        expect(updateMock).toHaveBeenCalledWith('study-1', { content: 'Revised body' }),
+      );
+      await waitFor(() => expect(screen.getByText('Study updated.')).toBeTruthy());
+      // The editor closes and the saved content renders.
+      await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Content' })).toBeNull());
+      expect(screen.getByText('Revised body')).toBeTruthy();
+    });
+
+    it('keeps the editor open and shows the error when the content save fails', async () => {
+      const study = sampleStudyDetails['study-1']!;
+      updateMock.mockResolvedValue({
+        ok: false,
+        kind: 'error',
+        message: 'Study not found: study-1',
+      });
+      renderPage({ status: 'success', study }, true);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Edit content' }));
+      await fireEvent.input(screen.getByRole('textbox', { name: 'Content' }), {
+        target: { value: 'Revised body' },
+      });
+      await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() =>
+        expect(screen.getAllByText('Study not found: study-1').length).toBeGreaterThan(0),
+      );
+      // The editor stays open with the unsaved text; the saved view is unchanged.
+      expect(screen.getByRole('textbox', { name: 'Content' })).toHaveProperty(
+        'value',
+        'Revised body',
+      );
+      expect(screen.getByRole('heading', { name: 'Attention, compared' })).toBeTruthy();
+      expect(screen.queryByText('Study updated.')).toBeNull();
+    });
+
+    it('shows no AI-edit button on a saved study', () => {
+      renderPage({ status: 'success', study: sampleStudyDetails['study-1']! }, true);
+
+      expect(screen.getByRole('button', { name: 'Edit content' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Edit with AI' })).toBeNull();
+    });
+  });
 });

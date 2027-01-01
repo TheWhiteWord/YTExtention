@@ -77,3 +77,40 @@ export async function updateStudy(
     return { ok: false, kind: 'error', message: 'The study data was in an unexpected shape.' };
   }
 }
+
+export type StudyAiEditResult =
+  | { ok: true; content: string }
+  | { ok: false; kind: 'not-connected'; message: string }
+  | { ok: false; kind: 'error'; message: string };
+
+/**
+ * Non-persisting AI revision of a draft's content: the background returns the
+ * revised text only; the caller decides whether to patch the draft with it.
+ */
+export async function previewStudyAiEdit(
+  content: string,
+  instruction: string,
+): Promise<StudyAiEditResult> {
+  const result = await bridge.request<unknown>('preview-study-ai-edit', {
+    content,
+    instruction,
+  });
+
+  if (!result.ok) {
+    if (result.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: result.error.message };
+    }
+    return { ok: false, kind: 'error', message: result.error.message };
+  }
+
+  const data = result.data as { content?: unknown } | null;
+  if (typeof data?.content === 'string') {
+    return { ok: true, content: data.content };
+  }
+
+  return {
+    ok: false,
+    kind: 'error',
+    message: 'The AI-edit response was in an unexpected shape.',
+  };
+}

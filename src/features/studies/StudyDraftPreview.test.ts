@@ -24,11 +24,18 @@ vi.mock('../chat/api/chat', async (importOriginal) => {
   };
 });
 
+vi.mock('./api/studies', () => ({
+  previewStudyAiEdit: vi.fn(),
+}));
+
+import { previewStudyAiEdit } from './api/studies';
+
 const loadMock = vi.mocked(loadStudyDraft);
 const updateMock = vi.mocked(updateStudyDraft);
 const onChangedMock = vi.mocked(onStudyDraftsChanged);
 const saveMock = vi.mocked(saveStudy);
 const agentMock = vi.mocked(sendAgentCommand);
+const aiEditMock = vi.mocked(previewStudyAiEdit);
 
 type DraftListener = (draft: StudyDraft | null, key: string) => void;
 
@@ -58,6 +65,7 @@ beforeEach(() => {
   draftListener = null;
   loadMock.mockResolvedValue(makeDraft('key-1'));
   updateMock.mockResolvedValue(undefined);
+  aiEditMock.mockReset();
   onChangedMock.mockImplementation((handler: DraftListener) => {
     draftListener = handler;
     return () => {};
@@ -232,6 +240,8 @@ describe('StudyDraftPreview', () => {
         content: 'Regenerated content',
         sourceIds: ['entry-2'],
         instructions: 'Focus on practical steps',
+        tags: [],
+        category: null,
       }),
     );
     expect(await screen.findByRole('heading', { name: 'Regenerated title' })).toBeTruthy();
@@ -290,5 +300,118 @@ describe('StudyDraftPreview', () => {
     expect(await screen.findByRole('heading', { name: 'Draft study' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dismissed' })).toHaveProperty('disabled', true);
     expect(screen.getByText('Some content.')).toBeTruthy();
+  });
+
+  it('renders the draft category and tags in the header title block', async () => {
+    loadMock.mockResolvedValue(
+      makeDraft('key-1', { tags: ['ai', 'attention'], category: 'Machine learning' }),
+    );
+
+    render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+
+    expect(await screen.findByRole('heading', { name: 'Draft study' })).toBeTruthy();
+    expect(screen.getByText('Machine learning')).toBeTruthy();
+    expect(screen.getByText('ai')).toBeTruthy();
+    expect(screen.getByText('attention')).toBeTruthy();
+  });
+
+  it('regenerate refreshes the draft tags/category from the new agent result', async () => {
+    agentMock.mockResolvedValue({
+      ok: true,
+      result: {
+        status: 'completed',
+        title: 'Regenerated title',
+        content: 'Regenerated content',
+        tags: ['ai', 'attention'],
+        category: 'Machine learning',
+        sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-2' }],
+        raw: {},
+      },
+    });
+
+    render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Regenerate' }));
+
+    await waitFor(() =>
+      expect(updateMock).toHaveBeenCalledWith('key-1', {
+        state: 'open',
+        title: 'Regenerated title',
+        content: 'Regenerated content',
+        sourceIds: ['entry-2'],
+        tags: ['ai', 'attention'],
+        category: 'Machine learning',
+      }),
+    );
+    // The synthesized header re-renders with the refreshed category/tags.
+    expect(await screen.findByText('Machine learning')).toBeTruthy();
+    expect(screen.getByText('ai')).toBeTruthy();
+    expect(screen.getByText('attention')).toBeTruthy();
+  });
+
+  describe('content editing on the unsaved draft', () => {
+    it('manual edit patches the draft content and re-renders', async () => {
+      render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+
+      await fireEvent.click(await screen.findByRole('button', { name: 'Edit content' }));
+      await fireEvent.input(screen.getByRole('textbox', { name: 'Content' }), {
+        target: { value: 'Manually revised' },
+      });
+      await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() =>
+        expect(updateMock).toHaveBeenCalledWith('key-1', { content: 'Manually revised' }),
+      );
+      expect(await screen.findByText('Manually revised')).toBeTruthy();
+      expect(screen.getByText('Draft content updated.')).toBeTruthy();
+      expect(aiEditMock).not.toHaveBeenCalled();
+    });
+
+    it('ai-edit calls the preview bridge and patches the draft content', async () => {
+      aiEditMock.mockResolvedValue({ ok: true, content: 'AI revised content' });
+
+      render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+
+      await fireEvent.click(await screen.findByRole('button', { name: 'Edit with AI' }));
+      await fireEvent.input(screen.getByRole('textbox', { name: 'Instruction for the AI edit' }), {
+        target: { value: 'Shorten it' },
+      });
+      await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() =>
+        expect(aiEditMock).toHaveBeenCalledWith('# Draft\n\nSome content.', 'Shorten it'),
+      );
+      // Only the content is patched; tags/category stay untouched.
+      await waitFor(() =>
+        expect(updateMock).toHaveBeenCalledWith('key-1', { content: 'AI revised content' }),
+      );
+      expect(await screen.findByText('AI revised content')).toBeTruthy();
+      expect(screen.getByText('Draft content revised.')).toBeTruthy();
+    });
+
+    it('shows the error and keeps the old content when the AI edit fails', async () => {
+      aiEditMock.mockResolvedValue({ ok: false, kind: 'error', message: 'AI edit failed' });
+
+      render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+
+      await fireEvent.click(await screen.findByRole('button', { name: 'Edit with AI' }));
+      await fireEvent.input(screen.getByRole('textbox', { name: 'Instruction for the AI edit' }), {
+        target: { value: 'Shorten it' },
+      });
+      await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      expect(await screen.findByText('AI edit failed')).toBeTruthy();
+      expect(updateMock).not.toHaveBeenCalled();
+      expect(screen.getByText('Some content.')).toBeTruthy();
+    });
+
+    it('hides the content edit buttons for a saved or dismissed draft', async () => {
+      loadMock.mockResolvedValue(makeDraft('key-1', { state: 'saved', studyId: 'study-9' }));
+
+      render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+
+      expect(await screen.findByRole('heading', { name: 'Draft study' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Edit content' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Edit with AI' })).toBeNull();
+    });
   });
 });
