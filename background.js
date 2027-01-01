@@ -17,7 +17,7 @@ import { EmbeddingStore } from './services/EmbeddingStore.js';
 import { TranscriptChunkRepository } from './models/TranscriptChunkRepository.js';
 import { KnowledgeConnectionRepository } from './models/KnowledgeConnectionRepository.js';
 import PipelineOrchestrator from './services/PipelineOrchestrator.js';
-import { Summarizer } from './services/Summarizer.js';
+import { Summarizer, composeSummaryDirective, mergeDirectionIntoFeedback } from './services/Summarizer.js';
 import { PromptTemplates } from './services/PromptTemplates.js';
 import { AIClient } from './services/AIClient.js';
 import { EndpointHealthMonitor } from './services/EndpointHealthMonitor.js';
@@ -231,10 +231,11 @@ export class YouTubeCollectionsBackground {
    * both regenerateAIField (saved entry) and the unsaved-preview generate-ai-field path, so the
    * field-generation logic lives in exactly one place.
    * @param {Object} source - has transcript/chapters (summary) and aiInsights.summary (category/tags context)
-   * @param {{field:string, feedback?:string, model:string}} opts
+   * @param {{field:string, feedback?:string, model:string, depth?:string, direction?:string|null}} opts
+   *   depth/direction are the design/018 pre-save options — summary only; category/tags ignore them.
    * @returns {Promise<{partial:Object, value:any}>} partial = insight fields to persist; value = display value
    */
-  async _generateSingleField(source, { field, feedback, model }) {
+  async _generateSingleField(source, { field, feedback, model, depth, direction }) {
     if (field === 'summary') {
       // Regeneration strategy (spec 014):
       //  - If an assembled summary already exists (post-save entry, or pre-save UI feeding a prior
@@ -244,6 +245,11 @@ export class YouTubeCollectionsBackground {
       //  - Otherwise (first generation, no summary yet) run the full RS pipeline from the transcript.
       //  - feedback applies only at the end (refine); it is NEVER injected into stage-1 (would
       //    contaminate Level-2 embeddings and the faithful extraction RS bought us).
+      // design/018: a `direction` option composes into the directive exactly once (idempotent
+      // merge — upstream callers may already have composed the line). `depth` maps to the
+      // assemble lengthTarget on the full-pipeline route only; the saved-leaves route stays
+      // word-target-free per spec 014.
+      const directive = direction ? mergeDirectionIntoFeedback(feedback, direction) : feedback;
       const existingSummary = source.aiInsights?.summary;
       if (existingSummary && existingSummary.trim()) {
         // Pre-save preview nests leaves under aiInsights.sections; post-save entry holds them
@@ -260,7 +266,7 @@ export class YouTubeCollectionsBackground {
           try {
             const revised = await this.summarizer.regenerateFromLeaves(
               savedSections,
-              feedback || '',
+              directive || '',
               source.chapters,
             );
             console.log('[REGEN] Primary route succeeded (summary regenerated from RS leaves)');
@@ -297,7 +303,7 @@ export class YouTubeCollectionsBackground {
           transcript: source.transcript,
           chapters: source.chapters,
         },
-        { feedback: feedback || null },
+        { feedback: directive || null, depth, direction },
       );
       return {
         partial: {
@@ -501,12 +507,39 @@ export class YouTubeCollectionsBackground {
   }
 
   /**
+   * Normalize the unified pre-save options payload (design/018) shared by
+   * generate-preview-insights and the preview-regenerate-new-* handlers:
+   *   { depth, direction, instructions }
+   * - depth: 'quick' | 'standard' | 'deep'; anything else (or absent) -> 'standard'
+   * - direction: non-blank string -> trimmed string, else null
+   * - instructions: string -> trimmed, else ''
+   * Backward compat: when the options object is absent entirely, `legacyInstructions`
+   * (userContext.naturalInput, or the legacy `feedback` field) becomes the instructions.
+   * @param {Object|null|undefined} options
+   * @param {string} [legacyInstructions]
+   * @returns {{depth:string, direction:string|null, instructions:string}}
+   */
+  _normalizePreviewOptions(options, legacyInstructions) {
+    const raw = options && typeof options === 'object' ? options : null;
+    const depth = raw && ['quick', 'standard', 'deep'].includes(raw.depth) ? raw.depth : 'standard';
+    const direction =
+      raw && typeof raw.direction === 'string' && raw.direction.trim()
+        ? raw.direction.trim()
+        : null;
+    let instructions = raw && typeof raw.instructions === 'string' ? raw.instructions.trim() : '';
+    if (!raw && typeof legacyInstructions === 'string') {
+      instructions = legacyInstructions.trim();
+    }
+    return { depth, direction, instructions };
+  }
+
+  /**
    * Generate ONE AI field candidate for a NEW video without persisting it.
    * Builds an in-memory source from the extracted metadata/transcript and uses
    * the same generation core as saved previews. Used by the new-entry preview.
-   * @param {{metadata: object, field: string, feedback?: string}} payload
+   * @param {{metadata: object, field: string, feedback?: string, options?: object}} payload
    */
-  async previewRegenerateNewField({ metadata, field, feedback }) {
+  async previewRegenerateNewField({ metadata, field, feedback, options }) {
     if (!metadata?.youtubeId) {
       throw new Error('Missing metadata for preview-regenerate-new-field');
     }
@@ -516,6 +549,13 @@ export class YouTubeCollectionsBackground {
 
     console.log(`🔮 Preview-regenerating ${field} for new video (not persisted)`);
     console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+    // design/018 unified pre-save options. When options are absent, the legacy `feedback`
+    // string is the instructions (backward compat). The composed directive (direction line
+    // first, then instructions) threads into the SUMMARY only; category/tags keep the legacy
+    // feedback string — never the raw pre-save guidance (same design as generate-preview-insights).
+    const previewOptions = this._normalizePreviewOptions(options, feedback);
+    const summaryDirective = composeSummaryDirective(previewOptions);
 
     const selectedModel = await this.resolveModel();
     if (!selectedModel) {
@@ -543,8 +583,10 @@ export class YouTubeCollectionsBackground {
 
     const { value } = await this._generateSingleField(source, {
       field,
-      feedback,
+      feedback: field === 'summary' ? summaryDirective || null : feedback,
       model: selectedModel,
+      depth: previewOptions.depth,
+      direction: previewOptions.direction,
     });
 
     return {
@@ -560,15 +602,22 @@ export class YouTubeCollectionsBackground {
   /**
    * Generate a full non-persisting candidate bundle for a NEW video: summary
    * first, then category and tags using the new summary. Never persists.
-   * @param {{metadata: object, feedback?: string}} payload
+   * @param {{metadata: object, feedback?: string, options?: object}} payload
    */
-  async previewRegenerateNewAll({ metadata, feedback }) {
+  async previewRegenerateNewAll({ metadata, feedback, options }) {
     if (!metadata?.youtubeId) {
       throw new Error('Missing metadata for preview-regenerate-new-all');
     }
 
     console.log('🔮 Preview-regenerating all fields for new video (not persisted)');
     console.log(`💬 User feedback: ${feedback || '(none)'}`);
+
+    // design/018 unified pre-save options. When options are absent, the legacy `feedback`
+    // string is the instructions (backward compat). The composed directive threads into the
+    // SUMMARY only; category/tags below keep the legacy feedback string (never the raw
+    // pre-save guidance — same design as generate-preview-insights).
+    const previewOptions = this._normalizePreviewOptions(options, feedback);
+    const summaryDirective = composeSummaryDirective(previewOptions);
 
     const selectedModel = await this.resolveModel();
     if (!selectedModel) {
@@ -597,18 +646,22 @@ export class YouTubeCollectionsBackground {
     const newValues = {};
     const errors = {};
 
-    const summaryResult = await this._generateSingleField(source, {
-      field: 'summary',
-      feedback,
-      model: selectedModel,
+    // Summary first — via generateSummary directly (not _generateSingleField) so the RS
+    // sections[] artifact refreshes alongside the prose and travels back in newValues
+    // (design/018: pre-save depth/direction/instructions thread into the generation).
+    const summaryResult = await this.summarizer.generateSummary(source, {
+      feedback: summaryDirective || null,
+      depth: previewOptions.depth,
+      direction: previewOptions.direction,
     });
-    newValues.summary = summaryResult.value;
+    newValues.summary = summaryResult.summary;
+    newValues.sections = summaryResult.sections || null;
 
     let working = {
       ...source,
       aiInsights: {
         ...source.aiInsights,
-        summary: summaryResult.value,
+        summary: summaryResult.summary,
       },
     };
 
@@ -1387,10 +1440,21 @@ export class YouTubeCollectionsBackground {
             // it as `feedback` into assemble(), which applies it exactly once at the final merge
             // (Step 3 replay from the RS leaves). Category/tags below receive the (guidance-shaped)
             // summary as context but NEVER the raw guidance string, per design.
+            // design/018: the unified pre-save options { depth, direction, instructions } compose
+            // into ONE directive (direction line first, then instructions, blank-line joined,
+            // empty parts omitted) passed as feedback; depth/direction also travel as options.
+            // When options are absent, the legacy userContext.naturalInput is the instructions.
             console.log('🧠 Generating extensive summary...');
             sendProgress('Generating smart summary...');
+            const previewOptions = this._normalizePreviewOptions(
+              message.payload?.options,
+              userContext.naturalInput,
+            );
+            const summaryDirective = composeSummaryDirective(previewOptions);
             const summaryResult = await this.summarizer.generateSummary(videoMetadata, {
-              feedback: userContext.naturalInput || null,
+              feedback: summaryDirective || null,
+              depth: previewOptions.depth,
+              direction: previewOptions.direction,
             });
             const summary = summaryResult.summary;
             console.log('✅ Summary generated');
@@ -1534,6 +1598,36 @@ export class YouTubeCollectionsBackground {
           break;
         }
 
+        case 'preview-regenerate-new-field': {
+          // Candidate-only regeneration of one field for a NEW (unsaved) video. Never persists.
+          try {
+            const result = await this.previewRegenerateNewField(message.payload);
+            sendResponse(result);
+          } catch (error) {
+            console.error(`❌ Failed to preview-regenerate ${message.payload?.field}:`, error);
+            sendResponse({
+              success: false,
+              error: `Preview regeneration failed: ${error.message}`,
+            });
+          }
+          break;
+        }
+
+        case 'preview-regenerate-new-all': {
+          // Candidate-only full regeneration for a NEW (unsaved) video. Never persists.
+          try {
+            const result = await this.previewRegenerateNewAll(message.payload);
+            sendResponse(result);
+          } catch (error) {
+            console.error('❌ Failed to preview-regenerate all for new video:', error);
+            sendResponse({
+              success: false,
+              error: `Preview regeneration failed: ${error.message}`,
+            });
+          }
+          break;
+        }
+
         case 'preview-ai-edit-field': {
           // Candidate-only AI edit for saved previews. Never persists.
           try {
@@ -1604,6 +1698,66 @@ export class YouTubeCollectionsBackground {
             sendResponse({ success: true, data: { content: revised } });
           } catch (error) {
             console.error('❌ Failed to preview-study-ai-edit:', error);
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
+        case 'preview-video-ai-edit': {
+          // Candidate-only AI edit of an UNSAVED video draft summary: the current summary
+          // markdown is revised in place per the user's instruction and returned to the
+          // preview. Never persists — no repository is touched; the later explicit Save
+          // persists. Local try/catch (preview-study-ai-edit style) so failures answer with
+          // the same { success: false, error } envelope the bridge expects.
+          try {
+            const { content, instruction } = message.payload || {};
+            if (typeof content !== 'string' || !content.trim()) {
+              throw new Error('Missing content/instruction for preview-video-ai-edit');
+            }
+            if (typeof instruction !== 'string' || !instruction.trim()) {
+              throw new Error('Missing content/instruction for preview-video-ai-edit');
+            }
+
+            console.log('✨ Preview-AI-editing unsaved video summary (not persisted)');
+            console.log(`📝 Instruction: ${instruction.trim()}`);
+
+            // Same model resolution path as the preview regenerate commands.
+            const selectedModel = await this.resolveModel();
+            if (!selectedModel) {
+              sendResponse({
+                success: false,
+                error:
+                  'AI edit failed: no AI model configured. Set a provider profile / endpoint first.',
+              });
+              break;
+            }
+            this.summarizer.model = selectedModel;
+
+            const prompt = [
+              'Revise the video summary markdown below according to the instruction.',
+              'Return ONLY the full revised markdown — no commentary, no preamble, no code fences.',
+              '',
+              '--- INSTRUCTION ---',
+              instruction.trim(),
+              '',
+              '--- CURRENT SUMMARY MARKDOWN ---',
+              content,
+              '',
+              '--- END ---',
+            ].join('\n');
+
+            const response = await this.aiClient.generate(selectedModel, prompt, {
+              maxTokens: 8000,
+            });
+            const revised = (response.content || '').trim();
+            if (!revised) {
+              sendResponse({ success: false, error: 'The AI returned an empty revision.' });
+              break;
+            }
+
+            sendResponse({ success: true, data: { content: revised } });
+          } catch (error) {
+            console.error('❌ Failed to preview-video-ai-edit:', error);
             sendResponse({ success: false, error: error.message });
           }
           break;

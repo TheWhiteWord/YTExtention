@@ -216,19 +216,27 @@ ${withOrder}`;
  *   maxTokens?: number (default 3000; 16000 when thinking on to leave answer headroom)
  *   temperature?: number (default 0.3)
  *   lengthTarget?: undefined|'auto'|number — soft word target on the FINAL call only (opt-in;
- *     deferred/unsupported in prod port — structural cap is the live lever)
+ *     used by the design/018 depth option: quick ~350 / deep ~1200 words; standard => off).
+ *     Lands on the feedback merge when a directive exists, otherwise on the terminating
+ *     call of the merge recursion; per-block merges always stay target-free.
  * @returns {Promise<{text:string, truncated:boolean, promptTokens:number, completionTokens:number}>}
  */
 export async function assemble(sections, chapters, opts = {}) {
   const { callLLM, thinking = false, maxTokens = thinking ? 16000 : 3000, temperature = 0.3, lengthTarget, feedback } = opts;
   if (typeof callLLM !== 'function') throw new Error('assemble requires an injected callLLM');
 
+  // design/018: the length target lands on the FINAL call only. When a feedback directive
+  // exists, that final call is the feedback merge below (so the recursive merge runs
+  // target-free); otherwise it is the terminating call of this recursion.
+  const directivePresent = !!(feedback && feedback.trim());
+  const mergeLengthTarget = directivePresent ? undefined : lengthTarget;
+
   let totPt = 0, totCt = 0, truncated = false;
 
   const runMerge = async (parts, depth) => {
     const combined = parts.map((p) => p.text).join('\n\n');
     if (combined.length <= ASSEMBLE_BUDGET || parts.length === 1) {
-      const r = await callLLM(assemblePrompt(parts, chapters, depth === 0 ? lengthTarget : undefined, ''), {
+      const r = await callLLM(assemblePrompt(parts, chapters, mergeLengthTarget, ''), {
         maxTokens, temperature, thinking, label: `assemble-d${depth}`
       });
       const content = r?.content ?? '';
@@ -272,10 +280,12 @@ export async function assemble(sections, chapters, opts = {}) {
   // Normal recursive merge (per-block merges are directive-free; no drift). Feedback is applied
   // EXACTLY ONCE, as a final single call on the merged text — never inside per-block merges, so the
   // directive shapes the whole summary coherently. This is the only place feedback lands.
+  // design/018: when a directive exists this feedback merge IS the final call, so the length
+  // target lands here too (the recursive merge above ran target-free).
   const mergedText = await runMerge(sections, 0);
   let text = mergedText;
-  if (feedback && feedback.trim()) {
-    const r = await callLLM(assemblePrompt([{ chapterTitle: 'Final', chapterIndex: 0, text: mergedText }], chapters, undefined, feedback), {
+  if (directivePresent) {
+    const r = await callLLM(assemblePrompt([{ chapterTitle: 'Final', chapterIndex: 0, text: mergedText }], chapters, lengthTarget, feedback), {
       maxTokens, temperature, thinking, label: 'assemble-final-feedback'
     });
     totPt += r?.promptTokens || 0;

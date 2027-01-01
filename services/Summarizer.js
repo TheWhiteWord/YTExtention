@@ -21,6 +21,55 @@ import {
   buildChunks, computeLeafKeyPointCap, generateRSLeaves, buildSectionsArtifact, assemble, RS_LEAF_SCHEMA
 } from './summary/AssemblePipeline.js';
 
+// design/018 unified pre-save options: `depth` maps onto the EXISTING assemble `lengthTarget`
+// knob (soft word target on the final merge call — see assemblePrompt in AssemblePipeline).
+// quick ~350 words, deep ~1200; standard (or anything unrecognized) => undefined, i.e. the
+// current no-lengthTarget behavior. The saved-leaves regen route (regenerateFromLeaves)
+// deliberately stays word-target-free per spec 014 and never receives a lengthTarget.
+const DEPTH_LENGTH_TARGETS = { quick: 350, deep: 1200 };
+
+/**
+ * The audience-perspective line composed into the summary directive for a `direction`
+ * option (design/018). Single source of truth: background.js composes the same line
+ * upstream, and mergeDirectionIntoFeedback dedupes on it so it lands exactly once.
+ * @param {string} direction
+ * @returns {string}
+ */
+export function directionAudienceLine(direction) {
+  return `Perspective: write this summary for a ${direction} audience — emphasize what matters to that audience.`;
+}
+
+/**
+ * Compose the single summary directive passed as `feedback` into the RS pipeline:
+ * the direction line first, then the instructions, joined with a blank line, empty
+ * parts omitted (design/018 pre-save options).
+ * @param {{direction?:string|null, instructions?:string}} parts
+ * @returns {string}
+ */
+export function composeSummaryDirective({ direction = null, instructions = '' } = {}) {
+  const parts = [];
+  if (direction) parts.push(directionAudienceLine(direction));
+  if (instructions) parts.push(instructions);
+  return parts.join('\n\n');
+}
+
+/**
+ * Merge a `direction` option into an existing feedback directive EXACTLY ONCE. Callers
+ * that already composed the direction line upstream (background.js does) are detected by
+ * the line itself and returned unchanged; otherwise the line is prepended. Either way the
+ * directive lands once, at assemble()'s final merge — no second refine pass.
+ * @param {string|null|undefined} feedback
+ * @param {string|null|undefined} direction
+ * @returns {string}
+ */
+export function mergeDirectionIntoFeedback(feedback, direction) {
+  const base = (feedback || '').trim();
+  if (!direction) return base;
+  const line = directionAudienceLine(direction);
+  if (base.includes(line)) return base;
+  return base ? `${line}\n\n${base}` : line;
+}
+
 class Summarizer {
   constructor() {
     this.model = null; // resolved from active provider profile (spec 010)
@@ -53,7 +102,9 @@ class Summarizer {
   /**
    * Generate unified summary using best available source
    * @param {Object} videoData - Video metadata with transcript, description, title
-   * @param {Object} options - Optional configuration
+   * @param {Object} options - Optional configuration: { feedback, depth, direction }
+   *   (design/018 pre-save options: feedback = directive string; depth = quick|standard|deep
+   *   mapped to the assemble lengthTarget; direction = audience, composed into the directive)
    * @returns {Promise<Object>} Summary with metadata
    */
   async generateSummary(videoData, options = {}) {
@@ -62,6 +113,12 @@ class Summarizer {
     try {
       const { source, strategy } = this._selectSourceAndStrategy(videoData);
 
+      // design/018: direction composes into the feedback directive exactly once (idempotent
+      // merge — upstream callers may already have composed the line); depth maps to the
+      // existing assemble lengthTarget knob (standard/absent => undefined = current behavior).
+      const directive = mergeDirectionIntoFeedback(options.feedback, options.direction);
+      const lengthTarget = DEPTH_LENGTH_TARGETS[options.depth];
+
       let summary, chapterSummaries, summaryConfidence, sections;
       const summarySources = [source];
 
@@ -69,13 +126,13 @@ class Summarizer {
       // Feedback (if any) is threaded into _generateRSSummary → assemble() and applied ONCE at the
       // final merge (see AssemblePipeline). No separate refine pass.
       if (strategy === 'chapter-aware' && videoData.chapters) {
-        const result = await this._generateRSSummary(videoData.transcript, videoData.chapters, options.feedback);
+        const result = await this._generateRSSummary(videoData.transcript, videoData.chapters, directive, lengthTarget);
         summary = result.summary;
         chapterSummaries = result.chapterSummaries;
         summaryConfidence = result.confidence;
         sections = result.sections;
       } else if (strategy === 'chunk-based' && videoData.transcript) {
-        const result = await this._generateRSSummary(videoData.transcript, null, options.feedback);
+        const result = await this._generateRSSummary(videoData.transcript, null, directive, lengthTarget);
         summary = result.summary;
         chapterSummaries = result.chapterSummaries;
         summaryConfidence = result.confidence;
@@ -97,7 +154,11 @@ class Summarizer {
           processingTimeMs: performance.now() - startTime,
           model: this.model,
           sourceQuality: source,
-          refinedWithFeedback: !!options.feedback
+          refinedWithFeedback: !!directive,
+          // design/018: pass the pre-save options through for observability.
+          depth: options.depth || 'standard',
+          direction: options.direction || null,
+          lengthTarget: lengthTarget ?? null
         }
       };
 
@@ -110,10 +171,15 @@ class Summarizer {
   /**
    * RS-leaf + assemble summary for any transcript (chapter-aware or flat). Single implementation
    * for both strategies — chapters only shape the chunks; the merge preserves chapter order.
+   * @param {Array} transcript
+   * @param {Array|null} chapters
+   * @param {string} [feedback] - directive string, applied once at assemble()'s final merge
+   * @param {number|undefined} [lengthTarget] - design/018 depth option mapped to the existing
+   *   assemble lengthTarget knob (soft word target on the final call; undefined = off)
    * @returns {Promise<{summary, chapterSummaries, confidence, sections}>}
    * @private
    */
-  async _generateRSSummary(transcript, chapters, feedback = '') {
+  async _generateRSSummary(transcript, chapters, feedback = '', lengthTarget = undefined) {
     const chunks = buildChunks(transcript || [], chapters);
 
     const leafCap = this.leafCapMode === 'auto'
@@ -127,6 +193,9 @@ class Summarizer {
       responseFormat: RS_LEAF_SCHEMA,
       thinking: false,        // LOCKED OFF: ON hallucinates named entities on the real 4B path
       maxTokens: 3000,
+      // design/018: depth → soft word target on the final assemble call (existing knob;
+      // undefined for standard => current behavior). generateRSLeaves forwards opts to assemble.
+      lengthTarget,
       // Feedback is threaded into assemble() (final-merge-only) so first-generation-with-feedback
       // and regeneration share ONE mechanism — directive lands exactly once, at the top.
       feedback: feedback || ''

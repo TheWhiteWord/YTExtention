@@ -92,6 +92,41 @@ class RegenerateAIFieldTestSuite {
     return Object.assign(bg, overrides);
   }
 
+  // Stub the deps the REAL generate-preview-insights handler touches and drive it through
+  // handleMessage. Returns the captured generateSummary options, the category/tags prompt
+  // contexts, and the resolved bridge response.
+  async driveGeneratePreviewInsights(bg, payload) {
+    const prevChrome = globalThis.chrome;
+    // The handler calls chrome.runtime.sendMessage for progress; stub it so it runs under Node.
+    globalThis.chrome = { runtime: { sendMessage: async () => ({}) } };
+    const captured = { summaryOpts: null, categoryCtx: null, tagsCtx: null, resolved: null };
+    bg.getOllamaModels = async () => ['m'];
+    bg.summarizer.generateSummary = async (vd, opts) => {
+      captured.summaryOpts = opts;
+      return { summary: 'S', summaryConfidence: 0.9, sections: null, metadata: {} };
+    };
+    bg.promptTemplates.generateCategoryPrompt = (vd, ctx) => {
+      captured.categoryCtx = ctx;
+      return 'cat';
+    };
+    bg.promptTemplates.generateTagsPrompt = (vd, ctx) => {
+      captured.tagsCtx = ctx;
+      return 'tags';
+    };
+    bg.promptTemplates.parseCategoryResponse = () => 'Programming';
+    bg.promptTemplates.parseTagsResponse = () => ['js'];
+    bg.aiClient.generate = async () => ({ content: 'ok' });
+    bg.summarizer.model = 'test-model';
+    try {
+      await bg.handleMessage({ kind: 'generate-preview-insights', payload }, {}, (r) => {
+        captured.resolved = r;
+      });
+    } finally {
+      globalThis.chrome = prevChrome;
+    }
+    return captured;
+  }
+
   async testSummaryRegenCallsUpdate() {
     const calls = [];
     const bg = this.makeInstance({
@@ -529,6 +564,16 @@ class RegenerateAIFieldTestSuite {
       'focus on technical details',
       'initial guidance must reach summary as feedback',
     );
+    assert.strictEqual(
+      summaryOpts.depth,
+      'standard',
+      'legacy path (no options) normalizes depth to standard',
+    );
+    assert.strictEqual(
+      summaryOpts.direction,
+      null,
+      'legacy path (no options) passes no direction',
+    );
     assert.ok(categoryArgs, 'category prompt should be built');
     assert.strictEqual(
       categoryArgs.feedback,
@@ -538,6 +583,171 @@ class RegenerateAIFieldTestSuite {
     assert.ok(tagsArgs, 'tags prompt should be built');
     assert.strictEqual(tagsArgs.feedback, undefined, 'tags prompt must NOT receive guidance');
     globalThis.chrome = prevChrome;
+  }
+
+  // design/018: the unified pre-save options { depth, direction, instructions } compose into
+  // ONE directive (direction line first, then instructions, blank-line joined) passed as
+  // feedback, with depth/direction traveling alongside. Category/tags still never see the
+  // raw guidance — the summary is their only context.
+  async testGeneratePreviewInsightsThreadsPreSaveOptions() {
+    const bg = this.makeInstance();
+    const captured = await this.driveGeneratePreviewInsights(bg, {
+      videoMetadata: { youtubeId: 'y1', title: 'T', transcript: [{ start: 0, text: 't' }] },
+      userContext: { naturalInput: 'legacy guidance' },
+      options: { depth: 'deep', direction: 'beginners', instructions: 'Focus on practical steps' },
+    });
+
+    assert.ok(captured.resolved && captured.resolved.success, 'handler should succeed');
+    assert.ok(captured.summaryOpts, 'generateSummary should have been called');
+    assert.strictEqual(captured.summaryOpts.depth, 'deep', 'depth threads through');
+    assert.strictEqual(captured.summaryOpts.direction, 'beginners', 'direction threads through');
+    assert.strictEqual(
+      captured.summaryOpts.feedback,
+      'Perspective: write this summary for a beginners audience — emphasize what matters to that audience.' +
+        '\n\nFocus on practical steps',
+      'feedback is the composed directive (direction line first, blank-line joined)',
+    );
+    // Options present => the legacy naturalInput is NOT used as instructions (backward-compat
+    // fallback applies only when the options object is absent).
+    assert.ok(
+      !captured.summaryOpts.feedback.includes('legacy guidance'),
+      'options present => naturalInput is not the instructions',
+    );
+    // Category/tags receive the summary as context only — never the raw guidance.
+    assert.ok(captured.categoryCtx, 'category prompt should be built');
+    assert.strictEqual(captured.categoryCtx.summary, 'S', 'category context is the summary');
+    assert.strictEqual(captured.categoryCtx.feedback, undefined, 'category gets no guidance');
+    assert.ok(
+      !JSON.stringify(captured.categoryCtx).includes('Focus on practical steps'),
+      'raw instructions must not leak into the category context',
+    );
+    assert.ok(captured.tagsCtx, 'tags prompt should be built');
+    assert.strictEqual(captured.tagsCtx.feedback, undefined, 'tags get no guidance');
+    assert.ok(
+      !JSON.stringify(captured.tagsCtx).includes('Focus on practical steps'),
+      'raw instructions must not leak into the tags context',
+    );
+  }
+
+  // design/018 normalization: depth outside quick|standard|deep -> 'standard'; non-string
+  // direction -> null; non-string instructions -> ''. (The options-absent naturalInput
+  // fallback is covered by testInitialGuidanceReachesSummaryOnly.)
+  async testGeneratePreviewInsightsNormalizesOptions() {
+    const bg = this.makeInstance();
+    const captured = await this.driveGeneratePreviewInsights(bg, {
+      videoMetadata: { youtubeId: 'y1', title: 'T', transcript: [{ start: 0, text: 't' }] },
+      userContext: { naturalInput: 'legacy guidance' },
+      options: { depth: 'bogus', direction: 42, instructions: null },
+    });
+
+    assert.ok(captured.resolved && captured.resolved.success, 'handler should succeed');
+    assert.strictEqual(
+      captured.summaryOpts.depth,
+      'standard',
+      'invalid depth normalizes to standard',
+    );
+    assert.strictEqual(
+      captured.summaryOpts.direction,
+      null,
+      'non-string direction normalizes to null',
+    );
+    assert.strictEqual(
+      captured.summaryOpts.feedback,
+      null,
+      'no direction + no instructions => no feedback directive',
+    );
+  }
+
+  // design/018: previewRegenerateNewAll threads the pre-save options into the summary
+  // regeneration (via generateSummary directly, so the RS sections refresh too) and returns
+  // the refreshed sections in newValues. Category/tags still regenerate off the new summary.
+  async testPreviewRegenerateNewAllThreadsOptionsAndReturnsSections() {
+    let summaryArgs = null;
+    const sections = [
+      { chapterIndex: 0, title: 'Intro', text: 'TOPIC: Intro', entities: [], keyPoints: ['k1'] },
+    ];
+    const bg = this.makeInstance({
+      summarizer: {
+        model: null,
+        generateSummary: async (videoData, opts) => {
+          summaryArgs = { videoData, opts };
+          return { summary: 'NEW summary', summaryConfidence: 0.9, sections };
+        },
+      },
+    });
+
+    const res = await bg.previewRegenerateNewAll({
+      metadata: {
+        youtubeId: 'y1',
+        title: 'T',
+        channelName: 'C',
+        transcript: [{ start: 0, text: 'x' }],
+        chapters: [],
+      },
+      options: { depth: 'quick', direction: 'executives', instructions: 'Lead with the decision' },
+    });
+
+    assert.strictEqual(res.success, true, `previewRegenerateNewAll failed: ${res.error}`);
+    assert.ok(summaryArgs, 'generateSummary should have been called for the summary');
+    assert.strictEqual(summaryArgs.opts.depth, 'quick', 'depth threads into the regeneration');
+    assert.strictEqual(summaryArgs.opts.direction, 'executives', 'direction threads through');
+    assert.strictEqual(
+      summaryArgs.opts.feedback,
+      'Perspective: write this summary for a executives audience — emphasize what matters to that audience.' +
+        '\n\nLead with the decision',
+      'composed directive threads into the summary regeneration',
+    );
+    assert.strictEqual(res.data.newValues.summary, 'NEW summary');
+    assert.deepStrictEqual(
+      res.data.newValues.sections,
+      sections,
+      'refreshed RS sections travel back in newValues',
+    );
+    assert.strictEqual(res.data.persisted, false, 'never persists');
+    // Category/tags still regenerate through the shared core off the NEW summary.
+    assert.strictEqual(res.data.newValues.category, 'Programming');
+    assert.deepStrictEqual(res.data.newValues.tags, ['js', 'web']);
+    assert.deepStrictEqual(res.data.errors, {});
+  }
+
+  // design/018: previewRegenerateNewField threads optional pre-save options into the summary
+  // field the same way (composed directive + depth + direction); parts are normalized/trimmed.
+  async testPreviewRegenerateNewFieldThreadsOptionsIntoSummary() {
+    let summaryArgs = null;
+    const bg = this.makeInstance({
+      summarizer: {
+        model: null,
+        generateSummary: async (videoData, opts) => {
+          summaryArgs = { videoData, opts };
+          return { summary: 'FIELD summary', summaryConfidence: 0.9, sections: [] };
+        },
+      },
+    });
+
+    const res = await bg.previewRegenerateNewField({
+      metadata: {
+        youtubeId: 'y1',
+        title: 'T',
+        channelName: 'C',
+        transcript: [{ start: 0, text: 'x' }],
+        chapters: [],
+      },
+      field: 'summary',
+      options: { depth: 'deep', direction: '  beginners  ', instructions: '  Add a TL;DR  ' },
+    });
+
+    assert.strictEqual(res.success, true, `previewRegenerateNewField failed: ${res.error}`);
+    assert.strictEqual(res.data.newValue, 'FIELD summary');
+    assert.strictEqual(res.data.persisted, false, 'never persists');
+    assert.ok(summaryArgs, 'generateSummary should have been called for the summary field');
+    assert.strictEqual(summaryArgs.opts.depth, 'deep');
+    assert.strictEqual(summaryArgs.opts.direction, 'beginners', 'direction is trimmed');
+    assert.strictEqual(
+      summaryArgs.opts.feedback,
+      'Perspective: write this summary for a beginners audience — emphasize what matters to that audience.' +
+        '\n\nAdd a TL;DR',
+      'composed directive (trimmed parts) threads into the summary field',
+    );
   }
 
   // Staleness: regenerating summary must trigger connection invalidation
@@ -710,6 +920,49 @@ class RegenerateAIFieldTestSuite {
     assert.ok(!seenPrompt.includes('secret transcript'));
   }
 
+  // The router must have cases for the new-entry preview commands: without them the
+  // bridge request falls through to 'Unknown message kind' even though the methods exist.
+  async testRouterHandlesPreviewRegenerateNewCases() {
+    const bg = this.makeInstance({
+      summarizer: {
+        model: null,
+        generateSummary: async () => ({ summary: 'S', summaryConfidence: 0.9, sections: [] }),
+      },
+    });
+    bg.resolveModel = async () => 'test-model';
+    bg._generateSingleField = async () => ({ value: 'V' });
+
+    const fieldRes = await new Promise((resolve) =>
+      bg.handleMessage(
+        {
+          kind: 'preview-regenerate-new-field',
+          payload: { metadata: { youtubeId: 'y1' }, field: 'summary', feedback: '' },
+        },
+        {},
+        resolve,
+      ),
+    );
+    assert.ok(
+      fieldRes && fieldRes.success === true,
+      `preview-regenerate-new-field must route to the handler, got: ${JSON.stringify(fieldRes)}`,
+    );
+
+    const allRes = await new Promise((resolve) =>
+      bg.handleMessage(
+        {
+          kind: 'preview-regenerate-new-all',
+          payload: { metadata: { youtubeId: 'y1', transcript: [] }, feedback: '' },
+        },
+        {},
+        resolve,
+      ),
+    );
+    assert.ok(
+      allRes && allRes.success === true,
+      `preview-regenerate-new-all must route to the handler, got: ${JSON.stringify(allRes)}`,
+    );
+  }
+
   async runAllTests() {
     console.log('🔬 Testing: regenerateAIField handler (background.js)');
     await this.runTest('summary regen: calls updateAIInsights with transcript-only summary', () =>
@@ -760,6 +1013,21 @@ class RegenerateAIFieldTestSuite {
     await this.runTest('initial AI guidance reaches summary only (not category/tags)', () =>
       this.testInitialGuidanceReachesSummaryOnly(),
     );
+    await this.runTest(
+      'pre-save options: composed directive + depth/direction reach summary only',
+      () => this.testGeneratePreviewInsightsThreadsPreSaveOptions(),
+    );
+    await this.runTest('pre-save options: normalization (depth/direction/instructions)', () =>
+      this.testGeneratePreviewInsightsNormalizesOptions(),
+    );
+    await this.runTest(
+      'preview regenerate-new-all: options thread into summary and sections return in newValues',
+      () => this.testPreviewRegenerateNewAllThreadsOptionsAndReturnsSections(),
+    );
+    await this.runTest(
+      'preview regenerate-new-field: options thread into the summary field',
+      () => this.testPreviewRegenerateNewFieldThreadsOptionsIntoSummary(),
+    );
     await this.runTest('staleness: summary regen triggers connection invalidation', () =>
       this.testSummaryRegenTriggersConnectionInvalidation(),
     );
@@ -775,6 +1043,9 @@ class RegenerateAIFieldTestSuite {
     );
     await this.runTest('preview AI edit: never persists and stays transcript-free', () =>
       this.testPreviewAiEditDoesNotPersistOrUseTranscript(),
+    );
+    await this.runTest('router: preview-regenerate-new-field/-all cases exist', () =>
+      this.testRouterHandlesPreviewRegenerateNewCases(),
     );
     return this.getSummary();
   }
