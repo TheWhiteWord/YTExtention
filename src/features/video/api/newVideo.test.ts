@@ -15,6 +15,7 @@ import {
   regenerateNewVideoAllPreview,
   regenerateNewVideoFieldPreview,
   saveNewVideo,
+  type NewVideoSection,
 } from './newVideo';
 
 const requestMock = vi.mocked(bridge.request);
@@ -39,6 +40,27 @@ const draft: VideoDraft = {
   category: 'News & Politics',
   tags: ['ai', 'sam-altman'],
 };
+
+const sections: NewVideoSection[] = [
+  {
+    chapterTitle: 'Introduction',
+    chapterIndex: 0,
+    title: 'Introduction',
+    text: 'First leaf text.',
+    entities: ['ai'],
+    keyPoints: ['point one'],
+    segStart: 0,
+    segEnd: 12,
+  },
+  {
+    chapterTitle: null,
+    chapterIndex: 1,
+    title: 'Deep dive',
+    text: 'Second leaf text.',
+    entities: [],
+    keyPoints: [],
+  },
+];
 
 beforeEach(() => {
   requestMock.mockReset();
@@ -65,9 +87,22 @@ describe('buildNewVideoSaveData', () => {
       notes: 'A note.',
     });
     expect(payload.aiInsights.summary).toBe('A summary.');
+    expect(payload.aiInsights.sections).toBeNull();
     expect(payload.aiInsights.suggestedCategory).toBe('News & Politics');
     expect(payload.aiInsights.generatedTags).toEqual(['ai', 'sam-altman']);
     expect(payload.aiInsights.processingStatus).toBe('complete');
+  });
+
+  it('carries sections into the save payload when given', () => {
+    const payload = buildNewVideoSaveData(metadata, draft, sections);
+
+    expect(payload.aiInsights.sections).toEqual(sections);
+  });
+
+  it('still requires a collection before building a save payload with sections', () => {
+    expect(() =>
+      buildNewVideoSaveData(metadata, { ...draft, collectionIds: [] }, sections),
+    ).toThrow('Choose a collection before saving this video.');
   });
 
   it('requires a collection before building a save payload', () => {
@@ -167,11 +202,93 @@ describe('generateVideoInsights', () => {
         summary: 'A generated summary.',
         category: 'News & Politics',
         tags: ['ai', 'sam-altman'],
+        sections: null,
       },
       transcript: null,
     });
     expect(requestMock).toHaveBeenCalledWith('generate-preview-insights', {
       videoMetadata: metadata,
+    });
+  });
+
+  it('normalizes the RS leaf sections the backend returns', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        insights: {
+          summary: 'A generated summary.',
+          sections: [
+            {
+              chapterIndex: 0,
+              title: 'Introduction',
+              text: 'First leaf text.',
+              entities: ['ai', 42],
+              keyPoints: ['point one'],
+              segStart: 0,
+              segEnd: 12,
+            },
+            // No chapterTitle: the transformer falls back to title on save.
+            { chapterIndex: 1, title: 'Deep dive', text: 'Second leaf text.' },
+            // Dropped: no usable text for the embedding pass.
+            { chapterIndex: 2, title: 'Empty leaf', text: '   ' },
+            { chapterIndex: 3, text: 42 },
+            'not-an-object',
+          ],
+        },
+      },
+    });
+
+    await expect(generateVideoInsights(metadata)).resolves.toEqual({
+      ok: true,
+      insights: {
+        summary: 'A generated summary.',
+        category: null,
+        tags: [],
+        sections: [
+          {
+            chapterTitle: null,
+            chapterIndex: 0,
+            title: 'Introduction',
+            text: 'First leaf text.',
+            entities: ['ai'],
+            keyPoints: ['point one'],
+            segStart: 0,
+            segEnd: 12,
+          },
+          {
+            chapterTitle: null,
+            chapterIndex: 1,
+            title: 'Deep dive',
+            text: 'Second leaf text.',
+            entities: [],
+            keyPoints: [],
+          },
+        ],
+      },
+      transcript: null,
+    });
+  });
+
+  it('maps sections to null when the backend sends a malformed value', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        insights: {
+          summary: 'A generated summary.',
+          sections: { chapterIndex: 0, text: 'not an array' },
+        },
+      },
+    });
+
+    await expect(generateVideoInsights(metadata)).resolves.toEqual({
+      ok: true,
+      insights: {
+        summary: 'A generated summary.',
+        category: null,
+        tags: [],
+        sections: null,
+      },
+      transcript: null,
     });
   });
 

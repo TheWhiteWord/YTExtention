@@ -131,7 +131,8 @@
     }
     let payload: NewVideoSavePayload;
     try {
-      payload = buildNewVideoSaveData(saveMetadata, draft);
+      // Carry the RS leaves through so the save persists L2 section embeddings.
+      payload = buildNewVideoSaveData(saveMetadata, draft, insights?.sections ?? null);
     } catch (caught) {
       // The modal blocks empty-collection saves; keep the onSave contract total anyway.
       return {

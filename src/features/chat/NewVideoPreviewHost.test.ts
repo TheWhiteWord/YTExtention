@@ -19,7 +19,12 @@ vi.mock('../video/api/collections', () => ({
 
 import NewVideoPreviewHost from './NewVideoPreviewHost.svelte';
 import type { SavableVideo } from './savableVideo';
-import { generateVideoInsights, saveNewVideo, type NewVideoInsights } from '../video/api/newVideo';
+import {
+  generateVideoInsights,
+  saveNewVideo,
+  type NewVideoInsights,
+  type NewVideoSavePayload,
+} from '../video/api/newVideo';
 import { loadCollections, createCollection } from '../video/api/collections';
 
 const generateMock = vi.mocked(generateVideoInsights);
@@ -42,6 +47,7 @@ const insights: NewVideoInsights = {
   summary: 'A generated summary.',
   category: 'News & Politics',
   tags: ['ai', 'sam-altman'],
+  sections: null,
 };
 
 afterEach(() => {
@@ -208,5 +214,71 @@ describe('NewVideoPreviewHost', () => {
       }),
     );
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries the generated sections into the save payload', async () => {
+    collectionsMock.mockResolvedValue({
+      ok: true,
+      collections: [{ id: 'collection-1', name: 'Research' }],
+    });
+    generateMock.mockResolvedValue({
+      ok: true,
+      insights: {
+        ...insights,
+        sections: [
+          {
+            chapterTitle: 'Introduction',
+            chapterIndex: 0,
+            title: 'Introduction',
+            text: 'First leaf text.',
+            entities: ['ai'],
+            keyPoints: ['point one'],
+            segStart: 0,
+            segEnd: 12,
+          },
+          {
+            chapterTitle: null,
+            chapterIndex: 1,
+            title: 'Deep dive',
+            text: 'Second leaf text.',
+            entities: [],
+            keyPoints: [],
+          },
+        ],
+      },
+      transcript: metadata.transcript,
+    });
+    saveMock.mockResolvedValue({
+      ok: true,
+      video: {
+        id: 'video-1',
+        youtubeId: metadata.youtubeId,
+        title: metadata.title,
+        channelName: metadata.channelName,
+        thumbnailUrl: metadata.thumbnailUrl,
+        publishedAt: metadata.publishedAt,
+        durationSeconds: metadata.durationSeconds,
+        watchStatus: 'unwatched',
+        collectionIds: ['collection-1'],
+        summary: 'A generated summary.',
+        notes: null,
+        studies: [],
+        category: 'News & Politics',
+        tags: ['ai', 'sam-altman'],
+      },
+    });
+
+    render(NewVideoPreviewHost, { metadata, onSaved: vi.fn(), onDiscard: vi.fn() });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    const payload = saveMock.mock.calls[0]?.[0] as NewVideoSavePayload;
+    expect(payload.aiInsights.sections).toHaveLength(2);
+    expect(payload.aiInsights.sections?.map((section) => section.text)).toEqual([
+      'First leaf text.',
+      'Second leaf text.',
+    ]);
   });
 });

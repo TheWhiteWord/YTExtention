@@ -3,6 +3,22 @@ import { normalizeVideoDetail, type VideoDetail } from '../model';
 import type { VideoDraft } from '../../preview/session';
 import type { SavableVideo, SavableVideoTranscriptSegment } from '../../chat/savableVideo';
 
+/**
+ * One RS leaf from the summarizer (buildSectionsArtifact shape), normalized to
+ * the field names PreviewDataTransformer reads on the save path. `text` is the
+ * embedding substrate, so leaves without it are dropped during normalization.
+ */
+export type NewVideoSection = {
+  chapterTitle: string | null;
+  chapterIndex: number | null;
+  title: string | null;
+  text: string;
+  entities: string[];
+  keyPoints: string[];
+  segStart?: number;
+  segEnd?: number;
+};
+
 export type NewVideoSavePayload = {
   metadata: {
     youtubeId: string;
@@ -22,7 +38,7 @@ export type NewVideoSavePayload = {
   };
   aiInsights: {
     summary: string | null;
-    sections: null;
+    sections: NewVideoSection[] | null;
     suggestedCategory: string | null;
     generatedTags: string[];
     directionalSummaries: Record<string, string | null>;
@@ -44,6 +60,7 @@ export type NewVideoInsights = {
   summary: string | null;
   category: string | null;
   tags: string[];
+  sections: readonly NewVideoSection[] | null;
 };
 
 export type NewVideoInsightsResult =
@@ -78,9 +95,56 @@ const DIRECTIONAL_SUMMARIES = {
   creative: null,
 };
 
+function asStringOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : [];
+}
+
+function asFiniteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * Coerce the raw bridge sections into NewVideoSection leaves. Null when the
+ * backend sent no array; leaves without non-empty text are dropped because the
+ * L2 embedding pass keys off section.text.
+ */
+function normalizeSections(raw: unknown): readonly NewVideoSection[] | null {
+  if (!Array.isArray(raw)) return null;
+
+  const sections: NewVideoSection[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue;
+    const record = item as Record<string, unknown>;
+    const text = typeof record.text === 'string' ? record.text : '';
+    if (!text.trim()) continue;
+
+    const section: NewVideoSection = {
+      chapterTitle: asStringOrNull(record.chapterTitle),
+      chapterIndex: typeof record.chapterIndex === 'number' ? record.chapterIndex : null,
+      title: asStringOrNull(record.title),
+      text,
+      entities: asStringArray(record.entities),
+      keyPoints: asStringArray(record.keyPoints),
+    };
+    const segStart = asFiniteNumber(record.segStart);
+    const segEnd = asFiniteNumber(record.segEnd);
+    if (segStart !== undefined) section.segStart = segStart;
+    if (segEnd !== undefined) section.segEnd = segEnd;
+    sections.push(section);
+  }
+  return sections;
+}
+
 export function buildNewVideoSaveData(
   metadata: SavableVideo,
   draft: VideoDraft,
+  sections: readonly NewVideoSection[] | null = null,
 ): NewVideoSavePayload {
   if (draft.collectionIds.length === 0) {
     throw new Error('Choose a collection before saving this video.');
@@ -105,7 +169,7 @@ export function buildNewVideoSaveData(
     },
     aiInsights: {
       summary: draft.summary,
-      sections: null,
+      sections: sections ? [...sections] : null,
       suggestedCategory: draft.category,
       generatedTags: [...draft.tags],
       directionalSummaries: { ...DIRECTIONAL_SUMMARIES },
@@ -161,6 +225,7 @@ export async function generateVideoInsights(
       summary?: string | null;
       suggestedCategoryName?: string | null;
       suggestedTagNames?: string[] | null;
+      sections?: unknown;
     };
     transcript?: SavableVideo['transcript'];
     error?: string;
@@ -195,6 +260,7 @@ export async function generateVideoInsights(
             (tag): tag is string => typeof tag === 'string' && tag.trim().length > 0,
           )
         : [],
+      sections: normalizeSections(insights.sections),
     },
     transcript: result.data?.transcript ?? null,
   };

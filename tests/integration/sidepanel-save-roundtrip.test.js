@@ -17,6 +17,8 @@
  * - Test 7: duplicate save-video updates in place (no duplicate entry)
  * - Test 8: save-video with empty collections is rejected
  * - Test 9: second video into the created collection; library.list totals 2
+ * - Test 10: save-video with aiInsights.sections (3 RS leaves) persists
+ *   entry.sections with L2 embeddings (Float32Array, dim, contentHash) + L1
  *
  * Test-only stubs (restored after the run):
  * - EmbeddingService statics (generateEmbedding/normalize/hashText/
@@ -92,6 +94,7 @@ function buildSavePayload({
   notes = '',
   summary = null,
   category = null,
+  sections = null,
   channelTitle = 'Test Channel'
 }) {
   return {
@@ -116,7 +119,7 @@ function buildSavePayload({
     },
     aiInsights: {
       summary,
-      sections: null,
+      sections,
       suggestedCategory: category,
       generatedTags: [...tags],
       directionalSummaries: {
@@ -420,6 +423,95 @@ class SidepanelSaveRoundtripTestSuite {
     console.log(`     ✓ library.list total 2; A→default, B→Research (${this.researchCollectionId})`);
   }
 
+  /**
+   * Test 10: save-video whose aiInsights.sections carries 3 RS leaf-shaped
+   * sections (the shape newVideo.ts buildNewVideoSaveData now forwards) persists
+   * them to entry.sections with L2 embeddings attached, plus the L1 top-level
+   * embedding — the embedding workstream's regen source.
+   */
+  async testSaveVideoWithSectionsPersistsL2Embeddings() {
+    const sections = [
+      {
+        chapterTitle: 'Introduction',
+        chapterIndex: 0,
+        title: 'Introduction',
+        text: 'Welcome and overview of the topic.',
+        entities: ['javascript'],
+        keyPoints: ['testing matters'],
+        segStart: 0,
+        segEnd: 30
+      },
+      {
+        chapterTitle: 'Introduction',
+        chapterIndex: 0,
+        title: 'Core mechanism',
+        text: 'Deep dive into the core mechanism.',
+        entities: [],
+        keyPoints: [],
+        segStart: 30,
+        segEnd: 90
+      },
+      {
+        chapterTitle: null,
+        chapterIndex: 1,
+        title: null,
+        text: 'Closing thoughts and next steps.'
+      }
+    ];
+
+    const payload = buildSavePayload({
+      youtubeId: 'L2sections1',
+      title: 'Video With Sections',
+      collectionIds: [this.defaultCollectionId],
+      tags: ['sections'],
+      summary: 'A summary whose leaves carry L2 embeddings.',
+      category: 'Technology',
+      sections
+    });
+
+    const res = await this.send('save-video', payload);
+    this.check(res.success === true, `save-video with sections failed: ${res.error}`);
+    const videoId = res.data.video.videoEntryId;
+
+    const got = await this.send('video.get', { videoId });
+    this.check(got.success === true, `video.get failed: ${got.error}`);
+    const entry = got.data;
+
+    this.check(
+      Array.isArray(entry.sections) && entry.sections.length === 3,
+      `expected 3 persisted sections, got ${Array.isArray(entry.sections) ? entry.sections.length : typeof entry.sections}`
+    );
+    entry.sections.forEach((section, i) => {
+      this.check(
+        section.embedding instanceof Float32Array,
+        `section ${i} embedding should be a Float32Array, got ${section.embedding?.constructor?.name}`
+      );
+      this.check(
+        section.embedding.length === FAKE_EMBEDDING_DIM,
+        `section ${i} embedding dim ${section.embedding.length}, expected ${FAKE_EMBEDDING_DIM}`
+      );
+      this.check(
+        section.embeddingDim === FAKE_EMBEDDING_DIM,
+        `section ${i} embeddingDim ${section.embeddingDim}, expected ${FAKE_EMBEDDING_DIM}`
+      );
+      this.check(
+        typeof section.contentHash === 'string' && section.contentHash.length > 0,
+        `section ${i} contentHash should be a non-empty string, got ${typeof section.contentHash}`
+      );
+      this.check(
+        typeof section.text === 'string' && section.text.length > 0,
+        `section ${i} lost its text`
+      );
+    });
+
+    // L1 top-level summary embedding must exist alongside the L2 leaves.
+    this.check(
+      entry.embedding instanceof Float32Array && entry.embedding.length === FAKE_EMBEDDING_DIM,
+      'L1 top-level embedding missing or wrong dim'
+    );
+    console.log(`     ✓ 3 sections persisted with L2 embeddings (dim ${FAKE_EMBEDDING_DIM}) + L1 embedding`);
+  }
+
   // --- EmbeddingService static patching (test-only, restored after run) -----
 
   _patchEmbeddingStatics() {
@@ -459,6 +551,7 @@ class SidepanelSaveRoundtripTestSuite {
       await this.runTest('Test 7: duplicate save-video updates in place (no duplicate)', this.testDuplicateSaveUpdatesInPlace);
       await this.runTest('Test 8: save-video with empty collections is rejected', this.testSaveVideoRejectsEmptyCollections);
       await this.runTest('Test 9: second video into Research collection; library.list totals 2', this.testSecondVideoIntoResearchCollection);
+      await this.runTest('Test 10: save-video with aiInsights.sections persists L2 section embeddings + L1', this.testSaveVideoWithSectionsPersistsL2Embeddings);
     } finally {
       this._restoreEmbeddingStatics();
     }
