@@ -178,3 +178,36 @@ Commits: (sections plumbing) + (safety net & error surfacing) + this doc.
     { embeddingDim: 768, embeddingModel: 'embeddinggemma-2', contentHash }.
 - Conclusion: pipeline + embeddings are healthy end-to-end; the 0-sections save
   was the frontend drop (fixed in ede3606) with a backend safety net (fe8bf2d).
+
+## Follow-up ideas (opinion, 2027-01-01 — consider at the proper stage, not now)
+
+Correctness:
+1. Search gates on dim only, not (embeddingModel, embeddingDim) — EmbeddingStore
+   :108/:166. Same-dim model swaps (nomic-embed-text vs embeddinggemma-2, both
+   768) silently mix vector spaces. Filter by model+dim; treat untagged legacy
+   entries as stale.
+2. Unguarded null query embeddings in AnalysisPipeline (:1003/:1012, :1250/:1271,
+   :911) -> TypeError instead of LLM-only fallback when the embed endpoint fails.
+3. Sections have two homes (aiInsights.sections vs entry.sections); regen reads
+   `source.sections || source.aiInsights?.sections`. Normalize to one canonical.
+4. Fallback full-pipeline regen can rewrite leaves -> re-embed changed L2 sections
+   (contentHash compare) so section vectors don't go stale.
+
+Agent relevance (uses existing assets):
+5. Tag/category embeddings are stored but used only for dedup; use them in
+   retrieval to boost candidates sharing tags with the context video
+   (CategoryRepository:204-217 related-category similarity is unused).
+6. Hybrid scoring: cosine + collection co-membership + recency + watch status +
+   tag overlap (ConnectionDiscovery:301 notes tag signals as future work).
+7. L3 chunk rerank for verbatim chat questions: section-pooled pre-filter ->
+   chunk-level rerank within top few videos (015_A T8: sections missed 3/9
+   orphan verbatim queries, chunks 9/9; Tier-B was deferred pending user decision).
+8. Pass the context video's tag/category/collection ids in buildChatContext so
+   the orchestrator can bias retrieval.
+9. Multi-query expansion for plain chat retrieval (rephrase 2-3x, union results).
+10. Batch L2 embed calls at save: /v1/embeddings accepts input as an array on
+    llama.cpp/swap-style servers; generateSectionEmbeddings is N sequential calls.
+11. Surface provenance in chat answers: matchedSection + transcript window ->
+    jump-to-player timestamp link on source cards (015_A T5).
+
+Top 3 when we get there: #1, #7, #5 (plus small #2 with #1).
