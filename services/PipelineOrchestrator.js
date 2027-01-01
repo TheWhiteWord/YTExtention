@@ -901,24 +901,33 @@ TAGS: tag1, tag2, tag3`;
    * Execute Agent Mode Command
    * @param {string} commandString - Raw command string (e.g., "/analyze 'AI Agents' --depth=deep")
    * @param {Function} onProgress - Callback for progress updates
+   * @param {Object} [context] - Thin context refs { items: [{ type: 'video'|'study', id, title? }] } (optional)
    * @returns {Promise<Object>} AgentResult
    */
-  async executeAgent(commandString, onProgress) {
+  async executeAgent(commandString, onProgress, context = null) {
     console.log('[PipelineOrchestrator] executeAgent() called:', commandString);
     try {
       // 1. Parse command
       const { command, parameters, depth } = await this._parseCommand(commandString);
       console.log('[PipelineOrchestrator] parsed:', command, depth);
-      
-      // 2. Execute specific pipeline
+
+      // 2. Resolve thin context refs (design/018 phase 3). Context ids win over
+      //    command-line videoIds; with no context the params are untouched.
+      const resolved = await this._resolveAgentContext(context);
+      const contextParams = {};
+      if (resolved.videoIds.length > 0) contextParams.videoIds = resolved.videoIds;
+      if (resolved.studyIds.length > 0) contextParams.studyIds = resolved.studyIds;
+      if (resolved.items.length > 0) contextParams.contextItems = resolved.items;
+
+      // 3. Execute specific pipeline
       switch (command) {
         case 'analyze':
-          return await this.analysisPipeline.execute('analyze', { ...parameters, depth }, onProgress);
+          return await this.analysisPipeline.execute('analyze', { ...parameters, depth, ...contextParams }, onProgress);
         case 'compare':
-          return await this.analysisPipeline.execute('compare', { ...parameters, depth }, onProgress);
+          return await this.analysisPipeline.execute('compare', { ...parameters, depth, ...contextParams }, onProgress);
         case 'gaps':
           // Gaps uses 'domain' parameter but parseCommand returns 'topic'. Map it.
-          return await this.analysisPipeline.execute('gaps', { domain: parameters.topic, depth }, onProgress);
+          return await this.analysisPipeline.execute('gaps', { domain: parameters.topic, depth, ...contextParams }, onProgress);
         default:
           return {
             status: 'failed',
@@ -1062,6 +1071,55 @@ TAGS: tag1, tag2, tag3`;
     }
 
     return { command, parameters, depth };
+  }
+
+  /**
+   * Resolve thin agent context refs to concrete entry ids (design/018 phase 3).
+   * Video items resolve via videoEntryRepo, study items via studyRepo; unknown
+   * or unresolvable ids are skipped. Only successfully resolved items are
+   * returned in `items`. Study ids are resolved and passed through to the
+   * pipeline as params.studyIds / params.contextItems for the record (they
+   * surface in the result metadata) — AnalysisPipeline does not yet consume
+   * them as domain material; videoIds already scope analyze/compare through
+   * the existing params.videoIds path.
+   * @param {Object|null} context - { items: [{ type: 'video'|'study', id, title? }] }
+   * @returns {Promise<{videoIds: string[], studyIds: string[], items: Array}>}
+   */
+  async _resolveAgentContext(context) {
+    const resolved = { videoIds: [], studyIds: [], items: [] };
+    if (!context || !Array.isArray(context.items)) {
+      return resolved;
+    }
+
+    for (const item of context.items) {
+      if (!item || !item.id) continue;
+      try {
+        if (item.type === 'video') {
+          const video = await this.videoEntryRepo.findById(item.id);
+          if (video) {
+            resolved.videoIds.push(item.id);
+            resolved.items.push(item);
+          } else {
+            console.warn(`[PipelineOrchestrator] context video ${item.id} not found — skipping`);
+          }
+        } else if (item.type === 'study') {
+          // StudyRepository exposes get(); findById is accepted for repos that have it.
+          const study = typeof this.studyRepo.findById === 'function'
+            ? await this.studyRepo.findById(item.id)
+            : await this.studyRepo.get(item.id);
+          if (study) {
+            resolved.studyIds.push(item.id);
+            resolved.items.push(item);
+          } else {
+            console.warn(`[PipelineOrchestrator] context study ${item.id} not found — skipping`);
+          }
+        }
+      } catch (error) {
+        console.warn(`[PipelineOrchestrator] context item ${item.id} resolution failed — skipping`, error);
+      }
+    }
+
+    return resolved;
   }
 
   // === PRIVATE METHODS ===

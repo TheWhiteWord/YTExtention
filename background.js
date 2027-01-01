@@ -2089,30 +2089,47 @@ export class YouTubeCollectionsBackground {
           sendResponse({ success: true, result: chatResult, data: { result: chatResult } });
           break;
 
-        case 'execute-agent-command':
+        case 'execute-agent-command': {
           console.log('[background] execute-agent-command received:', message.payload?.command);
           // Handle agent command via PipelineOrchestrator
           if (!this.pipelineOrchestrator) {
             throw new Error('PipelineOrchestrator not initialized');
           }
 
-          const { command } = message.payload;
+          // Braced case: `context` is also declared by execute-chat in this
+          // switch block, so this case needs its own scope.
+          const { command, context } = message.payload;
 
-          // Execute agent command with progress callback
+          // Execute agent command with progress callback. `context` carries the
+          // thin refs from the chat context box; the orchestrator resolves them
+          // server-side (design/018 phase 3). Legacy callers that send no
+          // context are unaffected.
           const agentResult = await this.pipelineOrchestrator.executeAgent(command, (progress) => {
-            // Send progress update back to sidepanel
+            // Send progress update back to sidepanel. All original pipeline
+            // fields are kept; `message`/`progress` are added for the extension
+            // bridge (src/shared/bridge/extension.ts), which reads only those.
             chrome.runtime
               .sendMessage({
                 kind: 'agent-progress',
-                payload: progress,
+                payload: {
+                  ...progress,
+                  message: progress?.currentStage?.label ?? progress?.message ?? 'Working',
+                  progress:
+                    typeof progress?.progress === 'number'
+                      ? progress.progress
+                      : progress?.currentStage?.index != null && progress?.allStages?.length
+                        ? Math.round(((progress.currentStage.index + 1) / progress.allStages.length) * 100)
+                        : undefined,
+                },
               })
               .catch(() => {}); // Ignore if sidepanel closed
-          });
+          }, context);
 
           // `result` keeps the legacy sidepanel consumer working; `data.result`
           // is the envelope the extension bridge reads. Additive, both in sync.
           sendResponse({ success: true, result: agentResult, data: { result: agentResult } });
           break;
+        }
 
         case 'save-study':
           console.log('[background] save-study received:', message.payload?.title);
