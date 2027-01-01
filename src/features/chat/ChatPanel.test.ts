@@ -538,15 +538,17 @@ describe('ChatPanel', () => {
     );
   });
 
-  it('says so honestly when a wired Save as study block has no sources', async () => {
+  it('passes entryId sources through to onSaveStudy', () => {
     const onSaveStudy = vi.fn();
     render(ChatPanel, {
       props: {
         blocks: [
           {
             type: 'result',
-            title: '2 gaps found',
-            items: ['Training cost'],
+            title: 'Analysis: transformers',
+            items: ['First line'],
+            content: 'Generated analysis content',
+            sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-1' }],
             actions: ['Save as study'],
           },
         ],
@@ -556,10 +558,38 @@ describe('ChatPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
 
-    expect((await screen.findByRole('status')).textContent).toContain(
-      'This result has no sources to save as a study.',
-    );
-    expect(onSaveStudy).not.toHaveBeenCalled();
+    expect(onSaveStudy).toHaveBeenCalledWith({
+      title: 'Analysis: transformers',
+      content: 'Generated analysis content',
+      sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-1' }],
+    });
+  });
+
+  it('saves a wired result even with zero sources (manual studies exist)', () => {
+    const onSaveStudy = vi.fn();
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'result',
+            title: '2 gaps found',
+            items: ['Training cost'],
+            content: 'Training cost',
+            actions: ['Save as study'],
+          },
+        ],
+        onSaveStudy,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
+
+    expect(onSaveStudy).toHaveBeenCalledWith({
+      title: '2 gaps found',
+      content: 'Training cost',
+      sources: [],
+    });
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('wires the answer block Save as study action with the answer text and sources', async () => {

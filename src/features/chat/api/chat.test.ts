@@ -294,6 +294,58 @@ describe('sendAgentCommand', () => {
     });
   });
 
+  it('maps result.sources id strings to entryId sources when no cards exist', async () => {
+    // AnalysisPipeline._executeAnalyze returns sources as entry-uuid strings.
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          status: 'completed',
+          result: {
+            title: 'Analysis',
+            content: 'Generated content',
+            sources: ['entry-1', 'entry-2'],
+          },
+        },
+      },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toMatchObject({
+      ok: true,
+      result: {
+        sources: [
+          { title: 'Source video', kind: 'video', entryId: 'entry-1' },
+          { title: 'Source video', kind: 'video', entryId: 'entry-2' },
+        ],
+      },
+    });
+  });
+
+  it('prefers source cards over sources id strings when both are present', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          status: 'completed',
+          result: {
+            title: 'Analysis',
+            cards: [{ title: 'Src', youtubeId: 'abc12345678' }],
+            sources: ['entry-1'],
+          },
+        },
+      },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toMatchObject({
+      ok: true,
+      result: { sources: [{ title: 'Src', youtubeId: 'abc12345678', kind: 'video' }] },
+    });
+  });
+
   it('prefers an explicit items list and falls back to tags for list-only results', async () => {
     requestMock.mockResolvedValue({
       ok: true,

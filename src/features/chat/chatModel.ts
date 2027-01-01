@@ -3,6 +3,8 @@ export type ChatSource = {
   timestamp?: string;
   kind?: 'video' | 'page';
   youtubeId?: string;
+  // Library entry uuid; the background maps it (or a raw youtubeId) to entries.
+  entryId?: string;
 };
 
 // 'Save as study' is the END of the agent pipeline (tasks/CHAT-CONTEXT-DESIGN.md
@@ -21,6 +23,9 @@ export type ChatCard = {
   timestamp?: unknown;
   youtubeId?: unknown;
   kind?: unknown;
+  id?: unknown;
+  videoEntryId?: unknown;
+  entryId?: unknown;
 };
 
 // Cards become ChatSources for the answer block; a card without a usable title
@@ -34,6 +39,10 @@ export function chatSourceFromCard(card: ChatCard): ChatSource | null {
   }
   if (typeof card.youtubeId === 'string' && card.youtubeId.length > 0) {
     source.youtubeId = card.youtubeId;
+  }
+  const entryId = card.entryId ?? card.videoEntryId ?? card.id;
+  if (typeof entryId === 'string' && entryId.length > 0) {
+    source.entryId = entryId;
   }
   if (card.kind === 'video' || card.kind === 'page') {
     source.kind = card.kind;

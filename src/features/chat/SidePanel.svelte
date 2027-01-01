@@ -243,13 +243,11 @@
       notice = 'Nothing to save yet — run an analysis first';
       return;
     }
+    // Entry uuids (pipeline `sources`) win over raw youtubeIds; the background
+    // maps either to its entries. An empty list is allowed (manual studies).
     const sourceVideoIds = payload.sources
-      .map((source) => source.youtubeId)
+      .map((source) => source.entryId ?? source.youtubeId)
       .filter((id): id is string => typeof id === 'string' && id.length > 0);
-    if (sourceVideoIds.length === 0) {
-      notice = 'This result has no source videos to save as a study.';
-      return;
-    }
     void runSaveStudy({
       title: payload.title,
       content: payload.content,

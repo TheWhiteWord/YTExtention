@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { agentCommandLabel, chatBlocksFor, chatCatalogue, chatContexts } from './chatModel';
+import {
+  agentCommandLabel,
+  chatBlocksFor,
+  chatCatalogue,
+  chatContexts,
+  chatSourceFromCard,
+} from './chatModel';
+
+describe('chatSourceFromCard', () => {
+  it('keeps the entry id from entryId / videoEntryId / id when it is a non-empty string', () => {
+    expect(chatSourceFromCard({ title: 'Src', entryId: 'entry-1' })).toEqual({
+      title: 'Src',
+      entryId: 'entry-1',
+    });
+    expect(chatSourceFromCard({ title: 'Src', videoEntryId: 'entry-2' })).toEqual({
+      title: 'Src',
+      entryId: 'entry-2',
+    });
+    expect(chatSourceFromCard({ title: 'Src', id: 'entry-3' })).toEqual({
+      title: 'Src',
+      entryId: 'entry-3',
+    });
+    // entryId wins over the fallbacks; empty or non-string ids are dropped.
+    expect(chatSourceFromCard({ title: 'Src', entryId: 'entry-1', id: 'entry-3' })).toEqual({
+      title: 'Src',
+      entryId: 'entry-1',
+    });
+    expect(chatSourceFromCard({ title: 'Src', entryId: '' })).toEqual({ title: 'Src' });
+    expect(chatSourceFromCard({ title: 'Src', entryId: 42 })).toEqual({ title: 'Src' });
+  });
+});
 
 describe('result blocks', () => {
   it('carry the generated content Save as study persists (design §4)', () => {

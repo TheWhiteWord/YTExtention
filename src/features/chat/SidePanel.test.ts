@@ -671,7 +671,7 @@ describe('SidePanel', () => {
     expect(within(nav).queryByRole('button', { name: 'Save as study' })).toBeNull();
   });
 
-  it('wires the result block Save as study action with the generated content and sources', async () => {
+  it('wires the result block Save as study action, preferring entryId over youtubeId', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
     requestMock.mockImplementation((command: string) => {
       if (command === 'save-study') {
@@ -689,7 +689,7 @@ describe('SidePanel', () => {
               title: 'Analysis: transformers',
               content: 'Generated analysis content',
               items: ['First line'],
-              cards: [{ title: 'Src', youtubeId: 'abc12345678' }],
+              cards: [{ title: 'Src', entryId: 'entry-9', youtubeId: 'abc12345678' }],
             },
           },
         },
@@ -709,7 +709,8 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
 
     // The result block carries the generated content and the answer's source
-    // cards; its Save as study action sends those, not the context items.
+    // cards; its Save as study action sends those, not the context items. The
+    // entry uuid wins over the raw youtubeId.
     const thread = screen.getByRole('log', { name: 'Conversation' });
     fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
 
@@ -717,10 +718,110 @@ describe('SidePanel', () => {
       expect(requestMock).toHaveBeenCalledWith('save-study', {
         title: 'Analysis: transformers',
         content: 'Generated analysis content',
-        sourceVideoIds: ['abc12345678'],
+        sourceVideoIds: ['entry-9'],
       }),
     );
     await waitFor(() => expect(screen.getByText('Study saved: study-7')).toBeTruthy());
+  });
+
+  it('saves a study from a pipeline result whose sources are entry-id strings', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockImplementation((command: string) => {
+      if (command === 'save-study') {
+        return Promise.resolve({
+          ok: true,
+          data: { studyId: 'study-8', message: 'Study created.' },
+        }) as unknown as ReturnType<typeof bridge.request>;
+      }
+      return Promise.resolve({
+        ok: true,
+        data: {
+          result: {
+            status: 'completed',
+            result: {
+              title: 'Analysis: transformers',
+              content: 'Generated analysis content',
+              items: ['First line'],
+              // AnalysisPipeline._executeAnalyze shape: bare entry-uuid strings.
+              sources: ['entry-1', 'entry-2'],
+            },
+          },
+        },
+      }) as unknown as ReturnType<typeof bridge.request>;
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    await dropContextItem(contextVideo);
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
+
+    const thread = screen.getByRole('log', { name: 'Conversation' });
+    fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('save-study', {
+        title: 'Analysis: transformers',
+        content: 'Generated analysis content',
+        sourceVideoIds: ['entry-1', 'entry-2'],
+      }),
+    );
+    await waitFor(() => expect(screen.getByText('Study saved: study-8')).toBeTruthy());
+  });
+
+  it('saves a study with an empty source list when the result has content', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockImplementation((command: string) => {
+      if (command === 'save-study') {
+        return Promise.resolve({
+          ok: true,
+          data: { studyId: 'study-9', message: 'Study created.' },
+        }) as unknown as ReturnType<typeof bridge.request>;
+      }
+      return Promise.resolve({
+        ok: true,
+        data: {
+          result: {
+            status: 'completed',
+            result: {
+              title: 'Manual study',
+              content: 'Generated content',
+              items: ['First line'],
+            },
+          },
+        },
+      }) as unknown as ReturnType<typeof bridge.request>;
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    await dropContextItem(contextVideo);
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    await waitFor(() => expect(screen.getByText('Manual study')).toBeTruthy());
+
+    const thread = screen.getByRole('log', { name: 'Conversation' });
+    fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('save-study', {
+        title: 'Manual study',
+        content: 'Generated content',
+        sourceVideoIds: [],
+      }),
+    );
+    await waitFor(() => expect(screen.getByText('Study saved: study-9')).toBeTruthy());
   });
 
   it('shows an honest notice instead of saving when the result has no content', async () => {

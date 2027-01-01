@@ -198,6 +198,35 @@ function contentText(record: Record<string, unknown>): string | null {
   return null;
 }
 
+// Sources arrive in two alternative shapes: source cards, or — as
+// AnalysisPipeline._executeAnalyze returns — bare entry-uuid strings under
+// `sources`. Cards win when both are present; id strings become minimal video
+// sources whose entryId 'Save as study' forwards to the background.
+function agentSources(
+  record: Record<string, unknown>,
+  inner: Record<string, unknown>,
+): ChatSource[] {
+  const cards = Array.isArray(inner.cards)
+    ? inner.cards
+    : Array.isArray(record.cards)
+      ? record.cards
+      : [];
+  const cardSources = chatSourcesFromCards(cards);
+  if (cardSources.length > 0) return cardSources;
+
+  const ids = Array.isArray(inner.sources)
+    ? inner.sources
+    : Array.isArray(record.sources)
+      ? record.sources
+      : [];
+  const sources: ChatSource[] = [];
+  for (const id of ids) {
+    if (typeof id !== 'string' || id.trim().length === 0) continue;
+    sources.push({ title: 'Source video', kind: 'video', entryId: id });
+  }
+  return sources;
+}
+
 // The background responds with untrusted JSON; normalize defensively and
 // return null when there is no usable result at all.
 function normalizeAgentResult(raw: unknown): NormalizedAgentResult | null {
@@ -217,10 +246,9 @@ function normalizeAgentResult(raw: unknown): NormalizedAgentResult | null {
 
   const normalized: NormalizedAgentResult = {
     status: typeof record.status === 'string' ? record.status : 'unknown',
-    // Source cards let the result block pin/'Save as study' its sources.
-    sources: chatSourcesFromCards(
-      Array.isArray(inner.cards) ? inner.cards : Array.isArray(record.cards) ? record.cards : [],
-    ),
+    // Source cards (or bare source id strings) let the result block pin/
+    // 'Save as study' its sources.
+    sources: agentSources(record, inner),
     // 'Save as study' sends the generated content, not raw context: prefer the
     // backend's own text fields, then fall back to the rendered item lines.
     content: contentText(inner) ?? (items ? items.join('\n') : null),

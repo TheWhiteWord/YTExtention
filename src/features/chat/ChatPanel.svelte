@@ -127,14 +127,11 @@
 
   // 'Save as study' is the END of the agent pipeline (design §4): it sends the
   // block's generated content and own sources. Without a handler it stays a
-  // prototype notice, and without sources it says so honestly.
+  // prototype notice; a result with generated content saves even with zero
+  // sources (manual studies exist).
   function saveStudyAction(payload: SaveStudyPayload, action: string): void {
     if (!onSaveStudy) {
       preview(action);
-      return;
-    }
-    if (payload.sources.length === 0) {
-      notice = 'This result has no sources to save as a study.';
       return;
     }
     onSaveStudy(payload);
