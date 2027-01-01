@@ -42,7 +42,8 @@ export type BridgeCommand =
   | 'execute-chat'
   | 'execute-agent-command'
   | 'save-study'
-  | 'preview-study-ai-edit';
+  | 'preview-study-ai-edit'
+  | 'preview-video-ai-edit';
 
 export type BridgeStatus = 'stub' | 'connected' | 'error';
 

@@ -640,3 +640,40 @@ synced both ways via chrome.storage.session draft). Commits:
 - Remaining: phase 4 library->sidepanel context bridge (storage.session drag or
   add-to-context button); optional 'save conversation as study'; embedding
   follow-ups (tasks/EMBEDDING-RECOVERY.md); live Chrome pass by user.
+
+## 2027-01-02 — video save convention unified with studies (IN PROGRESS)
+
+User decision: the Save-tab flow gets pre-save decision fields on the autodetect
+card, then generation runs under the progress overlay, then the preview opens as
+a NEW WINDOW (video.html?draft=<key>, like the study draft page).
+
+Locked answers (user, this session):
+- Direction on the save card: SINGLE-select, steers the initial generation
+  (default = Settings defaultDirection, else none).
+- Collection: SINGLE-select + inline create-new (stored as [id]).
+- Discard: resets the pre-save fields to defaults (not kept).
+- Post-generation preview: new window like studies (not in-panel).
+- Preview card action set (study convention): Save / Discard / Regenerate all
+  (+optional instruction) / manual edit (pencil) on summary+notes / AI edit
+  (edit-ai) on the SUMMARY only. Per-field regenerate of tags/category dropped
+  from the new-video preview (they refresh via Regenerate all).
+- Saved -> the Save tab card flips to saved state; Dismissed -> back to savable.
+
+Interface contracts committed by orchestrator (so parallel workers share them):
+- protocol.ts gains 'preview-video-ai-edit' (non-persisting revise-in-place of
+  the summary, mirrors preview-study-ai-edit).
+- src/shared/videoDraft.ts: UnsavedVideoDraft record over chrome.storage.session
+  (metadata, transcript, sections, draft fields, options, state, savedEntryId).
+- openVideoDraft(key) -> dist/video.html?draft=<key>.
+
+Planned worker split:
+- A (backend): generate-preview-insights + preview-regenerate-new-all accept
+  options {depth, direction, instructions} threaded into the summarizer (direction
+  + instructions compose the feedback directive; depth maps to a length target);
+  new preview-video-ai-edit case; tests.
+- B (side panel): DetectView pre-save fields (collection select+create, depth,
+  direction, instructions); SidePanel session-local options defaulted from
+  Settings; NewVideoPreviewHost runs generation with options then writes the
+  video draft and opens the window; api/newVideo.ts options plumbing.
+- C (draft page): video.html?draft= renders a video-page-style draft preview
+  (VideoDetailView reuse) with Save/Dismiss/Regenerate-all/manual edit/AI-edit.

@@ -21,6 +21,12 @@ export function openVideoEntry(videoId: string): void {
   openExtensionPage('dist/video.html', `?video=${encodeURIComponent(videoId)}`);
 }
 
+// The unsaved-video preview page reads the shared draft written by the side
+// panel's Save tab (src/shared/videoDraft.ts).
+export function openVideoDraft(key: string): void {
+  openExtensionPage('dist/video.html', `?draft=${encodeURIComponent(key)}`);
+}
+
 export function openLibraryPage(): void {
   openExtensionPage('dist/library.html');
 }
