@@ -163,3 +163,18 @@ shape {chapterIndex,title,text,entities,keyPoints,segStart,segEnd}) and 015_B §
   **444/444, 0 failed**.
 
 Commits: (sections plumbing) + (safety net & error surfacing) + this doc.
+
+## 2027-01-01 — live verification against llama-swap (this machine, 127.0.0.1:8080)
+
+- After the llama-swap refresh, `embeddinggemma-2` routes (alias of
+  `embeddinggemma-2-q8`): POST /v1/embeddings returns OpenAI shape, 768-dim.
+- Node probe driving the REAL services with profile { baseUrl:
+  http://127.0.0.1:8080, model qwen-35B-A3B, embedModel embeddinggemma-2 }:
+  - `EmbeddingService.generateEmbedding` -> Float32Array dim=768 (live).
+  - `Summarizer.generateSummary` on a 3-segment transcript -> prose summary +
+    `sections: 1` leaf {title, text: "TOPIC:…KEY POINTS:…", segStart, segEnd}
+    in 4.6s (real videos yield 3-15 leaves per spec 014).
+  - `generateSectionEmbeddings(sections)` -> 768-dim per section, tagged
+    { embeddingDim: 768, embeddingModel: 'embeddinggemma-2', contentHash }.
+- Conclusion: pipeline + embeddings are healthy end-to-end; the 0-sections save
+  was the frontend drop (fixed in ede3606) with a backend safety net (fe8bf2d).
