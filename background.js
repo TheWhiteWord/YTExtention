@@ -2249,6 +2249,45 @@ export class YouTubeCollectionsBackground {
           break;
         }
 
+        case 'draft.write': {
+          // Unsaved-draft records are session-scoped. The service worker always
+          // has chrome.storage.session, so writes routed through here are visible
+          // to every extension context — including side-panel builds that lack
+          // direct session access and would otherwise write to a different area.
+          try {
+            const { scope, key, value } = message.payload || {};
+            if (!scope || !key || value === undefined) {
+              throw new Error('Missing scope/key/value for draft.write');
+            }
+            await chrome.storage.session.set({ [`${scope}:${key}`]: value });
+            sendResponse({ success: true });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : 'Could not write the draft.',
+            });
+          }
+          break;
+        }
+
+        case 'draft.read': {
+          try {
+            const { scope, key } = message.payload || {};
+            if (!scope || !key) {
+              throw new Error('Missing scope/key for draft.read');
+            }
+            const fullKey = `${scope}:${key}`;
+            const result = await chrome.storage.session.get(fullKey);
+            sendResponse({ success: true, data: { value: result[fullKey] ?? null } });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : 'Could not read the draft.',
+            });
+          }
+          break;
+        }
+
         case 'refresh-connections': {
           console.log('🔄 Refreshing all connections...');
           try {

@@ -99,7 +99,10 @@ describe('StudyPageEntry', () => {
 
     render(StudyPageEntry);
 
-    expect(await screen.findByText('This preview is no longer available')).toBeTruthy();
+    // The draft load is polled briefly before the missing state is shown.
+    expect(
+      await screen.findByText('This preview is no longer available', {}, { timeout: 4000 }),
+    ).toBeTruthy();
     expect(screen.getByRole('link', { name: '← Back to studies' })?.getAttribute('href')).toBe(
       './studies.html',
     );

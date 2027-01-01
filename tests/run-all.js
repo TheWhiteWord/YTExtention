@@ -55,6 +55,7 @@ const SUITES = [
   { file: 'tests/unit/background/save-embedding-sections.test.js', export: 'SaveEmbeddingSectionsTestSuite', group: 'unit', name: 'Save Embedding Sections & Errors' },
   { file: 'tests/unit/background/preview-study-ai-edit.test.js', export: 'PreviewStudyAiEditTestSuite', group: 'unit', name: 'Preview Study AI Edit' },
   { file: 'tests/unit/background/preview-video-ai-edit.test.js', export: 'PreviewVideoAiEditTestSuite', group: 'unit', name: 'Preview Video AI Edit' },
+  { file: 'tests/unit/background/draft-storage.test.js', export: 'DraftStorageTestSuite', group: 'unit', name: 'Draft Storage Bridge' },
   { file: 'tests/unit/lib/ai-status-manager.test.js', export: 'AIStatusManagerTestSuite', group: 'unit', name: 'AI Status Manager Tests' },
   { file: 'tests/unit/lib/semaphore.test.js', export: 'SemaphoreTestSuite', group: 'unit', name: 'Semaphore Tests' },
   { file: 'tests/unit/content-scripts/extraction-helpers.test.js', export: 'ExtractionHelpersTestSuite', group: 'unit', name: 'Extraction Helpers Tests (Phase 2 F1)' },

@@ -677,3 +677,35 @@ Planned worker split:
   video draft and opens the window; api/newVideo.ts options plumbing.
 - C (draft page): video.html?draft= renders a video-page-style draft preview
   (VideoDetailView reuse) with Save/Dismiss/Regenerate-all/manual edit/AI-edit.
+
+## 2027-01-02 — video-save unification landed + draft-preview empty-state fix
+
+- `c228f86` backend: pre-save {depth,direction,instructions} threaded into
+  generate-preview-insights / preview-regenerate-new-* (direction+instructions
+  compose ONE feedback directive applied once at the final assemble merge;
+  depth -> assemble lengthTarget quick 350 / deep 1200 / standard off);
+  new non-persisting `preview-video-ai-edit`; added the MISSING router cases
+  for preview-regenerate-new-field/-all (previously "Unknown message kind").
+- `cfda4b5` side panel: pre-save fields on the autodetect card (collection
+  single-select + inline create-new, depth, direction, instructions; defaults
+  from Settings, session-local); save runs generation under the progress
+  overlay with those options, writes the shared video draft and opens the
+  preview window (video.html?draft=); panel mirrors saved/dismissed, discard
+  resets the fields to defaults.
+- `680fde9` draft page: video.html?draft= renders like the saved video page
+  with Save / Dismiss / Regenerate all (+instruction) / pencil on summary+notes
+  / edit-ai on summary only; save persists and navigates to the saved entry.
+
+Draft-preview empty-state bug (user report: study preview always empty):
+- Live repro in Chrome 159 (headless, unpacked ext): direct storage.session
+  write from the real side panel -> tabs.create preview renders fine, so the
+  mechanism works on current Chrome. Likely cause on the user's build: side
+  panel without direct session access (known Chromium quirk class) — the old
+  area() silently fell back to `local` in the panel while tabs read `session`.
+- Fix (this commit): new src/shared/draftStorage.ts — session direct when
+  available, otherwise reads/writes route through the background service
+  worker (`draft.write`/`draft.read` cases), which always shares session with
+  tabs; change listeners match the scope prefix in ANY area; preview pages poll
+  the draft briefly (8 x 250ms) before showing the empty state. Verified live:
+  draft.write via the service worker -> study.html?draft= renders the draft.
+- State: verify:ui green, npm test 496/496.

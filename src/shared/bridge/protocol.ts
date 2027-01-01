@@ -43,7 +43,12 @@ export type BridgeCommand =
   | 'execute-agent-command'
   | 'save-study'
   | 'preview-study-ai-edit'
-  | 'preview-video-ai-edit';
+  | 'preview-video-ai-edit'
+  // Draft storage routed through the service worker so contexts without
+  // direct chrome.storage.session access (some side-panel builds) still
+  // share drafts with extension tabs.
+  | 'draft.write'
+  | 'draft.read';
 
 export type BridgeStatus = 'stub' | 'connected' | 'error';
 

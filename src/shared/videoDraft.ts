@@ -2,13 +2,16 @@ import type { SavableVideo } from '../features/chat/savableVideo';
 import type { VideoDraft as VideoDraftFields } from '../features/preview/session';
 import type { NewVideoSection } from '../features/video/api/newVideo';
 import type { SummaryDepth } from '../features/settings/preferencesModel';
+import { draftGet, draftGetPolled, draftRemove, draftSet, watchDrafts } from './draftStorage';
 
 /**
  * Unsaved-video draft shared between the side panel (Save tab) and the video
  * preview page (dist/video.html?draft=<key>). The two live in different
  * documents, so the draft travels via chrome.storage.session (in-memory per
- * browser session, never persisted to disk) under `videoDraft:<key>`. Falls
- * back to a module-level Map when chrome.storage is unavailable (unit tests).
+ * browser session, never persisted to disk) under `videoDraft:<key>` — routed
+ * through the background when this context has no direct session access (see
+ * draftStorage.ts). Falls back to a module-level Map when chrome.* is
+ * unavailable (unit tests).
  */
 
 export type VideoDraftState = 'open' | 'saved' | 'dismissed';
@@ -42,62 +45,7 @@ export type VideoDraft = {
   updatedAt: number;
 };
 
-type StorageArea = {
-  get: (keys: string | string[] | null) => Promise<Record<string, unknown>>;
-  set: (items: Record<string, unknown>) => Promise<void>;
-  remove: (keys: string | string[]) => Promise<void>;
-};
-
-type StorageLike = {
-  session?: StorageArea;
-  local?: StorageArea;
-  onChanged?: {
-    addListener: (listener: (changes: Record<string, unknown>, area: string) => void) => void;
-    removeListener: (listener: (changes: Record<string, unknown>, area: string) => void) => void;
-  };
-};
-
-const DRAFT_PREFIX = 'videoDraft:';
-
-// In-memory fallback for environments without chrome.storage (tests).
-const memoryArea: StorageArea = (() => {
-  const map = new Map<string, unknown>();
-  return {
-    get: async (keys) => {
-      if (keys === null) return Object.fromEntries(map);
-      const list = Array.isArray(keys) ? keys : [keys];
-      const out: Record<string, unknown> = {};
-      for (const key of list) if (map.has(key)) out[key] = map.get(key);
-      return out;
-    },
-    set: async (items) => {
-      for (const [key, value] of Object.entries(items)) map.set(key, value);
-    },
-    remove: async (keys) => {
-      const list = Array.isArray(keys) ? keys : [keys];
-      for (const key of list) map.delete(key);
-    },
-  };
-})();
-
-function storage(): StorageLike | null {
-  const candidate = (globalThis as { chrome?: { storage?: StorageLike } }).chrome?.storage;
-  if (!candidate) return null;
-  // session is preferred (never hits disk); local is the fallback in contexts
-  // where session is unavailable.
-  return candidate;
-}
-
-function area(): { area: StorageArea; areaName: string } {
-  const store = storage();
-  if (store?.session) return { area: store.session, areaName: 'session' };
-  if (store?.local) return { area: store.local, areaName: 'local' };
-  return { area: memoryArea, areaName: 'memory' };
-}
-
-function draftKey(key: string): string {
-  return `${DRAFT_PREFIX}${key}`;
-}
+const SCOPE = 'videoDraft' as const;
 
 function isDraft(value: unknown): value is VideoDraft {
   if (!value || typeof value !== 'object') return false;
@@ -117,14 +65,17 @@ function isDraft(value: unknown): value is VideoDraft {
 }
 
 export async function saveVideoDraft(draft: VideoDraft): Promise<void> {
-  const { area: a } = area();
-  await a.set({ [draftKey(draft.key)]: { ...draft, updatedAt: Date.now() } });
+  await draftSet(SCOPE, draft.key, { ...draft, updatedAt: Date.now() });
 }
 
 export async function loadVideoDraft(key: string): Promise<VideoDraft | null> {
-  const { area: a } = area();
-  const result = await a.get(draftKey(key));
-  const value = result[draftKey(key)];
+  const value = await draftGet(SCOPE, key);
+  return isDraft(value) ? value : null;
+}
+
+/** Like loadVideoDraft, but retries briefly — the preview tab can open before the write lands. */
+export async function loadVideoDraftPolled(key: string): Promise<VideoDraft | null> {
+  const value = await draftGetPolled(SCOPE, key);
   return isDraft(value) ? value : null;
 }
 
@@ -135,30 +86,16 @@ export async function updateVideoDraft(key: string, patch: Partial<VideoDraft>):
 }
 
 export async function clearVideoDraft(key: string): Promise<void> {
-  const { area: a } = area();
-  await a.remove(draftKey(key));
+  await draftRemove(SCOPE, key);
 }
 
 /** Subscribe to draft changes (any key). Returns an unsubscribe function. */
 export function onVideoDraftsChanged(
   handler: (draft: VideoDraft | null, key: string) => void,
 ): () => void {
-  const store = storage();
-  if (!store?.onChanged) {
-    return () => {};
-  }
-  const listener = (changes: Record<string, unknown>, areaName: string) => {
-    const { areaName: expected } = area();
-    if (areaName !== expected) return;
-    for (const [rawKey, change] of Object.entries(changes)) {
-      if (!rawKey.startsWith(DRAFT_PREFIX)) continue;
-      const key = rawKey.slice(DRAFT_PREFIX.length);
-      const next = (change as { newValue?: unknown })?.newValue;
-      handler(next !== undefined && isDraft(next) ? next : null, key);
-    }
-  };
-  store.onChanged.addListener(listener);
-  return () => store.onChanged?.removeListener(listener);
+  return watchDrafts(SCOPE, (value, key) => {
+    handler(value !== undefined && isDraft(value) ? value : null, key);
+  });
 }
 
 export function newVideoDraftKey(): string {

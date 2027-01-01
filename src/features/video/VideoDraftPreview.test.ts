@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VideoDraftPreview from './VideoDraftPreview.svelte';
 import {
-  loadVideoDraft,
+  loadVideoDraftPolled,
   onVideoDraftsChanged,
   updateVideoDraft,
   type VideoDraft,
@@ -19,7 +19,7 @@ import { loadCollections } from './api/collections';
 import type { VideoDetail } from './model';
 
 vi.mock('../../shared/videoDraft', () => ({
-  loadVideoDraft: vi.fn(),
+  loadVideoDraftPolled: vi.fn(),
   updateVideoDraft: vi.fn(),
   onVideoDraftsChanged: vi.fn(),
 }));
@@ -39,7 +39,7 @@ vi.mock('./api/collections', () => ({
   loadCollections: vi.fn(),
 }));
 
-const loadMock = vi.mocked(loadVideoDraft);
+const loadMock = vi.mocked(loadVideoDraftPolled);
 const updateMock = vi.mocked(updateVideoDraft);
 const onChangedMock = vi.mocked(onVideoDraftsChanged);
 const openEntryMock = vi.mocked(openVideoEntry);

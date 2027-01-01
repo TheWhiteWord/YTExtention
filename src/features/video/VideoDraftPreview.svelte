@@ -3,7 +3,7 @@
   import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import StatePanel from '../../shared/ui/StatePanel.svelte';
   import {
-    loadVideoDraft,
+    loadVideoDraftPolled,
     onVideoDraftsChanged,
     updateVideoDraft,
     type VideoDraft,
@@ -44,7 +44,9 @@
 
   onMount(() => {
     let cancelled = false;
-    void loadVideoDraft(draftKey).then((loaded) => {
+    // Polled load: the tab can open a beat before the panel's draft write
+    // lands (especially when the write is routed through the background).
+    void loadVideoDraftPolled(draftKey).then((loaded) => {
       if (cancelled) return;
       if (!loaded) {
         loadState = 'missing';

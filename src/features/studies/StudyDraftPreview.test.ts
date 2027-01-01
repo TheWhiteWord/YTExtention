@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudyDraftPreview from './StudyDraftPreview.svelte';
 import {
-  loadStudyDraft,
+  loadStudyDraftPolled,
   onStudyDraftsChanged,
   updateStudyDraft,
   type StudyDraft,
@@ -10,7 +10,7 @@ import {
 import { saveStudy, sendAgentCommand, type AgentCommandResult } from '../chat/api/chat';
 
 vi.mock('../../shared/studyDraft', () => ({
-  loadStudyDraft: vi.fn(),
+  loadStudyDraftPolled: vi.fn(),
   updateStudyDraft: vi.fn(),
   onStudyDraftsChanged: vi.fn(),
 }));
@@ -30,7 +30,7 @@ vi.mock('./api/studies', () => ({
 
 import { previewStudyAiEdit } from './api/studies';
 
-const loadMock = vi.mocked(loadStudyDraft);
+const loadMock = vi.mocked(loadStudyDraftPolled);
 const updateMock = vi.mocked(updateStudyDraft);
 const onChangedMock = vi.mocked(onStudyDraftsChanged);
 const saveMock = vi.mocked(saveStudy);

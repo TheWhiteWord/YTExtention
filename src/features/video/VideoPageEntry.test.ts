@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VideoPageEntry from './VideoPageEntry.svelte';
 import {
-  loadVideoDraft,
+  loadVideoDraftPolled,
   onVideoDraftsChanged,
   updateVideoDraft,
   type VideoDraft,
@@ -13,13 +13,13 @@ vi.mock('../../shared/videoDraft', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../shared/videoDraft')>();
   return {
     ...actual,
-    loadVideoDraft: vi.fn(),
+    loadVideoDraftPolled: vi.fn(),
     updateVideoDraft: vi.fn(),
     onVideoDraftsChanged: vi.fn(),
   };
 });
 
-const loadDraftMock = vi.mocked(loadVideoDraft);
+const loadDraftMock = vi.mocked(loadVideoDraftPolled);
 const updateDraftMock = vi.mocked(updateVideoDraft);
 const onDraftsChangedMock = vi.mocked(onVideoDraftsChanged);
 

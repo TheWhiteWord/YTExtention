@@ -3,7 +3,7 @@
   import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import StatePanel from '../../shared/ui/StatePanel.svelte';
   import {
-    loadStudyDraft,
+    loadStudyDraftPolled,
     onStudyDraftsChanged,
     updateStudyDraft,
     type StudyDraft,
@@ -34,7 +34,9 @@
 
   onMount(() => {
     let cancelled = false;
-    void loadStudyDraft(draftKey).then((loaded) => {
+    // Polled load: the tab can open a beat before the panel's draft write
+    // lands (especially when the write is routed through the background).
+    void loadStudyDraftPolled(draftKey).then((loaded) => {
       if (cancelled) return;
       if (!loaded) {
         loadState = 'missing';
