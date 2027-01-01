@@ -1,9 +1,12 @@
 <script lang="ts">
   import ChatPanel from './ChatPanel.svelte';
   import { chatBlocksFor, chatContexts } from './chatModel';
+  import { addContextItem, removeContextItem, type ContextItem } from './contextSession';
 
-  // The catalogue keeps the sample chip; production passes no chips at all.
-  const previewChips = [{ id: 'attention', label: 'Attention explained' }];
+  // The preview owns a small local context so the D&D box is demonstrable.
+  let previewContextItems = $state<ContextItem[]>([
+    { type: 'video', id: 'abcDEF12345', title: 'How transformers work' },
+  ]);
 
   const selectedContext = $derived(
     chatContexts.find(
@@ -29,8 +32,9 @@
 
   <ChatPanel
     blocks={chatBlocksFor(selectedContext)}
-    context={selectedContext}
-    contextChips={previewChips}
+    contextItems={previewContextItems}
+    onAddContext={(item) => (previewContextItems = addContextItem(previewContextItems, item))}
+    onRemoveContext={(item) => (previewContextItems = removeContextItem(previewContextItems, item))}
     panelHeight="min(760px, calc(100vh - 260px))"
   />
 

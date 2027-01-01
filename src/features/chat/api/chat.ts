@@ -1,12 +1,13 @@
 import { bridge } from '../../../shared/bridge/bridge';
 import { chatSourcesFromCards, type AgentCommand, type ChatSource } from '../chatModel';
 import type { ChatMessage } from '../chatSession';
-import type { SavableVideo } from '../savableVideo';
 import type { SummaryDepth } from '../../settings/preferencesModel';
 
+// Thin context refs, per the locked design: context is explicit (D&D box / @
+// mentions) and the backend resolves full material by id.
 export type ChatContextItem = {
   id: string;
-  type: 'video';
+  type: 'video' | 'study';
   title: string;
 };
 
@@ -36,6 +37,7 @@ export type NormalizedAgentResult = {
   status: string;
   title?: string | undefined;
   items?: string[] | undefined;
+  sources: ChatSource[];
   // The untouched backend payload; richer renderers (e.g. Save as study)
   // read the fields the compact result block does not show.
   raw: unknown;
@@ -49,15 +51,19 @@ export type AgentCommandHandlers = {
   onProgress?: (event: { label: string; progress?: number | undefined }) => void;
 };
 
-export function buildChatContext(
-  video: SavableVideo | null,
-  history: readonly ChatMessage[],
-): ChatContextPayload {
+// Context is explicit only: the items come from the D&D box / @ mentions, never
+// from the detected page video. History entries carry `content` (legacy shape).
+export function buildChatContext(input: {
+  items?: readonly ChatContextItem[];
+  messages: readonly ChatMessage[];
+}): ChatContextPayload {
   return {
-    items: video
-      ? [{ id: video.videoEntryId ?? video.youtubeId, type: 'video', title: video.title }]
-      : [],
-    messages: history.map((entry) => ({ role: entry.role, content: entry.text })),
+    items: (input.items ?? []).map((item) => ({
+      id: item.id,
+      type: item.type,
+      title: item.title,
+    })),
+    messages: input.messages.map((entry) => ({ role: entry.role, content: entry.text })),
   };
 }
 
@@ -140,22 +146,27 @@ export async function sendChatMessage(
 // Command-string construction for the agent backend, verified against
 // services/PipelineOrchestrator.js _parseCommand: a bare `/analyze --depth=…`
 // throws MISSING_PARAMETERS, a leading bare id is read as `topic` (not
-// videoIds), and only the `<id> "<topic>"` form yields both. Quote characters
-// are stripped from the title because the parser's quote regex cannot nest
-// them; commas are safe inside the quoted topic.
+// videoIds), and only the `<id> "<topic>"` form yields both. Multiple video ids
+// go in comma-separated before the quoted topic (`/compare id1,id2 "<topic>"`),
+// which the parser splits into videoIds. Quote characters are stripped from
+// the title because the parser's quote regex cannot nest them; commas are safe
+// inside the quoted topic. Context items carry the ids, not the live page video.
 export function buildAgentCommand(
   command: AgentCommand,
-  video: SavableVideo,
+  items: readonly ChatContextItem[],
   depth: SummaryDepth,
 ): string {
-  const title = video.title.replace(/["']/g, '');
+  const videos = items.filter((item) => item.type === 'video');
+  const topic = (videos[0] ?? items[0])?.title.replace(/["']/g, '') ?? '';
   if (command === 'gaps') {
     // The gaps parser reads everything after the command as the domain topic
     // and ignores video ids, so only the quoted title goes in.
-    return `/gaps "${title}" --depth=${depth}`;
+    return `/gaps "${topic}" --depth=${depth}`;
   }
-  const id = video.videoEntryId ?? video.youtubeId;
-  return `/${command} ${id} "${title}" --depth=${depth}`;
+  const ids = videos.map((item) => item.id).join(',');
+  return ids
+    ? `/${command} ${ids} "${topic}" --depth=${depth}`
+    : `/${command} "${topic}" --depth=${depth}`;
 }
 
 function stringList(value: unknown): string[] | null {
@@ -190,6 +201,10 @@ function normalizeAgentResult(raw: unknown): NormalizedAgentResult | null {
 
   const normalized: NormalizedAgentResult = {
     status: typeof record.status === 'string' ? record.status : 'unknown',
+    // Source cards let the result block pin/'Save as study' its sources.
+    sources: chatSourcesFromCards(
+      Array.isArray(inner.cards) ? inner.cards : Array.isArray(record.cards) ? record.cards : [],
+    ),
     raw,
   };
   if (typeof inner.title === 'string' && inner.title.trim().length > 0) {
@@ -267,4 +282,37 @@ export async function sendAgentCommand(
   } finally {
     unsubscribe();
   }
+}
+
+export type SaveStudyRequest = {
+  title: string;
+  sourceVideoIds: string[];
+  instructions?: string;
+};
+
+export type SaveStudyResult =
+  | { ok: true; studyId?: string; message: string }
+  | { ok: false; kind: 'not-connected' | 'error'; message: string };
+
+// Wraps the background 'save-study' command (pipelineOrchestrator.saveStudy).
+export async function saveStudy(request: SaveStudyRequest): Promise<SaveStudyResult> {
+  const response = await bridge.request<unknown>('save-study', request);
+
+  if (!response.ok) {
+    if (response.error.code === 'BRIDGE_NOT_CONNECTED') {
+      return { ok: false, kind: 'not-connected', message: response.error.message };
+    }
+    return { ok: false, kind: 'error', message: response.error.message };
+  }
+
+  // The background answers the raw study result ({ success, studyId, message })
+  // without the data envelope, so the bridge may surface no payload at all;
+  // read what is there and stay honest when the studyId is not visible yet.
+  const data = response.data as { studyId?: unknown; message?: unknown } | undefined;
+  const studyId = data && typeof data.studyId === 'string' ? data.studyId : undefined;
+  const message =
+    data && typeof data.message === 'string' && data.message.length > 0
+      ? data.message
+      : 'Study saved.';
+  return studyId ? { ok: true, studyId, message } : { ok: true, message };
 }

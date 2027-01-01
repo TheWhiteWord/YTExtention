@@ -7,7 +7,13 @@
   import Icon from '../../shared/ui/Icon.svelte';
   import { openLibraryPage, openVideoEntry } from '../../shared/openVideoEntry';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
-  import { chatBlocksFor, chatContexts } from './chatModel';
+  import type { AgentCommand, ChatSource } from './chatModel';
+  import {
+    addContextItem,
+    removeContextItem,
+    type ContextItem,
+    type QuickAction,
+  } from './contextSession';
   import {
     appendChunk,
     appendUserMessage,
@@ -18,18 +24,20 @@
     failReply,
     finalizeAgentRun,
     finalizeReply,
+    parseSlashCommand,
     selectChatView,
     updateAgentProgress,
     type ChatSessionState,
   } from './chatSession';
-  import type { AgentCommand } from './chatModel';
   import {
     buildAgentCommand,
     buildChatContext,
+    saveStudy,
     sendAgentCommand,
     sendChatMessage,
+    type ChatContextItem,
   } from './api/chat';
-  import { loadPreferences, savePreferences } from '../settings/api/preferences';
+  import { loadPreferences } from '../settings/api/preferences';
   import type { SummaryDepth } from '../settings/preferencesModel';
   import { loadVideoDetail } from '../video/api/video';
   import { loadCollections, type CollectionOption } from '../video/api/collections';
@@ -45,6 +53,9 @@
   let notice = $state('');
   let session = $state<ChatSessionState>(createChatSession());
   let depth = $state<SummaryDepth>('standard');
+  // Chat context is explicit and curated here (D&D box + @ mentions) so it
+  // survives thread updates; the detected page video is never auto-added.
+  let contextItems = $state<ContextItem[]>([]);
 
   const chatView = $derived(selectChatView(session));
 
@@ -60,9 +71,6 @@
         }
       : null,
   );
-
-  const context = chatContexts.find((entry) => entry.id === 'external-url') ?? chatContexts[0]!;
-  const blocks = $derived(video ? [] : chatBlocksFor(context));
 
   let unsubscribe = () => {};
   let refreshRequest = 0;
@@ -117,6 +125,19 @@
     if (liveVideo) void openUpdatePreview(liveVideo);
   }
 
+  function handleAddContext(item: ContextItem): void {
+    contextItems = addContextItem(contextItems, item);
+  }
+
+  function handleRemoveContext(item: ContextItem): void {
+    contextItems = removeContextItem(contextItems, item);
+  }
+
+  // The payload carries the curated context items only — thin refs by id.
+  function contextPayloadItems(): ChatContextItem[] {
+    return contextItems.map((item) => ({ id: item.id, type: item.type, title: item.title }));
+  }
+
   async function handleChatSend(
     message: string,
     handlers: { onChunk: (chunk: string) => void },
@@ -125,14 +146,47 @@
     // Context history excludes the message currently being sent.
     const history = session.messages;
     notice = '';
+
+    const slashCommand = parseSlashCommand(message);
+    if (slashCommand) {
+      // Hidden power shortcut: '/…' routes to the agent endpoint as-is.
+      session = beginAgentRun(appendUserMessage(session, message), {
+        command: slashCommand,
+        depth,
+      });
+      const result = await sendAgentCommand(
+        message,
+        buildChatContext({ items: contextPayloadItems(), messages: history }),
+        {
+          onProgress: (event) => {
+            session = updateAgentProgress(session, event);
+          },
+        },
+      );
+      if (result.ok) {
+        session = finalizeAgentRun(session, {
+          title: result.result.title,
+          items: result.result.items,
+          sources: result.result.sources,
+        });
+      } else {
+        session = failAgentRun(session, result.message);
+      }
+      return;
+    }
+
     session = beginAssistantReply(appendUserMessage(session, message));
 
-    const result = await sendChatMessage(message, buildChatContext(liveVideo, history), {
-      onChunk: (chunk) => {
-        session = appendChunk(session, chunk);
-        handlers.onChunk(chunk);
+    const result = await sendChatMessage(
+      message,
+      buildChatContext({ items: contextPayloadItems(), messages: history }),
+      {
+        onChunk: (chunk) => {
+          session = appendChunk(session, chunk);
+          handlers.onChunk(chunk);
+        },
       },
-    });
+    );
 
     if (result.ok) {
       session = finalizeReply(session, result.result);
@@ -144,23 +198,27 @@
     }
   }
 
-  async function handleAgentCommand(
-    command: AgentCommand,
-    commandDepth: SummaryDepth,
-  ): Promise<void> {
+  function handleQuickAction(action: QuickAction): void {
+    if (action === 'save-study') {
+      runContextSaveStudy();
+      return;
+    }
+    void runAgentAction(action);
+  }
+
+  async function runAgentAction(command: AgentCommand): Promise<void> {
     if (session.pending) return;
-    const live = liveVideo;
-    if (!live) {
-      notice = 'Open a YouTube video to run agent commands.';
+    if (!contextItems.some((item) => item.type === 'video')) {
+      notice = 'Add a video to the context box to run agent commands.';
       return;
     }
     const history = session.messages;
     notice = '';
-    session = beginAgentRun(session, { command, depth: commandDepth });
+    session = beginAgentRun(session, { command, depth });
 
     const result = await sendAgentCommand(
-      buildAgentCommand(command, live, commandDepth),
-      buildChatContext(live, history),
+      buildAgentCommand(command, contextPayloadItems(), depth),
+      buildChatContext({ items: contextPayloadItems(), messages: history }),
       {
         onProgress: (event) => {
           session = updateAgentProgress(session, event);
@@ -172,21 +230,49 @@
       session = finalizeAgentRun(session, {
         title: result.result.title,
         items: result.result.items,
+        sources: result.result.sources,
       });
     } else {
       session = failAgentRun(session, result.message);
     }
   }
 
-  function handleDepthChange(next: SummaryDepth): void {
-    depth = next;
-    // Persistence is best-effort: the local value stands for this session even
-    // when the bridge is not connected, and chat never blocks on it.
-    void savePreferences({ insightDepth: next }).then((saved) => {
-      if (!saved.ok) {
-        notice = saved.message;
-      }
+  function runContextSaveStudy(): void {
+    const videos = contextItems.filter((item) => item.type === 'video');
+    const first = videos[0];
+    if (!first) {
+      notice = 'Add a video to the context box to save a study.';
+      return;
+    }
+    void runSaveStudy({
+      title: `Study from ${first.title}`,
+      sourceVideoIds: videos.map((item) => item.id),
     });
+  }
+
+  // Result/answer block 'Save as study' saves the block's own source ids.
+  function handleSaveStudySources(sources: readonly ChatSource[]): void {
+    const sourceVideoIds = sources
+      .map((source) => source.youtubeId)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    if (sourceVideoIds.length === 0) {
+      notice = 'This result has no source videos to save as a study.';
+      return;
+    }
+    void runSaveStudy({
+      title: `Study from ${sources[0]?.title ?? 'chat result'}`,
+      sourceVideoIds,
+    });
+  }
+
+  async function runSaveStudy(request: { title: string; sourceVideoIds: string[] }): Promise<void> {
+    notice = '';
+    const result = await saveStudy(request);
+    if (result.ok) {
+      notice = result.studyId ? `Study saved: ${result.studyId}` : result.message;
+    } else {
+      notice = result.message;
+    }
   }
 
   function handleSaved(saved: VideoDetail) {
@@ -199,8 +285,8 @@
   onMount(() => {
     void refresh();
     unsubscribe = subscribeActiveTab(refresh);
-    // The depth preference is nice-to-have: on error or not-connected the
-    // local default ('standard') stands and chat is never blocked on it.
+    // Depth lives in Settings only; the persisted value applies to the next
+    // request. On error or not-connected the local default ('standard') stands.
     void loadPreferences().then((loaded) => {
       if (loaded.ok) {
         depth = loaded.preferences.insightDepth;
@@ -259,16 +345,15 @@
 
     <div class="chat-host">
       <ChatPanel
-        video={liveVideo}
-        {blocks}
         thread={chatView.thread}
         sending={chatView.sending}
         onSend={handleChatSend}
         onReview={handleReview}
-        {context}
-        {depth}
-        onAgentCommand={handleAgentCommand}
-        onDepthChange={handleDepthChange}
+        {contextItems}
+        onAddContext={handleAddContext}
+        onRemoveContext={handleRemoveContext}
+        onQuickAction={handleQuickAction}
+        onSaveStudy={handleSaveStudySources}
       />
     </div>
   {/if}

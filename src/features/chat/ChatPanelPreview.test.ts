@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import ChatPanelPreview from './ChatPanelPreview.svelte';
 
@@ -36,20 +36,37 @@ describe('ChatPanelPreview', () => {
     expect(screen.getByRole('link', { name: 'External URL' })).toBeTruthy();
   });
 
-  it('still renders the catalogue chips and review block', () => {
+  it('renders the D&D context box with its sample card and quick actions', () => {
     render(ChatPanelPreview);
 
-    expect(screen.getByRole('button', { name: 'Attention explained' })).toBeTruthy();
+    const box = screen.getByRole('group', { name: 'Chat context' });
+    expect(within(box).getByText('How transformers work')).toBeTruthy();
+    expect(
+      within(box).getByRole('button', { name: 'Remove How transformers work from context' }),
+    ).toBeTruthy();
+
+    // One video in context: Analyze, Save as study and Find gaps show.
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    expect(within(nav).getByRole('button', { name: 'Analyze' })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: 'Save as study' })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: 'Find gaps' })).toBeTruthy();
+
+    // The old chips row and action bar are gone.
+    expect(screen.queryByRole('button', { name: 'Attention explained' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Depth/ })).toBeNull();
+
     expect(screen.getByRole('heading', { name: 'Review before saving' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save to library' })).toBeTruthy();
   });
 
-  it('hides the chips and action bar for the external-url context', () => {
+  it('renders no catalogue blocks for the external-url context', () => {
     window.history.pushState({}, '', '/?context=external-url');
     render(ChatPanelPreview);
 
     expect(screen.getByText(/Context: External URL/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Attention explained' })).toBeNull();
-    expect(screen.queryByRole('navigation', { name: 'Actions' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Review before saving' })).toBeNull();
+    // Context is explicit: the D&D box still renders regardless of page state.
+    expect(screen.getByRole('group', { name: 'Chat context' })).toBeTruthy();
   });
 });

@@ -1,5 +1,11 @@
 <script lang="ts">
   import type { ChatSource } from './chatModel';
+  import {
+    CONTEXT_MIME,
+    contextItemFromSource,
+    serializeContextItem,
+    type ContextDragEvent,
+  } from './contextSession';
   import Icon from '../../shared/ui/Icon.svelte';
 
   let {
@@ -21,6 +27,15 @@
   function youtubeUrl(source: ChatSource): string {
     return `https://www.youtube.com/watch?v=${encodeURIComponent(source.youtubeId ?? '')}`;
   }
+
+  function handleSourceDragStart(event: ContextDragEvent, source: ChatSource): void {
+    const item = contextItemFromSource(source);
+    if (!item || !event.dataTransfer) return;
+    // Same-document DnD: the context box reads this payload on drop so source
+    // cards can be pinned into the chat context.
+    event.dataTransfer.setData(CONTEXT_MIME, serializeContextItem(item));
+    event.dataTransfer.effectAllowed = 'copy';
+  }
 </script>
 
 <article class="answer-card">
@@ -31,7 +46,11 @@
       <h3 class="sources-title">Sources</h3>
       <ul class="source-list">
         {#each sources as source (source.title)}
-          <li class="source-card">
+          <li
+            class="source-card"
+            draggable={contextItemFromSource(source) !== null}
+            ondragstart={(event) => handleSourceDragStart(event, source)}
+          >
             <button
               type="button"
               class="source-open"
@@ -123,6 +142,11 @@
     background: #fffdf7;
     border: 1px solid #1d2f30;
     border-radius: 6px;
+  }
+
+  /* Pinnable source cards show they can be dragged into the context box. */
+  .source-card[draggable='true'] {
+    cursor: grab;
   }
 
   .source-open {

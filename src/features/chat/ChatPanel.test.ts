@@ -1,14 +1,58 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../library/api/library', () => ({
+  loadLibraryVideos: vi.fn(),
+}));
+
+vi.mock('../studies/api/studies', () => ({
+  loadStudies: vi.fn(),
+}));
+
 import ChatPanel from './ChatPanel.svelte';
-import { chatBlocksFor, chatContexts, type ChatBlock } from './chatModel';
-import type { SavableVideo } from './savableVideo';
+import type { ChatBlock } from './chatModel';
+import { CONTEXT_MIME, serializeContextItem, type ContextItem } from './contextSession';
+import { loadLibraryVideos } from '../library/api/library';
+import { loadStudies } from '../studies/api/studies';
+import type { LibraryVideo } from '../library/model';
+import type { StudySummary } from '../studies/model';
+
+const loadLibraryMock = vi.mocked(loadLibraryVideos);
+const loadStudiesMock = vi.mocked(loadStudies);
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, 'clipboard');
 });
+
+const libraryVideo: LibraryVideo = {
+  id: 'entry-1',
+  youtubeId: 'abcDEF12345',
+  title: 'How transformers work',
+  channelName: 'Example Channel',
+  thumbnailUrl: 'https://i.ytimg.com/vi/abcDEF12345/hqdefault.jpg',
+  publishedAt: null,
+  durationSeconds: 207,
+  watchStatus: 'unwatched',
+  collectionIds: [],
+};
+
+const studySummary: StudySummary = {
+  id: 'study-1',
+  title: 'Attention study',
+  sourceVideoIds: ['abcDEF12345'],
+  sources: [],
+  sourceCount: 1,
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  version: 1,
+};
+
+const contextVideo: ContextItem = { type: 'video', id: 'entry-1', title: 'How transformers work' };
+const contextVideo2: ContextItem = { type: 'video', id: 'entry-2', title: 'Attention explained' };
+const contextStudy: ContextItem = { type: 'study', id: 'study-1', title: 'Attention study' };
 
 const blocks: ChatBlock[] = [
   { type: 'user', text: 'What do my videos say about attention?' },
@@ -63,18 +107,6 @@ const blocks: ChatBlock[] = [
   },
 ];
 
-const savedVideo: SavableVideo = {
-  youtubeId: 'X5pKRuzYG_Y',
-  title: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
-  channelName: 'Fox News Clips',
-  thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
-  publishedAt: '2026-12-23T00:00:00Z',
-  durationSeconds: 207,
-  transcript: [],
-  chapters: [],
-  saved: true,
-};
-
 function stubClipboard(): ReturnType<typeof vi.fn> {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', {
@@ -84,14 +116,31 @@ function stubClipboard(): ReturnType<typeof vi.fn> {
   return writeText;
 }
 
+function contextDataTransfer(item: ContextItem) {
+  return {
+    types: [CONTEXT_MIME],
+    getData: (type: string) => (type === CONTEXT_MIME ? serializeContextItem(item) : ''),
+    setData: vi.fn(),
+    dropEffect: 'copy',
+  };
+}
+
+beforeEach(() => {
+  loadLibraryMock.mockReset();
+  loadLibraryMock.mockResolvedValue({
+    ok: true,
+    response: { items: [libraryVideo], total: 1 },
+  });
+  loadStudiesMock.mockReset();
+  loadStudiesMock.mockResolvedValue({
+    ok: true,
+    response: { items: [studySummary], total: 1 },
+  });
+});
+
 describe('ChatPanel', () => {
   it('renders the chat frame and catalogue blocks', () => {
-    render(ChatPanel, {
-      props: {
-        blocks,
-        context: chatContexts[0]!,
-      },
-    });
+    render(ChatPanel, { props: { blocks } });
 
     const thread = screen.getByRole('log', { name: 'Conversation' });
     expect(thread.className).toContain('thread');
@@ -103,57 +152,252 @@ describe('ChatPanel', () => {
     expect(
       screen.getByRole('button', { name: 'Add How transformers work to context' }),
     ).toBeTruthy();
-    const openSource = screen.getByRole('button', {
-      name: 'Open How transformers work in Library',
-    });
-    expect(openSource.querySelector('svg')).toBeNull();
-    const addSource = screen.getByRole('button', {
-      name: 'Add How transformers work to context',
-    });
-    expect(addSource.querySelector('svg')).toBeTruthy();
-    expect(addSource.textContent?.trim()).toBe('');
-    expect(addSource.className).toContain('source-add');
     expect(
       screen.getByRole('link', { name: 'Open How transformers work on YouTube' }),
     ).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Open Attention explained on YouTube' })).toBeNull();
     expect(screen.getByText('2 gaps found')).toBeTruthy();
     expect(screen.getByText('Guidance for AI (optional)')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Analyze' })).toBeTruthy();
     expect(screen.getByLabelText('Message')).toBeTruthy();
   });
 
-  it('does not render the removed top context box', () => {
-    render(ChatPanel, {
-      props: {
-        blocks,
-        context: chatContexts[0]!,
-        video: savedVideo,
-      },
-    });
+  it('does not render the removed top context box, chips row, or action bar', () => {
+    render(ChatPanel, { props: { blocks } });
 
     expect(screen.queryByText('Context')).toBeNull();
     expect(document.querySelector('.context-header')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open saved entry' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Update video' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
-    // The action bar still keys off the context id (live video here).
-    expect(screen.getByRole('button', { name: 'Analyze' })).toBeTruthy();
+    // Phase 2 removals: the chips row and the Analyze/Compare/Depth/History bar.
+    expect(screen.queryByText('Drag videos here or type @')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Analyze' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Depth/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
   });
 
-  it('hides the context chips and action bar for the external-url context', () => {
-    render(ChatPanel, {
-      props: {
-        blocks: chatBlocksFor(chatContexts[3]!),
-        context: chatContexts[3]!,
-        contextChips: [{ id: 'attention', label: 'Attention explained' }],
-      },
+  it('renders the D&D context box with the empty-state hint', () => {
+    render(ChatPanel, { props: { blocks } });
+
+    expect(screen.getByRole('group', { name: 'Chat context' })).toBeTruthy();
+    expect(screen.getByText('Drag videos or studies here, or type @')).toBeTruthy();
+  });
+
+  it('adds a dropped context ref through onAddContext', async () => {
+    const onAddContext = vi.fn();
+    render(ChatPanel, { props: { blocks, onAddContext } });
+
+    await fireEvent.drop(screen.getByRole('group', { name: 'Chat context' }), {
+      dataTransfer: contextDataTransfer(contextVideo),
     });
 
-    expect(screen.queryByRole('button', { name: 'Attention explained' })).toBeNull();
-    expect(screen.queryByRole('navigation', { name: 'Actions' })).toBeNull();
-    expect(screen.getByLabelText('Message')).toBeTruthy();
+    expect(onAddContext).toHaveBeenCalledWith(contextVideo);
+  });
+
+  it('removes a context card through onRemoveContext', async () => {
+    const onRemoveContext = vi.fn();
+    render(ChatPanel, {
+      props: { blocks, contextItems: [contextVideo], onRemoveContext },
+    });
+
+    expect(screen.queryByText('Drag videos or studies here, or type @')).toBeNull();
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Remove How transformers work from context' }),
+    );
+
+    expect(onRemoveContext).toHaveBeenCalledWith(contextVideo);
+  });
+
+  it('shows quick actions only when the context supports them', () => {
+    const { unmount } = render(ChatPanel, { props: { blocks, contextItems: [] } });
+    expect(screen.queryByRole('navigation', { name: 'Context actions' })).toBeNull();
+    unmount();
+
+    render(ChatPanel, { props: { blocks, contextItems: [contextVideo] } });
+    let nav = screen.getByRole('navigation', { name: 'Context actions' });
+    expect(within(nav).getByRole('button', { name: 'Analyze' })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: 'Save as study' })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: 'Find gaps' })).toBeTruthy();
+    expect(within(nav).queryByRole('button', { name: 'Compare' })).toBeNull();
+    cleanup();
+
+    render(ChatPanel, { props: { blocks, contextItems: [contextVideo, contextVideo2] } });
+    nav = screen.getByRole('navigation', { name: 'Context actions' });
+    expect(within(nav).getByRole('button', { name: 'Compare' })).toBeTruthy();
+    expect(within(nav).queryByRole('button', { name: 'Analyze' })).toBeNull();
+    expect(within(nav).getByRole('button', { name: 'Save as study' })).toBeTruthy();
+    cleanup();
+
+    render(ChatPanel, { props: { blocks, contextItems: [contextStudy] } });
+    nav = screen.getByRole('navigation', { name: 'Context actions' });
+    expect(within(nav).getByRole('button', { name: 'Find gaps' })).toBeTruthy();
+    expect(within(nav).queryByRole('button', { name: 'Analyze' })).toBeNull();
+    expect(within(nav).queryByRole('button', { name: 'Save as study' })).toBeNull();
+  });
+
+  it('dispatches quick actions through onQuickAction', async () => {
+    const onQuickAction = vi.fn();
+    render(ChatPanel, {
+      props: { blocks, contextItems: [contextVideo, contextVideo2], onQuickAction },
+    });
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    await fireEvent.click(within(nav).getByRole('button', { name: 'Compare' }));
+    await fireEvent.click(within(nav).getByRole('button', { name: 'Find gaps' }));
+    await fireEvent.click(within(nav).getByRole('button', { name: 'Save as study' }));
+
+    expect(onQuickAction).toHaveBeenNthCalledWith(1, 'compare');
+    expect(onQuickAction).toHaveBeenNthCalledWith(2, 'gaps');
+    expect(onQuickAction).toHaveBeenNthCalledWith(3, 'save-study');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('keeps the prototype notice for quick actions without onQuickAction', async () => {
+    render(ChatPanel, { props: { blocks, contextItems: [contextVideo] } });
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    await fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Analyze is not wired yet.',
+    );
+  });
+
+  it('makes video source cards draggable with the context payload on dragstart', async () => {
+    render(ChatPanel, { props: { blocks } });
+
+    const cards = document.querySelectorAll('.source-card');
+    expect(cards[0]?.getAttribute('draggable')).toBe('true');
+    // Page sources without an id cannot be pinned.
+    expect(cards[1]?.getAttribute('draggable')).toBe('false');
+
+    const setData = vi.fn();
+    await fireEvent.dragStart(cards[0]!, {
+      dataTransfer: { setData, types: [], effectAllowed: '' },
+    });
+
+    expect(setData).toHaveBeenCalledTimes(1);
+    const [mime, payload] = setData.mock.calls[0]!;
+    expect(mime).toBe(CONTEXT_MIME);
+    expect(JSON.parse(payload as string)).toEqual({
+      type: 'video',
+      id: 'abcDEF12345',
+      title: 'How transformers work',
+    });
+  });
+
+  it('adds an answer source to context through onAddContext', async () => {
+    const onAddContext = vi.fn();
+    render(ChatPanel, { props: { blocks, onAddContext } });
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Add How transformers work to context' }),
+    );
+
+    expect(onAddContext).toHaveBeenCalledWith({
+      type: 'video',
+      id: 'abcDEF12345',
+      title: 'How transformers work',
+    });
+  });
+
+  it('opens the @ mention autocomplete lazily and filters by the query', async () => {
+    render(ChatPanel, { props: { blocks } });
+
+    const message = screen.getByLabelText('Message');
+    expect(loadLibraryMock).not.toHaveBeenCalled();
+
+    await fireEvent.input(message, { target: { value: '@attention' } });
+
+    const listbox = await screen.findByRole('listbox', { name: 'Add to context' });
+    expect(listbox).toBeTruthy();
+    // Loaded lazily on the first '@', then cached.
+    expect(loadLibraryMock).toHaveBeenCalledTimes(1);
+    expect(loadStudiesMock).toHaveBeenCalledTimes(1);
+    // 'attention' matches the study and the second video title only.
+    expect(screen.getByRole('option', { name: /Attention study/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /How transformers work/ })).toBeNull();
+  });
+
+  it('adds the mentioned item on Enter and clears the mention from the draft', async () => {
+    const onAddContext = vi.fn();
+    render(ChatPanel, { props: { blocks, onAddContext } });
+
+    const message = screen.getByLabelText('Message');
+    await fireEvent.input(message, { target: { value: 'Tell me about @transformers' } });
+    await screen.findByRole('listbox');
+
+    await fireEvent.keyDown(message, { key: 'Enter' });
+
+    expect(onAddContext).toHaveBeenCalledWith({
+      type: 'video',
+      id: 'entry-1',
+      title: 'How transformers work',
+      thumbnail: 'https://i.ytimg.com/vi/abcDEF12345/hqdefault.jpg',
+    });
+    await waitFor(() => expect((message as HTMLTextAreaElement).value).toBe('Tell me about'));
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('adds the mentioned item on click', async () => {
+    const onAddContext = vi.fn();
+    render(ChatPanel, { props: { blocks, onAddContext } });
+
+    const message = screen.getByLabelText('Message');
+    await fireEvent.input(message, { target: { value: '@attention' } });
+    const listbox = await screen.findByRole('listbox', { name: 'Add to context' });
+
+    await fireEvent.click(within(listbox).getByRole('button', { name: /Attention study/ }));
+
+    expect(onAddContext).toHaveBeenCalledWith({
+      type: 'study',
+      id: 'study-1',
+      title: 'Attention study',
+    });
+    expect(screen.queryByRole('listbox', { name: 'Add to context' })).toBeNull();
+  });
+
+  it('moves the active mention option with arrow keys', async () => {
+    const onAddContext = vi.fn();
+    render(ChatPanel, { props: { blocks, onAddContext } });
+
+    const message = screen.getByLabelText('Message');
+    await fireEvent.input(message, { target: { value: '@' } });
+    const listbox = await screen.findByRole('listbox', { name: 'Add to context' });
+
+    // Scoped to the mention listbox: the catalogue's saveForm select also
+    // renders native option elements.
+    const options = within(listbox).getAllByRole('option');
+    expect(options[0]?.getAttribute('aria-selected')).toBe('true');
+
+    await fireEvent.keyDown(message, { key: 'ArrowDown' });
+    expect(within(listbox).getAllByRole('option')[1]?.getAttribute('aria-selected')).toBe('true');
+
+    await fireEvent.keyDown(message, { key: 'Enter' });
+    // The second catalog entry is the study.
+    expect(onAddContext).toHaveBeenCalledWith({
+      type: 'study',
+      id: 'study-1',
+      title: 'Attention study',
+    });
+  });
+
+  it('closes the mention dropdown on Escape and reopens on typing', async () => {
+    render(ChatPanel, { props: { blocks } });
+
+    const message = screen.getByLabelText('Message');
+    await fireEvent.input(message, { target: { value: '@att' } });
+    await screen.findByRole('listbox', { name: 'Add to context' });
+
+    await fireEvent.keyDown(message, { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: 'Add to context' })).toBeNull();
+
+    await fireEvent.input(message, { target: { value: '@att ' } });
+    expect(screen.queryByRole('listbox', { name: 'Add to context' })).toBeNull();
+
+    await fireEvent.input(message, { target: { value: '@atte' } });
+    expect(await screen.findByRole('listbox', { name: 'Add to context' })).toBeTruthy();
   });
 
   it('keeps model text as text, not raw HTML', () => {
@@ -199,7 +443,6 @@ describe('ChatPanel', () => {
             actions: ['Copy transcript', 'Open video'],
           },
         ],
-        context: chatContexts[0]!,
       },
     });
 
@@ -230,7 +473,6 @@ describe('ChatPanel', () => {
             lines: [{ timestamp: '00:10', text: 'A source without a video link.' }],
           },
         ],
-        context: chatContexts[0]!,
       },
     });
 
@@ -238,92 +480,10 @@ describe('ChatPanel', () => {
     expect(screen.queryByRole('link', { name: 'Open Notes transcript on YouTube' })).toBeNull();
   });
 
-  it('shows a prototype notice for actions', async () => {
-    render(ChatPanel, { props: { blocks } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
-
-    expect((await screen.findByRole('status')).textContent).toContain(
-      'Prototype: Analyze is not wired yet.',
-    );
-  });
-
-  it('wires Analyze, Compare and Find gaps through onAgentCommand with the current depth', async () => {
-    const onAgentCommand = vi.fn();
-    render(ChatPanel, { props: { blocks, depth: 'deep', onAgentCommand } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Find gaps' }));
-
-    expect(onAgentCommand).toHaveBeenNthCalledWith(1, 'analyze', 'deep');
-    expect(onAgentCommand).toHaveBeenNthCalledWith(2, 'compare', 'deep');
-    expect(onAgentCommand).toHaveBeenNthCalledWith(3, 'gaps', 'deep');
-    expect(screen.queryByRole('status')).toBeNull();
-  });
-
-  it('cycles the depth locally and labels the button when no onDepthChange is provided', async () => {
-    const onAgentCommand = vi.fn();
-    render(ChatPanel, { props: { blocks, onAgentCommand } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
-    expect(await screen.findByRole('button', { name: 'Depth: deep' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Depth: deep' }));
-    expect(await screen.findByRole('button', { name: 'Depth: quick' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Depth: quick' }));
-    expect(await screen.findByRole('button', { name: 'Depth: standard' })).toBeTruthy();
-
-    // Commands go out with the cycled depth.
-    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
-    await screen.findByRole('button', { name: 'Depth: deep' });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
-    expect(onAgentCommand).toHaveBeenCalledWith('analyze', 'deep');
-  });
-
-  it('notifies onDepthChange and follows the depth prop when the parent owns it', () => {
-    const onDepthChange = vi.fn();
-    const { unmount } = render(ChatPanel, {
-      props: { blocks, onAgentCommand: vi.fn(), onDepthChange },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
-    expect(onDepthChange).toHaveBeenCalledWith('deep');
-    unmount();
-
-    render(ChatPanel, {
-      props: { blocks, depth: 'deep', onAgentCommand: vi.fn(), onDepthChange },
-    });
-    expect(screen.getByRole('button', { name: 'Depth: deep' })).toBeTruthy();
-  });
-
-  it('keeps the Depth and History prototype notices when onAgentCommand is absent', async () => {
-    render(ChatPanel, { props: { blocks } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
-    expect((await screen.findByRole('status')).textContent).toContain(
-      'Prototype: Depth is not wired yet.',
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'History' }));
-    expect((await screen.findByRole('status')).textContent).toContain(
-      'Prototype: History is not wired yet.',
-    );
-  });
-
-  it('keeps the History prototype notice even when onAgentCommand is wired', async () => {
-    const onAgentCommand = vi.fn();
-    render(ChatPanel, { props: { blocks, onAgentCommand } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'History' }));
-
-    expect((await screen.findByRole('status')).textContent).toContain(
-      'Prototype: History is not wired yet.',
-    );
-    expect(onAgentCommand).not.toHaveBeenCalled();
-  });
-
-  it('copies result items for the Copy action and keeps Save as study a prototype notice', async () => {
+  it('copies result items for the Copy action and wires Save as study with sources', async () => {
     const writeText = stubClipboard();
+    const onSaveStudy = vi.fn();
+    const sources = [{ title: 'Src', kind: 'video' as const, youtubeId: 'abc12345678' }];
     render(ChatPanel, {
       props: {
         blocks: [
@@ -331,30 +491,95 @@ describe('ChatPanel', () => {
             type: 'result',
             title: '2 gaps found',
             items: ['Training cost', 'Positional encoding'],
+            sources,
             actions: ['Copy', 'Save as study'],
           },
         ],
+        onSaveStudy,
       },
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     // Wait for the async copy to settle before the next click, or its
-    // 'Copied to clipboard.' notice would overwrite the prototype notice.
+    // 'Copied to clipboard.' notice would overwrite the later notice.
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toContain('Copied to clipboard.'),
     );
     expect(writeText).toHaveBeenCalledWith('Training cost\nPositional encoding');
 
     fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
-    await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain(
-        'Prototype: Save as study is not wired yet.',
-      ),
+    expect(onSaveStudy).toHaveBeenCalledWith(sources);
+  });
+
+  it('keeps Save as study a prototype notice without onSaveStudy', async () => {
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'result',
+            title: '2 gaps found',
+            items: ['Training cost'],
+            actions: ['Save as study'],
+          },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Save as study is not wired yet.',
     );
   });
 
+  it('says so honestly when a wired Save as study block has no sources', async () => {
+    const onSaveStudy = vi.fn();
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'result',
+            title: '2 gaps found',
+            items: ['Training cost'],
+            actions: ['Save as study'],
+          },
+        ],
+        onSaveStudy,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'This result has no sources to save as a study.',
+    );
+    expect(onSaveStudy).not.toHaveBeenCalled();
+  });
+
+  it('wires the answer block Save as study action with the answer sources', async () => {
+    const onSaveStudy = vi.fn();
+    const sources = [{ title: 'Src', kind: 'video' as const, youtubeId: 'abc12345678' }];
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'answer',
+            text: 'An answer.',
+            sources,
+            actions: ['Save as study'],
+          },
+        ],
+        onSaveStudy,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
+
+    expect(onSaveStudy).toHaveBeenCalledWith(sources);
+  });
+
   it('shows source actions as prototype notices', async () => {
-    render(ChatPanel, { props: { blocks, context: chatContexts[0]! } });
+    render(ChatPanel, { props: { blocks } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Open How transformers work in Library' }));
 
@@ -390,24 +615,6 @@ describe('ChatPanel', () => {
     );
   });
 
-  it('renders no context chips when none are passed', () => {
-    render(ChatPanel, { props: { blocks, context: chatContexts[0]! } });
-
-    expect(screen.queryByRole('button', { name: 'Attention explained' })).toBeNull();
-  });
-
-  it('renders the context chips that are passed in', () => {
-    render(ChatPanel, {
-      props: {
-        blocks,
-        context: chatContexts[0]!,
-        contextChips: [{ id: 'attention', label: 'Attention explained' }],
-      },
-    });
-
-    expect(screen.getByRole('button', { name: 'Attention explained' })).toBeTruthy();
-  });
-
   it('copies the answer text for the Copy action', async () => {
     const writeText = stubClipboard();
     render(ChatPanel, { props: { blocks } });
@@ -435,7 +642,6 @@ describe('ChatPanel', () => {
             actions: ['Copy transcript'],
           },
         ],
-        context: chatContexts[0]!,
       },
     });
 

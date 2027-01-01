@@ -1,15 +1,18 @@
 <script lang="ts">
+  import { chatCatalogue, type ChatBlock, type ChatSource } from './chatModel';
   import {
-    chatCatalogue,
-    chatContexts,
-    type AgentCommand,
-    type ChatBlock,
-    type ChatContext,
-    type ContextVariant,
-  } from './chatModel';
-  import type { SavableVideo } from './savableVideo';
-  import { SUMMARY_DEPTHS, type SummaryDepth } from '../settings/preferencesModel';
+    filterContextItems,
+    parseMention,
+    quickActionLabels,
+    quickActionsFor,
+    contextItemFromSource,
+    type ContextItem,
+    type QuickAction,
+  } from './contextSession';
+  import { loadLibraryVideos } from '../library/api/library';
+  import { loadStudies } from '../studies/api/studies';
   import AnswerBlock from './AnswerBlock.svelte';
+  import ContextBox from './ContextBox.svelte';
   import TranscriptBlock from './TranscriptBlock.svelte';
 
   type AnswerChatBlock = Extract<ChatBlock, { type: 'answer' }>;
@@ -25,51 +28,52 @@
 
   let {
     blocks = chatCatalogue,
-    context = chatContexts[0],
-    // No sample chips by default: production (SidePanel) passes none.
-    contextChips = [],
-    video = null,
-    onReview,
     panelHeight = 'min(760px, calc(100vh - 180px))',
     // Live thread owned by the parent session; when passed it replaces `blocks`.
     thread,
     sending = false,
     onSend,
-    // Agent action bar: real only when the parent wires onAgentCommand.
-    depth = 'standard',
-    onAgentCommand,
-    onDepthChange,
+    onReview,
+    // Context lives in the parent (SidePanel) so it survives thread updates.
+    contextItems = [],
+    onAddContext,
+    onRemoveContext,
+    onQuickAction,
+    onSaveStudy,
   }: {
     blocks?: readonly ChatBlock[];
-    context?: ChatContext;
-    contextChips?: Array<{ id: string; label: string }>;
-    video?: SavableVideo | null;
-    onReview?: (block: ReviewChatBlock) => void;
     panelHeight?: string;
     thread?: readonly ChatBlock[];
     sending?: boolean;
     onSend?: (message: string, handlers: { onChunk: (chunk: string) => void }) => Promise<void>;
-    depth?: SummaryDepth;
-    onAgentCommand?: (command: AgentCommand, depth: SummaryDepth) => void;
-    onDepthChange?: (depth: SummaryDepth) => void;
+    onReview?: (block: ReviewChatBlock) => void;
+    contextItems?: readonly ContextItem[];
+    onAddContext?: (item: ContextItem) => void;
+    onRemoveContext?: (item: ContextItem) => void;
+    onQuickAction?: (action: QuickAction) => void;
+    onSaveStudy?: (sources: readonly ChatSource[]) => void;
   } = $props();
 
   let draft = $state('');
   let notice = $state('');
   let threadElement = $state<ScrollContainer | null>(null);
-  // Local depth override for standalone use without onDepthChange; the parent
-  // owns the persisted value whenever it handles depth changes.
-  let localDepth = $state<SummaryDepth | null>(null);
+
+  // '@' mention state: the catalog loads lazily on the first mention and is
+  // cached here for the panel's lifetime.
+  let catalog = $state<ContextItem[] | null>(null);
+  let catalogLoading = $state(false);
+  let activeMentionIndex = $state(0);
+  // Escape closes the dropdown for the current draft only; typing reopens it.
+  let mentionDismissedFor = $state<string | null>(null);
 
   const canSend = $derived(draft.trim().length > 0);
   const renderedBlocks = $derived(thread ?? blocks);
-  const currentDepth = $derived<SummaryDepth>(localDepth ?? depth);
-  // Only the context id still drives this panel: chip row and action bar
-  // visibility. The top context box moved to the Save tab (DetectView).
-  const activeContextId = $derived<ContextVariant>(
-    video ? (video.saved ? 'saved-video' : 'savable-video') : (context ?? chatContexts[0]!).id,
+  const quickActions = $derived(quickActionsFor(contextItems));
+  const mention = $derived(parseMention(draft));
+  const mentionOpen = $derived(mention !== null && mentionDismissedFor !== draft);
+  const mentionResults = $derived(
+    mentionOpen && mention ? filterContextItems(catalog ?? [], mention.query) : [],
   );
-  const visibleChips = $derived(activeContextId === 'external-url' ? [] : contextChips);
 
   function preview(action: string): void {
     notice = `Prototype: ${action} is not wired yet.`;
@@ -83,26 +87,51 @@
     }
   }
 
-  function runAgentCommand(command: AgentCommand, label: string): void {
-    if (onAgentCommand) {
-      onAgentCommand(command, currentDepth);
-      return;
+  function handleContextAdd(item: ContextItem): void {
+    if (onAddContext) {
+      onAddContext(item);
+    } else {
+      preview(`Add ${item.title} to context`);
     }
-    preview(label);
   }
 
-  function cycleDepth(): void {
-    if (!onAgentCommand) {
-      preview('Depth');
+  function handleContextRemove(item: ContextItem): void {
+    if (onRemoveContext) {
+      onRemoveContext(item);
+    } else {
+      preview(`Remove ${item.title} from context`);
+    }
+  }
+
+  function handleAddSource(source: ChatSource): void {
+    const item = contextItemFromSource(source);
+    if (item && onAddContext) {
+      onAddContext(item);
       return;
     }
-    const next =
-      SUMMARY_DEPTHS[(SUMMARY_DEPTHS.indexOf(currentDepth) + 1) % SUMMARY_DEPTHS.length]!;
-    if (onDepthChange) {
-      onDepthChange(next);
-    } else {
-      localDepth = next;
+    preview(`Add ${source.title} to context`);
+  }
+
+  function runQuickAction(action: QuickAction): void {
+    if (onQuickAction) {
+      onQuickAction(action);
+      return;
     }
+    preview(quickActionLabels[action]);
+  }
+
+  // 'Save as study' on a block uses the block's own sources; without a handler
+  // it stays a prototype notice, and without sources it says so honestly.
+  function saveStudyAction(sources: readonly ChatSource[] | undefined, action: string): void {
+    if (!onSaveStudy) {
+      preview(action);
+      return;
+    }
+    if (!sources || sources.length === 0) {
+      notice = 'This result has no sources to save as a study.';
+      return;
+    }
+    onSaveStudy(sources);
   }
 
   function handleResultAction(block: ResultChatBlock, action: string): void {
@@ -110,7 +139,10 @@
       void copyText(block.items.join('\n'), action);
       return;
     }
-    // 'Save as study' stays a prototype notice until the study slice lands.
+    if (action === 'Save as study') {
+      saveStudyAction(block.sources, action);
+      return;
+    }
     preview(action);
   }
 
@@ -134,6 +166,10 @@
       void copyText(block.text, action);
       return;
     }
+    if (action === 'Save as study') {
+      saveStudyAction(block.sources, action);
+      return;
+    }
     preview(action);
   }
 
@@ -146,7 +182,76 @@
     preview(action);
   }
 
+  async function loadMentionCatalog(): Promise<void> {
+    catalogLoading = true;
+    // One library.list + studies.list on the first '@', then cached locally.
+    const [library, studies] = await Promise.all([loadLibraryVideos(), loadStudies()]);
+    const items: ContextItem[] = [];
+    if (library.ok) {
+      for (const video of library.response.items) {
+        items.push({
+          type: 'video',
+          id: video.id,
+          title: video.title,
+          ...(video.thumbnailUrl ? { thumbnail: video.thumbnailUrl } : {}),
+        });
+      }
+    }
+    if (studies.ok) {
+      for (const study of studies.response.items) {
+        items.push({ type: 'study', id: study.id, title: study.title });
+      }
+    }
+    catalog = items;
+    catalogLoading = false;
+  }
+
+  function handleComposerInput(event: Event): void {
+    activeMentionIndex = 0;
+    mentionDismissedFor = null;
+    // Structural cast: the svelte eslint globals omit HTMLTextAreaElement.
+    const target = event.target as { value?: unknown } | null;
+    const value = typeof target?.value === 'string' ? target.value : '';
+    if (parseMention(value) && catalog === null && !catalogLoading) {
+      void loadMentionCatalog();
+    }
+  }
+
+  function selectMention(item: ContextItem): void {
+    const active = mention;
+    if (active) {
+      // The '@query' token leaves the draft; the item lands in the context box.
+      draft = (draft.slice(0, active.start) + draft.slice(active.end))
+        .replace(/[ \t]{2,}/g, ' ')
+        .trim();
+    }
+    mentionDismissedFor = null;
+    activeMentionIndex = 0;
+    handleContextAdd(item);
+  }
+
   function handleComposerKeydown(event: Event & { key?: string; shiftKey?: boolean }): void {
+    if (mentionOpen && mention) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        mentionDismissedFor = draft;
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (mentionResults.length > 0) {
+          event.preventDefault();
+          const delta = event.key === 'ArrowDown' ? 1 : -1;
+          activeMentionIndex =
+            (activeMentionIndex + delta + mentionResults.length) % mentionResults.length;
+        }
+        return;
+      }
+      if (event.key === 'Enter' && !event.shiftKey && mentionResults.length > 0) {
+        event.preventDefault();
+        selectMention(mentionResults[activeMentionIndex] ?? mentionResults[0]!);
+        return;
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void handleSend();
@@ -188,7 +293,7 @@
           sources={block.sources ?? []}
           actions={block.actions ?? []}
           onOpenSource={(source) => preview(`Open ${source.title} in Library`)}
-          onAddSource={(source) => preview(`Add ${source.title} to context`)}
+          onAddSource={handleAddSource}
           onAction={(action) => handleAnswerAction(block, action)}
         />
       {:else if block.type === 'transcript'}
@@ -306,32 +411,66 @@
     {/if}
   </section>
 
-  <div class="context-row drop" role="group" aria-label="Context for this chat">
-    {#each visibleChips as chip (chip.id)}
-      <button type="button" onclick={() => preview('Remove context')}>
-        {chip.label} <span aria-hidden="true">×</span>
-      </button>
-    {/each}
-    <span class="meta">Drag videos here or type @</span>
-  </div>
+  <ContextBox
+    items={contextItems}
+    onAddItem={handleContextAdd}
+    onRemoveItem={handleContextRemove}
+  />
 
-  {#if activeContextId !== 'external-url'}
-    <nav class="row actionbar" aria-label="Actions">
-      <button type="button" onclick={() => runAgentCommand('analyze', 'Analyze')}>Analyze</button>
-      <button type="button" onclick={() => runAgentCommand('compare', 'Compare')}>Compare</button>
-      <button type="button" onclick={() => runAgentCommand('gaps', 'Find gaps')}>Find gaps</button>
-      <button type="button" onclick={cycleDepth}>Depth: {currentDepth}</button>
-      <button type="button" onclick={() => preview('History')}>History</button>
+  {#if quickActions.length > 0}
+    <nav class="row quick-actions" aria-label="Context actions">
+      {#each quickActions as action (action)}
+        <button type="button" onclick={() => runQuickAction(action)}>
+          {quickActionLabels[action]}
+        </button>
+      {/each}
     </nav>
   {/if}
 
   <div class="composer">
-    <textarea
-      bind:value={draft}
-      rows="2"
-      aria-label="Message"
-      placeholder="Ask, type / for actions, or @ to add"
-      onkeydown={handleComposerKeydown}></textarea>
+    <div class="composer-input">
+      <textarea
+        bind:value={draft}
+        rows="2"
+        aria-label="Message"
+        aria-controls="mention-listbox"
+        aria-autocomplete="list"
+        aria-activedescendant={mentionOpen && mentionResults.length > 0
+          ? `mention-option-${activeMentionIndex}`
+          : undefined}
+        placeholder="Ask, type / for actions, or @ to add"
+        oninput={handleComposerInput}
+        onkeydown={handleComposerKeydown}></textarea>
+      {#if mentionOpen}
+        <div class="mention-popup">
+          {#if catalog === null}
+            <p class="meta" role="status">Loading your library…</p>
+          {:else if mentionResults.length === 0}
+            <p class="meta">No videos or studies match “{mention?.query}”.</p>
+          {:else}
+            <ul id="mention-listbox" role="listbox" aria-label="Add to context">
+              {#each mentionResults as item, index (`${item.type}:${item.id}`)}
+                <li
+                  id={`mention-option-${index}`}
+                  role="option"
+                  aria-selected={index === activeMentionIndex}
+                >
+                  <button
+                    type="button"
+                    class="mention-option"
+                    onclick={() => selectMention(item)}
+                    onmouseenter={() => (activeMentionIndex = index)}
+                  >
+                    <span class="mention-title">{item.title}</span>
+                    <span class="meta">{item.type === 'video' ? 'Video' : 'Study'}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {/if}
+    </div>
     <button type="button" class="primary" onclick={() => void handleSend()} disabled={sending}>
       Send
     </button>
@@ -456,17 +595,8 @@
     width: 1em;
   }
 
-  .drop {
-    padding: 8px;
-    border: 2px dashed #1d2f30;
-    border-radius: 8px;
-  }
-
-  .context-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
+  .quick-actions {
+    gap: 6px;
   }
 
   label {
@@ -498,9 +628,59 @@
     align-items: flex-end;
   }
 
-  .composer textarea {
+  .composer-input {
+    position: relative;
     flex: 1;
     min-width: 0;
+  }
+
+  .mention-popup {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 6px;
+    background: #fffdf7;
+    border: 2px solid #1d2f30;
+    border-radius: 8px;
+    box-shadow: 4px 4px 0 #2a4748;
+  }
+
+  .mention-popup ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mention-option {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    color: #1d2f30;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .mention-option:hover,
+  [role='option'][aria-selected='true'] .mention-option {
+    background: #d9e7c5;
+  }
+
+  .mention-title {
+    overflow-wrap: anywhere;
   }
 
   .notice {

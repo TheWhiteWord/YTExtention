@@ -9,25 +9,30 @@ vi.mock('../../../shared/bridge/bridge', () => ({
 
 import { bridge } from '../../../shared/bridge/bridge';
 import type { AppEvent } from '../../../shared/bridge/protocol';
-import type { SavableVideo } from '../savableVideo';
-import { buildAgentCommand, buildChatContext, sendAgentCommand, sendChatMessage } from './chat';
+import {
+  buildAgentCommand,
+  buildChatContext,
+  saveStudy,
+  sendAgentCommand,
+  sendChatMessage,
+  type ChatContextItem,
+} from './chat';
 
 const requestMock = vi.mocked(bridge.request);
 const subscribeEventsMock = vi.mocked(bridge.subscribeEvents);
 
-const video: SavableVideo = {
-  youtubeId: 'X5pKRuzYG_Y',
-  videoEntryId: 'entry-1',
-  title: 'How transformers work',
-  channelName: 'Example Channel',
-  thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
-  publishedAt: '2026-12-23T00:00:00Z',
-  durationSeconds: 207,
-  transcript: null,
-  chapters: [],
+const videoItem: ChatContextItem = { id: 'entry-1', type: 'video', title: 'How transformers work' };
+const secondVideoItem: ChatContextItem = {
+  id: 'entry-2',
+  type: 'video',
+  title: 'Attention explained',
 };
+const studyItem: ChatContextItem = { id: 'study-1', type: 'study', title: 'Attention study' };
 
-const context = buildChatContext(video, [{ role: 'user', text: 'Earlier question' }]);
+const context = buildChatContext({
+  items: [videoItem],
+  messages: [{ role: 'user', text: 'Earlier question' }],
+});
 
 let eventHandler: ((event: AppEvent) => void) | null = null;
 const unsubscribeMock = vi.fn();
@@ -44,20 +49,20 @@ beforeEach(() => {
 });
 
 describe('buildChatContext', () => {
-  it('includes the live video as a context item and maps history to role/content', () => {
+  it('maps the explicit context items and history to the legacy payload shape', () => {
     expect(context).toEqual({
       items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
       messages: [{ role: 'user', content: 'Earlier question' }],
     });
   });
 
-  it('falls back to the youtubeId when no entry id exists and omits items without a video', () => {
-    const withoutEntry = buildChatContext({ ...video, videoEntryId: null }, []);
-    expect(withoutEntry.items).toEqual([
-      { id: 'X5pKRuzYG_Y', type: 'video', title: 'How transformers work' },
-    ]);
+  it('carries study items and defaults to no items when none are passed', () => {
+    expect(buildChatContext({ items: [studyItem], messages: [] })).toEqual({
+      items: [{ id: 'study-1', type: 'study', title: 'Attention study' }],
+      messages: [],
+    });
 
-    expect(buildChatContext(null, [])).toEqual({ items: [], messages: [] });
+    expect(buildChatContext({ messages: [] })).toEqual({ items: [], messages: [] });
   });
 });
 
@@ -200,31 +205,36 @@ describe('buildAgentCommand', () => {
     // Verified against services/PipelineOrchestrator.js _parseCommand:
     // '/analyze entry-1 "How transformers work" --depth=standard' parses to
     // { topic: 'How transformers work', videoIds: ['entry-1'] }.
-    expect(buildAgentCommand('analyze', video, 'standard')).toBe(
+    expect(buildAgentCommand('analyze', [videoItem], 'standard')).toBe(
       '/analyze entry-1 "How transformers work" --depth=standard',
     );
-    expect(buildAgentCommand('compare', video, 'deep')).toBe(
+    expect(buildAgentCommand('compare', [videoItem], 'deep')).toBe(
       '/compare entry-1 "How transformers work" --depth=deep',
     );
   });
 
-  it('falls back to the youtubeId when no entry id exists', () => {
-    expect(buildAgentCommand('analyze', { ...video, videoEntryId: null }, 'quick')).toBe(
-      '/analyze X5pKRuzYG_Y "How transformers work" --depth=quick',
+  it('joins multiple video ids comma-separated before the quoted topic', () => {
+    // The parser splits the pre-topic remainder on commas into videoIds.
+    expect(buildAgentCommand('compare', [videoItem, secondVideoItem], 'standard')).toBe(
+      '/compare entry-1,entry-2 "How transformers work" --depth=standard',
     );
   });
 
   it('strips quote characters from the title so the parser quote regex cannot break', () => {
-    const quoted: SavableVideo = { ...video, title: `It's a "quoted", title` };
+    const quoted: ChatContextItem = { ...videoItem, title: `It's a "quoted", title` };
 
-    expect(buildAgentCommand('analyze', quoted, 'standard')).toBe(
+    expect(buildAgentCommand('analyze', [quoted], 'standard')).toBe(
       '/analyze entry-1 "Its a quoted, title" --depth=standard',
     );
   });
 
   it('sends only the quoted title for gaps, which ignores video ids', () => {
-    expect(buildAgentCommand('gaps', video, 'standard')).toBe(
+    expect(buildAgentCommand('gaps', [videoItem], 'standard')).toBe(
       '/gaps "How transformers work" --depth=standard',
+    );
+    // A study-only context still gives gaps a domain topic.
+    expect(buildAgentCommand('gaps', [studyItem], 'quick')).toBe(
+      '/gaps "Attention study" --depth=quick',
     );
   });
 });
@@ -255,8 +265,31 @@ describe('sendAgentCommand', () => {
         title: 'Analysis: How transformers work',
         // Content lines win over tags per the normalization order.
         items: ['First line', 'Second line'],
+        sources: [],
         raw,
       },
+    });
+  });
+
+  it('maps result cards to sources for the result block actions', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          status: 'completed',
+          result: {
+            title: 'Analysis',
+            cards: [{ title: 'Src', youtubeId: 'abc12345678' }],
+          },
+        },
+      },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toMatchObject({
+      ok: true,
+      result: { sources: [{ title: 'Src', youtubeId: 'abc12345678', kind: 'video' }] },
     });
   });
 
@@ -386,6 +419,60 @@ describe('sendAgentCommand', () => {
       ok: false,
       kind: 'error',
       message: 'The agent response did not include a result.',
+    });
+  });
+});
+
+describe('saveStudy', () => {
+  it('sends the save-study payload and reads the studyId when the envelope carries it', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { studyId: 'study-1', message: 'Study created.' },
+    });
+
+    const result = await saveStudy({
+      title: 'Study from How transformers work',
+      sourceVideoIds: ['entry-1'],
+    });
+
+    expect(requestMock).toHaveBeenCalledWith('save-study', {
+      title: 'Study from How transformers work',
+      sourceVideoIds: ['entry-1'],
+    });
+    expect(result).toEqual({ ok: true, studyId: 'study-1', message: 'Study created.' });
+  });
+
+  it('stays honest when the background answers without the data envelope', async () => {
+    // The current background sends the raw study result, so the bridge surfaces
+    // no data payload; the save still succeeded.
+    requestMock.mockResolvedValue({ ok: true, data: undefined });
+
+    const result = await saveStudy({ title: 'T', sourceVideoIds: ['entry-1'] });
+
+    expect(result).toEqual({ ok: true, message: 'Study saved.' });
+  });
+
+  it('maps bridge failures to error results', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
+    });
+
+    expect(await saveStudy({ title: 'T', sourceVideoIds: ['entry-1'] })).toEqual({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
+    });
+
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'REQUEST_FAILED', message: 'The settings request failed.' },
+    });
+
+    expect(await saveStudy({ title: 'T', sourceVideoIds: ['entry-1'] })).toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The settings request failed.',
     });
   });
 });

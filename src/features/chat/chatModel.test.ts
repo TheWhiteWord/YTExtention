@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { chatBlocksFor, chatCatalogue, chatContexts } from './chatModel';
+import { agentCommandLabel, chatBlocksFor, chatCatalogue, chatContexts } from './chatModel';
+
+describe('agentCommandLabel', () => {
+  it('labels known commands and falls back to the raw slash name', () => {
+    expect(agentCommandLabel('analyze')).toBe('Analyze');
+    expect(agentCommandLabel('compare')).toBe('Compare');
+    expect(agentCommandLabel('gaps')).toBe('Find gaps');
+    expect(agentCommandLabel('deep-dive')).toBe('/deep-dive');
+  });
+});
 
 describe('chatBlocksFor', () => {
   it('uses the catalogue for a savable video without a separate quick-preview block', () => {

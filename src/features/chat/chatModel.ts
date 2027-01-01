@@ -61,6 +61,11 @@ export const agentCommandLabels: Record<AgentCommand, string> = {
   gaps: 'Find gaps',
 };
 
+// Progress titles also cover hidden '/' shortcuts outside the known commands.
+export function agentCommandLabel(command: string): string {
+  return agentCommandLabels[command as AgentCommand] ?? `/${command}`;
+}
+
 export type ChatBlock =
   | { type: 'user'; text: string }
   | {
@@ -83,13 +88,16 @@ export type ChatBlock =
       steps: Array<{ label: string; status: ProgressStatus }>;
       action?: string;
       // Set by live agent runs so a finished run can fall back to the command
-      // label for its result title; catalogue blocks leave it unset.
-      command?: AgentCommand;
+      // label for its result title; catalogue blocks leave it unset. Hidden
+      // '/' shortcuts may carry command names outside AgentCommand.
+      command?: string;
     }
   | {
       type: 'result';
       title: string;
       items: string[];
+      // Agent results can carry source cards; 'Save as study' uses their ids.
+      sources?: ChatSource[];
       actions?: string[];
     }
   | {

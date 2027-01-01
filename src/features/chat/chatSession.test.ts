@@ -9,6 +9,7 @@ import {
   failReply,
   finalizeAgentRun,
   finalizeReply,
+  parseSlashCommand,
   selectChatView,
   updateAgentProgress,
 } from './chatSession';
@@ -268,6 +269,47 @@ describe('chatSession', () => {
         text: 'Offline.',
         actions: ['Try again'],
       });
+    });
+
+    it('titles hidden slash-command runs with the raw command name', () => {
+      const state = beginAgentRun(createChatSession(), { command: 'deep-dive', depth: 'standard' });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'progress',
+        title: '/deep-dive — standard depth',
+        steps: [],
+        command: 'deep-dive',
+      });
+    });
+
+    it('carries result sources into the result block for Save as study', () => {
+      let state = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'standard' });
+      state = finalizeAgentRun(state, {
+        title: 'Analysis',
+        items: ['Line'],
+        sources: [{ title: 'Src', kind: 'video', youtubeId: 'abc12345678' }],
+      });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'result',
+        title: 'Analysis',
+        items: ['Line'],
+        sources: [{ title: 'Src', kind: 'video', youtubeId: 'abc12345678' }],
+        actions: ['Copy', 'Save as study'],
+      });
+    });
+  });
+
+  describe('parseSlashCommand', () => {
+    it('reads the command name from a slash message', () => {
+      expect(parseSlashCommand('/analyze entry-1 "Topic" --depth=deep')).toBe('analyze');
+      expect(parseSlashCommand('  /gaps "Domain"')).toBe('gaps');
+    });
+
+    it('returns null for plain messages and a bare slash', () => {
+      expect(parseSlashCommand('What is attention?')).toBeNull();
+      expect(parseSlashCommand('/')).toBeNull();
+      expect(parseSlashCommand('')).toBeNull();
     });
   });
 });

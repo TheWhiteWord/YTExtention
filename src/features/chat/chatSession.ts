@@ -1,7 +1,6 @@
 import {
-  agentCommandLabels,
+  agentCommandLabel,
   chatSourcesFromCards,
-  type AgentCommand,
   type ChatBlock,
   type ChatSource,
 } from './chatModel';
@@ -122,15 +121,23 @@ export function failReply(state: ChatSessionState, message: string): ChatSession
 }
 
 // What a finished agent run hands to the session: the normalized title/items
-// from api/chat.ts. Both optional — the reducer falls back honestly.
+// from api/chat.ts. All optional — the reducer falls back honestly.
 export type AgentRunResult = {
   title?: string | undefined;
   items?: readonly string[] | undefined;
+  sources?: readonly ChatSource[] | undefined;
 };
+
+// Hidden power shortcuts: a composer message starting with '/' routes to the
+// agent endpoint; the command name is the first word after the slash.
+export function parseSlashCommand(message: string): string | null {
+  const match = /^\/(\w+)/.exec(message.trim());
+  return match?.[1] ?? null;
+}
 
 export function beginAgentRun(
   state: ChatSessionState,
-  run: { command: AgentCommand; depth: SummaryDepth },
+  run: { command: string; depth: SummaryDepth },
 ): ChatSessionState {
   if (state.pending) return state;
 
@@ -142,7 +149,7 @@ export function beginAgentRun(
       ...state.blocks,
       {
         type: 'progress',
-        title: `${agentCommandLabels[run.command]} — ${run.depth} depth`,
+        title: `${agentCommandLabel(run.command)} — ${run.depth} depth`,
         steps: [],
         command: run.command,
       },
@@ -192,11 +199,12 @@ export function finalizeAgentRun(
 
   // Fall back to the command label when the backend result carries no title.
   const fallbackTitle =
-    last?.type === 'progress' && last.command ? agentCommandLabels[last.command] : 'Result';
+    last?.type === 'progress' && last.command ? agentCommandLabel(last.command) : 'Result';
   const resultBlock: ChatBlock = {
     type: 'result',
     title: result.title ?? fallbackTitle,
     items: [...(result.items ?? [])],
+    ...(result.sources && result.sources.length > 0 ? { sources: [...result.sources] } : {}),
     actions: ['Copy', 'Save as study'],
   };
   if (last?.type === 'progress') {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./savableVideo', () => ({
@@ -49,6 +49,7 @@ import { loadPreferences, savePreferences } from '../settings/api/preferences';
 import { bridge } from '../../shared/bridge/bridge';
 import type { AppEvent } from '../../shared/bridge/protocol';
 import type { VideoDetail } from '../video/model';
+import { CONTEXT_MIME, serializeContextItem, type ContextItem } from './contextSession';
 
 const loadMock = vi.mocked(loadSavableVideo);
 const loadDetailMock = vi.mocked(loadVideoDetail);
@@ -85,6 +86,24 @@ const detail: VideoDetail = {
   category: 'News & Politics',
   tags: ['ai'],
 };
+
+const contextVideo: ContextItem = { type: 'video', id: 'entry-1', title: 'How transformers work' };
+const contextVideo2: ContextItem = { type: 'video', id: 'entry-2', title: 'Attention explained' };
+
+function contextDataTransfer(item: ContextItem) {
+  return {
+    types: [CONTEXT_MIME],
+    getData: (type: string) => (type === CONTEXT_MIME ? serializeContextItem(item) : ''),
+    setData: vi.fn(),
+    dropEffect: 'copy',
+  };
+}
+
+async function dropContextItem(item: ContextItem): Promise<void> {
+  await fireEvent.drop(screen.getByRole('group', { name: 'Chat context' }), {
+    dataTransfer: contextDataTransfer(item),
+  });
+}
 
 beforeEach(() => {
   loadMock.mockReset();
@@ -230,6 +249,9 @@ describe('SidePanel', () => {
     expect(screen.queryByText('Comparing 3 videos')).toBeNull();
     expect(screen.queryByText('Review before saving')).toBeNull();
     expect(screen.getByPlaceholderText(/Ask, type/)).toBeTruthy();
+    // The D&D context box replaces the old chips row and action bar.
+    expect(screen.getByText('Drag videos or studies here, or type @')).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Actions' })).toBeNull();
   });
 
   it('shows a live saved video as already saved without a save action', async () => {
@@ -352,12 +374,13 @@ describe('SidePanel', () => {
     fireEvent.input(message, { target: { value: 'What is attention?' } });
     fireEvent.keyDown(message, { key: 'Enter' });
 
-    // The user block appears and the request carries the live video context.
+    // The user block appears; context is explicit only, so the detected page
+    // video is NOT auto-added to the payload.
     await waitFor(() => expect(screen.getByText('What is attention?')).toBeTruthy());
     expect(requestMock).toHaveBeenCalledWith('execute-chat', {
       message: 'What is attention?',
       context: {
-        items: [{ id: 'X5pKRuzYG_Y', type: 'video', title: video.title }],
+        items: [],
         messages: [],
       },
     });
@@ -390,6 +413,36 @@ describe('SidePanel', () => {
     expect(screen.getByText('Src')).toBeTruthy();
     expect(unsubscribe).toHaveBeenCalled();
     expect((message as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('flows dropped context items into the chat payload (not the live video)', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { type: 'conversation', message: 'Hi' } },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    await dropContextItem(contextVideo);
+    expect(screen.getByText('How transformers work')).toBeTruthy();
+
+    const message = screen.getByLabelText('Message');
+    fireEvent.input(message, { target: { value: 'Summarize this' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-chat', {
+        message: 'Summarize this',
+        context: {
+          items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
+          messages: [],
+        },
+      }),
+    );
   });
 
   it('shows an error state block when the chat bridge is not connected', async () => {
@@ -438,7 +491,7 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText('Study saved: study-1')).toBeTruthy());
   });
 
-  it('runs an analyze command end-to-end with progress steps and a result block', async () => {
+  it('runs an analyze quick action end-to-end with the context items', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
 
     const eventHandlers: Array<(event: AppEvent) => void> = [];
@@ -457,19 +510,23 @@ describe('SidePanel', () => {
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
-
     await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+    // No context yet: no quick actions at all.
+    expect(screen.queryByRole('navigation', { name: 'Context actions' })).toBeNull();
 
-    // The progress block appears and the request carries the built command
-    // string plus the live video context.
+    await dropContextItem(contextVideo);
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    // The progress block appears and the request carries the command built
+    // from the context item plus the context payload (not the live video).
     await waitFor(() => expect(screen.getByText('Analyze — standard depth')).toBeTruthy());
     expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
-      command:
-        '/analyze X5pKRuzYG_Y "THIS ISNT NORMAL: Sam Altman reportedly builds $30M doomsday bunker" --depth=standard',
+      command: '/analyze entry-1 "How transformers work" --depth=standard',
       context: {
-        items: [{ id: 'X5pKRuzYG_Y', type: 'video', title: video.title }],
+        items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
         messages: [],
       },
     });
@@ -504,8 +561,42 @@ describe('SidePanel', () => {
     expect(screen.queryByText('Analyze — standard depth')).toBeNull();
     expect(screen.getByText('First line')).toBeTruthy();
     expect(screen.getByText('Second line')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save as study' })).toBeTruthy();
+    const thread = screen.getByRole('log', { name: 'Conversation' });
+    expect(within(thread).getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(within(thread).getByRole('button', { name: 'Save as study' })).toBeTruthy();
+  });
+
+  it('routes composer messages starting with / to the agent endpoint', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: { status: 'completed', result: { title: 'Gaps result', items: ['Gap A'] } },
+      },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    const message = screen.getByLabelText('Message');
+    fireEvent.input(message, { target: { value: '/gaps "attention domain"' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+
+    // Hidden power shortcut: execute-agent-command, never execute-chat.
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
+        command: '/gaps "attention domain"',
+        context: { items: [], messages: [] },
+      }),
+    );
+    expect(requestMock).not.toHaveBeenCalledWith('execute-chat', expect.anything());
+
+    await waitFor(() => expect(screen.getByText('Gaps result')).toBeTruthy());
+    expect(screen.getByText('Gap A')).toBeTruthy();
+    // The slash message itself stays visible in the thread.
+    expect(screen.getByText('/gaps "attention domain"')).toBeTruthy();
   });
 
   it('shows an error state block when the agent bridge is not connected', async () => {
@@ -518,62 +609,125 @@ describe('SidePanel', () => {
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
-
     await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+    await dropContextItem(contextVideo);
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
 
     await waitFor(() => expect(screen.getByText('AI is not reachable')).toBeTruthy());
     expect(screen.getByText('The bridge is not connected yet.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
-  it('shows the persisted insight depth on the Depth button', async () => {
+  it('applies the persisted insight depth to quick-action commands', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
     loadPreferencesMock.mockResolvedValue({
       ok: true,
       preferences: { insightDepth: 'quick', directions: [], activeDirections: [] },
     });
-
-    render(SidePanel);
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
-
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Depth: quick' })).toBeTruthy());
-  });
-
-  it('persists depth changes via savePreferences and updates the label', async () => {
-    loadMock.mockResolvedValue({ ok: true, video });
-    savePreferencesMock.mockResolvedValue({
+    requestMock.mockResolvedValue({
       ok: true,
-      preferences: { insightDepth: 'deep', directions: [], activeDirections: [] },
+      data: { result: { status: 'completed', result: { title: 'Done' } } },
     });
 
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
-
     await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
+    await dropContextItem(contextVideo);
 
-    await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledWith({ insightDepth: 'deep' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Depth: deep' })).toBeTruthy());
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    // Depth lives in Settings only; the persisted value reaches the command.
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
+        command: '/analyze entry-1 "How transformers work" --depth=quick',
+        context: {
+          items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
+          messages: [],
+        },
+      }),
+    );
   });
 
-  it('keeps the local depth when persisting fails', async () => {
+  it('sends the save-study bridge command from the Save as study quick action', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
-    // Default savePreferences mock fails not-connected; the local value stands.
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { studyId: 'study-9', message: 'Study created.' },
+    });
 
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
-
     await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
+    await dropContextItem(contextVideo);
+    await dropContextItem(contextVideo2);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Depth: deep' })).toBeTruthy());
-    expect(savePreferencesMock).toHaveBeenCalledWith({ insightDepth: 'deep' });
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Save as study' }));
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('save-study', {
+        title: 'Study from How transformers work',
+        sourceVideoIds: ['entry-1', 'entry-2'],
+      }),
+    );
+    await waitFor(() => expect(screen.getByText('Study saved: study-9')).toBeTruthy());
+  });
+
+  it('wires the result block Save as study action with the result sources', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockImplementation((command: string) => {
+      if (command === 'save-study') {
+        return Promise.resolve({
+          ok: true,
+          data: { studyId: 'study-7', message: 'Study created.' },
+        }) as unknown as ReturnType<typeof bridge.request>;
+      }
+      return Promise.resolve({
+        ok: true,
+        data: {
+          result: {
+            status: 'completed',
+            result: {
+              title: 'Analysis: transformers',
+              items: ['First line'],
+              cards: [{ title: 'Src', youtubeId: 'abc12345678' }],
+            },
+          },
+        },
+      }) as unknown as ReturnType<typeof bridge.request>;
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    await dropContextItem(contextVideo);
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
+
+    // The result block carries the answer's source cards; its Save as study
+    // action sends those source ids, not the context items.
+    const thread = screen.getByRole('log', { name: 'Conversation' });
+    fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('save-study', {
+        title: 'Study from Src',
+        sourceVideoIds: ['abc12345678'],
+      }),
+    );
+    await waitFor(() => expect(screen.getByText('Study saved: study-7')).toBeTruthy());
   });
 });
