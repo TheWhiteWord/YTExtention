@@ -7,6 +7,7 @@ import type { SavableVideo } from './savableVideo';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, 'clipboard');
 });
 
 const blocks: ChatBlock[] = [
@@ -61,6 +62,27 @@ const blocks: ChatBlock[] = [
     actions: ['Try again'],
   },
 ];
+
+const savedVideo: SavableVideo = {
+  youtubeId: 'X5pKRuzYG_Y',
+  title: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
+  channelName: 'Fox News Clips',
+  thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
+  publishedAt: '2026-12-23T00:00:00Z',
+  durationSeconds: 207,
+  transcript: [],
+  chapters: [],
+  saved: true,
+};
+
+function stubClipboard(): ReturnType<typeof vi.fn> {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText },
+    configurable: true,
+  });
+  return writeText;
+}
 
 describe('ChatPanel', () => {
   it('renders the chat frame and catalogue blocks', () => {
@@ -192,27 +214,44 @@ describe('ChatPanel', () => {
   });
 
   it('uses saved state for a live video that already exists', () => {
-    const savedVideo: SavableVideo = {
-      youtubeId: 'X5pKRuzYG_Y',
-      title: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
-      channelName: 'Fox News Clips',
-      thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
-      publishedAt: '2026-12-23T00:00:00Z',
-      durationSeconds: 207,
-      transcript: [],
-      chapters: [],
-      saved: true,
-    };
+    const onUpdateVideo = vi.fn();
 
-    render(ChatPanel, { blocks, video: savedVideo });
+    render(ChatPanel, { props: { blocks, video: savedVideo, onUpdateVideo } });
 
     expect(screen.getByText('Fox News Clips · 3:27 · Already in your library')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update video' }));
+    expect(onUpdateVideo).toHaveBeenCalledWith(savedVideo);
+  });
+
+  it('keeps the prototype notice for Update video without a handler', async () => {
+    render(ChatPanel, { props: { blocks, video: savedVideo } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update video' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Update video is not wired yet.',
+    );
+  });
+
+  it('shows a pending state on Update video while the entry loads', () => {
+    render(ChatPanel, {
+      props: {
+        blocks,
+        video: savedVideo,
+        onUpdateVideo: vi.fn(),
+        updateVideoPending: true,
+      },
+    });
+
+    const pending = screen.getByRole('button', { name: 'Loading…' }) as HTMLButtonElement;
+    expect(pending.disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Update video' })).toBeNull();
   });
 
-  it('shows the already-saved case in the context box', () => {
+  it('shows the already-saved case in the context box', async () => {
     render(ChatPanel, {
       props: {
         blocks: chatBlocksFor(chatContexts[1]!),
@@ -226,6 +265,12 @@ describe('ChatPanel', () => {
     expect(screen.getByRole('button', { name: 'Update video' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
     expect(screen.queryByText('Quick preview')).toBeNull();
+
+    // Catalogue context has no live video, so Update video stays a prototype notice.
+    fireEvent.click(screen.getByRole('button', { name: 'Update video' }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Update video is not wired yet.',
+    );
   });
 
   it('integrates the external empty state into the context box', () => {
@@ -362,6 +407,96 @@ describe('ChatPanel', () => {
 
     expect((await screen.findByRole('status')).textContent).toContain(
       'Prototype: Add How transformers work to context is not wired yet.',
+    );
+  });
+
+  it('dispatches review block actions through onReview when provided', () => {
+    const onReview = vi.fn();
+    render(ChatPanel, { props: { blocks, onReview } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save to library' }));
+
+    expect(onReview).toHaveBeenCalledTimes(1);
+    expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ type: 'review' }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('keeps the prototype notice for review actions without onReview', async () => {
+    render(ChatPanel, { props: { blocks } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save to library' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Save to library is not wired yet.',
+    );
+  });
+
+  it('renders no context chips when none are passed', () => {
+    render(ChatPanel, { props: { blocks, context: chatContexts[0]! } });
+
+    expect(screen.queryByRole('button', { name: 'Attention explained' })).toBeNull();
+  });
+
+  it('renders the context chips that are passed in', () => {
+    render(ChatPanel, {
+      props: {
+        blocks,
+        context: chatContexts[0]!,
+        contextChips: [{ id: 'attention', label: 'Attention explained' }],
+      },
+    });
+
+    expect(screen.getByRole('button', { name: 'Attention explained' })).toBeTruthy();
+  });
+
+  it('copies the answer text for the Copy action', async () => {
+    const writeText = stubClipboard();
+    render(ChatPanel, { props: { blocks } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith('They agree that attention matters.'),
+    );
+    expect((await screen.findByRole('status')).textContent).toContain('Copied to clipboard.');
+  });
+
+  it('copies the transcript text for the Copy transcript action', async () => {
+    const writeText = stubClipboard();
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'transcript',
+            title: 'Transformers in practice',
+            lines: [
+              { timestamp: '12:05', text: 'Attention lets a model weigh which words matter.' },
+              { timestamp: '12:30', text: 'Each token builds a representation from the others.' },
+            ],
+            actions: ['Copy transcript'],
+          },
+        ],
+        context: chatContexts[0]!,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy transcript' }));
+
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        '12:05 Attention lets a model weigh which words matter.\n' +
+          '12:30 Each token builds a representation from the others.',
+      ),
+    );
+  });
+
+  it('falls back to the prototype notice when the clipboard API is missing', async () => {
+    render(ChatPanel, { props: { blocks } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Copy is not wired yet.',
     );
   });
 

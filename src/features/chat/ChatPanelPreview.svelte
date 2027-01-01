@@ -2,6 +2,9 @@
   import ChatPanel from './ChatPanel.svelte';
   import { chatBlocksFor, chatContexts } from './chatModel';
 
+  // The catalogue keeps the sample chip; production passes no chips at all.
+  const previewChips = [{ id: 'attention', label: 'Attention explained' }];
+
   const selectedContext = $derived(
     chatContexts.find(
       (item) => item.id === new URLSearchParams(window.location.search).get('context'),
@@ -21,6 +24,7 @@
   <ChatPanel
     blocks={chatBlocksFor(selectedContext)}
     context={selectedContext}
+    contextChips={previewChips}
     panelHeight="min(760px, calc(100vh - 260px))"
   />
 

@@ -2,13 +2,19 @@
   import { onDestroy, onMount } from 'svelte';
   import ChatPanel from './ChatPanel.svelte';
   import NewVideoPreviewHost from './NewVideoPreviewHost.svelte';
+  import VideoPreviewHost from '../preview/VideoPreviewHost.svelte';
   import { openVideoEntry } from '../../shared/openVideoEntry';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
   import { chatBlocksFor, chatContexts } from './chatModel';
+  import { loadVideoDetail } from '../video/api/video';
+  import { loadCollections, type CollectionOption } from '../video/api/collections';
   import type { VideoDetail } from '../video/model';
 
   let video = $state<SavableVideo | null>(null);
   let previewMetadata = $state<SavableVideo | null>(null);
+  let updatePreview = $state<VideoDetail | null>(null);
+  let updateCollections = $state<CollectionOption[]>([]);
+  let updatePending = $state(false);
   let savedIds = $state<string[]>([]);
   let notice = $state('');
 
@@ -54,9 +60,37 @@
     previewMetadata = null;
   }
 
+  async function openUpdatePreview(target: SavableVideo): Promise<void> {
+    if (updatePending) return;
+    updatePending = true;
+    notice = '';
+    const detail = await loadVideoDetail(target.videoEntryId ?? target.youtubeId);
+    if (!detail.ok) {
+      // Show the honest load failure (including not-connected) instead of opening.
+      updatePending = false;
+      notice = detail.message;
+      return;
+    }
+    const collectionsResult = await loadCollections();
+    updatePending = false;
+    // The host reloads collections itself; an empty list here is not fatal.
+    updateCollections = collectionsResult.ok ? collectionsResult.collections : [];
+    updatePreview = detail.video;
+  }
+
+  function closeUpdatePreview() {
+    updatePreview = null;
+  }
+
+  function handleReview() {
+    // Review actions open the same saved-full preview as Update video.
+    if (liveVideo) void openUpdatePreview(liveVideo);
+  }
+
   function handleSaved(saved: VideoDetail) {
     savedIds = [...savedIds, saved.youtubeId];
     closePreview();
+    closeUpdatePreview();
     void refresh();
   }
 
@@ -86,6 +120,9 @@
       {blocks}
       onSaveVideo={openPreview}
       onOpenSavedEntry={openSavedEntry}
+      onUpdateVideo={openUpdatePreview}
+      onReview={handleReview}
+      updateVideoPending={updatePending}
       {context}
     />
   </div>
@@ -95,6 +132,16 @@
       metadata={previewMetadata}
       onSaved={handleSaved}
       onDiscard={closePreview}
+    />
+  {/if}
+
+  {#if updatePreview}
+    <VideoPreviewHost
+      video={updatePreview}
+      mode="saved-full"
+      collections={updateCollections}
+      onSaved={handleSaved}
+      onDiscard={closeUpdatePreview}
     />
   {/if}
 </main>

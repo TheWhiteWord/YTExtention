@@ -33,4 +33,12 @@ describe('ChatPanelPreview', () => {
     expect(screen.getByRole('link', { name: 'Plugin page' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'External URL' })).toBeTruthy();
   });
+
+  it('still renders the catalogue chips and review block', () => {
+    render(ChatPanelPreview);
+
+    expect(screen.getByRole('button', { name: 'Attention explained' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Review before saving' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save to library' })).toBeTruthy();
+  });
 });

@@ -6,13 +6,21 @@
   import TranscriptBlock from './TranscriptBlock.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
 
+  type AnswerChatBlock = Extract<ChatBlock, { type: 'answer' }>;
+  type TranscriptChatBlock = Extract<ChatBlock, { type: 'transcript' }>;
+  type ReviewChatBlock = Extract<ChatBlock, { type: 'review' }>;
+
   let {
     blocks = chatCatalogue,
     context = chatContexts[0],
-    contextChips = [{ id: 'attention', label: 'Attention explained' }],
+    // No sample chips by default: production (SidePanel) passes none.
+    contextChips = [],
     video = null,
     onSaveVideo,
     onOpenSavedEntry,
+    onUpdateVideo,
+    onReview,
+    updateVideoPending = false,
     panelHeight = 'min(760px, calc(100vh - 180px))',
   }: {
     blocks?: readonly ChatBlock[];
@@ -21,6 +29,9 @@
     video?: SavableVideo | null;
     onSaveVideo?: (video: SavableVideo) => void;
     onOpenSavedEntry?: (video: SavableVideo) => void;
+    onUpdateVideo?: (video: SavableVideo) => void;
+    onReview?: (block: ReviewChatBlock) => void;
+    updateVideoPending?: boolean;
     panelHeight?: string;
   } = $props();
 
@@ -56,6 +67,54 @@
     } else {
       preview('Open saved entry');
     }
+  }
+
+  function handleUpdateVideo(): void {
+    if (video && onUpdateVideo) {
+      onUpdateVideo(video);
+    } else {
+      preview('Update video');
+    }
+  }
+
+  function handleReviewAction(block: ReviewChatBlock, action: string): void {
+    if (onReview) {
+      onReview(block);
+    } else {
+      preview(action);
+    }
+  }
+
+  async function copyText(text: string, action: string): Promise<void> {
+    // The async clipboard API is missing in some webviews; stay honest there.
+    const clipboard = navigator.clipboard;
+    if (!clipboard || typeof clipboard.writeText !== 'function') {
+      preview(action);
+      return;
+    }
+    try {
+      await clipboard.writeText(text);
+      notice = 'Copied to clipboard.';
+    } catch {
+      preview(action);
+    }
+  }
+
+  function handleAnswerAction(block: AnswerChatBlock, action: string): void {
+    if (action === 'Copy') {
+      void copyText(block.text, action);
+      return;
+    }
+    preview(action);
+  }
+
+  function handleTranscriptAction(block: TranscriptChatBlock, action: string): void {
+    if (action === 'Copy transcript') {
+      const text = block.lines.map((line) => `${line.timestamp} ${line.text}`).join('\n');
+      void copyText(text, action);
+      return;
+    }
+    preview(action);
   }
 
   function formatDuration(totalSeconds: number): string {
@@ -124,9 +183,9 @@
     {:else if activeContext.id === 'saved-video'}
       <div class="context-actions">
         <button type="button" onclick={openSavedEntry}> Open saved entry </button>
-        {#if !video}
-          <button type="button" onclick={() => preview('Update video')}>Update video</button>
-        {/if}
+        <button type="button" onclick={handleUpdateVideo} disabled={updateVideoPending}>
+          {updateVideoPending ? 'Loading…' : 'Update video'}
+        </button>
       </div>
     {:else if activeContext.id === 'external-url'}
       <div class="context-actions">
@@ -150,7 +209,7 @@
           actions={block.actions ?? []}
           onOpenSource={(source) => preview(`Open ${source.title} in Library`)}
           onAddSource={(source) => preview(`Add ${source.title} to context`)}
-          onAction={(action) => preview(action)}
+          onAction={(action) => handleAnswerAction(block, action)}
         />
       {:else if block.type === 'transcript'}
         <TranscriptBlock
@@ -159,7 +218,7 @@
           lines={block.lines}
           youtubeId={block.youtubeId ?? ''}
           actions={block.actions ?? []}
-          onAction={(action) => preview(action)}
+          onAction={(action) => handleTranscriptAction(block, action)}
         />
       {:else if block.type === 'progress'}
         <article class="panel-card">
@@ -237,7 +296,9 @@
           {#if block.actions && block.actions.length > 0}
             <div class="row">
               {#each block.actions as action (action)}
-                <button type="button" onclick={() => preview(action)}>{action}</button>
+                <button type="button" onclick={() => handleReviewAction(block, action)}>
+                  {action}
+                </button>
               {/each}
             </div>
           {/if}
