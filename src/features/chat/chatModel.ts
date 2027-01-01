@@ -5,6 +5,15 @@ export type ChatSource = {
   youtubeId?: string;
 };
 
+// 'Save as study' is the END of the agent pipeline (tasks/CHAT-CONTEXT-DESIGN.md
+// §4): a result block hands over its generated content plus its own sources —
+// never a quick action on raw context.
+export type SaveStudyPayload = {
+  title: string;
+  content: string;
+  sources: readonly ChatSource[];
+};
+
 // Raw source card as the chat backend returns it (result.cards). Fields are
 // unknown on purpose: the background payload is untrusted until normalized.
 export type ChatCard = {
@@ -96,6 +105,9 @@ export type ChatBlock =
       type: 'result';
       title: string;
       items: string[];
+      // The generated content 'Save as study' persists (design §4); threaded
+      // from the normalized agent result by chatSession.finalizeAgentRun.
+      content?: string;
       // Agent results can carry source cards; 'Save as study' uses their ids.
       sources?: ChatSource[];
       actions?: string[];
@@ -202,6 +214,7 @@ export const chatCatalogue: readonly ChatBlock[] = [
     type: 'result',
     title: '2 gaps found',
     items: ['Training cost', 'Positional encoding'],
+    content: 'Training cost\nPositional encoding',
     actions: ['Save as study', 'Explain more'],
   },
   {

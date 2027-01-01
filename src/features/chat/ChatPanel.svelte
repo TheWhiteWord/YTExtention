@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { chatCatalogue, type ChatBlock, type ChatSource } from './chatModel';
+  import {
+    chatCatalogue,
+    type ChatBlock,
+    type ChatSource,
+    type SaveStudyPayload,
+  } from './chatModel';
   import {
     filterContextItems,
     parseMention,
@@ -51,7 +56,7 @@
     onAddContext?: (item: ContextItem) => void;
     onRemoveContext?: (item: ContextItem) => void;
     onQuickAction?: (action: QuickAction) => void;
-    onSaveStudy?: (sources: readonly ChatSource[]) => void;
+    onSaveStudy?: (payload: SaveStudyPayload) => void;
   } = $props();
 
   let draft = $state('');
@@ -120,18 +125,19 @@
     preview(quickActionLabels[action]);
   }
 
-  // 'Save as study' on a block uses the block's own sources; without a handler
-  // it stays a prototype notice, and without sources it says so honestly.
-  function saveStudyAction(sources: readonly ChatSource[] | undefined, action: string): void {
+  // 'Save as study' is the END of the agent pipeline (design §4): it sends the
+  // block's generated content and own sources. Without a handler it stays a
+  // prototype notice, and without sources it says so honestly.
+  function saveStudyAction(payload: SaveStudyPayload, action: string): void {
     if (!onSaveStudy) {
       preview(action);
       return;
     }
-    if (!sources || sources.length === 0) {
+    if (payload.sources.length === 0) {
       notice = 'This result has no sources to save as a study.';
       return;
     }
-    onSaveStudy(sources);
+    onSaveStudy(payload);
   }
 
   function handleResultAction(block: ResultChatBlock, action: string): void {
@@ -140,7 +146,10 @@
       return;
     }
     if (action === 'Save as study') {
-      saveStudyAction(block.sources, action);
+      saveStudyAction(
+        { title: block.title, content: block.content ?? '', sources: block.sources ?? [] },
+        action,
+      );
       return;
     }
     preview(action);
@@ -167,7 +176,15 @@
       return;
     }
     if (action === 'Save as study') {
-      saveStudyAction(block.sources, action);
+      saveStudyAction(
+        {
+          // Answer blocks carry no title of their own; keep the legacy naming.
+          title: `Study from ${block.sources?.[0]?.title ?? 'chat result'}`,
+          content: block.text,
+          sources: block.sources ?? [],
+        },
+        action,
+      );
       return;
     }
     preview(action);
@@ -329,14 +346,16 @@
       {:else if block.type === 'result'}
         <article class="panel-card">
           <h2>{block.title}</h2>
+          <!-- Index keys: backend lists can repeat strings, and duplicate string
+               keys crash Svelte's keyed each (each_key_duplicate). -->
           <ul>
-            {#each block.items as item (item)}
+            {#each block.items as item, index (index)}
               <li>{item}</li>
             {/each}
           </ul>
           {#if block.actions && block.actions.length > 0}
             <div class="row">
-              {#each block.actions as action (action)}
+              {#each block.actions as action, index (index)}
                 <button type="button" onclick={() => handleResultAction(block, action)}>
                   {action}
                 </button>
@@ -349,7 +368,7 @@
           <h2>{block.title}</h2>
           <label for={`save-collection-${index}`}>Collection (required)</label>
           <select id={`save-collection-${index}`}>
-            {#each block.collections as collection (collection)}
+            {#each block.collections as collection, index (index)}
               <option value={collection}>{collection}</option>
             {/each}
           </select>
@@ -382,7 +401,7 @@
           <p>{block.text}</p>
           {#if block.actions && block.actions.length > 0}
             <div class="row">
-              {#each block.actions as action (action)}
+              {#each block.actions as action, index (index)}
                 <button type="button" onclick={() => handleReviewAction(block, action)}>
                   {action}
                 </button>
@@ -396,7 +415,7 @@
           <p>{block.text}</p>
           {#if block.actions && block.actions.length > 0}
             <div class="row">
-              {#each block.actions as action (action)}
+              {#each block.actions as action, index (index)}
                 <button type="button" onclick={() => preview(action)}>{action}</button>
               {/each}
             </div>
@@ -419,7 +438,7 @@
 
   {#if quickActions.length > 0}
     <nav class="row quick-actions" aria-label="Context actions">
-      {#each quickActions as action (action)}
+      {#each quickActions as action, index (index)}
         <button type="button" onclick={() => runQuickAction(action)}>
           {quickActionLabels[action]}
         </button>

@@ -654,12 +654,8 @@ describe('SidePanel', () => {
     );
   });
 
-  it('sends the save-study bridge command from the Save as study quick action', async () => {
+  it('offers no Save as study quick action on raw context (design §4)', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
-    requestMock.mockResolvedValue({
-      ok: true,
-      data: { studyId: 'study-9', message: 'Study created.' },
-    });
 
     render(SidePanel);
 
@@ -670,18 +666,12 @@ describe('SidePanel', () => {
     await dropContextItem(contextVideo2);
 
     const nav = screen.getByRole('navigation', { name: 'Context actions' });
-    fireEvent.click(within(nav).getByRole('button', { name: 'Save as study' }));
-
-    await waitFor(() =>
-      expect(requestMock).toHaveBeenCalledWith('save-study', {
-        title: 'Study from How transformers work',
-        sourceVideoIds: ['entry-1', 'entry-2'],
-      }),
-    );
-    await waitFor(() => expect(screen.getByText('Study saved: study-9')).toBeTruthy());
+    expect(within(nav).getByRole('button', { name: 'Compare' })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: 'Find gaps' })).toBeTruthy();
+    expect(within(nav).queryByRole('button', { name: 'Save as study' })).toBeNull();
   });
 
-  it('wires the result block Save as study action with the result sources', async () => {
+  it('wires the result block Save as study action with the generated content and sources', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
     requestMock.mockImplementation((command: string) => {
       if (command === 'save-study') {
@@ -697,6 +687,7 @@ describe('SidePanel', () => {
             status: 'completed',
             result: {
               title: 'Analysis: transformers',
+              content: 'Generated analysis content',
               items: ['First line'],
               cards: [{ title: 'Src', youtubeId: 'abc12345678' }],
             },
@@ -717,17 +708,65 @@ describe('SidePanel', () => {
 
     await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
 
-    // The result block carries the answer's source cards; its Save as study
-    // action sends those source ids, not the context items.
+    // The result block carries the generated content and the answer's source
+    // cards; its Save as study action sends those, not the context items.
     const thread = screen.getByRole('log', { name: 'Conversation' });
     fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
 
     await waitFor(() =>
       expect(requestMock).toHaveBeenCalledWith('save-study', {
-        title: 'Study from Src',
+        title: 'Analysis: transformers',
+        content: 'Generated analysis content',
         sourceVideoIds: ['abc12345678'],
       }),
     );
     await waitFor(() => expect(screen.getByText('Study saved: study-7')).toBeTruthy());
+  });
+
+  it('shows an honest notice instead of saving when the result has no content', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockImplementation((command: string) => {
+      if (command === 'save-study') {
+        return Promise.resolve({
+          ok: true,
+          data: { studyId: 'study-7', message: 'Study created.' },
+        }) as unknown as ReturnType<typeof bridge.request>;
+      }
+      return Promise.resolve({
+        ok: true,
+        data: {
+          result: {
+            status: 'completed',
+            result: {
+              title: 'Sparse analysis',
+              cards: [{ title: 'Src', youtubeId: 'abc12345678' }],
+            },
+          },
+        },
+      }) as unknown as ReturnType<typeof bridge.request>;
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    await dropContextItem(contextVideo);
+
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    await waitFor(() => expect(screen.getByText('Sparse analysis')).toBeTruthy());
+
+    const thread = screen.getByRole('log', { name: 'Conversation' });
+    fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
+
+    // No generated content: an honest notice, and no save-study bridge call.
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        'Nothing to save yet — run an analysis first',
+      ),
+    );
+    expect(requestMock).not.toHaveBeenCalledWith('save-study', expect.anything());
   });
 });

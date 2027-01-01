@@ -298,6 +298,36 @@ describe('chatSession', () => {
         actions: ['Copy', 'Save as study'],
       });
     });
+
+    it('carries the generated content onto the result block for Save as study', () => {
+      let state = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'standard' });
+      state = finalizeAgentRun(state, {
+        title: 'Analysis',
+        items: ['Line'],
+        content: 'Generated analysis content',
+        sources: [{ title: 'Src', kind: 'video', youtubeId: 'abc12345678' }],
+      });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'result',
+        title: 'Analysis',
+        items: ['Line'],
+        content: 'Generated analysis content',
+        sources: [{ title: 'Src', kind: 'video', youtubeId: 'abc12345678' }],
+        actions: ['Copy', 'Save as study'],
+      });
+    });
+
+    it('omits content when the run produced no text', () => {
+      const state = finalizeAgentRun(createChatSession(), { title: 'Sparse', content: null });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'result',
+        title: 'Sparse',
+        items: [],
+        actions: ['Copy', 'Save as study'],
+      });
+    });
   });
 
   describe('parseSlashCommand', () => {

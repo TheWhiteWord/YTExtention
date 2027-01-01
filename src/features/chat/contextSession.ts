@@ -81,22 +81,22 @@ export function contextItemFromSource(source: ChatSource): ContextItem | null {
   return { type: 'video', id: source.youtubeId, title: source.title };
 }
 
-export type QuickAction = 'analyze' | 'compare' | 'gaps' | 'save-study';
+export type QuickAction = 'analyze' | 'compare' | 'gaps';
 
 export const quickActionLabels: Record<QuickAction, string> = {
   analyze: 'Analyze',
   compare: 'Compare',
   gaps: 'Find gaps',
-  'save-study': 'Save as study',
 };
 
 // Contextual quick actions: they appear only when the context can support them.
+// 'Save as study' is deliberately absent — it is the END of the agent pipeline
+// and belongs to result blocks, never to raw context (design §4).
 export function quickActionsFor(items: readonly ContextItem[]): QuickAction[] {
   const videoCount = items.filter((item) => item.type === 'video').length;
   const actions: QuickAction[] = [];
   if (videoCount === 1) actions.push('analyze');
   if (videoCount >= 2) actions.push('compare');
-  if (videoCount >= 1) actions.push('save-study');
   if (items.length >= 1) actions.push('gaps');
   return actions;
 }

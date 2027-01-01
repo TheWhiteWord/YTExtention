@@ -125,6 +125,7 @@ export function failReply(state: ChatSessionState, message: string): ChatSession
 export type AgentRunResult = {
   title?: string | undefined;
   items?: readonly string[] | undefined;
+  content?: string | null | undefined;
   sources?: readonly ChatSource[] | undefined;
 };
 
@@ -204,6 +205,9 @@ export function finalizeAgentRun(
     type: 'result',
     title: result.title ?? fallbackTitle,
     items: [...(result.items ?? [])],
+    // The generated content 'Save as study' persists (design §4); absent when
+    // the run produced no text at all.
+    ...(result.content ? { content: result.content } : {}),
     ...(result.sources && result.sources.length > 0 ? { sources: [...result.sources] } : {}),
     actions: ['Copy', 'Save as study'],
   };

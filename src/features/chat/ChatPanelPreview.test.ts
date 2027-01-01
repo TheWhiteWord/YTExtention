@@ -45,11 +45,12 @@ describe('ChatPanelPreview', () => {
       within(box).getByRole('button', { name: 'Remove How transformers work from context' }),
     ).toBeTruthy();
 
-    // One video in context: Analyze, Save as study and Find gaps show.
+    // One video in context: Analyze and Find gaps show. 'Save as study'
+    // belongs to result blocks, never raw context (design §4).
     const nav = screen.getByRole('navigation', { name: 'Context actions' });
     expect(within(nav).getByRole('button', { name: 'Analyze' })).toBeTruthy();
-    expect(within(nav).getByRole('button', { name: 'Save as study' })).toBeTruthy();
     expect(within(nav).getByRole('button', { name: 'Find gaps' })).toBeTruthy();
+    expect(within(nav).queryByRole('button', { name: 'Save as study' })).toBeNull();
 
     // The old chips row and action bar are gone.
     expect(screen.queryByRole('button', { name: 'Attention explained' })).toBeNull();

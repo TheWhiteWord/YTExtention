@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { agentCommandLabel, chatBlocksFor, chatCatalogue, chatContexts } from './chatModel';
 
+describe('result blocks', () => {
+  it('carry the generated content Save as study persists (design §4)', () => {
+    const result = chatCatalogue.find((block) => block.type === 'result');
+
+    expect(result).toMatchObject({
+      type: 'result',
+      title: '2 gaps found',
+      content: 'Training cost\nPositional encoding',
+    });
+  });
+});
+
 describe('agentCommandLabel', () => {
   it('labels known commands and falls back to the raw slash name', () => {
     expect(agentCommandLabel('analyze')).toBe('Analyze');

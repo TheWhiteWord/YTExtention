@@ -7,7 +7,7 @@
   import Icon from '../../shared/ui/Icon.svelte';
   import { openLibraryPage, openVideoEntry } from '../../shared/openVideoEntry';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
-  import type { AgentCommand, ChatSource } from './chatModel';
+  import type { AgentCommand, SaveStudyPayload } from './chatModel';
   import {
     addContextItem,
     removeContextItem,
@@ -36,6 +36,7 @@
     sendAgentCommand,
     sendChatMessage,
     type ChatContextItem,
+    type SaveStudyRequest,
   } from './api/chat';
   import { loadPreferences } from '../settings/api/preferences';
   import type { SummaryDepth } from '../settings/preferencesModel';
@@ -167,6 +168,7 @@
         session = finalizeAgentRun(session, {
           title: result.result.title,
           items: result.result.items,
+          content: result.result.content,
           sources: result.result.sources,
         });
       } else {
@@ -199,10 +201,6 @@
   }
 
   function handleQuickAction(action: QuickAction): void {
-    if (action === 'save-study') {
-      runContextSaveStudy();
-      return;
-    }
     void runAgentAction(action);
   }
 
@@ -230,6 +228,7 @@
       session = finalizeAgentRun(session, {
         title: result.result.title,
         items: result.result.items,
+        content: result.result.content,
         sources: result.result.sources,
       });
     } else {
@@ -237,22 +236,14 @@
     }
   }
 
-  function runContextSaveStudy(): void {
-    const videos = contextItems.filter((item) => item.type === 'video');
-    const first = videos[0];
-    if (!first) {
-      notice = 'Add a video to the context box to save a study.';
+  // 'Save as study' is the END of the agent pipeline (design §4): it persists
+  // the result block's generated content with the block's own source ids.
+  function handleSaveStudy(payload: SaveStudyPayload): void {
+    if (payload.content.trim().length === 0) {
+      notice = 'Nothing to save yet — run an analysis first';
       return;
     }
-    void runSaveStudy({
-      title: `Study from ${first.title}`,
-      sourceVideoIds: videos.map((item) => item.id),
-    });
-  }
-
-  // Result/answer block 'Save as study' saves the block's own source ids.
-  function handleSaveStudySources(sources: readonly ChatSource[]): void {
-    const sourceVideoIds = sources
+    const sourceVideoIds = payload.sources
       .map((source) => source.youtubeId)
       .filter((id): id is string => typeof id === 'string' && id.length > 0);
     if (sourceVideoIds.length === 0) {
@@ -260,12 +251,13 @@
       return;
     }
     void runSaveStudy({
-      title: `Study from ${sources[0]?.title ?? 'chat result'}`,
+      title: payload.title,
+      content: payload.content,
       sourceVideoIds,
     });
   }
 
-  async function runSaveStudy(request: { title: string; sourceVideoIds: string[] }): Promise<void> {
+  async function runSaveStudy(request: SaveStudyRequest): Promise<void> {
     notice = '';
     const result = await saveStudy(request);
     if (result.ok) {
@@ -353,7 +345,7 @@
         onAddContext={handleAddContext}
         onRemoveContext={handleRemoveContext}
         onQuickAction={handleQuickAction}
-        onSaveStudy={handleSaveStudySources}
+        onSaveStudy={handleSaveStudy}
       />
     </div>
   {/if}

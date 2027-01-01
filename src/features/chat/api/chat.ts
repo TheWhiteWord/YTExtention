@@ -37,6 +37,9 @@ export type NormalizedAgentResult = {
   status: string;
   title?: string | undefined;
   items?: string[] | undefined;
+  // The generated content 'Save as study' persists (design §4); null when the
+  // result carries no text at all.
+  content: string | null;
   sources: ChatSource[];
   // The untouched backend payload; richer renderers (e.g. Save as study)
   // read the fields the compact result block does not show.
@@ -186,6 +189,15 @@ function contentLines(value: unknown): string[] | null {
   return lines.length > 0 ? lines : null;
 }
 
+// The generated text a result carries, across the backend's field names.
+function contentText(record: Record<string, unknown>): string | null {
+  for (const key of ['content', 'analysis', 'summary', 'text'] as const) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim().length > 0) return value;
+  }
+  return null;
+}
+
 // The background responds with untrusted JSON; normalize defensively and
 // return null when there is no usable result at all.
 function normalizeAgentResult(raw: unknown): NormalizedAgentResult | null {
@@ -199,20 +211,24 @@ function normalizeAgentResult(raw: unknown): NormalizedAgentResult | null {
       ? (record.result as Record<string, unknown>)
       : record;
 
+  // Prefer the backend's own lists; content lines are the fallback so a
+  // text-only result still renders something real.
+  const items = stringList(inner.items) ?? contentLines(inner.content) ?? stringList(inner.tags);
+
   const normalized: NormalizedAgentResult = {
     status: typeof record.status === 'string' ? record.status : 'unknown',
     // Source cards let the result block pin/'Save as study' its sources.
     sources: chatSourcesFromCards(
       Array.isArray(inner.cards) ? inner.cards : Array.isArray(record.cards) ? record.cards : [],
     ),
+    // 'Save as study' sends the generated content, not raw context: prefer the
+    // backend's own text fields, then fall back to the rendered item lines.
+    content: contentText(inner) ?? (items ? items.join('\n') : null),
     raw,
   };
   if (typeof inner.title === 'string' && inner.title.trim().length > 0) {
     normalized.title = inner.title;
   }
-  // Prefer the backend's own lists; content lines are the fallback so a
-  // text-only result still renders something real.
-  const items = stringList(inner.items) ?? contentLines(inner.content) ?? stringList(inner.tags);
   if (items) {
     normalized.items = items;
   }
@@ -286,6 +302,9 @@ export async function sendAgentCommand(
 
 export type SaveStudyRequest = {
   title: string;
+  // The generated content from the result block (design §4); the background
+  // persists it as the study body.
+  content: string;
   sourceVideoIds: string[];
   instructions?: string;
 };

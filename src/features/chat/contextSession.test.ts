@@ -6,6 +6,7 @@ import {
   filterContextItems,
   parseContextPayload,
   parseMention,
+  quickActionLabels,
   quickActionsFor,
   removeContextItem,
   serializeContextItem,
@@ -87,24 +88,28 @@ describe('quickActionsFor', () => {
     expect(quickActionsFor([])).toEqual([]);
   });
 
-  it('offers Analyze, Save as study and Find gaps for exactly one video', () => {
-    expect(quickActionsFor([video])).toEqual(['analyze', 'save-study', 'gaps']);
+  it('offers Analyze and Find gaps for exactly one video', () => {
+    expect(quickActionsFor([video])).toEqual(['analyze', 'gaps']);
   });
 
   it('offers Compare instead of Analyze for two or more videos', () => {
-    expect(quickActionsFor([video, { ...video, id: 'entry-2' }])).toEqual([
-      'compare',
-      'save-study',
-      'gaps',
-    ]);
+    expect(quickActionsFor([video, { ...video, id: 'entry-2' }])).toEqual(['compare', 'gaps']);
   });
 
   it('offers only Find gaps for a study-only context', () => {
     expect(quickActionsFor([study])).toEqual(['gaps']);
   });
 
-  it('keeps Save as study once any video is present', () => {
-    expect(quickActionsFor([study, video])).toEqual(['analyze', 'save-study', 'gaps']);
+  it('keeps Analyze once any video is present', () => {
+    expect(quickActionsFor([study, video])).toEqual(['analyze', 'gaps']);
+  });
+
+  it('never offers Save as study on raw context (design §4)', () => {
+    const contexts = [[video], [study], [study, video], [video, { ...video, id: 'entry-2' }]];
+    for (const items of contexts) {
+      expect(quickActionsFor(items)).not.toContain('save-study');
+    }
+    expect(quickActionLabels).not.toHaveProperty('save-study');
   });
 });
 

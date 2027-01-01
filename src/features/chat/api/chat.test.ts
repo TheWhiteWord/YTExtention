@@ -265,6 +265,7 @@ describe('sendAgentCommand', () => {
         title: 'Analysis: How transformers work',
         // Content lines win over tags per the normalization order.
         items: ['First line', 'Second line'],
+        content: 'First line\nSecond line',
         sources: [],
         raw,
       },
@@ -312,6 +313,54 @@ describe('sendAgentCommand', () => {
     });
     const withTags = await sendAgentCommand('/gaps "T" --depth=standard', context);
     expect(withTags).toMatchObject({ ok: true, result: { items: ['ai'] } });
+  });
+
+  it('extracts the generated content from inner.content / analysis / summary / text', async () => {
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{ content: 'From content' }, 'From content'],
+      [{ analysis: 'From analysis' }, 'From analysis'],
+      [{ summary: 'From summary' }, 'From summary'],
+      [{ text: 'From text' }, 'From text'],
+      // The first text field wins when several are present.
+      [{ content: 'From content', summary: 'Ignored' }, 'From content'],
+    ];
+    for (const [inner, expected] of cases) {
+      requestMock.mockResolvedValue({
+        ok: true,
+        data: { result: { status: 'completed', result: inner } },
+      });
+
+      const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+      expect(result).toMatchObject({ ok: true, result: { content: expected } });
+    }
+  });
+
+  it('falls back to the item lines when no text field is present', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          status: 'completed',
+          result: { title: 'Gaps', items: ['Missing A', 'Missing B'] },
+        },
+      },
+    });
+
+    const result = await sendAgentCommand('/gaps "T" --depth=standard', context);
+
+    expect(result).toMatchObject({ ok: true, result: { content: 'Missing A\nMissing B' } });
+  });
+
+  it('reports null content when the result carries no text at all', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { status: 'completed', result: { title: 'Sparse' } } },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toMatchObject({ ok: true, result: { content: null } });
   });
 
   it('forwards agent stage events to onProgress and ignores other events', async () => {
@@ -432,12 +481,16 @@ describe('saveStudy', () => {
 
     const result = await saveStudy({
       title: 'Study from How transformers work',
+      content: 'Generated analysis content',
       sourceVideoIds: ['entry-1'],
+      instructions: 'Focus on attention',
     });
 
     expect(requestMock).toHaveBeenCalledWith('save-study', {
       title: 'Study from How transformers work',
+      content: 'Generated analysis content',
       sourceVideoIds: ['entry-1'],
+      instructions: 'Focus on attention',
     });
     expect(result).toEqual({ ok: true, studyId: 'study-1', message: 'Study created.' });
   });
@@ -447,7 +500,11 @@ describe('saveStudy', () => {
     // no data payload; the save still succeeded.
     requestMock.mockResolvedValue({ ok: true, data: undefined });
 
-    const result = await saveStudy({ title: 'T', sourceVideoIds: ['entry-1'] });
+    const result = await saveStudy({
+      title: 'T',
+      content: 'Body',
+      sourceVideoIds: ['entry-1'],
+    });
 
     expect(result).toEqual({ ok: true, message: 'Study saved.' });
   });
@@ -458,7 +515,7 @@ describe('saveStudy', () => {
       error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
     });
 
-    expect(await saveStudy({ title: 'T', sourceVideoIds: ['entry-1'] })).toEqual({
+    expect(await saveStudy({ title: 'T', content: 'Body', sourceVideoIds: ['entry-1'] })).toEqual({
       ok: false,
       kind: 'not-connected',
       message: 'The bridge is not connected yet.',
@@ -469,7 +526,7 @@ describe('saveStudy', () => {
       error: { code: 'REQUEST_FAILED', message: 'The settings request failed.' },
     });
 
-    expect(await saveStudy({ title: 'T', sourceVideoIds: ['entry-1'] })).toEqual({
+    expect(await saveStudy({ title: 'T', content: 'Body', sourceVideoIds: ['entry-1'] })).toEqual({
       ok: false,
       kind: 'error',
       message: 'The settings request failed.',

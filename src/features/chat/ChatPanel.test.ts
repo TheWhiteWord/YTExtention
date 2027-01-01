@@ -217,16 +217,18 @@ describe('ChatPanel', () => {
     render(ChatPanel, { props: { blocks, contextItems: [contextVideo] } });
     let nav = screen.getByRole('navigation', { name: 'Context actions' });
     expect(within(nav).getByRole('button', { name: 'Analyze' })).toBeTruthy();
-    expect(within(nav).getByRole('button', { name: 'Save as study' })).toBeTruthy();
     expect(within(nav).getByRole('button', { name: 'Find gaps' })).toBeTruthy();
     expect(within(nav).queryByRole('button', { name: 'Compare' })).toBeNull();
+    // 'Save as study' belongs to result blocks, never raw context (design §4).
+    expect(within(nav).queryByRole('button', { name: 'Save as study' })).toBeNull();
     cleanup();
 
     render(ChatPanel, { props: { blocks, contextItems: [contextVideo, contextVideo2] } });
     nav = screen.getByRole('navigation', { name: 'Context actions' });
     expect(within(nav).getByRole('button', { name: 'Compare' })).toBeTruthy();
     expect(within(nav).queryByRole('button', { name: 'Analyze' })).toBeNull();
-    expect(within(nav).getByRole('button', { name: 'Save as study' })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: 'Find gaps' })).toBeTruthy();
+    expect(within(nav).queryByRole('button', { name: 'Save as study' })).toBeNull();
     cleanup();
 
     render(ChatPanel, { props: { blocks, contextItems: [contextStudy] } });
@@ -245,11 +247,10 @@ describe('ChatPanel', () => {
     const nav = screen.getByRole('navigation', { name: 'Context actions' });
     await fireEvent.click(within(nav).getByRole('button', { name: 'Compare' }));
     await fireEvent.click(within(nav).getByRole('button', { name: 'Find gaps' }));
-    await fireEvent.click(within(nav).getByRole('button', { name: 'Save as study' }));
 
     expect(onQuickAction).toHaveBeenNthCalledWith(1, 'compare');
     expect(onQuickAction).toHaveBeenNthCalledWith(2, 'gaps');
-    expect(onQuickAction).toHaveBeenNthCalledWith(3, 'save-study');
+    expect(onQuickAction).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('status')).toBeNull();
   });
 
@@ -480,7 +481,7 @@ describe('ChatPanel', () => {
     expect(screen.queryByRole('link', { name: 'Open Notes transcript on YouTube' })).toBeNull();
   });
 
-  it('copies result items for the Copy action and wires Save as study with sources', async () => {
+  it('copies result items for the Copy action and wires Save as study with content + sources', async () => {
     const writeText = stubClipboard();
     const onSaveStudy = vi.fn();
     const sources = [{ title: 'Src', kind: 'video' as const, youtubeId: 'abc12345678' }];
@@ -491,6 +492,7 @@ describe('ChatPanel', () => {
             type: 'result',
             title: '2 gaps found',
             items: ['Training cost', 'Positional encoding'],
+            content: 'Training cost\nPositional encoding',
             sources,
             actions: ['Copy', 'Save as study'],
           },
@@ -508,7 +510,11 @@ describe('ChatPanel', () => {
     expect(writeText).toHaveBeenCalledWith('Training cost\nPositional encoding');
 
     fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
-    expect(onSaveStudy).toHaveBeenCalledWith(sources);
+    expect(onSaveStudy).toHaveBeenCalledWith({
+      title: '2 gaps found',
+      content: 'Training cost\nPositional encoding',
+      sources,
+    });
   });
 
   it('keeps Save as study a prototype notice without onSaveStudy', async () => {
@@ -556,7 +562,7 @@ describe('ChatPanel', () => {
     expect(onSaveStudy).not.toHaveBeenCalled();
   });
 
-  it('wires the answer block Save as study action with the answer sources', async () => {
+  it('wires the answer block Save as study action with the answer text and sources', async () => {
     const onSaveStudy = vi.fn();
     const sources = [{ title: 'Src', kind: 'video' as const, youtubeId: 'abc12345678' }];
     render(ChatPanel, {
@@ -575,7 +581,51 @@ describe('ChatPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
 
-    expect(onSaveStudy).toHaveBeenCalledWith(sources);
+    expect(onSaveStudy).toHaveBeenCalledWith({
+      title: 'Study from Src',
+      content: 'An answer.',
+      sources,
+    });
+  });
+
+  it('renders duplicate items, action labels, and source titles without keyed-each crashes', () => {
+    // Regression: string-keyed each blocks threw each_key_duplicate on repeated
+    // values (live crash when an analyze result rendered duplicate lines).
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'result',
+            title: 'Duplicate lines',
+            items: ['Same line', 'Same line'],
+            actions: ['Copy', 'Copy', 'Save as study'],
+          },
+          {
+            type: 'answer',
+            text: 'An answer.',
+            sources: [
+              { title: 'Same source', kind: 'video', youtubeId: 'abc12345678' },
+              { title: 'Same source', kind: 'video', youtubeId: 'def67890123' },
+            ],
+            actions: ['Copy', 'Copy'],
+          },
+          {
+            type: 'transcript',
+            title: 'Duplicate actions',
+            lines: [{ timestamp: '00:10', text: 'A line.' }],
+            actions: ['Copy transcript', 'Copy transcript'],
+          },
+        ],
+      },
+    });
+
+    // Every row renders; nothing threw.
+    expect(screen.getAllByText('Same line')).toHaveLength(2);
+    expect(screen.getAllByText('Same source')).toHaveLength(2);
+    // 2 result Copy buttons + 2 answer Copy buttons.
+    expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(4);
+    expect(screen.getAllByRole('button', { name: 'Copy transcript' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Save as study' })).toBeTruthy();
   });
 
   it('shows source actions as prototype notices', async () => {

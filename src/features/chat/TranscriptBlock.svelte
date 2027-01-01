@@ -56,7 +56,7 @@
 
   {#if actions.length > 0}
     <div class="row transcript-actions">
-      {#each actions as action (action)}
+      {#each actions as action, index (index)}
         <button type="button" onclick={() => onAction(action)}>{action}</button>
       {/each}
     </div>

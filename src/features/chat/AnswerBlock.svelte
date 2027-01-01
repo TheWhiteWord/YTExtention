@@ -45,7 +45,9 @@
     <section class="sources" aria-label="Sources">
       <h3 class="sources-title">Sources</h3>
       <ul class="source-list">
-        {#each sources as source (source.title)}
+        <!-- Index keys: duplicate source titles must not crash the keyed each
+             (each_key_duplicate). -->
+        {#each sources as source, index (index)}
           <li
             class="source-card"
             draggable={contextItemFromSource(source) !== null}
@@ -91,7 +93,7 @@
 
   {#if actions.length > 0}
     <div class="answer-actions">
-      {#each actions as action (action)}
+      {#each actions as action, index (index)}
         <button type="button" onclick={() => onAction(action)}>{action}</button>
       {/each}
     </div>
