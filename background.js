@@ -1257,6 +1257,29 @@ export class YouTubeCollectionsBackground {
           break;
         }
 
+        case 'studies.update': {
+          // Local try/catch (not the outer one) so failures answer with the
+          // same { success: false, error } envelope the bridge expects.
+          try {
+            const studyId = message.payload?.studyId;
+            if (!studyId) {
+              throw new Error('Missing studyId for studies.update');
+            }
+            const study = await this.studyRepo.update(studyId, message.payload?.updates);
+            const enriched = await this.toStudySummary(study);
+            sendResponse({
+              success: true,
+              // Inner shape mirrors studies.get: the study fields plus sources/sourceCount.
+              data: {
+                study: { ...study, sources: enriched.sources, sourceCount: enriched.sourceCount },
+              },
+            });
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
+
         case 'video.get': {
           const videoId = message.payload?.videoId;
           if (!videoId) {

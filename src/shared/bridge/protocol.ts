@@ -23,6 +23,7 @@ export type BridgeCommand =
   | 'preview-regenerate-new-all'
   | 'studies.list'
   | 'studies.get'
+  | 'studies.update'
   | 'settings.get'
   | 'settings.reset'
   | 'settings.saveProvider'

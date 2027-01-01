@@ -1,17 +1,38 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudyDetailPage from './StudyDetailPage.svelte';
+import { updateStudy } from './api/studies';
 import { sampleStudyDetails } from './fixtures/sampleStudies';
 import type { StudyDetailState } from './state/study';
 
+vi.mock('./api/studies', () => ({
+  updateStudy: vi.fn(),
+}));
+
+const updateMock = vi.mocked(updateStudy);
+
 afterEach(() => {
   cleanup();
+});
+
+beforeEach(() => {
+  updateMock.mockReset();
 });
 
 function renderPage(state: StudyDetailState, sampleMode = false) {
   const onRetry = vi.fn();
   render(StudyDetailPage, { props: { studyState: state, sampleMode, onRetry } });
   return onRetry;
+}
+
+async function openEditDialog() {
+  fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+  await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit study' })).toBeTruthy());
+}
+
+async function submitTitleEdit(title: string) {
+  fireEvent.input(screen.getByLabelText('Title'), { target: { value: title } });
+  fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
 }
 
 describe('StudyDetailPage', () => {
@@ -48,30 +69,72 @@ describe('StudyDetailPage', () => {
   it('opens a study edit form with only study fields', async () => {
     renderPage({ status: 'success', study: sampleStudyDetails['study-1']! }, true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    await openEditDialog();
 
-    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit study' })).toBeTruthy());
     expect(screen.queryByLabelText('Collection 1')).toBeNull();
     expect(screen.queryByLabelText('Watch status')).toBeNull();
   });
 
-  it('updates the study preview locally and shows the prototype notice', async () => {
-    renderPage({ status: 'success', study: sampleStudyDetails['study-1']! }, true);
+  it('saves edits through studies.update and shows a success notice', async () => {
+    const study = sampleStudyDetails['study-1']!;
+    updateMock.mockResolvedValue({ ok: true, study: { ...study, title: 'Renamed study' } });
+    renderPage({ status: 'success', study }, true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit study' })).toBeTruthy());
+    await openEditDialog();
+    await submitTitleEdit('Renamed study');
 
-    fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed study' } });
-    fireEvent.input(screen.getByLabelText('Category 1'), {
-      target: { value: 'Machine learning (revised)' },
+    await waitFor(() =>
+      expect(updateMock).toHaveBeenCalledWith('study-1', {
+        title: 'Renamed study',
+        category: 'machine learning',
+        tags: ['attention', 'retrieval'],
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Renamed study' })).toBeTruthy(),
+    );
+    expect(screen.getByText('Study updated.')).toBeTruthy();
+    expect(screen.queryByText(/not wired/i)).toBeNull();
+  });
+
+  it('keeps the old values and shows the error when saving fails', async () => {
+    const study = sampleStudyDetails['study-1']!;
+    updateMock.mockResolvedValue({
+      ok: false,
+      kind: 'error',
+      message: 'Study not found: study-1',
     });
-    fireEvent.input(screen.getByLabelText('Tag 1'), { target: { value: 'attention (revised)' } });
-    fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
+    renderPage({ status: 'success', study }, true);
 
-    await waitFor(() => expect(screen.getByText('Renamed study')).toBeTruthy());
-    expect(screen.getByText('Machine learning (revised)')).toBeTruthy();
-    expect(screen.getByText('attention (revised)')).toBeTruthy();
-    expect(screen.getByText(/Library saving is not wired yet/)).toBeTruthy();
+    await openEditDialog();
+    await submitTitleEdit('Renamed study');
+
+    await waitFor(() =>
+      expect(screen.getAllByText('Study not found: study-1').length).toBeGreaterThan(0),
+    );
+    // The saved view never moves to the unsaved title.
+    expect(screen.getByRole('heading', { name: 'Attention, compared' })).toBeTruthy();
+    expect(screen.queryByText('Study updated.')).toBeNull();
+    expect(screen.queryByText(/not wired/i)).toBeNull();
+  });
+
+  it('shows the honest bridge error when the save is not connected', async () => {
+    const study = sampleStudyDetails['study-1']!;
+    updateMock.mockResolvedValue({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
+    });
+    renderPage({ status: 'success', study }, true);
+
+    await openEditDialog();
+    await submitTitleEdit('Renamed study');
+
+    await waitFor(() =>
+      expect(screen.getAllByText('The bridge is not connected yet.').length).toBeGreaterThan(0),
+    );
+    expect(screen.getByRole('heading', { name: 'Attention, compared' })).toBeTruthy();
+    expect(screen.queryByText('Study updated.')).toBeNull();
   });
 
   it('labels missing source metadata instead of hiding it', () => {

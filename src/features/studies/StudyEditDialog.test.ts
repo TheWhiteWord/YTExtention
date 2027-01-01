@@ -47,4 +47,38 @@ describe('StudyEditDialog', () => {
       }),
     );
   });
+
+  it('shows the save error and stays open when onSave fails', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: false, message: 'Study not found: study-1' });
+    const onClose = vi.fn();
+
+    render(StudyEditDialog, { props: { study, onSave, onClose } });
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit study' })).toBeTruthy());
+
+    fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed study' } });
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Study not found'));
+    expect(onClose).not.toHaveBeenCalled();
+    // The dialog reports the failure and re-enables saving for a retry.
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
+    expect(screen.queryByText(/not wired/i)).toBeNull();
+  });
+
+  it('closes on a successful save without any prototype notice', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+    const onClose = vi.fn();
+
+    render(StudyEditDialog, { props: { study, onSave, onClose } });
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit study' })).toBeTruthy());
+    expect(screen.queryByText(/not wired/i)).toBeNull();
+    expect(screen.queryByText(/Prototype/i)).toBeNull();
+
+    fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed study' } });
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
 });

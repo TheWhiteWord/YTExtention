@@ -48,6 +48,7 @@ const SUITES = [
   { file: 'tests/unit/services/ai-endpoint-monitor.test.js', export: 'AIEndpointMonitorTestSuite', group: 'unit', name: 'AI Endpoint Monitor Tests' },
   { file: 'tests/unit/models/data-models.test.js', export: 'DataModelsTestSuite', group: 'unit', name: 'Data Models Tests' },
   { file: 'tests/unit/background/regenerate-ai-field.test.js', export: 'RegenerateAIFieldTestSuite', group: 'unit', name: 'Regenerate AI Field Handler (013 P4)' },
+  { file: 'tests/unit/background/studies-update.test.js', export: 'StudiesUpdateTestSuite', group: 'unit', name: 'Studies Update Handler' },
   { file: 'tests/unit/lib/ai-status-manager.test.js', export: 'AIStatusManagerTestSuite', group: 'unit', name: 'AI Status Manager Tests' },
   { file: 'tests/unit/lib/semaphore.test.js', export: 'SemaphoreTestSuite', group: 'unit', name: 'Semaphore Tests' },
   { file: 'tests/unit/content-scripts/extraction-helpers.test.js', export: 'ExtractionHelpersTestSuite', group: 'unit', name: 'Extraction Helpers Tests (Phase 2 F1)' },

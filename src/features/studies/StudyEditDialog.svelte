@@ -121,10 +121,6 @@
       />
     </div>
 
-    <p class="edit-hint">
-      Prototype: saving updates this study view only. Library saving is not wired yet.
-    </p>
-
     {#if error}
       <p class="edit-error" role="alert">{error}</p>
     {/if}
@@ -239,13 +235,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-  }
-
-  .edit-hint {
-    margin: 0;
-    color: #566666;
-    font-size: 12px;
-    line-height: 1.4;
   }
 
   .edit-error {

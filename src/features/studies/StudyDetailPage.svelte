@@ -3,6 +3,7 @@
   import NoticeSlot from '../../shared/ui/NoticeSlot.svelte';
   import StudyDetailView from './StudyDetailView.svelte';
   import StudyEditDialog from './StudyEditDialog.svelte';
+  import { updateStudy } from './api/studies';
   import type { StudyDetail, StudyDetailPatch } from './model';
   import type { StudyDetailState } from './state/study';
 
@@ -21,6 +22,7 @@
   let currentStudy = $state<StudyDetail | null>(null);
   let editing = $state(false);
   let notice = $state('');
+  let noticeTone = $state<'success' | 'error'>('success');
 
   $effect(() => {
     if (studyState.status === 'success') {
@@ -39,12 +41,17 @@
       return { ok: false, message: 'The study is not available.' };
     }
 
-    currentStudy = {
-      ...currentStudy,
-      ...patch,
-      version: currentStudy.version + 1,
-    };
-    notice = 'Study updated in this preview. Library saving is not wired yet.';
+    const result = await updateStudy(currentStudy.id, patch);
+    if (!result.ok) {
+      // Honest failure: keep the old values and surface the real error.
+      noticeTone = 'error';
+      notice = result.message;
+      return { ok: false, message: result.message };
+    }
+
+    currentStudy = result.study;
+    noticeTone = 'success';
+    notice = 'Study updated.';
     return { ok: true };
   }
 </script>
@@ -56,7 +63,7 @@
   </header>
 
   <main class="study-main">
-    <NoticeSlot text={notice} duration={2000} />
+    <NoticeSlot text={notice} tone={noticeTone} duration={2000} />
 
     {#if sampleMode}
       {#if studyState.status === 'success'}

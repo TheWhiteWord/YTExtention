@@ -11,7 +11,7 @@
  *
  * Key Methods:
  * - create({ title, content, sourceVideoIds, category, tags, metadata }) → studyId
- * - update(studyId, { content, sourceVideoIds, category, tags, metadata }) → Study
+ * - update(studyId, { title, content, sourceVideoIds, category, tags, metadata }) → Study
  * - getByCategory(category) → Study[]
  * - getByTag(tag) → Study[]
  * - search(query, options) → Study[]
@@ -191,10 +191,12 @@ export class StudyRepository extends BaseRepository {
    *
    * Only overwrites fields that are explicitly provided in `updates`.
    * Preserves all other fields. If `content` changes, the embedding is
-   * regenerated.
+   * regenerated and the version bumps; metadata-only updates refresh
+   * `lastModified` without touching version or change history.
    *
    * @param {string} studyId - Study UUID
    * @param {Object} updates - Fields to update
+   * @param {string} [updates.title] - New title
    * @param {string} [updates.content] - New content (replaces existing)
    * @param {string[]} [updates.sourceVideoIds] - New source video IDs (replaces existing)
    * @param {string} [updates.category] - New category
@@ -234,6 +236,9 @@ export class StudyRepository extends BaseRepository {
       let contentChanged = false;
 
       // Apply each field only if explicitly provided (not undefined)
+      if (updates.title !== undefined) {
+        study.title = updates.title;
+      }
       if (updates.content !== undefined) {
         study.content = updates.content;
         contentChanged = true;
@@ -273,13 +278,19 @@ export class StudyRepository extends BaseRepository {
       }
 
       study.lastModified = now;
-      study.version++;
-      study.changeHistory.push({
-        timestamp: now,
-        operation: 'update',
-        contentLength: study.content.length,
-        videosAdded: updates.sourceVideoIds || []
-      });
+      // Locked versioning rule: only content changes bump the version and append
+      // history. Metadata-only updates (title/category/tags/sources/metadata)
+      // still apply above and touch lastModified, but leave version and
+      // changeHistory untouched so version === changeHistory.length holds.
+      if (contentChanged) {
+        study.version++;
+        study.changeHistory.push({
+          timestamp: now,
+          operation: 'update',
+          contentLength: study.content.length,
+          videosAdded: updates.sourceVideoIds || []
+        });
+      }
 
       const validation = validateStudy(study);
       if (!validation.valid) {
