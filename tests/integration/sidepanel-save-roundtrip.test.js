@@ -19,6 +19,10 @@
  * - Test 9: second video into the created collection; library.list totals 2
  * - Test 10: save-video with aiInsights.sections (3 RS leaves) persists
  *   entry.sections with L2 embeddings (Float32Array, dim, contentHash) + L1
+ * - Test 11: video.delete (the bridge kind the new video entry page sends)
+ *   removes a saved entry; library.list total drops, video.get and
+ *   check-video-saved confirm the removal
+ * - Test 12: video.delete with an unknown id / missing payload is rejected
  *
  * Test-only stubs (restored after the run):
  * - EmbeddingService statics (generateEmbedding/normalize/hashText/
@@ -32,6 +36,7 @@ import { YouTubeCollectionsBackground } from '../../background.js';
 import { EmbeddingService } from '../../services/EmbeddingService.js';
 import { VideoEntryRepository } from '../../models/VideoEntryRepository.js';
 import { CollectionRepository } from '../../models/CollectionRepository.js';
+import { KnowledgeConnectionRepository } from '../../models/KnowledgeConnectionRepository.js';
 import { setupMockIDB } from '../mocks/idb-mock.js';
 
 // --- Deterministic offline embedding fakes (test-only) ---------------------
@@ -158,6 +163,10 @@ class SidepanelSaveRoundtripTestSuite {
     bg.collectionRepo = new CollectionRepository();
     bg.repositoryInitPromise = null; // repos are already constructed
     bg._runConnectionsDiscovery = async () => {}; // silence fire-and-forget discovery
+    // Real connection repo on the same mock IDB — the video.delete path
+    // cascades through it (deleteConnectionsForVideo); its store auto-creates
+    // in the mock, so no stub is needed.
+    bg.knowledgeConnRepo = new KnowledgeConnectionRepository();
     this.bg = bg;
 
     // Drive the REAL message router, same shape as chrome.runtime.sendMessage.
@@ -512,6 +521,79 @@ class SidepanelSaveRoundtripTestSuite {
     console.log(`     ✓ 3 sections persisted with L2 embeddings (dim ${FAKE_EMBEDDING_DIM}) + L1 embedding`);
   }
 
+  /**
+   * Test 11: video.delete — the bridge kind src/features/video/api/video.ts
+   * deleteVideoDetail sends from the new video entry page — removes a saved
+   * entry end-to-end: save → delete → library.list total drops by 1, and
+   * video.get / check-video-saved confirm the removal.
+   */
+  async testVideoDeleteRoundTrip() {
+    const youtubeId = 'Del3t3R0und';
+    const payload = buildSavePayload({
+      youtubeId,
+      title: 'Delete Round-Trip Video',
+      collectionIds: [this.defaultCollectionId],
+      tags: ['delete-me'],
+      notes: 'Saved then deleted in Test 11',
+      summary: 'A video saved only to be deleted by the round-trip test.',
+      category: 'Technology'
+    });
+
+    const saved = await this.send('save-video', payload);
+    this.check(saved.success === true, `save-video failed: ${saved.error}`);
+    const entryId = saved.data.video.videoEntryId;
+
+    const before = await this.send('library.list', {});
+    this.check(before.success === true, `library.list failed: ${before.error}`);
+
+    const res = await this.send('video.delete', { videoId: entryId });
+    this.check(res.success === true, `video.delete failed: ${res.error}`);
+    this.check(
+      res.data && res.data.videoId === entryId,
+      `video.delete data.videoId mismatch: ${JSON.stringify(res.data)}`
+    );
+    this.check(res.data.deleted === true, `expected data.deleted === true, got ${res.data && res.data.deleted}`);
+
+    const after = await this.send('library.list', {});
+    this.check(after.success === true, `library.list failed: ${after.error}`);
+    this.check(
+      after.data.total === before.data.total - 1,
+      `expected total ${before.data.total - 1} after delete, got ${after.data.total}`
+    );
+
+    const got = await this.send('video.get', { videoId: entryId });
+    this.check(got.success === false, `video.get should fail after delete, got success:${got.success}`);
+
+    const savedCheck = await this.send('check-video-saved', { videoId: youtubeId });
+    this.check(savedCheck.success === true, `check-video-saved failed: ${savedCheck.error}`);
+    this.check(
+      savedCheck.data.saved === false,
+      `expected data.saved === false after delete, got ${savedCheck.data.saved}`
+    );
+    console.log(`     ✓ video.delete removed ${entryId}; library total ${before.data.total} → ${after.data.total}`);
+  }
+
+  /**
+   * Test 12: video.delete rejects an unknown videoId (not found) and a
+   * missing payload, both with success:false.
+   */
+  async testVideoDeleteRejectsUnknownAndMissing() {
+    const unknown = await this.send('video.delete', { videoId: 'no-such-entry-id' });
+    this.check(unknown.success === false, `expected success:false for unknown id, got ${unknown.success}`);
+    this.check(
+      typeof unknown.error === 'string' && unknown.error.toLowerCase().includes('not found'),
+      `error should mention not found, got: ${unknown.error}`
+    );
+
+    const missing = await this.send('video.delete');
+    this.check(missing.success === false, `expected success:false for missing payload, got ${missing.success}`);
+    this.check(
+      typeof missing.error === 'string' && missing.error.length > 0,
+      `expected an error message for missing payload, got: ${missing.error}`
+    );
+    console.log(`     ✓ Unknown id rejected with: "${unknown.error}"; missing payload rejected with: "${missing.error}"`);
+  }
+
   // --- EmbeddingService static patching (test-only, restored after run) -----
 
   _patchEmbeddingStatics() {
@@ -552,6 +634,8 @@ class SidepanelSaveRoundtripTestSuite {
       await this.runTest('Test 8: save-video with empty collections is rejected', this.testSaveVideoRejectsEmptyCollections);
       await this.runTest('Test 9: second video into Research collection; library.list totals 2', this.testSecondVideoIntoResearchCollection);
       await this.runTest('Test 10: save-video with aiInsights.sections persists L2 section embeddings + L1', this.testSaveVideoWithSectionsPersistsL2Embeddings);
+      await this.runTest('Test 11: video.delete removes a saved entry (delete round-trip)', this.testVideoDeleteRoundTrip);
+      await this.runTest('Test 12: video.delete rejects unknown id and missing payload', this.testVideoDeleteRejectsUnknownAndMissing);
     } finally {
       this._restoreEmbeddingStatics();
     }

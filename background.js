@@ -1952,13 +1952,31 @@ export class YouTubeCollectionsBackground {
 
         case 'delete-video':
           console.log('🗑️ Deleting video:', message.payload.videoId);
-          const videoRepo = new VideoEntryRepository();
-          await videoRepo.delete(message.payload.videoId);
-          // Cascade: remove all connections where this video is source or target
-          const knowledgeConnRepo = new KnowledgeConnectionRepository();
-          await knowledgeConnRepo.deleteConnectionsForVideo(message.payload.videoId);
+          await this._deleteVideoWithCascade(message.payload.videoId);
           sendResponse({ success: true });
           break;
+
+        case 'video.delete': {
+          // Bridge kind sent by the new video entry page
+          // (src/features/video/api/video.ts deleteVideoDetail); answers with
+          // the { success, data: { videoId, deleted } } envelope it expects.
+          const videoId = message.payload?.videoId;
+          if (!videoId) {
+            sendResponse({ success: false, error: 'Missing videoId for video.delete' });
+            break;
+          }
+          try {
+            const deleted = await this._deleteVideoWithCascade(videoId);
+            if (deleted) {
+              sendResponse({ success: true, data: { videoId, deleted } });
+            } else {
+              sendResponse({ success: false, error: 'Video not found' });
+            }
+          } catch (error) {
+            sendResponse({ success: false, error: error.message });
+          }
+          break;
+        }
 
         case 'get-ollama-info':
           const ollamaInfo = await this.getOllamaInfo();
@@ -3289,6 +3307,45 @@ export class YouTubeCollectionsBackground {
       console.error('Error deleting video:', error);
       throw error;
     }
+  }
+
+  /**
+   * Delete a video entry with cascade cleanup, shared by the legacy
+   * 'delete-video' case and the bridge 'video.delete' case.
+   * VideoEntryRepository.delete already decrements tag/category usage counts
+   * and removes transcript chunks; the cascade additionally removes knowledge
+   * connections where this video is source or target.
+   *
+   * @param {string} videoId - videoEntryId to delete
+   * @returns {Promise<boolean>} true when an entry was deleted, false when not found
+   */
+  async _deleteVideoWithCascade(videoId) {
+    // Wait for repositories to finish initializing if still in progress
+    if (!this.videoRepo && this.repositoryInitPromise) {
+      try {
+        await Promise.race([
+          this.repositoryInitPromise,
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Repository init timeout')), 5000),
+          ),
+        ]);
+      } catch (error) {
+        console.error('❌ Repository initialization failed:', error);
+      }
+    }
+
+    if (!this.videoRepo) {
+      throw new Error('VideoEntryRepository not initialized');
+    }
+
+    const deleted = await this.videoRepo.delete(videoId);
+
+    // Cascade: remove all connections where this video is source or target
+    const knowledgeConnRepo =
+      this.knowledgeConnRepo || this.knowledgeConnectionRepo || new KnowledgeConnectionRepository();
+    await knowledgeConnRepo.deleteConnectionsForVideo(videoId);
+
+    return deleted;
   }
 
   async clearCache() {
