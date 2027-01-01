@@ -603,3 +603,23 @@ Current: `npm run verify:ui` green (387/387 UI), `npm test` 444/444.
 - Zero-usage tags/categories intentionally persist (dedup memory); manual delete
   guarded at usageCount===0. Logged as a possible Settings cleanup action later.
 - State: `npm run verify:ui` green (398/398 UI), `npm test` **456/456, 0 failed**.
+
+## 2027-01-01 — chat/context rework phases 1–3 (design: tasks/CHAT-CONTEXT-DESIGN.md)
+
+- `6946ec1` — side panel two tabs: lands on Save (autodetect card + save flow
+  with the progress overlay), Chat second; top context box removed from ChatPanel.
+- `de526b2` — chat context model (phase 2): D&D ContextBox with thin removable
+  cards (drag from answer source cards; @ autocomplete over library+studies),
+  contextual quick actions under it (analyze/compare/gaps/save-study), composer
+  `/` routing to execute-agent-command, saveStudy API; action bar + chips row +
+  Depth chip removed (depth lives in Settings).
+- `b8ee48b` — backend (phase 3): execute-agent-command forwards context to
+  executeAgent (resolves video/study items via repos; context wins over inline
+  ids; no-context unchanged); agent-progress now carries message/progress.
+- `4d998c2` — save-study accepts entry UUIDs or raw youtubeIds and answers with
+  the bridge data envelope (round-trip Test 13).
+- State: `npm run verify:ui` green (441/441 UI), `npm test` **468/468, 0 failed**.
+- Remaining from the design: phase 4 library->sidepanel context bridge
+  (chrome.storage.session drag or add-to-context button); tool `instructions`
+  field filled by the agent; study preview form (PREVIEW_FORM_PLAN Phase 4);
+  embedding follow-ups (tasks/EMBEDDING-RECOVERY.md).
