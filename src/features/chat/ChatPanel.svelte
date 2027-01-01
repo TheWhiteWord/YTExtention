@@ -1,6 +1,13 @@
 <script lang="ts">
-  import { chatCatalogue, chatContexts, type ChatBlock, type ChatContext } from './chatModel';
+  import {
+    chatCatalogue,
+    chatContexts,
+    type AgentCommand,
+    type ChatBlock,
+    type ChatContext,
+  } from './chatModel';
   import type { SavableVideo } from './savableVideo';
+  import { SUMMARY_DEPTHS, type SummaryDepth } from '../settings/preferencesModel';
   import { openLibraryPage } from '../../shared/openVideoEntry';
   import AnswerBlock from './AnswerBlock.svelte';
   import TranscriptBlock from './TranscriptBlock.svelte';
@@ -9,6 +16,7 @@
   type AnswerChatBlock = Extract<ChatBlock, { type: 'answer' }>;
   type TranscriptChatBlock = Extract<ChatBlock, { type: 'transcript' }>;
   type ReviewChatBlock = Extract<ChatBlock, { type: 'review' }>;
+  type ResultChatBlock = Extract<ChatBlock, { type: 'result' }>;
 
   // Minimal scroll-container shape: jsdom and some webviews lack Element.scrollTo.
   type ScrollContainer = {
@@ -32,6 +40,10 @@
     thread,
     sending = false,
     onSend,
+    // Agent action bar: real only when the parent wires onAgentCommand.
+    depth = 'standard',
+    onAgentCommand,
+    onDepthChange,
   }: {
     blocks?: readonly ChatBlock[];
     context?: ChatContext;
@@ -46,14 +58,21 @@
     thread?: readonly ChatBlock[];
     sending?: boolean;
     onSend?: (message: string, handlers: { onChunk: (chunk: string) => void }) => Promise<void>;
+    depth?: SummaryDepth;
+    onAgentCommand?: (command: AgentCommand, depth: SummaryDepth) => void;
+    onDepthChange?: (depth: SummaryDepth) => void;
   } = $props();
 
   let draft = $state('');
   let notice = $state('');
   let threadElement = $state<ScrollContainer | null>(null);
+  // Local depth override for standalone use without onDepthChange; the parent
+  // owns the persisted value whenever it handles depth changes.
+  let localDepth = $state<SummaryDepth | null>(null);
 
   const canSend = $derived(draft.trim().length > 0);
   const renderedBlocks = $derived(thread ?? blocks);
+  const currentDepth = $derived<SummaryDepth>(localDepth ?? depth);
   const activeContext = $derived<ChatContext>(
     video
       ? {
@@ -98,6 +117,37 @@
     } else {
       preview(action);
     }
+  }
+
+  function runAgentCommand(command: AgentCommand, label: string): void {
+    if (onAgentCommand) {
+      onAgentCommand(command, currentDepth);
+      return;
+    }
+    preview(label);
+  }
+
+  function cycleDepth(): void {
+    if (!onAgentCommand) {
+      preview('Depth');
+      return;
+    }
+    const next =
+      SUMMARY_DEPTHS[(SUMMARY_DEPTHS.indexOf(currentDepth) + 1) % SUMMARY_DEPTHS.length]!;
+    if (onDepthChange) {
+      onDepthChange(next);
+    } else {
+      localDepth = next;
+    }
+  }
+
+  function handleResultAction(block: ResultChatBlock, action: string): void {
+    if (action === 'Copy') {
+      void copyText(block.items.join('\n'), action);
+      return;
+    }
+    // 'Save as study' stays a prototype notice until the study slice lands.
+    preview(action);
   }
 
   async function copyText(text: string, action: string): Promise<void> {
@@ -283,7 +333,9 @@
           {#if block.actions && block.actions.length > 0}
             <div class="row">
               {#each block.actions as action (action)}
-                <button type="button" onclick={() => preview(action)}>{action}</button>
+                <button type="button" onclick={() => handleResultAction(block, action)}>
+                  {action}
+                </button>
               {/each}
             </div>
           {/if}
@@ -366,10 +418,10 @@
 
   {#if activeContext.id !== 'external-url'}
     <nav class="row actionbar" aria-label="Actions">
-      <button type="button" onclick={() => preview('Analyze')}>Analyze</button>
-      <button type="button" onclick={() => preview('Compare')}>Compare</button>
-      <button type="button" onclick={() => preview('Find gaps')}>Find gaps</button>
-      <button type="button" onclick={() => preview('Depth')}>Depth: standard</button>
+      <button type="button" onclick={() => runAgentCommand('analyze', 'Analyze')}>Analyze</button>
+      <button type="button" onclick={() => runAgentCommand('compare', 'Compare')}>Compare</button>
+      <button type="button" onclick={() => runAgentCommand('gaps', 'Find gaps')}>Find gaps</button>
+      <button type="button" onclick={cycleDepth}>Depth: {currentDepth}</button>
       <button type="button" onclick={() => preview('History')}>History</button>
     </nav>
   {/if}

@@ -50,6 +50,7 @@ const SUITES = [
   { file: 'tests/unit/background/regenerate-ai-field.test.js', export: 'RegenerateAIFieldTestSuite', group: 'unit', name: 'Regenerate AI Field Handler (013 P4)' },
   { file: 'tests/unit/background/studies-update.test.js', export: 'StudiesUpdateTestSuite', group: 'unit', name: 'Studies Update Handler' },
   { file: 'tests/unit/background/execute-chat.test.js', export: 'ExecuteChatTestSuite', group: 'unit', name: 'Execute Chat Handler (018 live chat)' },
+  { file: 'tests/unit/background/execute-agent-command.test.js', export: 'ExecuteAgentCommandTestSuite', group: 'unit', name: 'Execute Agent Command Handler (018 agent action bar)' },
   { file: 'tests/unit/lib/ai-status-manager.test.js', export: 'AIStatusManagerTestSuite', group: 'unit', name: 'AI Status Manager Tests' },
   { file: 'tests/unit/lib/semaphore.test.js', export: 'SemaphoreTestSuite', group: 'unit', name: 'Semaphore Tests' },
   { file: 'tests/unit/content-scripts/extraction-helpers.test.js', export: 'ExtractionHelpersTestSuite', group: 'unit', name: 'Extraction Helpers Tests (Phase 2 F1)' },

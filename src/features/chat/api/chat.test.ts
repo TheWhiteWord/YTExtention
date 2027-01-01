@@ -10,7 +10,7 @@ vi.mock('../../../shared/bridge/bridge', () => ({
 import { bridge } from '../../../shared/bridge/bridge';
 import type { AppEvent } from '../../../shared/bridge/protocol';
 import type { SavableVideo } from '../savableVideo';
-import { buildChatContext, sendChatMessage } from './chat';
+import { buildAgentCommand, buildChatContext, sendAgentCommand, sendChatMessage } from './chat';
 
 const requestMock = vi.mocked(bridge.request);
 const subscribeEventsMock = vi.mocked(bridge.subscribeEvents);
@@ -191,6 +191,201 @@ describe('sendChatMessage', () => {
     expect(result).toEqual({
       ok: true,
       result: { type: 'save-study', message: 'Saved.', sources: [], studyId: 'study-1' },
+    });
+  });
+});
+
+describe('buildAgentCommand', () => {
+  it('builds the id + quoted-topic form the backend parser reads as videoIds + topic', () => {
+    // Verified against services/PipelineOrchestrator.js _parseCommand:
+    // '/analyze entry-1 "How transformers work" --depth=standard' parses to
+    // { topic: 'How transformers work', videoIds: ['entry-1'] }.
+    expect(buildAgentCommand('analyze', video, 'standard')).toBe(
+      '/analyze entry-1 "How transformers work" --depth=standard',
+    );
+    expect(buildAgentCommand('compare', video, 'deep')).toBe(
+      '/compare entry-1 "How transformers work" --depth=deep',
+    );
+  });
+
+  it('falls back to the youtubeId when no entry id exists', () => {
+    expect(buildAgentCommand('analyze', { ...video, videoEntryId: null }, 'quick')).toBe(
+      '/analyze X5pKRuzYG_Y "How transformers work" --depth=quick',
+    );
+  });
+
+  it('strips quote characters from the title so the parser quote regex cannot break', () => {
+    const quoted: SavableVideo = { ...video, title: `It's a "quoted", title` };
+
+    expect(buildAgentCommand('analyze', quoted, 'standard')).toBe(
+      '/analyze entry-1 "Its a quoted, title" --depth=standard',
+    );
+  });
+
+  it('sends only the quoted title for gaps, which ignores video ids', () => {
+    expect(buildAgentCommand('gaps', video, 'standard')).toBe(
+      '/gaps "How transformers work" --depth=standard',
+    );
+  });
+});
+
+describe('sendAgentCommand', () => {
+  it('sends the execute-agent-command payload and maps data.result', async () => {
+    const raw = {
+      type: 'analysis',
+      status: 'completed',
+      result: {
+        title: 'Analysis: How transformers work',
+        content: 'First line\nSecond line',
+        tags: ['ai', 'attention'],
+      },
+    };
+    requestMock.mockResolvedValue({ ok: true, data: { result: raw } });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
+      command: '/analyze entry-1 "T" --depth=standard',
+      context,
+    });
+    expect(result).toEqual({
+      ok: true,
+      result: {
+        status: 'completed',
+        title: 'Analysis: How transformers work',
+        // Content lines win over tags per the normalization order.
+        items: ['First line', 'Second line'],
+        raw,
+      },
+    });
+  });
+
+  it('prefers an explicit items list and falls back to tags for list-only results', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          status: 'completed',
+          result: { title: 'Gaps', items: ['Missing A'], tags: ['ignored'] },
+        },
+      },
+    });
+    const withItems = await sendAgentCommand('/gaps "T" --depth=standard', context);
+    expect(withItems).toMatchObject({ ok: true, result: { items: ['Missing A'] } });
+
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { status: 'completed', result: { title: 'Tags only', tags: ['ai'] } } },
+    });
+    const withTags = await sendAgentCommand('/gaps "T" --depth=standard', context);
+    expect(withTags).toMatchObject({ ok: true, result: { items: ['ai'] } });
+  });
+
+  it('forwards agent stage events to onProgress and ignores other events', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { status: 'completed', result: { title: 'Done' } } },
+    });
+    const onProgress = vi.fn();
+
+    const promise = sendAgentCommand('/analyze entry-1 "T" --depth=standard', context, {
+      onProgress,
+    });
+    expect(eventHandler).not.toBeNull();
+    eventHandler?.({ type: 'stage', id: 'agent', label: 'Broad Retrieval', progress: 0.5 });
+    eventHandler?.({ type: 'stage', id: 'agent', label: 'Synthesis' });
+    eventHandler?.({ type: 'stage', id: 'chat', label: 'ignore me' });
+    eventHandler?.({ type: 'partial', id: 'agent', payload: 'ignore me too' });
+    await promise;
+
+    expect(onProgress).toHaveBeenCalledTimes(2);
+    expect(onProgress).toHaveBeenNthCalledWith(1, { label: 'Broad Retrieval', progress: 0.5 });
+    expect(onProgress).toHaveBeenNthCalledWith(2, { label: 'Synthesis' });
+  });
+
+  it('unsubscribes from bridge events when the request settles', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { status: 'completed', result: { title: 'Done' } } },
+    });
+
+    await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(unsubscribeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps BRIDGE_NOT_CONNECTED to a not-connected failure', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toEqual({
+      ok: false,
+      kind: 'not-connected',
+      message: 'The bridge is not connected yet.',
+    });
+    expect(unsubscribeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps a bridge failure to an error failure', async () => {
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'REQUEST_FAILED', message: 'The background did not respond.' },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The background did not respond.',
+    });
+  });
+
+  it('treats a failed status with an error payload as a failed run', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          status: 'failed',
+          error: { code: 'NO_VIDEOS_FOUND', message: 'No videos found.', recoverable: true },
+        },
+      },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toEqual({ ok: false, kind: 'error', message: 'No videos found.' });
+  });
+
+  it('treats an error payload without a failed status as a failed run', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          type: 'analysis',
+          error: { code: 'OLLAMA_UNAVAILABLE', message: 'Ollama is offline.' },
+        },
+      },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toEqual({ ok: false, kind: 'error', message: 'Ollama is offline.' });
+  });
+
+  it('fails honestly when the response carries no result', async () => {
+    requestMock.mockResolvedValue({ ok: true, data: {} });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toEqual({
+      ok: false,
+      kind: 'error',
+      message: 'The agent response did not include a result.',
     });
   });
 });

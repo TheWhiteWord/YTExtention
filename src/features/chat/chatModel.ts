@@ -52,6 +52,15 @@ export type TranscriptLine = {
 
 export type ProgressStatus = 'done' | 'active' | 'todo';
 
+// Agent action-bar commands, mirroring the backend's /analyze /compare /gaps.
+export type AgentCommand = 'analyze' | 'compare' | 'gaps';
+
+export const agentCommandLabels: Record<AgentCommand, string> = {
+  analyze: 'Analyze',
+  compare: 'Compare',
+  gaps: 'Find gaps',
+};
+
 export type ChatBlock =
   | { type: 'user'; text: string }
   | {
@@ -73,6 +82,9 @@ export type ChatBlock =
       title: string;
       steps: Array<{ label: string; status: ProgressStatus }>;
       action?: string;
+      // Set by live agent runs so a finished run can fall back to the command
+      // label for its result title; catalogue blocks leave it unset.
+      command?: AgentCommand;
     }
   | {
       type: 'result';

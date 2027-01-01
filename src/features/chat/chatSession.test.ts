@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   appendChunk,
   appendUserMessage,
+  beginAgentRun,
   beginAssistantReply,
   createChatSession,
+  failAgentRun,
   failReply,
+  finalizeAgentRun,
   finalizeReply,
   selectChatView,
+  updateAgentProgress,
 } from './chatSession';
 import type { ChatBlock } from './chatModel';
 
@@ -150,6 +154,120 @@ describe('chatSession', () => {
       title: 'AI is not reachable',
       text: 'Offline.',
       actions: ['Try again'],
+    });
+  });
+
+  describe('agent runs', () => {
+    it('begins a run with a progress block titled by command and depth', () => {
+      const state = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'standard' });
+
+      expect(state.pending).toBe(true);
+      expect(lastBlock(state)).toEqual({
+        type: 'progress',
+        title: 'Analyze — standard depth',
+        steps: [],
+        command: 'analyze',
+      });
+      // The progress block is its own indicator; no separate pending card.
+      expect(selectChatView(state).sending).toBe(false);
+    });
+
+    it('does not begin a second run while one is pending', () => {
+      const pending = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'quick' });
+      const again = beginAgentRun(pending, { command: 'compare', depth: 'deep' });
+
+      expect(again).toBe(pending);
+    });
+
+    it('marks steps done and active as progress labels arrive', () => {
+      let state = beginAgentRun(createChatSession(), { command: 'compare', depth: 'deep' });
+      state = updateAgentProgress(state, { label: 'Broad Retrieval', progress: 0 });
+      state = updateAgentProgress(state, { label: 'Broad Retrieval', progress: 0.5 });
+      state = updateAgentProgress(state, { label: 'Synthesis' });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'progress',
+        title: 'Compare — deep depth',
+        steps: [
+          { label: 'Broad Retrieval', status: 'done' },
+          { label: 'Synthesis', status: 'active' },
+        ],
+        command: 'compare',
+      });
+    });
+
+    it('ignores progress events when no run is pending', () => {
+      const state = updateAgentProgress(createChatSession(), { label: 'Orphan' });
+
+      expect(state.blocks).toEqual([]);
+    });
+
+    it('finalizes by replacing the progress block with a result block', () => {
+      let state = beginAgentRun(createChatSession(), { command: 'gaps', depth: 'standard' });
+      state = updateAgentProgress(state, { label: 'Domain Discovery' });
+      state = finalizeAgentRun(state, {
+        title: 'Knowledge Gap Analysis: transformers',
+        items: ['Positional encoding', 'Training cost'],
+      });
+
+      expect(state.pending).toBe(false);
+      expect(lastBlock(state)).toEqual({
+        type: 'result',
+        title: 'Knowledge Gap Analysis: transformers',
+        items: ['Positional encoding', 'Training cost'],
+        actions: ['Copy', 'Save as study'],
+      });
+    });
+
+    it('falls back to the command label when the result has no title', () => {
+      let state = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'quick' });
+      state = finalizeAgentRun(state, { items: ['Only items'] });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'result',
+        title: 'Analyze',
+        items: ['Only items'],
+        actions: ['Copy', 'Save as study'],
+      });
+    });
+
+    it('appends the result block when no progress block is pending', () => {
+      const state = finalizeAgentRun(createChatSession(), { title: 'Late result' });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'result',
+        title: 'Late result',
+        items: [],
+        actions: ['Copy', 'Save as study'],
+      });
+    });
+
+    it('fails by replacing the progress block with a state block', () => {
+      let state = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'standard' });
+      state = updateAgentProgress(state, { label: 'Broad Retrieval' });
+      state = failAgentRun(state, 'The bridge is not connected yet.');
+
+      expect(state.pending).toBe(false);
+      expect(state.blocks).toEqual([
+        {
+          type: 'state',
+          title: 'AI is not reachable',
+          text: 'The bridge is not connected yet.',
+          actions: ['Try again'],
+        },
+      ]);
+      expect(selectChatView(state).sending).toBe(false);
+    });
+
+    it('appends the state block when no progress block is pending', () => {
+      const state = failAgentRun(appendUserMessage(createChatSession(), 'Hello'), 'Offline.');
+
+      expect(state.blocks[state.blocks.length - 1]).toEqual({
+        type: 'state',
+        title: 'AI is not reachable',
+        text: 'Offline.',
+        actions: ['Try again'],
+      });
     });
   });
 });

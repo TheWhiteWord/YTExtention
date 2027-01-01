@@ -9,14 +9,26 @@
   import {
     appendChunk,
     appendUserMessage,
+    beginAgentRun,
     beginAssistantReply,
     createChatSession,
+    failAgentRun,
     failReply,
+    finalizeAgentRun,
     finalizeReply,
     selectChatView,
+    updateAgentProgress,
     type ChatSessionState,
   } from './chatSession';
-  import { buildChatContext, sendChatMessage } from './api/chat';
+  import type { AgentCommand } from './chatModel';
+  import {
+    buildAgentCommand,
+    buildChatContext,
+    sendAgentCommand,
+    sendChatMessage,
+  } from './api/chat';
+  import { loadPreferences, savePreferences } from '../settings/api/preferences';
+  import type { SummaryDepth } from '../settings/preferencesModel';
   import { loadVideoDetail } from '../video/api/video';
   import { loadCollections, type CollectionOption } from '../video/api/collections';
   import type { VideoDetail } from '../video/model';
@@ -29,6 +41,7 @@
   let savedIds = $state<string[]>([]);
   let notice = $state('');
   let session = $state<ChatSessionState>(createChatSession());
+  let depth = $state<SummaryDepth>('standard');
 
   const chatView = $derived(selectChatView(session));
 
@@ -128,6 +141,51 @@
     }
   }
 
+  async function handleAgentCommand(
+    command: AgentCommand,
+    commandDepth: SummaryDepth,
+  ): Promise<void> {
+    if (session.pending) return;
+    const live = liveVideo;
+    if (!live) {
+      notice = 'Open a YouTube video to run agent commands.';
+      return;
+    }
+    const history = session.messages;
+    notice = '';
+    session = beginAgentRun(session, { command, depth: commandDepth });
+
+    const result = await sendAgentCommand(
+      buildAgentCommand(command, live, commandDepth),
+      buildChatContext(live, history),
+      {
+        onProgress: (event) => {
+          session = updateAgentProgress(session, event);
+        },
+      },
+    );
+
+    if (result.ok) {
+      session = finalizeAgentRun(session, {
+        title: result.result.title,
+        items: result.result.items,
+      });
+    } else {
+      session = failAgentRun(session, result.message);
+    }
+  }
+
+  function handleDepthChange(next: SummaryDepth): void {
+    depth = next;
+    // Persistence is best-effort: the local value stands for this session even
+    // when the bridge is not connected, and chat never blocks on it.
+    void savePreferences({ insightDepth: next }).then((saved) => {
+      if (!saved.ok) {
+        notice = saved.message;
+      }
+    });
+  }
+
   function handleSaved(saved: VideoDetail) {
     savedIds = [...savedIds, saved.youtubeId];
     closePreview();
@@ -138,6 +196,13 @@
   onMount(() => {
     void refresh();
     unsubscribe = subscribeActiveTab(refresh);
+    // The depth preference is nice-to-have: on error or not-connected the
+    // local default ('standard') stands and chat is never blocked on it.
+    void loadPreferences().then((loaded) => {
+      if (loaded.ok) {
+        depth = loaded.preferences.insightDepth;
+      }
+    });
   });
 
   onDestroy(() => {
@@ -168,6 +233,9 @@
       onReview={handleReview}
       updateVideoPending={updatePending}
       {context}
+      {depth}
+      onAgentCommand={handleAgentCommand}
+      onDepthChange={handleDepthChange}
     />
   </div>
 

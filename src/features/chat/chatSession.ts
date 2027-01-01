@@ -1,4 +1,11 @@
-import { chatSourcesFromCards, type ChatBlock, type ChatSource } from './chatModel';
+import {
+  agentCommandLabels,
+  chatSourcesFromCards,
+  type AgentCommand,
+  type ChatBlock,
+  type ChatSource,
+} from './chatModel';
+import type { SummaryDepth } from '../settings/preferencesModel';
 
 export type ChatMessage = {
   role: 'user' | 'assistant';
@@ -114,10 +121,122 @@ export function failReply(state: ChatSessionState, message: string): ChatSession
   return { ...state, blocks, pending: false };
 }
 
+// What a finished agent run hands to the session: the normalized title/items
+// from api/chat.ts. Both optional — the reducer falls back honestly.
+export type AgentRunResult = {
+  title?: string | undefined;
+  items?: readonly string[] | undefined;
+};
+
+export function beginAgentRun(
+  state: ChatSessionState,
+  run: { command: AgentCommand; depth: SummaryDepth },
+): ChatSessionState {
+  if (state.pending) return state;
+
+  // The empty progress block is the target progress events update in place.
+  return {
+    ...state,
+    pending: true,
+    blocks: [
+      ...state.blocks,
+      {
+        type: 'progress',
+        title: `${agentCommandLabels[run.command]} — ${run.depth} depth`,
+        steps: [],
+        command: run.command,
+      },
+    ],
+  };
+}
+
+export function updateAgentProgress(
+  state: ChatSessionState,
+  event: { label: string; progress?: number | undefined },
+): ChatSessionState {
+  if (!state.pending) return state;
+
+  const blocks = [...state.blocks];
+  const lastIndex = blocks.length - 1;
+  const last = blocks[lastIndex];
+  if (!last || last.type !== 'progress') return state;
+
+  const label = event.label.trim();
+  if (!label) return state;
+
+  const steps = [...last.steps];
+  const current = steps[steps.length - 1];
+  if (current && current.label === label) {
+    // Repeated ticks for the same stage keep it active rather than stacking
+    // duplicate steps.
+    steps[steps.length - 1] = { ...current, status: 'active' };
+  } else {
+    // A new stage starts: the previous one is done.
+    if (current) {
+      steps[steps.length - 1] = { ...current, status: 'done' };
+    }
+    steps.push({ label, status: 'active' });
+  }
+
+  blocks[lastIndex] = { ...last, steps };
+  return { ...state, blocks };
+}
+
+export function finalizeAgentRun(
+  state: ChatSessionState,
+  result: AgentRunResult,
+): ChatSessionState {
+  const blocks = [...state.blocks];
+  const lastIndex = blocks.length - 1;
+  const last = blocks[lastIndex];
+
+  // Fall back to the command label when the backend result carries no title.
+  const fallbackTitle =
+    last?.type === 'progress' && last.command ? agentCommandLabels[last.command] : 'Result';
+  const resultBlock: ChatBlock = {
+    type: 'result',
+    title: result.title ?? fallbackTitle,
+    items: [...(result.items ?? [])],
+    actions: ['Copy', 'Save as study'],
+  };
+  if (last?.type === 'progress') {
+    blocks[lastIndex] = resultBlock;
+  } else {
+    blocks.push(resultBlock);
+  }
+
+  return { ...state, blocks, pending: false };
+}
+
+export function failAgentRun(state: ChatSessionState, message: string): ChatSessionState {
+  const blocks = [...state.blocks];
+  const lastIndex = blocks.length - 1;
+  const last = blocks[lastIndex];
+
+  const stateBlock: ChatBlock = {
+    type: 'state',
+    title: 'AI is not reachable',
+    text: message,
+    actions: ['Try again'],
+  };
+  // A failed run replaces its progress block so no half-finished step list
+  // lingers above the honest error state.
+  if (last?.type === 'progress') {
+    blocks[lastIndex] = stateBlock;
+  } else {
+    blocks.push(stateBlock);
+  }
+
+  return { ...state, blocks, pending: false };
+}
+
 export function selectChatView(state: ChatSessionState): ChatSessionView {
   const last = state.blocks[state.blocks.length - 1];
   // Once chunks stream in, the answer block itself shows progress; the
-  // separate pending indicator only covers the wait for the first chunk.
-  const streaming = state.pending && last?.type === 'answer' && last.text.length > 0;
+  // separate pending indicator only covers the wait for the first chunk. An
+  // agent run's progress block is likewise its own indicator.
+  const streaming =
+    state.pending &&
+    (last?.type === 'progress' || (last?.type === 'answer' && last.text.length > 0));
   return { thread: state.blocks, sending: state.pending && !streaming };
 }

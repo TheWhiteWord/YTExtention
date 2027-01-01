@@ -2091,7 +2091,9 @@ export class YouTubeCollectionsBackground {
               .catch(() => {}); // Ignore if sidepanel closed
           });
 
-          sendResponse({ success: true, result: agentResult });
+          // `result` keeps the legacy sidepanel consumer working; `data.result`
+          // is the envelope the extension bridge reads. Additive, both in sync.
+          sendResponse({ success: true, result: agentResult, data: { result: agentResult } });
           break;
 
         case 'save-study':

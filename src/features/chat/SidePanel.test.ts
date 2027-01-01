@@ -19,6 +19,11 @@ vi.mock('../video/api/collections', () => ({
   createCollection: vi.fn(),
 }));
 
+vi.mock('../settings/api/preferences', () => ({
+  loadPreferences: vi.fn(),
+  savePreferences: vi.fn(),
+}));
+
 vi.mock('../../shared/bridge/bridge', () => ({
   bridge: {
     request: vi.fn(),
@@ -30,6 +35,7 @@ import SidePanel from './SidePanel.svelte';
 import { loadSavableVideo, type SavableVideo } from './savableVideo';
 import { loadVideoDetail } from '../video/api/video';
 import { loadCollections } from '../video/api/collections';
+import { loadPreferences, savePreferences } from '../settings/api/preferences';
 import { bridge } from '../../shared/bridge/bridge';
 import type { AppEvent } from '../../shared/bridge/protocol';
 import type { VideoDetail } from '../video/model';
@@ -37,6 +43,8 @@ import type { VideoDetail } from '../video/model';
 const loadMock = vi.mocked(loadSavableVideo);
 const loadDetailMock = vi.mocked(loadVideoDetail);
 const loadCollectionsMock = vi.mocked(loadCollections);
+const loadPreferencesMock = vi.mocked(loadPreferences);
+const savePreferencesMock = vi.mocked(savePreferences);
 const requestMock = vi.mocked(bridge.request);
 const subscribeEventsMock = vi.mocked(bridge.subscribeEvents);
 
@@ -84,6 +92,18 @@ beforeEach(() => {
   requestMock.mockReset();
   subscribeEventsMock.mockReset();
   subscribeEventsMock.mockReturnValue(() => {});
+  loadPreferencesMock.mockReset();
+  loadPreferencesMock.mockResolvedValue({
+    ok: false,
+    kind: 'not-connected',
+    message: 'The settings bridge is not connected yet.',
+  });
+  savePreferencesMock.mockReset();
+  savePreferencesMock.mockResolvedValue({
+    ok: false,
+    kind: 'not-connected',
+    message: 'The settings bridge is not connected yet.',
+  });
 });
 
 afterEach(() => {
@@ -314,5 +334,131 @@ describe('SidePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     await waitFor(() => expect(screen.getByText('Study saved: study-1')).toBeTruthy());
+  });
+
+  it('runs an analyze command end-to-end with progress steps and a result block', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+
+    const eventHandlers: Array<(event: AppEvent) => void> = [];
+    subscribeEventsMock.mockImplementation((handler) => {
+      eventHandlers.push(handler);
+      return () => {};
+    });
+    const requestResolvers: Array<(value: unknown) => void> = [];
+    requestMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          requestResolvers.push(resolve);
+        }) as unknown as ReturnType<typeof bridge.request>,
+    );
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+
+    // The progress block appears and the request carries the built command
+    // string plus the live video context.
+    await waitFor(() => expect(screen.getByText('Analyze — standard depth')).toBeTruthy());
+    expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
+      command:
+        '/analyze X5pKRuzYG_Y "THIS ISNT NORMAL: Sam Altman reportedly builds $30M doomsday bunker" --depth=standard',
+      context: {
+        items: [{ id: 'X5pKRuzYG_Y', type: 'video', title: video.title }],
+        messages: [],
+      },
+    });
+
+    // Progress events update the steps in place.
+    for (const handler of eventHandlers) {
+      handler({ type: 'stage', id: 'agent', label: 'Broad Retrieval' });
+      handler({ type: 'stage', id: 'agent', label: 'Synthesis' });
+    }
+    await waitFor(() => expect(screen.getByText('Broad Retrieval')).toBeTruthy());
+    expect(screen.getByText('Synthesis')).toBeTruthy();
+
+    // The final result replaces the progress block with a result block.
+    for (const resolve of requestResolvers) {
+      resolve({
+        ok: true,
+        data: {
+          result: {
+            type: 'analysis',
+            status: 'completed',
+            result: {
+              title: 'Analysis: transformers',
+              content: 'First line\nSecond line',
+              tags: ['ai'],
+            },
+          },
+        },
+      });
+    }
+
+    await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
+    expect(screen.queryByText('Analyze — standard depth')).toBeNull();
+    expect(screen.getByText('First line')).toBeTruthy();
+    expect(screen.getByText('Second line')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save as study' })).toBeTruthy();
+  });
+
+  it('shows an error state block when the agent bridge is not connected', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+
+    await waitFor(() => expect(screen.getByText('AI is not reachable')).toBeTruthy());
+    expect(screen.getByText('The bridge is not connected yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('shows the persisted insight depth on the Depth button', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: { insightDepth: 'quick', directions: [], activeDirections: [] },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Depth: quick' })).toBeTruthy());
+  });
+
+  it('persists depth changes via savePreferences and updates the label', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    savePreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: { insightDepth: 'deep', directions: [], activeDirections: [] },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
+
+    await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledWith({ insightDepth: 'deep' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Depth: deep' })).toBeTruthy());
+  });
+
+  it('keeps the local depth when persisting fails', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    // Default savePreferences mock fails not-connected; the local value stands.
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Depth: deep' })).toBeTruthy());
+    expect(savePreferencesMock).toHaveBeenCalledWith({ insightDepth: 'deep' });
   });
 });

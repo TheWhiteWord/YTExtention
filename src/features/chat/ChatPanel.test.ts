@@ -394,6 +394,111 @@ describe('ChatPanel', () => {
     );
   });
 
+  it('wires Analyze, Compare and Find gaps through onAgentCommand with the current depth', async () => {
+    const onAgentCommand = vi.fn();
+    render(ChatPanel, { props: { blocks, depth: 'deep', onAgentCommand } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find gaps' }));
+
+    expect(onAgentCommand).toHaveBeenNthCalledWith(1, 'analyze', 'deep');
+    expect(onAgentCommand).toHaveBeenNthCalledWith(2, 'compare', 'deep');
+    expect(onAgentCommand).toHaveBeenNthCalledWith(3, 'gaps', 'deep');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('cycles the depth locally and labels the button when no onDepthChange is provided', async () => {
+    const onAgentCommand = vi.fn();
+    render(ChatPanel, { props: { blocks, onAgentCommand } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
+    expect(await screen.findByRole('button', { name: 'Depth: deep' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Depth: deep' }));
+    expect(await screen.findByRole('button', { name: 'Depth: quick' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Depth: quick' }));
+    expect(await screen.findByRole('button', { name: 'Depth: standard' })).toBeTruthy();
+
+    // Commands go out with the cycled depth.
+    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
+    await screen.findByRole('button', { name: 'Depth: deep' });
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(onAgentCommand).toHaveBeenCalledWith('analyze', 'deep');
+  });
+
+  it('notifies onDepthChange and follows the depth prop when the parent owns it', () => {
+    const onDepthChange = vi.fn();
+    const { unmount } = render(ChatPanel, {
+      props: { blocks, onAgentCommand: vi.fn(), onDepthChange },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
+    expect(onDepthChange).toHaveBeenCalledWith('deep');
+    unmount();
+
+    render(ChatPanel, {
+      props: { blocks, depth: 'deep', onAgentCommand: vi.fn(), onDepthChange },
+    });
+    expect(screen.getByRole('button', { name: 'Depth: deep' })).toBeTruthy();
+  });
+
+  it('keeps the Depth and History prototype notices when onAgentCommand is absent', async () => {
+    render(ChatPanel, { props: { blocks } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Depth is not wired yet.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: History is not wired yet.',
+    );
+  });
+
+  it('keeps the History prototype notice even when onAgentCommand is wired', async () => {
+    const onAgentCommand = vi.fn();
+    render(ChatPanel, { props: { blocks, onAgentCommand } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: History is not wired yet.',
+    );
+    expect(onAgentCommand).not.toHaveBeenCalled();
+  });
+
+  it('copies result items for the Copy action and keeps Save as study a prototype notice', async () => {
+    const writeText = stubClipboard();
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'result',
+            title: '2 gaps found',
+            items: ['Training cost', 'Positional encoding'],
+            actions: ['Copy', 'Save as study'],
+          },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    // Wait for the async copy to settle before the next click, or its
+    // 'Copied to clipboard.' notice would overwrite the prototype notice.
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Copied to clipboard.'),
+    );
+    expect(writeText).toHaveBeenCalledWith('Training cost\nPositional encoding');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        'Prototype: Save as study is not wired yet.',
+      ),
+    );
+  });
+
   it('shows source actions as prototype notices', async () => {
     render(ChatPanel, { props: { blocks, context: chatContexts[0]! } });
 
