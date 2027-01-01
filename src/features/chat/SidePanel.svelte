@@ -6,6 +6,17 @@
   import { openVideoEntry } from '../../shared/openVideoEntry';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
   import { chatBlocksFor, chatContexts } from './chatModel';
+  import {
+    appendChunk,
+    appendUserMessage,
+    beginAssistantReply,
+    createChatSession,
+    failReply,
+    finalizeReply,
+    selectChatView,
+    type ChatSessionState,
+  } from './chatSession';
+  import { buildChatContext, sendChatMessage } from './api/chat';
   import { loadVideoDetail } from '../video/api/video';
   import { loadCollections, type CollectionOption } from '../video/api/collections';
   import type { VideoDetail } from '../video/model';
@@ -17,6 +28,9 @@
   let updatePending = $state(false);
   let savedIds = $state<string[]>([]);
   let notice = $state('');
+  let session = $state<ChatSessionState>(createChatSession());
+
+  const chatView = $derived(selectChatView(session));
 
   function openSavedEntry(saved: SavableVideo): void {
     openVideoEntry(saved.videoEntryId ?? saved.youtubeId);
@@ -87,6 +101,33 @@
     if (liveVideo) void openUpdatePreview(liveVideo);
   }
 
+  async function handleChatSend(
+    message: string,
+    handlers: { onChunk: (chunk: string) => void },
+  ): Promise<void> {
+    if (session.pending) return;
+    // Context history excludes the message currently being sent.
+    const history = session.messages;
+    notice = '';
+    session = beginAssistantReply(appendUserMessage(session, message));
+
+    const result = await sendChatMessage(message, buildChatContext(liveVideo, history), {
+      onChunk: (chunk) => {
+        session = appendChunk(session, chunk);
+        handlers.onChunk(chunk);
+      },
+    });
+
+    if (result.ok) {
+      session = finalizeReply(session, result.result);
+      if (result.result.type === 'save-study') {
+        notice = result.result.studyId ? `Study saved: ${result.result.studyId}` : 'Study saved.';
+      }
+    } else {
+      session = failReply(session, result.message);
+    }
+  }
+
   function handleSaved(saved: VideoDetail) {
     savedIds = [...savedIds, saved.youtubeId];
     closePreview();
@@ -118,6 +159,9 @@
     <ChatPanel
       video={liveVideo}
       {blocks}
+      thread={chatView.thread}
+      sending={chatView.sending}
+      onSend={handleChatSend}
       onSaveVideo={openPreview}
       onOpenSavedEntry={openSavedEntry}
       onUpdateVideo={openUpdatePreview}

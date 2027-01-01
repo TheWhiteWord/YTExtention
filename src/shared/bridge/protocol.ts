@@ -36,7 +36,12 @@ export type BridgeCommand =
   | 'clear-data'
   | 'get-preferences'
   | 'save-preferences'
-  | 'refresh-connections';
+  | 'refresh-connections'
+  // Chat/agent commands stream progress via subscribeEvents; added for the live
+  // side-panel chat slice ('execute-agent-command' and 'save-study' land later).
+  | 'execute-chat'
+  | 'execute-agent-command'
+  | 'save-study';
 
 export type BridgeStatus = 'stub' | 'connected' | 'error';
 

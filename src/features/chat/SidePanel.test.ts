@@ -19,15 +19,26 @@ vi.mock('../video/api/collections', () => ({
   createCollection: vi.fn(),
 }));
 
+vi.mock('../../shared/bridge/bridge', () => ({
+  bridge: {
+    request: vi.fn(),
+    subscribeEvents: vi.fn(),
+  },
+}));
+
 import SidePanel from './SidePanel.svelte';
 import { loadSavableVideo, type SavableVideo } from './savableVideo';
 import { loadVideoDetail } from '../video/api/video';
 import { loadCollections } from '../video/api/collections';
+import { bridge } from '../../shared/bridge/bridge';
+import type { AppEvent } from '../../shared/bridge/protocol';
 import type { VideoDetail } from '../video/model';
 
 const loadMock = vi.mocked(loadSavableVideo);
 const loadDetailMock = vi.mocked(loadVideoDetail);
 const loadCollectionsMock = vi.mocked(loadCollections);
+const requestMock = vi.mocked(bridge.request);
+const subscribeEventsMock = vi.mocked(bridge.subscribeEvents);
 
 const video: SavableVideo = {
   youtubeId: 'X5pKRuzYG_Y',
@@ -70,6 +81,9 @@ beforeEach(() => {
     ok: true,
     collections: [{ id: 'collection-1', name: 'Research' }],
   });
+  requestMock.mockReset();
+  subscribeEventsMock.mockReset();
+  subscribeEventsMock.mockReturnValue(() => {});
 });
 
 afterEach(() => {
@@ -193,5 +207,112 @@ describe('SidePanel', () => {
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(loadCollectionsMock).not.toHaveBeenCalled();
+  });
+
+  it('sends a chat message end-to-end and renders the streamed answer', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+
+    const eventHandlers: Array<(event: AppEvent) => void> = [];
+    const unsubscribe = vi.fn();
+    subscribeEventsMock.mockImplementation((handler) => {
+      eventHandlers.push(handler);
+      return unsubscribe;
+    });
+    const requestResolvers: Array<(value: unknown) => void> = [];
+    requestMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          requestResolvers.push(resolve);
+        }) as unknown as ReturnType<typeof bridge.request>,
+    );
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    const message = screen.getByLabelText('Message');
+    fireEvent.input(message, { target: { value: 'What is attention?' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+
+    // The user block appears and the request carries the live video context.
+    await waitFor(() => expect(screen.getByText('What is attention?')).toBeTruthy());
+    expect(requestMock).toHaveBeenCalledWith('execute-chat', {
+      message: 'What is attention?',
+      context: {
+        items: [{ id: 'X5pKRuzYG_Y', type: 'video', title: video.title }],
+        messages: [],
+      },
+    });
+
+    // Streamed chunks render into the pending answer block.
+    for (const handler of eventHandlers) {
+      handler({ type: 'partial', id: 'chat', payload: 'Attention ' });
+      handler({ type: 'partial', id: 'chat', payload: 'weighs words.' });
+    }
+    await waitFor(() => expect(screen.getByText('Attention weighs words.')).toBeTruthy());
+
+    // The final result keeps the streamed text (not the message fallback) and
+    // maps cards to sources with a Copy action.
+    for (const resolve of requestResolvers) {
+      resolve({
+        ok: true,
+        data: {
+          result: {
+            type: 'conversation',
+            message: 'Fallback text that must not win.',
+            cards: [{ title: 'Src', youtubeId: 'abc12345678' }],
+          },
+        },
+      });
+    }
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy());
+    expect(screen.getByText('Attention weighs words.')).toBeTruthy();
+    expect(screen.queryByText('Fallback text that must not win.')).toBeNull();
+    expect(screen.getByText('Src')).toBeTruthy();
+    expect(unsubscribe).toHaveBeenCalled();
+    expect((message as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('shows an error state block when the chat bridge is not connected', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockResolvedValue({
+      ok: false,
+      error: { code: 'BRIDGE_NOT_CONNECTED', message: 'The bridge is not connected yet.' },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(screen.getByText('AI is not reachable')).toBeTruthy());
+    expect(screen.getByText('The bridge is not connected yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    // The user message stays in the thread above the honest error state.
+    expect(screen.getByText('Hello')).toBeTruthy();
+  });
+
+  it('shows a notice after a save-study result', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: { type: 'save-study', message: 'Study saved.', studyId: 'study-1' },
+      },
+    });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    fireEvent.input(screen.getByLabelText('Message'), {
+      target: { value: 'Save this as a study' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(screen.getByText('Study saved: study-1')).toBeTruthy());
   });
 });

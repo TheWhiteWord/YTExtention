@@ -10,6 +10,12 @@
   type TranscriptChatBlock = Extract<ChatBlock, { type: 'transcript' }>;
   type ReviewChatBlock = Extract<ChatBlock, { type: 'review' }>;
 
+  // Minimal scroll-container shape: jsdom and some webviews lack Element.scrollTo.
+  type ScrollContainer = {
+    scrollHeight: number;
+    scrollTo?: (options: { top: number }) => void;
+  };
+
   let {
     blocks = chatCatalogue,
     context = chatContexts[0],
@@ -22,6 +28,10 @@
     onReview,
     updateVideoPending = false,
     panelHeight = 'min(760px, calc(100vh - 180px))',
+    // Live thread owned by the parent session; when passed it replaces `blocks`.
+    thread,
+    sending = false,
+    onSend,
   }: {
     blocks?: readonly ChatBlock[];
     context?: ChatContext;
@@ -33,12 +43,17 @@
     onReview?: (block: ReviewChatBlock) => void;
     updateVideoPending?: boolean;
     panelHeight?: string;
+    thread?: readonly ChatBlock[];
+    sending?: boolean;
+    onSend?: (message: string, handlers: { onChunk: (chunk: string) => void }) => Promise<void>;
   } = $props();
 
   let draft = $state('');
   let notice = $state('');
+  let threadElement = $state<ScrollContainer | null>(null);
 
   const canSend = $derived(draft.trim().length > 0);
+  const renderedBlocks = $derived(thread ?? blocks);
   const activeContext = $derived<ChatContext>(
     video
       ? {
@@ -131,13 +146,29 @@
   function handleComposerKeydown(event: Event & { key?: string; shiftKey?: boolean }): void {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      preview('Send');
+      void handleSend();
     }
   }
 
-  function handleSend(): void {
-    if (!canSend) return;
-    preview('Send');
+  function scrollThreadToBottom(): void {
+    // Scrolling is best-effort; the guard covers environments without scrollTo.
+    if (threadElement && typeof threadElement.scrollTo === 'function') {
+      threadElement.scrollTo({ top: threadElement.scrollHeight });
+    }
+  }
+
+  async function handleSend(): Promise<void> {
+    if (!canSend || sending) return;
+    const text = draft.trim();
+    if (!onSend) {
+      preview('Send');
+      return;
+    }
+    draft = '';
+    notice = '';
+    // Chunk text reaches the thread through the parent's thread prop; onChunk
+    // lets the parent signal progress back (here: keep the thread scrolled down).
+    await onSend(text, { onChunk: scrollThreadToBottom });
   }
 </script>
 
@@ -196,8 +227,8 @@
     {/if}
   </header>
 
-  <section class="thread" role="log" aria-label="Conversation">
-    {#each blocks as block, index (index)}
+  <section class="thread" role="log" aria-label="Conversation" bind:this={threadElement}>
+    {#each renderedBlocks as block, index (index)}
       {#if block.type === 'user'}
         <article class="panel-card user-message">
           <p>{block.text}</p>
@@ -317,6 +348,11 @@
         </article>
       {/if}
     {/each}
+    {#if sending}
+      <article class="panel-card pending-card">
+        <p class="pending-text" role="status">Waiting for the AI…</p>
+      </article>
+    {/if}
   </section>
 
   <div class="context-row drop" role="group" aria-label="Context for this chat">
@@ -345,7 +381,9 @@
       aria-label="Message"
       placeholder="Ask, type / for actions, or @ to add"
       onkeydown={handleComposerKeydown}></textarea>
-    <button type="button" class="primary" onclick={handleSend}>Send</button>
+    <button type="button" class="primary" onclick={() => void handleSend()} disabled={sending}>
+      Send
+    </button>
   </div>
 
   {#if notice}
@@ -631,6 +669,16 @@
   .notice {
     margin: 0;
     font-size: 12px;
+  }
+
+  .pending-card {
+    background: #fffdf7;
+  }
+
+  .pending-text {
+    margin: 0;
+    font-size: 12px;
+    opacity: 0.8;
   }
 
   .state-card {

@@ -2066,7 +2066,9 @@ export class YouTubeCollectionsBackground {
             },
           );
 
-          sendResponse({ success: true, result: chatResult });
+          // `result` keeps the legacy sidepanel consumer working; `data.result`
+          // is the envelope the extension bridge reads. Additive, both in sync.
+          sendResponse({ success: true, result: chatResult, data: { result: chatResult } });
           break;
 
         case 'execute-agent-command':

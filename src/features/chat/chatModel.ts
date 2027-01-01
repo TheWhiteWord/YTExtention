@@ -5,6 +5,46 @@ export type ChatSource = {
   youtubeId?: string;
 };
 
+// Raw source card as the chat backend returns it (result.cards). Fields are
+// unknown on purpose: the background payload is untrusted until normalized.
+export type ChatCard = {
+  title?: unknown;
+  timestamp?: unknown;
+  youtubeId?: unknown;
+  kind?: unknown;
+};
+
+// Cards become ChatSources for the answer block; a card without a usable title
+// is dropped rather than rendered as an empty source.
+export function chatSourceFromCard(card: ChatCard): ChatSource | null {
+  if (typeof card.title !== 'string' || card.title.trim().length === 0) return null;
+
+  const source: ChatSource = { title: card.title };
+  if (typeof card.timestamp === 'string' && card.timestamp.length > 0) {
+    source.timestamp = card.timestamp;
+  }
+  if (typeof card.youtubeId === 'string' && card.youtubeId.length > 0) {
+    source.youtubeId = card.youtubeId;
+  }
+  if (card.kind === 'video' || card.kind === 'page') {
+    source.kind = card.kind;
+  } else if (source.youtubeId) {
+    source.kind = 'video';
+  }
+  return source;
+}
+
+export function chatSourcesFromCards(cards: readonly unknown[]): ChatSource[] {
+  if (!Array.isArray(cards)) return [];
+  const sources: ChatSource[] = [];
+  for (const card of cards) {
+    if (!card || typeof card !== 'object') continue;
+    const source = chatSourceFromCard(card as ChatCard);
+    if (source) sources.push(source);
+  }
+  return sources;
+}
+
 export type TranscriptLine = {
   timestamp: string;
   text: string;

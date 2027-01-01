@@ -515,4 +515,69 @@ describe('ChatPanel', () => {
       'Prototype: Send is not wired yet.',
     );
   });
+
+  it('sends through onSend on Enter and clears the draft when wired', async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(ChatPanel, { props: { blocks: [], onSend } });
+
+    const message = screen.getByLabelText('Message');
+    fireEvent.input(message, { target: { value: '  Hello there  ' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(onSend).toHaveBeenCalledWith('Hello there', { onChunk: expect.any(Function) });
+    await waitFor(() => expect((message as HTMLTextAreaElement).value).toBe(''));
+    expect(screen.queryByRole('status')).toBeNull();
+
+    // The chunk handler the panel passes is safe to call (best-effort scroll).
+    const handlers = onSend.mock.calls[0]?.[1];
+    expect(() => handlers?.onChunk('chunk')).not.toThrow();
+  });
+
+  it('sends through the Send button when onSend is wired', async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(ChatPanel, { props: { blocks: [], onSend } });
+
+    fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'Hi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith('Hi', { onChunk: expect.any(Function) }),
+    );
+  });
+
+  it('keeps the prototype notice for the Send button without onSend', async () => {
+    render(ChatPanel, { props: { blocks } });
+
+    fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'Hi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Send is not wired yet.',
+    );
+  });
+
+  it('shows a pending indicator and disables Send while sending', () => {
+    render(ChatPanel, { props: { blocks: [], onSend: vi.fn(), sending: true } });
+
+    expect(screen.getByText('Waiting for the AI…')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('renders the live thread instead of the sample blocks when thread is passed', () => {
+    render(ChatPanel, {
+      props: {
+        blocks,
+        thread: [
+          { type: 'user', text: 'A real question' },
+          { type: 'answer', text: 'A real answer.', actions: ['Copy'] },
+        ],
+      },
+    });
+
+    expect(screen.getByText('A real question')).toBeTruthy();
+    expect(screen.getByText('A real answer.')).toBeTruthy();
+    expect(screen.queryByText('What do my videos say about attention?')).toBeNull();
+    expect(screen.queryByText('Comparing 3 videos')).toBeNull();
+  });
 });
