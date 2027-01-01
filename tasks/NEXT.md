@@ -442,3 +442,96 @@ npm run dev
 npm run verify:ui
 npm test
 ```
+
+## 2027-01-01 — takeover: save-gap closure + real save round-trip suite
+
+Orchestrator took over from the handoff at `7951ef4`. Baseline re-verified
+green first (`npm run verify:ui`: 286/286 UI tests; `npm test`: 352 passed /
+3 failed — the 3 failures are pre-existing and environmental: tests/contract/*
+import gitignored `specs/**/contracts/*.json` which are absent from this
+checkout; not related to UI work).
+
+- `2868beb` — removed dead duplicate `case` labels in `background.js`
+  handleMessage (`get-collections`, `export-data`, `import-data`,
+  `clear-cache`; the first label always matched and broke). Syntax-checked,
+  unit suites 279/279.
+- `5bf1cfc` — no-collection/empty-collection path closed in the preview:
+  in `new-full`/`saved-full` modes Save is disabled while
+  `draft.collectionIds` is empty and a hint ("Choose or create a collection
+  to save.") sits under the Collection field; the inline New collection path
+  still works and re-enables Save; `saved-targeted` gating unchanged.
+  `NewVideoPreviewHost.handleSave` now returns a structured
+  `{ ok: false, message }` from `buildNewVideoSaveData` instead of throwing.
+  Backend already rejects empty collections in `SaveDataValidator`, so this is
+  a second guard. (Worker: flash-dev `no-collection-guard`; orchestrator
+  re-ran full verification before committing.)
+- `4815ff0` — real save round-trip proven in Node: new
+  `tests/integration/sidepanel-save-roundtrip.test.js` (registered in
+  `tests/run-all.js`) builds a bare `YouTubeCollectionsBackground` with real
+  `VideoEntryRepository`/`CollectionRepository` on the in-memory IDB mock and
+  drives the real `handleMessage` router: default collection seeding,
+  create-collection, save-video (stubbed embeddings only), library.list,
+  video.get, check-video-saved, duplicate save on the same youtubeId (update
+  path, no duplicate entry), empty-collections rejection, and collection
+  membership across two videos. 9/9 pass. (Worker: flash-dev
+  `save-roundtrip-suite`.)
+
+Verification after these commits: `npm run verify:ui` green — svelte-check 0
+errors (5 pre-existing warnings), ESLint/Prettier clean, build succeeds,
+**291/291 UI tests**. `npm test`: **361 passed / 3 failed** (the 3 are the
+pre-existing missing-`specs/` contract suites; unchanged). Commits
+`2868beb`, `5bf1cfc`, `4815ff0`.
+
+Remaining live-Chrome-only check (no Chrome binary in this environment): load
+the unpacked extension, save a video from the side panel, reload, confirm the
+library entry persists and the duplicate path updates instead of duplicating.
+The Node round-trip suite now covers the same handler chain, so this is a
+sanity check, not the only evidence.
+
+Next: Chat/Agent display work (review block, action-parity pass for
+preview/saved entries — source/answer/transcript actions are still prototype
+notices), then study support (`studies.update` bridge + wiring the study edit
+dialog). Keep updating this file each session.
+
+## 2027-01-01 — chat action parity + studies.update bridge (second batch)
+
+Two flash-dev workers ran in parallel on disjoint trees; orchestrator
+re-verified everything before committing.
+
+- `4889cce` — chat action parity (worker `chat-action-parity`, src/features/chat
+  only): a live saved video now shows **Update video** next to Open saved
+  entry; SidePanel loads the entry via `video.get` and opens the same
+  `VideoPreviewHost` (saved-full) the video detail page uses. `ChatPanel`
+  gained `onReview` so review blocks dispatch into the preview path instead of
+  a prototype notice. Copy / Copy transcript now use `navigator.clipboard`
+  with an honest fallback. The mock context chip no longer leaks into
+  production (`contextChips` defaults to `[]`).
+- `441add4` — studies.update bridge (worker `study-update-bridge`): new
+  background command `studies.update` ({ studyId, updates }) ->
+  `StudyRepository.update`, enriched response like `studies.get`. Locked
+  versioning rule (user decision 2027-01-01): only content changes bump
+  version and append a changeHistory entry; metadata-only saves apply and
+  refresh lastModified without version/history changes, so
+  version === changeHistory.length still holds. `update()` now also applies
+  `updates.title` (previously dropped). The study edit dialog is wired to the
+  real command; the 'not wired yet' prototype notice is gone. New background
+  suite `tests/unit/background/studies-update.test.js` (5/5) drives the real
+  handleMessage router with a real StudyRepository on the in-memory IDB mock.
+
+Verification after these commits: `npm run verify:ui` green — svelte-check 0
+errors (5 pre-existing warnings), lint/format clean, build OK, **314/314 UI
+tests** (51 files). `npm test`: **366 passed / 3 failed** — the 3 are still
+only the pre-existing missing gitignored `specs/` contract suites.
+
+User decisions recorded 2027-01-01:
+- Study versioning: option C — only content changes bump version/history.
+- Work order: chat parity and study bridge ran in parallel (disjoint trees).
+
+Next slices (in order): (1) real chat answers in the side panel — add
+`execute-chat`/`execute-agent-command`/`save-study` to the bridge protocol,
+implement `subscribeEvents` in extension.ts for stream chunks, typed chat API,
+and Send wiring with streaming/answer/error states; (2) agent action bar
+(/analyze /compare /gaps with depth) via execute-agent-command; (3) study
+preview form (PREVIEW_FORM_PLAN Phase 4) reusing the preview modal pattern;
+(4) cleanup pass for remaining prototype notices in the dev catalogue;
+(5) live-Chrome sanity check by the user (no Chrome binary here).
