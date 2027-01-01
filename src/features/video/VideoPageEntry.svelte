@@ -1,5 +1,6 @@
 <script lang="ts">
   import VideoPage from './VideoPage.svelte';
+  import VideoDraftPreview from './VideoDraftPreview.svelte';
   import { loadLibraryVideos } from '../library/api/library';
   import {
     loadCollections,
@@ -15,6 +16,7 @@
 
   const params = new URLSearchParams(window.location.search);
   const videoId = params.get('video') ?? '';
+  const draftKey = params.get('draft') ?? '';
   const sampleMode = import.meta.env.DEV && params.has('sample');
 
   let detail: VideoDetailState = $state(
@@ -46,6 +48,8 @@
   }
 
   $effect(() => {
+    // The draft branch renders VideoDraftPreview, which loads its own data.
+    if (draftKey) return;
     if (sampleMode) {
       void import('../library/fixtures/sampleLibrary').then((module) => {
         collectionOptions = collectionOptionsFromIds(collectionIdsFrom(module.sampleLibraryVideos));
@@ -81,6 +85,8 @@
   });
 
   $effect(() => {
+    // The draft branch renders VideoDraftPreview, which loads its own data.
+    if (draftKey) return;
     if (sampleMode) {
       void import('./fixtures/sampleVideoDetails').then((module) => {
         const found = module.findSampleVideoDetail(videoId);
@@ -129,11 +135,15 @@
   }
 </script>
 
-<VideoPage
-  {detail}
-  {sampleMode}
-  {collectionOptions}
-  onRetry={retry}
-  onUpdated={updateVideo}
-  onDeleted={handleDeleted}
-/>
+{#if draftKey}
+  <VideoDraftPreview {draftKey} />
+{:else}
+  <VideoPage
+    {detail}
+    {sampleMode}
+    {collectionOptions}
+    onRetry={retry}
+    onUpdated={updateVideo}
+    onDeleted={handleDeleted}
+  />
+{/if}

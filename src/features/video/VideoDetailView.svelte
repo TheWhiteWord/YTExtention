@@ -15,13 +15,20 @@
     onEdit,
     onDelete,
     onPreview,
+    aiEditableSections = [],
+    onAiEditSection,
   }: {
     video: VideoDetail;
     collectionOptions?: readonly CollectionOption[];
     onUpdateSection: (section: SectionId, value: string) => Promise<SectionSaveResult>;
-    onEdit: () => void;
+    onEdit?: () => void;
     onDelete?: () => void;
     onPreview?: () => void;
+    /** Draft page only: sections that show the AI-edit affordance. */
+    aiEditableSections?: readonly SectionId[];
+    /** Draft page only: returns the revised text, or null when the AI edit failed. */
+    onAiEditSection?:
+      ((section: SectionId, instruction: string) => Promise<string | null>) | undefined;
   } = $props();
 
   const collectionNames = $derived(
@@ -65,15 +72,17 @@
               Preview form
             </button>
           {/if}
-          <button
-            class="detail-action-button"
-            type="button"
-            onclick={onEdit}
-            aria-label="Edit video"
-            title="Edit video"
-          >
-            <Icon name="edit" size={18} />
-          </button>
+          {#if onEdit}
+            <button
+              class="detail-action-button"
+              type="button"
+              onclick={onEdit}
+              aria-label="Edit video"
+              title="Edit video"
+            >
+              <Icon name="edit" size={18} />
+            </button>
+          {/if}
           {#if onDelete}
             <button
               class="detail-action-button"
@@ -124,6 +133,10 @@
       emptyLabel="No summary yet."
       rows={5}
       onSave={(value) => onUpdateSection('summary', value)}
+      aiEditable={aiEditableSections.includes('summary')}
+      onAiEdit={onAiEditSection
+        ? (instruction) => onAiEditSection('summary', instruction)
+        : undefined}
     />
 
     <EditableDetailSection
@@ -133,6 +146,10 @@
       emptyLabel="No notes yet."
       rows={6}
       onSave={(value) => onUpdateSection('notes', value)}
+      aiEditable={aiEditableSections.includes('notes')}
+      onAiEdit={onAiEditSection
+        ? (instruction) => onAiEditSection('notes', instruction)
+        : undefined}
     />
 
     <div class="detail-card detail-card--wide">

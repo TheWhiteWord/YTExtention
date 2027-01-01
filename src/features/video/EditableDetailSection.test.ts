@@ -69,4 +69,96 @@ describe('EditableDetailSection', () => {
     await waitFor(() => expect(screen.queryByLabelText('My notes editor')).toBeNull());
     expect(screen.getByText('Old notes')).toBeTruthy();
   });
+
+  it('renders no AI affordance without aiEditable', () => {
+    render(EditableDetailSection, {
+      props: {
+        id: 'summary',
+        title: 'Summary',
+        value: 'Old summary',
+        emptyLabel: 'No summary yet.',
+        onSave: vi.fn(),
+      },
+    });
+
+    expect(screen.queryByRole('button', { name: 'Edit Summary with AI' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit Summary' })).toBeTruthy();
+  });
+
+  it('applies an AI edit and shows the parent-patched value', async () => {
+    const onAiEdit = vi.fn().mockResolvedValue('AI revised summary');
+    const props = {
+      id: 'summary',
+      title: 'Summary',
+      value: 'Old summary',
+      emptyLabel: 'No summary yet.',
+      onSave: vi.fn(),
+      aiEditable: true,
+      onAiEdit,
+    };
+    const { rerender } = render(EditableDetailSection, { props });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Summary with AI' }));
+    fireEvent.input(await screen.findByRole('textbox', { name: 'Instruction for the AI edit' }), {
+      target: { value: 'Shorten it' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => expect(onAiEdit).toHaveBeenCalledWith('Shorten it'));
+
+    // The parent patches the value prop with the revised text.
+    await rerender({ ...props, value: 'AI revised summary' });
+    expect(screen.queryByRole('textbox', { name: 'Instruction for the AI edit' })).toBeNull();
+    expect(screen.getByText('AI revised summary')).toBeTruthy();
+  });
+
+  it('shows an inline error and keeps the value when the AI edit fails', async () => {
+    const onAiEdit = vi.fn().mockResolvedValue(null);
+
+    render(EditableDetailSection, {
+      props: {
+        id: 'summary',
+        title: 'Summary',
+        value: 'Old summary',
+        emptyLabel: 'No summary yet.',
+        onSave: vi.fn(),
+        aiEditable: true,
+        onAiEdit,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Summary with AI' }));
+    fireEvent.input(await screen.findByRole('textbox', { name: 'Instruction for the AI edit' }), {
+      target: { value: 'Shorten it' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(await screen.findByText('The AI edit failed. The section is unchanged.')).toBeTruthy();
+    expect(onAiEdit).toHaveBeenCalledWith('Shorten it');
+    expect(screen.getByText('Old summary')).toBeTruthy();
+  });
+
+  it('keeps the AI panel and the manual editor from stacking', async () => {
+    render(EditableDetailSection, {
+      props: {
+        id: 'summary',
+        title: 'Summary',
+        value: 'Old summary',
+        emptyLabel: 'No summary yet.',
+        onSave: vi.fn(),
+        aiEditable: true,
+        onAiEdit: vi.fn(),
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Summary with AI' }));
+    expect(
+      await screen.findByRole('textbox', { name: 'Instruction for the AI edit' }),
+    ).toBeTruthy();
+
+    // Opening the manual editor closes the AI panel.
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit Summary' }));
+    expect(screen.queryByRole('textbox', { name: 'Instruction for the AI edit' })).toBeNull();
+    expect(await screen.findByLabelText('Summary editor')).toBeTruthy();
+  });
 });
