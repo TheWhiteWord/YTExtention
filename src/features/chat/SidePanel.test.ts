@@ -47,6 +47,7 @@ import { loadVideoDetail } from '../video/api/video';
 import { loadCollections } from '../video/api/collections';
 import { loadPreferences, savePreferences } from '../settings/api/preferences';
 import { bridge } from '../../shared/bridge/bridge';
+import { loadStudyDraft } from '../../shared/studyDraft';
 import type { AppEvent } from '../../shared/bridge/protocol';
 import type { VideoDetail } from '../video/model';
 import { CONTEXT_MIME, serializeContextItem, type ContextItem } from './contextSession';
@@ -105,6 +106,101 @@ async function dropContextItem(item: ContextItem): Promise<void> {
   });
 }
 
+// A fake extension environment with a working chrome.storage.session area and
+// onChanged dispatch, so the shared study draft (src/shared/studyDraft.ts)
+// behaves like it does between the side panel and the preview page.
+function stubChromeSession() {
+  const store = new Map<string, unknown>();
+  const listeners = new Set<(changes: Record<string, unknown>, area: string) => void>();
+  const tabsCreate = vi.fn();
+  const emit = (changes: Record<string, unknown>) => {
+    for (const listener of listeners) listener(changes, 'session');
+  };
+  const area = {
+    get: async (keys: string | string[] | null) => {
+      if (keys === null) return Object.fromEntries(store);
+      const list = Array.isArray(keys) ? keys : [keys];
+      const out: Record<string, unknown> = {};
+      for (const key of list) if (store.has(key)) out[key] = store.get(key);
+      return out;
+    },
+    set: async (items: Record<string, unknown>) => {
+      const changes: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(items)) {
+        changes[key] = { oldValue: store.get(key), newValue: value };
+        store.set(key, value);
+      }
+      emit(changes);
+    },
+    remove: async (keys: string | string[]) => {
+      const list = Array.isArray(keys) ? keys : [keys];
+      const changes: Record<string, unknown> = {};
+      for (const key of list) {
+        changes[key] = { oldValue: store.get(key) };
+        store.delete(key);
+      }
+      emit(changes);
+    },
+  };
+  vi.stubGlobal('chrome', {
+    runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
+    tabs: { create: tabsCreate },
+    storage: {
+      session: area,
+      onChanged: {
+        addListener: (listener: (changes: Record<string, unknown>, area: string) => void) => {
+          listeners.add(listener);
+        },
+        removeListener: (listener: (changes: Record<string, unknown>, area: string) => void) => {
+          listeners.delete(listener);
+        },
+      },
+    },
+  });
+  return { tabsCreate, area, store };
+}
+
+// Runs the Analyze quick action against a mocked backend and lands on the
+// result card. The save-study bridge answers with study-7 unless overridden.
+async function runAnalyzeToCard(
+  agentResult: Record<string, unknown>,
+  saveStudyData: unknown = { studyId: 'study-7', message: 'Study created.' },
+): Promise<void> {
+  loadMock.mockResolvedValue({ ok: true, video });
+  requestMock.mockImplementation((command: string) => {
+    if (command === 'save-study') {
+      return Promise.resolve({ ok: true, data: saveStudyData }) as unknown as ReturnType<
+        typeof bridge.request
+      >;
+    }
+    return Promise.resolve({
+      ok: true,
+      data: { result: { status: 'completed', result: agentResult } },
+    }) as unknown as ReturnType<typeof bridge.request>;
+  });
+
+  render(SidePanel);
+
+  await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+  await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+  await dropContextItem(contextVideo);
+  const nav = screen.getByRole('navigation', { name: 'Context actions' });
+  fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+}
+
+const cardAgentResult = {
+  title: 'Analysis: transformers',
+  content: 'Generated analysis content',
+  items: ['First line'],
+  cards: [{ title: 'Src', entryId: 'entry-9', youtubeId: 'abc12345678' }],
+};
+
+function draftKeyFromUrl(url: string): string {
+  const match = /[?&]draft=([^&]+)/.exec(url);
+  if (!match?.[1]) throw new Error(`no draft key in ${url}`);
+  return decodeURIComponent(match[1]);
+}
+
 beforeEach(() => {
   loadMock.mockReset();
   loadMock.mockResolvedValue({
@@ -137,6 +233,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe('SidePanel', () => {
@@ -539,7 +636,8 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText('Broad Retrieval')).toBeTruthy());
     expect(screen.getByText('Synthesis')).toBeTruthy();
 
-    // The final result replaces the progress block with a result block.
+    // The final result replaces the progress block with the compact study
+    // card (design §4): title + meta + actions, no verbose items list.
     for (const resolve of requestResolvers) {
       resolve({
         ok: true,
@@ -559,11 +657,14 @@ describe('SidePanel', () => {
 
     await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
     expect(screen.queryByText('Analyze — standard depth')).toBeNull();
-    expect(screen.getByText('First line')).toBeTruthy();
-    expect(screen.getByText('Second line')).toBeTruthy();
+    // The generated content moved into the shared draft, not the card.
+    expect(screen.queryByText('First line')).toBeNull();
+    expect(screen.getByText('Analyze · standard depth')).toBeTruthy();
     const thread = screen.getByRole('log', { name: 'Conversation' });
-    expect(within(thread).getByRole('button', { name: 'Copy' })).toBeTruthy();
-    expect(within(thread).getByRole('button', { name: 'Save as study' })).toBeTruthy();
+    expect(within(thread).getByRole('button', { name: 'Open preview' })).toBeTruthy();
+    expect(within(thread).getByRole('button', { name: 'Save to study' })).toBeTruthy();
+    expect(within(thread).getByRole('button', { name: 'Dismiss' })).toBeTruthy();
+    expect(within(thread).queryByRole('button', { name: 'Copy' })).toBeNull();
   });
 
   it('routes composer messages starting with / to the agent endpoint', async () => {
@@ -594,7 +695,9 @@ describe('SidePanel', () => {
     expect(requestMock).not.toHaveBeenCalledWith('execute-chat', expect.anything());
 
     await waitFor(() => expect(screen.getByText('Gaps result')).toBeTruthy());
-    expect(screen.getByText('Gap A')).toBeTruthy();
+    // The card shows the meta line; the items live in the shared draft.
+    expect(screen.queryByText('Gap A')).toBeNull();
+    expect(screen.getByText('Find gaps · standard depth')).toBeTruthy();
     // The slash message itself stays visible in the thread.
     expect(screen.getByText('/gaps "attention domain"')).toBeTruthy();
   });
@@ -671,7 +774,7 @@ describe('SidePanel', () => {
     expect(within(nav).queryByRole('button', { name: 'Save as study' })).toBeNull();
   });
 
-  it('wires the result block Save as study action, preferring entryId over youtubeId', async () => {
+  it('wires the result card Save to study action, preferring entryId over youtubeId', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
     requestMock.mockImplementation((command: string) => {
       if (command === 'save-study') {
@@ -709,10 +812,10 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
 
     // The result block carries the generated content and the answer's source
-    // cards; its Save as study action sends those, not the context items. The
+    // cards; its Save to study action sends those, not the context items. The
     // entry uuid wins over the raw youtubeId.
     const thread = screen.getByRole('log', { name: 'Conversation' });
-    fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
+    fireEvent.click(within(thread).getByRole('button', { name: 'Save to study' }));
 
     await waitFor(() =>
       expect(requestMock).toHaveBeenCalledWith('save-study', {
@@ -763,7 +866,7 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
 
     const thread = screen.getByRole('log', { name: 'Conversation' });
-    fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
+    fireEvent.click(within(thread).getByRole('button', { name: 'Save to study' }));
 
     await waitFor(() =>
       expect(requestMock).toHaveBeenCalledWith('save-study', {
@@ -812,7 +915,7 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText('Manual study')).toBeTruthy());
 
     const thread = screen.getByRole('log', { name: 'Conversation' });
-    fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
+    fireEvent.click(within(thread).getByRole('button', { name: 'Save to study' }));
 
     await waitFor(() =>
       expect(requestMock).toHaveBeenCalledWith('save-study', {
@@ -860,7 +963,7 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText('Sparse analysis')).toBeTruthy());
 
     const thread = screen.getByRole('log', { name: 'Conversation' });
-    fireEvent.click(within(thread).getByRole('button', { name: 'Save as study' }));
+    fireEvent.click(within(thread).getByRole('button', { name: 'Save to study' }));
 
     // No generated content: an honest notice, and no save-study bridge call.
     await waitFor(() =>
@@ -869,5 +972,150 @@ describe('SidePanel', () => {
       ),
     );
     expect(requestMock).not.toHaveBeenCalledWith('save-study', expect.anything());
+  });
+
+  it('open preview writes the shared study draft and opens dist/study.html?draft=<key>', async () => {
+    const chrome = stubChromeSession();
+    await runAnalyzeToCard(cardAgentResult);
+    await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
+
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(1));
+    const url = (chrome.tabsCreate.mock.calls[0]?.[0] as { url: string }).url;
+    expect(url).toMatch(/^chrome-extension:\/\/test\/dist\/study\.html\?draft=/);
+    const key = draftKeyFromUrl(url);
+
+    // The draft carries the block's content, source ids, and run metadata.
+    expect(await loadStudyDraft(key)).toMatchObject({
+      key,
+      title: 'Analysis: transformers',
+      content: 'Generated analysis content',
+      sourceIds: ['entry-9'],
+      mode: 'analyze',
+      depth: 'standard',
+      command: '/analyze entry-1 "How transformers work" --depth=standard',
+      state: 'open',
+    });
+
+    // Reopening reuses the same draft key instead of minting a new draft.
+    fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(2));
+    expect((chrome.tabsCreate.mock.calls[1]?.[0] as { url: string }).url).toBe(url);
+  });
+
+  it('save to study marks the card saved and updates the shared draft', async () => {
+    const chrome = stubChromeSession();
+    await runAnalyzeToCard(cardAgentResult);
+    await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
+
+    // Open preview first so the block owns a draft key.
+    fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(1));
+    const key = draftKeyFromUrl((chrome.tabsCreate.mock.calls[0]?.[0] as { url: string }).url);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save to study' }));
+
+    expect(requestMock).toHaveBeenCalledWith('save-study', {
+      title: 'Analysis: transformers',
+      content: 'Generated analysis content',
+      sourceVideoIds: ['entry-9'],
+    });
+
+    // The card turns green; chat does NOT auto-navigate.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toBeTruthy());
+    const saved = screen.getByRole('button', { name: 'Saved' });
+    expect((saved as HTMLButtonElement).disabled).toBe(true);
+    expect(saved.className).toContain('study-state-saved');
+    expect(screen.queryByRole('button', { name: 'Save to study' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('Study saved: study-7');
+    expect(chrome.tabsCreate).toHaveBeenCalledTimes(1);
+
+    // The shared draft follows, so the preview page shows the same state.
+    await waitFor(async () => {
+      expect(await loadStudyDraft(key)).toMatchObject({ state: 'saved', studyId: 'study-7' });
+    });
+
+    // The Open link opens the persisted study page.
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() =>
+      expect(chrome.tabsCreate).toHaveBeenCalledWith({
+        url: 'chrome-extension://test/dist/study.html?study=study-7',
+      }),
+    );
+  });
+
+  it('dismiss marks the card dismissed and updates the shared draft', async () => {
+    const chrome = stubChromeSession();
+    await runAnalyzeToCard(cardAgentResult);
+    await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(1));
+    const key = draftKeyFromUrl((chrome.tabsCreate.mock.calls[0]?.[0] as { url: string }).url);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Dismissed' })).toBeTruthy());
+    const dismissed = screen.getByRole('button', { name: 'Dismissed' });
+    expect((dismissed as HTMLButtonElement).disabled).toBe(true);
+    expect(dismissed.className).toContain('study-state-dismissed');
+    expect(screen.queryByRole('button', { name: 'Open preview' })).toBeNull();
+    // The notice lands after the async draft update resolves.
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Study dismissed.'),
+    );
+    await waitFor(async () => {
+      expect(await loadStudyDraft(key)).toMatchObject({ state: 'dismissed' });
+    });
+  });
+
+  it('dismiss without a draft still marks the card dismissed', async () => {
+    stubChromeSession();
+    await runAnalyzeToCard(cardAgentResult);
+    await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Dismissed' })).toBeTruthy());
+    expect(screen.getByRole('status').textContent).toContain('Study dismissed.');
+  });
+
+  it('mirrors draft changes from the preview page onto the card', async () => {
+    const chrome = stubChromeSession();
+    await runAnalyzeToCard(cardAgentResult);
+    await waitFor(() => expect(screen.getByText('Analysis: transformers')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
+    await waitFor(() => expect(chrome.tabsCreate).toHaveBeenCalledTimes(1));
+    const key = draftKeyFromUrl((chrome.tabsCreate.mock.calls[0]?.[0] as { url: string }).url);
+    const draft = (await loadStudyDraft(key))!;
+
+    // The preview page saves the study: the card turns green on its own.
+    await chrome.area.set({
+      [`studyDraft:${key}`]: { ...draft, state: 'saved', studyId: 'study-42' },
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toBeTruthy());
+
+    // The preview page regenerates: title/content replace the card's and the
+    // state reopens (the stale studyId is cleared).
+    await chrome.area.set({
+      [`studyDraft:${key}`]: {
+        ...draft,
+        title: 'Regenerated analysis',
+        content: 'Regenerated content',
+        state: 'open',
+      },
+    });
+    await waitFor(() => expect(screen.getByText('Regenerated analysis')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Open preview' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Saved' })).toBeNull();
+
+    // A draft no result block owns is ignored robustly.
+    await chrome.area.set({
+      'studyDraft:draft-unknown': { ...draft, key: 'draft-unknown', state: 'dismissed' },
+    });
+    expect(screen.getByText('Regenerated analysis')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open preview' })).toBeTruthy();
   });
 });

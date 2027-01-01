@@ -9,8 +9,12 @@ import {
   failReply,
   finalizeAgentRun,
   finalizeReply,
+  markResultDismissed,
+  markResultStudySaved,
+  markResultStudyState,
   parseSlashCommand,
   selectChatView,
+  setDraftKey,
   updateAgentProgress,
 } from './chatSession';
 import type { ChatBlock } from './chatModel';
@@ -216,7 +220,6 @@ describe('chatSession', () => {
         type: 'result',
         title: 'Knowledge Gap Analysis: transformers',
         items: ['Positional encoding', 'Training cost'],
-        actions: ['Copy', 'Save as study'],
       });
     });
 
@@ -228,7 +231,6 @@ describe('chatSession', () => {
         type: 'result',
         title: 'Analyze',
         items: ['Only items'],
-        actions: ['Copy', 'Save as study'],
       });
     });
 
@@ -239,7 +241,6 @@ describe('chatSession', () => {
         type: 'result',
         title: 'Late result',
         items: [],
-        actions: ['Copy', 'Save as study'],
       });
     });
 
@@ -295,7 +296,6 @@ describe('chatSession', () => {
         title: 'Analysis',
         items: ['Line'],
         sources: [{ title: 'Src', kind: 'video', youtubeId: 'abc12345678' }],
-        actions: ['Copy', 'Save as study'],
       });
     });
 
@@ -314,7 +314,6 @@ describe('chatSession', () => {
         items: ['Line'],
         content: 'Generated analysis content',
         sources: [{ title: 'Src', kind: 'video', youtubeId: 'abc12345678' }],
-        actions: ['Copy', 'Save as study'],
       });
     });
 
@@ -325,8 +324,119 @@ describe('chatSession', () => {
         type: 'result',
         title: 'Sparse',
         items: [],
-        actions: ['Copy', 'Save as study'],
       });
+    });
+
+    it('threads mode, depth, and command onto the result block for the study card', () => {
+      let state = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'standard' });
+      state = finalizeAgentRun(state, {
+        title: 'Analysis',
+        items: ['Line'],
+        mode: 'analyze',
+        depth: 'standard',
+        command: '/analyze entry-1 "How transformers work" --depth=standard',
+      });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'result',
+        title: 'Analysis',
+        items: ['Line'],
+        mode: 'analyze',
+        depth: 'standard',
+        command: '/analyze entry-1 "How transformers work" --depth=standard',
+      });
+    });
+  });
+
+  describe('study card actions', () => {
+    function resultState() {
+      let state = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'standard' });
+      state = finalizeAgentRun(state, { title: 'Analysis', items: ['Line'] });
+      return state;
+    }
+
+    it('setDraftKey attaches the key and opens the card state immutably', () => {
+      const state = resultState();
+      const next = setDraftKey(state, 0, 'draft-1');
+
+      expect(next).not.toBe(state);
+      expect(state.blocks[0]).toEqual({ type: 'result', title: 'Analysis', items: ['Line'] });
+      expect(next.blocks[0]).toEqual({
+        type: 'result',
+        title: 'Analysis',
+        items: ['Line'],
+        draftKey: 'draft-1',
+        studyState: 'open',
+      });
+    });
+
+    it('setDraftKey keeps an existing card state and ignores non-result indexes', () => {
+      const saved = markResultStudySaved(resultState(), 0, 'study-1');
+      const keyed = setDraftKey(saved, 0, 'draft-1');
+      expect(keyed.blocks[0]).toMatchObject({ draftKey: 'draft-1', studyState: 'saved' });
+
+      const withUser = appendUserMessage(resultState(), 'Hello');
+      // Index 1 is the user block, not a result: a no-op.
+      expect(setDraftKey(withUser, 1, 'draft-1')).toBe(withUser);
+      expect(setDraftKey(withUser, 99, 'draft-1')).toBe(withUser);
+    });
+
+    it('markResultStudySaved marks the card saved with its study id', () => {
+      const state = resultState();
+      const next = markResultStudySaved(state, 0, 'study-7');
+
+      expect(next.blocks[0]).toEqual({
+        type: 'result',
+        title: 'Analysis',
+        items: ['Line'],
+        studyState: 'saved',
+        studyId: 'study-7',
+      });
+      expect(state.blocks[0]).toEqual({ type: 'result', title: 'Analysis', items: ['Line'] });
+      expect(markResultStudySaved(state, 5, 'study-7')).toBe(state);
+    });
+
+    it('markResultDismissed marks the card dismissed', () => {
+      const state = resultState();
+      const next = markResultDismissed(state, 0);
+
+      expect(next.blocks[0]).toMatchObject({ studyState: 'dismissed' });
+      expect(markResultDismissed(state, 5)).toBe(state);
+    });
+
+    it('markResultStudyState finds the block by draft key and mirrors the draft', () => {
+      let state = setDraftKey(resultState(), 0, 'draft-1');
+      state = markResultStudyState(state, 'draft-1', {
+        studyState: 'saved',
+        studyId: 'study-9',
+        title: 'Regenerated title',
+        content: 'Regenerated content',
+      });
+
+      expect(state.blocks[0]).toEqual({
+        type: 'result',
+        title: 'Regenerated title',
+        items: ['Line'],
+        draftKey: 'draft-1',
+        studyState: 'saved',
+        studyId: 'study-9',
+        content: 'Regenerated content',
+      });
+    });
+
+    it('markResultStudyState clears the study id when the draft reopens', () => {
+      let state = setDraftKey(resultState(), 0, 'draft-1');
+      state = markResultStudySaved(state, 0, 'study-9');
+      state = markResultStudyState(state, 'draft-1', { studyState: 'open', studyId: undefined });
+
+      expect(state.blocks[0]).toMatchObject({ studyState: 'open' });
+      expect((state.blocks[0] as { studyId?: string }).studyId).toBeUndefined();
+    });
+
+    it('markResultStudyState is a no-op when no block owns the draft key', () => {
+      const state = setDraftKey(resultState(), 0, 'draft-1');
+
+      expect(markResultStudyState(state, 'draft-unknown', { studyState: 'dismissed' })).toBe(state);
     });
   });
 

@@ -1,3 +1,6 @@
+import type { SummaryDepth } from '../settings/preferencesModel';
+import type { StudyDraftState } from '../../shared/studyDraft';
+
 export type ChatSource = {
   title: string;
   timestamp?: string;
@@ -84,6 +87,10 @@ export function agentCommandLabel(command: string): string {
   return agentCommandLabels[command as AgentCommand] ?? `/${command}`;
 }
 
+export function isAgentCommand(command: string): command is AgentCommand {
+  return command in agentCommandLabels;
+}
+
 export type ChatBlock =
   | { type: 'user'; text: string }
   | {
@@ -119,7 +126,18 @@ export type ChatBlock =
       content?: string;
       // Agent results can carry source cards; 'Save as study' uses their ids.
       sources?: ChatSource[];
-      actions?: string[];
+      // Study-card metadata (design §4): mode + depth label the card's meta
+      // line; command is the original agent command string the shared study
+      // draft hands to Regenerate. The `| undefined` form keeps
+      // exactOptionalPropertyTypes happy when a patch clears a field.
+      mode?: AgentCommand | undefined;
+      depth?: SummaryDepth | undefined;
+      command?: string | undefined;
+      // Link to the shared study draft (chrome.storage.session) plus the card
+      // state mirrored from it, so chat and the study preview page agree.
+      draftKey?: string | undefined;
+      studyState?: StudyDraftState | undefined;
+      studyId?: string | undefined;
     }
   | {
       type: 'review';
@@ -224,7 +242,14 @@ export const chatCatalogue: readonly ChatBlock[] = [
     title: '2 gaps found',
     items: ['Training cost', 'Positional encoding'],
     content: 'Training cost\nPositional encoding',
-    actions: ['Save as study', 'Explain more'],
+    // The catalogue result renders as the compact study card (design §4):
+    // mode + depth + source count label its meta line.
+    mode: 'gaps',
+    depth: 'standard',
+    sources: [
+      { title: 'How transformers work', kind: 'video', youtubeId: 'abcDEF12345' },
+      { title: 'Attention explained', kind: 'page' },
+    ],
   },
   {
     type: 'saveForm',

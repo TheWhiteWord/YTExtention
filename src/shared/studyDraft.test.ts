@@ -19,6 +19,7 @@ function makeDraft(key: string, patch: Partial<StudyDraft> = {}): StudyDraft {
     depth: 'standard',
     command: '/analyze entry-1 "topic" --depth=standard',
     state: 'open',
+    updatedAt: 0,
     ...patch,
   };
 }

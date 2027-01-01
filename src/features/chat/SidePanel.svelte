@@ -5,9 +5,26 @@
   import NewVideoPreviewHost from './NewVideoPreviewHost.svelte';
   import VideoPreviewHost from '../preview/VideoPreviewHost.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
-  import { openLibraryPage, openVideoEntry } from '../../shared/openVideoEntry';
+  import {
+    openLibraryPage,
+    openStudyDraft,
+    openStudyPage,
+    openVideoEntry,
+  } from '../../shared/openVideoEntry';
+  import {
+    newStudyDraftKey,
+    onStudyDraftsChanged,
+    saveStudyDraft,
+    updateStudyDraft,
+    type StudyDraft,
+  } from '../../shared/studyDraft';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
-  import type { AgentCommand, SaveStudyPayload } from './chatModel';
+  import {
+    isAgentCommand,
+    type AgentCommand,
+    type ChatBlock,
+    type SaveStudyPayload,
+  } from './chatModel';
   import {
     addContextItem,
     removeContextItem,
@@ -24,8 +41,12 @@
     failReply,
     finalizeAgentRun,
     finalizeReply,
+    markResultDismissed,
+    markResultStudySaved,
+    markResultStudyState,
     parseSlashCommand,
     selectChatView,
+    setDraftKey,
     updateAgentProgress,
     type ChatSessionState,
   } from './chatSession';
@@ -74,6 +95,7 @@
   );
 
   let unsubscribe = () => {};
+  let unsubscribeDrafts = () => {};
   let refreshRequest = 0;
 
   async function refresh() {
@@ -170,6 +192,11 @@
           items: result.result.items,
           content: result.result.content,
           sources: result.result.sources,
+          // Study-card metadata (design §4): the meta line label, the depth,
+          // and the raw '/' message the draft's Regenerate reuses verbatim.
+          mode: isAgentCommand(slashCommand) ? slashCommand : undefined,
+          depth,
+          command: message,
         });
       } else {
         session = failAgentRun(session, result.message);
@@ -214,8 +241,9 @@
     notice = '';
     session = beginAgentRun(session, { command, depth });
 
+    const commandString = buildAgentCommand(command, contextPayloadItems(), depth);
     const result = await sendAgentCommand(
-      buildAgentCommand(command, contextPayloadItems(), depth),
+      commandString,
       buildChatContext({ items: contextPayloadItems(), messages: history }),
       {
         onProgress: (event) => {
@@ -230,15 +258,28 @@
         items: result.result.items,
         content: result.result.content,
         sources: result.result.sources,
+        // Study-card metadata (design §4); the built command string is what
+        // the draft's Regenerate reuses verbatim.
+        mode: command,
+        depth,
+        command: commandString,
       });
     } else {
       session = failAgentRun(session, result.message);
     }
   }
 
+  // The card handlers receive the block object from the thread; the session
+  // actions are index-based, so resolve the block's current index by identity.
+  type ResultChatBlock = Extract<ChatBlock, { type: 'result' }>;
+
+  function resultBlockIndex(block: ChatBlock): number {
+    return session.blocks.findIndex((candidate) => candidate === block);
+  }
+
   // 'Save as study' is the END of the agent pipeline (design §4): it persists
   // the result block's generated content with the block's own source ids.
-  function handleSaveStudy(payload: SaveStudyPayload): void {
+  function handleSaveStudy(payload: SaveStudyPayload, block?: ChatBlock): void {
     if (payload.content.trim().length === 0) {
       notice = 'Nothing to save yet — run an analysis first';
       return;
@@ -248,21 +289,89 @@
     const sourceVideoIds = payload.sources
       .map((source) => source.entryId ?? source.youtubeId)
       .filter((id): id is string => typeof id === 'string' && id.length > 0);
-    void runSaveStudy({
-      title: payload.title,
-      content: payload.content,
-      sourceVideoIds,
-    });
+    void runSaveStudy(
+      {
+        title: payload.title,
+        content: payload.content,
+        sourceVideoIds,
+      },
+      block,
+    );
   }
 
-  async function runSaveStudy(request: SaveStudyRequest): Promise<void> {
+  async function runSaveStudy(request: SaveStudyRequest, block?: ChatBlock): Promise<void> {
     notice = '';
     const result = await saveStudy(request);
-    if (result.ok) {
-      notice = result.studyId ? `Study saved: ${result.studyId}` : result.message;
-    } else {
+    if (!result.ok) {
       notice = result.message;
+      return;
     }
+    notice = result.studyId ? `Study saved: ${result.studyId}` : result.message;
+    // The card mirrors the saved state (design §4) and the shared draft
+    // follows, so the study preview page shows the same state. Without a
+    // studyId there is nothing to link yet: stay honest, leave the card open.
+    // In chat we do NOT auto-navigate; the card offers an Open link instead.
+    if (!result.studyId || block?.type !== 'result') return;
+    const index = resultBlockIndex(block);
+    if (index < 0) return;
+    session = markResultStudySaved(session, index, result.studyId);
+    if (block.draftKey) {
+      await updateStudyDraft(block.draftKey, { state: 'saved', studyId: result.studyId });
+    }
+  }
+
+  // The draft's mode falls back to the command's slash name when the block
+  // carries none (older results); 'analyze' only when neither is knowable.
+  function draftMode(block: ResultChatBlock): AgentCommand {
+    if (block.mode) return block.mode;
+    const parsed = block.command ? parseSlashCommand(block.command) : null;
+    return parsed && isAgentCommand(parsed) ? parsed : 'analyze';
+  }
+
+  // 'Open preview' writes the shared study draft (src/shared/studyDraft.ts)
+  // and opens the study preview page; the page itself is a later phase. A
+  // block that already owns a draft key reopens that draft untouched, so a
+  // saved/dismissed state is never reset by reopening.
+  async function handleOpenStudyDraft(block: ResultChatBlock): Promise<void> {
+    const index = resultBlockIndex(block);
+    if (index < 0) return;
+    notice = '';
+    let key = block.draftKey;
+    if (!key) {
+      key = newStudyDraftKey();
+      const draft: StudyDraft = {
+        key,
+        title: block.title || 'Study',
+        content: block.content ?? block.items.join('\n'),
+        sourceIds: (block.sources ?? [])
+          .map((source) => source.entryId ?? source.youtubeId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+        mode: draftMode(block),
+        depth: block.depth ?? depth,
+        command: block.command ?? '',
+        state: 'open',
+        // saveStudyDraft restamps updatedAt on every write; the type requires
+        // the field on the literal.
+        updatedAt: Date.now(),
+      };
+      await saveStudyDraft(draft);
+      session = setDraftKey(session, index, key);
+    }
+    openStudyDraft(key);
+  }
+
+  async function handleDismissStudy(block: ResultChatBlock): Promise<void> {
+    const index = resultBlockIndex(block);
+    if (index < 0) return;
+    session = markResultDismissed(session, index);
+    if (block.draftKey) {
+      await updateStudyDraft(block.draftKey, { state: 'dismissed' });
+    }
+    notice = 'Study dismissed.';
+  }
+
+  function handleOpenSavedStudy(studyId: string): void {
+    openStudyPage(studyId);
   }
 
   function handleSaved(saved: VideoDetail) {
@@ -275,6 +384,19 @@
   onMount(() => {
     void refresh();
     unsubscribe = subscribeActiveTab(refresh);
+    // The study preview page shares draft state through chrome.storage.session
+    // (src/shared/studyDraft.ts); mirror draft changes — saved, dismissed, or
+    // regenerated content — onto the matching result card. A draft with no
+    // matching block (or a cleared draft) is ignored.
+    unsubscribeDrafts = onStudyDraftsChanged((draft, key) => {
+      if (!draft) return;
+      session = markResultStudyState(session, key, {
+        studyState: draft.state,
+        studyId: draft.studyId,
+        title: draft.title,
+        content: draft.content,
+      });
+    });
     // Depth lives in Settings only; the persisted value applies to the next
     // request. On error or not-connected the local default ('standard') stands.
     void loadPreferences().then((loaded) => {
@@ -286,6 +408,7 @@
 
   onDestroy(() => {
     unsubscribe();
+    unsubscribeDrafts();
   });
 </script>
 
@@ -344,6 +467,9 @@
         onRemoveContext={handleRemoveContext}
         onQuickAction={handleQuickAction}
         onSaveStudy={handleSaveStudy}
+        onOpenStudyDraft={handleOpenStudyDraft}
+        onDismissStudy={handleDismissStudy}
+        onOpenSavedStudy={handleOpenSavedStudy}
       />
     </div>
   {/if}

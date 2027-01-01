@@ -83,7 +83,10 @@ const blocks: ChatBlock[] = [
     type: 'result',
     title: '2 gaps found',
     items: ['Training cost'],
-    actions: ['Save as study'],
+    content: 'Training cost',
+    mode: 'gaps',
+    depth: 'standard',
+    sources: [{ title: 'Gap evidence', kind: 'page' }],
   },
   {
     type: 'saveForm',
@@ -481,43 +484,48 @@ describe('ChatPanel', () => {
     expect(screen.queryByRole('link', { name: 'Open Notes transcript on YouTube' })).toBeNull();
   });
 
-  it('copies result items for the Copy action and wires Save as study with content + sources', async () => {
-    const writeText = stubClipboard();
+  it('renders a result block as the compact study card with its three actions', () => {
+    const onOpenStudyDraft = vi.fn();
     const onSaveStudy = vi.fn();
+    const onDismissStudy = vi.fn();
     const sources = [{ title: 'Src', kind: 'video' as const, youtubeId: 'abc12345678' }];
-    render(ChatPanel, {
-      props: {
-        blocks: [
-          {
-            type: 'result',
-            title: '2 gaps found',
-            items: ['Training cost', 'Positional encoding'],
-            content: 'Training cost\nPositional encoding',
-            sources,
-            actions: ['Copy', 'Save as study'],
-          },
-        ],
-        onSaveStudy,
-      },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    // Wait for the async copy to settle before the next click, or its
-    // 'Copied to clipboard.' notice would overwrite the later notice.
-    await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('Copied to clipboard.'),
-    );
-    expect(writeText).toHaveBeenCalledWith('Training cost\nPositional encoding');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
-    expect(onSaveStudy).toHaveBeenCalledWith({
+    const block: ChatBlock = {
+      type: 'result',
       title: '2 gaps found',
+      items: ['Training cost', 'Positional encoding'],
       content: 'Training cost\nPositional encoding',
       sources,
+      mode: 'gaps',
+      depth: 'standard',
+    };
+    render(ChatPanel, {
+      props: { blocks: [block], onOpenStudyDraft, onSaveStudy, onDismissStudy },
     });
+
+    expect(screen.getByRole('heading', { name: '2 gaps found' })).toBeTruthy();
+    expect(screen.getByText('Find gaps · standard depth · 1 source')).toBeTruthy();
+    // The verbose items list and Copy action are gone from the card.
+    expect(screen.queryByText('Training cost')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
+    expect(onOpenStudyDraft).toHaveBeenCalledWith(block);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save to study' }));
+    expect(onSaveStudy).toHaveBeenCalledWith(
+      {
+        title: '2 gaps found',
+        content: 'Training cost\nPositional encoding',
+        sources,
+      },
+      block,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(onDismissStudy).toHaveBeenCalledWith(block);
   });
 
-  it('keeps Save as study a prototype notice without onSaveStudy', async () => {
+  it('keeps the card actions as prototype notices without handlers', async () => {
     render(ChatPanel, {
       props: {
         blocks: [
@@ -525,102 +533,195 @@ describe('ChatPanel', () => {
             type: 'result',
             title: '2 gaps found',
             items: ['Training cost'],
-            actions: ['Save as study'],
           },
         ],
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
-
+    fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
     expect((await screen.findByRole('status')).textContent).toContain(
-      'Prototype: Save as study is not wired yet.',
+      'Prototype: Open preview is not wired yet.',
     );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save to study' }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Save to study is not wired yet.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Prototype: Dismiss is not wired yet.',
+    );
+  });
+
+  it('omits meta parts the result block does not carry', () => {
+    const { unmount } = render(ChatPanel, {
+      props: {
+        blocks: [{ type: 'result', title: 'Bare result', items: ['Line'] }],
+      },
+    });
+    expect(screen.queryByText(/depth/)).toBeNull();
+    expect(screen.queryByText(/source/)).toBeNull();
+    unmount();
+
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'result',
+            title: 'Analyze result',
+            items: ['Line'],
+            mode: 'analyze',
+            depth: 'deep',
+            sources: [
+              { title: 'A', kind: 'video', youtubeId: 'abc12345678' },
+              { title: 'B', kind: 'video', youtubeId: 'def67890123' },
+            ],
+          },
+        ],
+      },
+    });
+    expect(screen.getByText('Analyze · deep depth · 2 sources')).toBeTruthy();
+  });
+
+  it('shows the green Saved state with an Open link to the saved study', () => {
+    const onOpenSavedStudy = vi.fn();
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'result',
+            title: '2 gaps found',
+            items: ['Training cost'],
+            studyState: 'saved',
+            studyId: 'study-7',
+          },
+        ],
+        onOpenSavedStudy,
+      },
+    });
+
+    const saved = screen.getByRole('button', { name: 'Saved' });
+    expect((saved as HTMLButtonElement).disabled).toBe(true);
+    expect(saved.className).toContain('study-state-saved');
+    expect(screen.queryByRole('button', { name: 'Open preview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save to study' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(onOpenSavedStudy).toHaveBeenCalledWith('study-7');
+  });
+
+  it('shows the red Dismissed state with no further actions', () => {
+    render(ChatPanel, {
+      props: {
+        blocks: [
+          {
+            type: 'result',
+            title: '2 gaps found',
+            items: ['Training cost'],
+            studyState: 'dismissed',
+          },
+        ],
+      },
+    });
+
+    const dismissed = screen.getByRole('button', { name: 'Dismissed' });
+    expect((dismissed as HTMLButtonElement).disabled).toBe(true);
+    expect(dismissed.className).toContain('study-state-dismissed');
+    expect(screen.queryByRole('button', { name: 'Open preview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
   });
 
   it('passes entryId sources through to onSaveStudy', () => {
     const onSaveStudy = vi.fn();
+    const block: ChatBlock = {
+      type: 'result',
+      title: 'Analysis: transformers',
+      items: ['First line'],
+      content: 'Generated analysis content',
+      sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-1' }],
+    };
     render(ChatPanel, {
       props: {
-        blocks: [
-          {
-            type: 'result',
-            title: 'Analysis: transformers',
-            items: ['First line'],
-            content: 'Generated analysis content',
-            sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-1' }],
-            actions: ['Save as study'],
-          },
-        ],
+        blocks: [block],
         onSaveStudy,
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save to study' }));
 
-    expect(onSaveStudy).toHaveBeenCalledWith({
-      title: 'Analysis: transformers',
-      content: 'Generated analysis content',
-      sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-1' }],
-    });
+    expect(onSaveStudy).toHaveBeenCalledWith(
+      {
+        title: 'Analysis: transformers',
+        content: 'Generated analysis content',
+        sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-1' }],
+      },
+      block,
+    );
   });
 
   it('saves a wired result even with zero sources (manual studies exist)', () => {
     const onSaveStudy = vi.fn();
+    const block: ChatBlock = {
+      type: 'result',
+      title: '2 gaps found',
+      items: ['Training cost'],
+      content: 'Training cost',
+    };
     render(ChatPanel, {
       props: {
-        blocks: [
-          {
-            type: 'result',
-            title: '2 gaps found',
-            items: ['Training cost'],
-            content: 'Training cost',
-            actions: ['Save as study'],
-          },
-        ],
+        blocks: [block],
         onSaveStudy,
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save to study' }));
 
-    expect(onSaveStudy).toHaveBeenCalledWith({
-      title: '2 gaps found',
-      content: 'Training cost',
-      sources: [],
-    });
+    expect(onSaveStudy).toHaveBeenCalledWith(
+      {
+        title: '2 gaps found',
+        content: 'Training cost',
+        sources: [],
+      },
+      block,
+    );
     expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('wires the answer block Save as study action with the answer text and sources', async () => {
     const onSaveStudy = vi.fn();
     const sources = [{ title: 'Src', kind: 'video' as const, youtubeId: 'abc12345678' }];
+    const block: ChatBlock = {
+      type: 'answer',
+      text: 'An answer.',
+      sources,
+      actions: ['Save as study'],
+    };
     render(ChatPanel, {
       props: {
-        blocks: [
-          {
-            type: 'answer',
-            text: 'An answer.',
-            sources,
-            actions: ['Save as study'],
-          },
-        ],
+        blocks: [block],
         onSaveStudy,
       },
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Save as study' }));
 
-    expect(onSaveStudy).toHaveBeenCalledWith({
-      title: 'Study from Src',
-      content: 'An answer.',
-      sources,
-    });
+    expect(onSaveStudy).toHaveBeenCalledWith(
+      {
+        title: 'Study from Src',
+        content: 'An answer.',
+        sources,
+      },
+      block,
+    );
   });
 
-  it('renders duplicate items, action labels, and source titles without keyed-each crashes', () => {
+  it('renders duplicate source titles and action labels without keyed-each crashes', () => {
     // Regression: string-keyed each blocks threw each_key_duplicate on repeated
     // values (live crash when an analyze result rendered duplicate lines).
+    // Result cards no longer render item lists or action chips, so the
+    // duplicates that still render live in answer sources and transcripts.
     render(ChatPanel, {
       props: {
         blocks: [
@@ -628,7 +729,6 @@ describe('ChatPanel', () => {
             type: 'result',
             title: 'Duplicate lines',
             items: ['Same line', 'Same line'],
-            actions: ['Copy', 'Copy', 'Save as study'],
           },
           {
             type: 'answer',
@@ -650,12 +750,12 @@ describe('ChatPanel', () => {
     });
 
     // Every row renders; nothing threw.
-    expect(screen.getAllByText('Same line')).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: 'Duplicate lines' })).toBeTruthy();
     expect(screen.getAllByText('Same source')).toHaveLength(2);
-    // 2 result Copy buttons + 2 answer Copy buttons.
-    expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(4);
+    // 2 answer Copy buttons; the result card contributes none.
+    expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Copy transcript' })).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Save as study' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save to study' })).toBeTruthy();
   });
 
   it('shows source actions as prototype notices', async () => {

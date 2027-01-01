@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    agentCommandLabels,
     chatCatalogue,
     type ChatBlock,
     type ChatSource,
@@ -45,6 +46,9 @@
     onRemoveContext,
     onQuickAction,
     onSaveStudy,
+    onOpenStudyDraft,
+    onDismissStudy,
+    onOpenSavedStudy,
   }: {
     blocks?: readonly ChatBlock[];
     panelHeight?: string;
@@ -56,7 +60,12 @@
     onAddContext?: (item: ContextItem) => void;
     onRemoveContext?: (item: ContextItem) => void;
     onQuickAction?: (action: QuickAction) => void;
-    onSaveStudy?: (payload: SaveStudyPayload) => void;
+    // The block travels with the payload so the parent can mark the card
+    // saved on success (design §4).
+    onSaveStudy?: (payload: SaveStudyPayload, block?: ChatBlock) => void;
+    onOpenStudyDraft?: (block: ResultChatBlock) => void;
+    onDismissStudy?: (block: ResultChatBlock) => void;
+    onOpenSavedStudy?: (studyId: string) => void;
   } = $props();
 
   let draft = $state('');
@@ -129,27 +138,59 @@
   // block's generated content and own sources. Without a handler it stays a
   // prototype notice; a result with generated content saves even with zero
   // sources (manual studies exist).
-  function saveStudyAction(payload: SaveStudyPayload, action: string): void {
+  function saveStudyAction(payload: SaveStudyPayload, action: string, block?: ChatBlock): void {
     if (!onSaveStudy) {
       preview(action);
       return;
     }
-    onSaveStudy(payload);
+    onSaveStudy(payload, block);
   }
 
-  function handleResultAction(block: ResultChatBlock, action: string): void {
-    if (action === 'Copy') {
-      void copyText(block.items.join('\n'), action);
+  // The compact study card's meta line (design §4): mode · depth · N sources.
+  // Parts the block does not carry are left out rather than faked.
+  function studyCardMeta(block: ResultChatBlock): string {
+    const parts: string[] = [];
+    if (block.mode) parts.push(agentCommandLabels[block.mode]);
+    if (block.depth) parts.push(`${block.depth} depth`);
+    if (block.sources) {
+      const count = block.sources.length;
+      parts.push(`${count} ${count === 1 ? 'source' : 'sources'}`);
+    }
+    return parts.join(' · ');
+  }
+
+  function handleOpenStudyDraft(block: ResultChatBlock): void {
+    if (onOpenStudyDraft) {
+      onOpenStudyDraft(block);
       return;
     }
-    if (action === 'Save as study') {
-      saveStudyAction(
-        { title: block.title, content: block.content ?? '', sources: block.sources ?? [] },
-        action,
-      );
+    preview('Open preview');
+  }
+
+  // The card's Save to study sends the same payload the old verbose result
+  // action sent; the parent marks the card saved on success.
+  function handleSaveStudyCard(block: ResultChatBlock): void {
+    saveStudyAction(
+      { title: block.title, content: block.content ?? '', sources: block.sources ?? [] },
+      'Save to study',
+      block,
+    );
+  }
+
+  function handleDismissStudy(block: ResultChatBlock): void {
+    if (onDismissStudy) {
+      onDismissStudy(block);
       return;
     }
-    preview(action);
+    preview('Dismiss');
+  }
+
+  function handleOpenSavedStudy(block: ResultChatBlock): void {
+    if (block.studyId && onOpenSavedStudy) {
+      onOpenSavedStudy(block.studyId);
+      return;
+    }
+    preview('Open saved study');
   }
 
   async function copyText(text: string, action: string): Promise<void> {
@@ -181,6 +222,7 @@
           sources: block.sources ?? [],
         },
         action,
+        block,
       );
       return;
     }
@@ -341,24 +383,32 @@
           {/if}
         </article>
       {:else if block.type === 'result'}
-        <article class="panel-card">
+        <!-- The completed agent result collapses to a compact study card
+             (design §4): title + meta + actions; the generated content lives
+             in the shared draft the preview page reads. -->
+        <article class="panel-card study-card">
           <h2>{block.title}</h2>
-          <!-- Index keys: backend lists can repeat strings, and duplicate string
-               keys crash Svelte's keyed each (each_key_duplicate). -->
-          <ul>
-            {#each block.items as item, index (index)}
-              <li>{item}</li>
-            {/each}
-          </ul>
-          {#if block.actions && block.actions.length > 0}
-            <div class="row">
-              {#each block.actions as action, index (index)}
-                <button type="button" onclick={() => handleResultAction(block, action)}>
-                  {action}
-                </button>
-              {/each}
-            </div>
+          {#if studyCardMeta(block)}
+            <p class="meta">{studyCardMeta(block)}</p>
           {/if}
+          <div class="row">
+            {#if block.studyState === 'saved'}
+              <button type="button" class="study-state-saved" disabled>Saved</button>
+              {#if block.studyId}
+                <button type="button" onclick={() => handleOpenSavedStudy(block)}>Open</button>
+              {/if}
+            {:else if block.studyState === 'dismissed'}
+              <button type="button" class="study-state-dismissed" disabled>Dismissed</button>
+            {:else}
+              <button type="button" onclick={() => handleOpenStudyDraft(block)}>
+                Open preview
+              </button>
+              <button type="button" onclick={() => handleSaveStudyCard(block)}>
+                Save to study
+              </button>
+              <button type="button" onclick={() => handleDismissStudy(block)}>Dismiss</button>
+            {/if}
+          </div>
         </article>
       {:else if block.type === 'saveForm'}
         <article class="panel-card">
@@ -572,8 +622,26 @@
     cursor: pointer;
   }
 
-  button:hover {
+  button:not(:disabled):hover {
     background: #e9dcc0;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  /* Study-card end states mirror the notice palettes (NoticeSlot): pale green
+     for saved, pale red for dismissed. */
+  button.study-state-saved {
+    background: #d9e7c5;
+    border-color: #5d7a5d;
+    color: #273b2b;
+  }
+
+  button.study-state-dismissed {
+    background: #f0d9d4;
+    border-color: #7d2b24;
+    color: #7d2b24;
   }
 
   button.primary {

@@ -1,10 +1,12 @@
 import {
   agentCommandLabel,
   chatSourcesFromCards,
+  type AgentCommand,
   type ChatBlock,
   type ChatSource,
 } from './chatModel';
 import type { SummaryDepth } from '../settings/preferencesModel';
+import type { StudyDraftState } from '../../shared/studyDraft';
 
 export type ChatMessage = {
   role: 'user' | 'assistant';
@@ -121,12 +123,18 @@ export function failReply(state: ChatSessionState, message: string): ChatSession
 }
 
 // What a finished agent run hands to the session: the normalized title/items
-// from api/chat.ts. All optional — the reducer falls back honestly.
+// from api/chat.ts plus the run metadata the study card shows (design §4).
+// All optional — the reducer falls back honestly.
 export type AgentRunResult = {
   title?: string | undefined;
   items?: readonly string[] | undefined;
   content?: string | null | undefined;
   sources?: readonly ChatSource[] | undefined;
+  mode?: AgentCommand | undefined;
+  depth?: SummaryDepth | undefined;
+  // The original agent command string, kept verbatim for the draft's
+  // Regenerate (quick actions pass the built command, '/' the raw message).
+  command?: string | undefined;
 };
 
 // Hidden power shortcuts: a composer message starting with '/' routes to the
@@ -209,7 +217,11 @@ export function finalizeAgentRun(
     // the run produced no text at all.
     ...(result.content ? { content: result.content } : {}),
     ...(result.sources && result.sources.length > 0 ? { sources: [...result.sources] } : {}),
-    actions: ['Copy', 'Save as study'],
+    // Study-card metadata (design §4); the card renders its own fixed actions,
+    // so the block carries no actions list of its own.
+    ...(result.mode ? { mode: result.mode } : {}),
+    ...(result.depth ? { depth: result.depth } : {}),
+    ...(result.command ? { command: result.command } : {}),
   };
   if (last?.type === 'progress') {
     blocks[lastIndex] = resultBlock;
@@ -240,6 +252,77 @@ export function failAgentRun(state: ChatSessionState, message: string): ChatSess
   }
 
   return { ...state, blocks, pending: false };
+}
+
+// Fields a study-card action may patch onto a result block. The `| undefined`
+// form lets a patch clear a field (e.g. studyId when a draft reopens).
+export type ResultStudyPatch = {
+  studyState?: StudyDraftState | undefined;
+  studyId?: string | undefined;
+  title?: string | undefined;
+  content?: string | undefined;
+  draftKey?: string | undefined;
+};
+
+function patchResultBlock(
+  state: ChatSessionState,
+  index: number,
+  patch: ResultStudyPatch,
+): ChatSessionState {
+  const block = state.blocks[index];
+  if (!block || block.type !== 'result') return state;
+  const blocks = [...state.blocks];
+  // Conditional spreads keep exactOptionalPropertyTypes honest: title stays
+  // required, and only a present `studyId` key clears the field.
+  blocks[index] = {
+    ...block,
+    ...(patch.studyState !== undefined ? { studyState: patch.studyState } : {}),
+    ...('studyId' in patch ? { studyId: patch.studyId } : {}),
+    ...(patch.title !== undefined ? { title: patch.title } : {}),
+    ...(patch.content !== undefined ? { content: patch.content } : {}),
+    ...(patch.draftKey !== undefined ? { draftKey: patch.draftKey } : {}),
+  };
+  return { ...state, blocks };
+}
+
+// Study-card actions (design §4): the result block mirrors the shared study
+// draft so chat and the study preview page stay in sync. All are immutable
+// no-ops when the index does not point at a result block.
+export function setDraftKey(state: ChatSessionState, index: number, key: string): ChatSessionState {
+  const block = state.blocks[index];
+  if (!block || block.type !== 'result') return state;
+  return patchResultBlock(state, index, {
+    draftKey: key,
+    studyState: block.studyState ?? 'open',
+  });
+}
+
+export function markResultStudySaved(
+  state: ChatSessionState,
+  index: number,
+  studyId: string,
+): ChatSessionState {
+  return patchResultBlock(state, index, { studyState: 'saved', studyId });
+}
+
+export function markResultDismissed(state: ChatSessionState, index: number): ChatSessionState {
+  return patchResultBlock(state, index, { studyState: 'dismissed' });
+}
+
+// Draft changes arrive keyed (chrome.storage.session), not indexed: find the
+// result block that owns the draft and mirror the draft fields onto it —
+// regenerated drafts replace title/content. No matching block (the thread
+// moved on, or the draft was written before the key was attached) is a no-op.
+export function markResultStudyState(
+  state: ChatSessionState,
+  draftKey: string,
+  patch: ResultStudyPatch,
+): ChatSessionState {
+  const index = state.blocks.findIndex(
+    (block) => block.type === 'result' && block.draftKey === draftKey,
+  );
+  if (index < 0) return state;
+  return patchResultBlock(state, index, patch);
 }
 
 export function selectChatView(state: ChatSessionState): ChatSessionView {
