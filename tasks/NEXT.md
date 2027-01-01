@@ -623,3 +623,20 @@ Current: `npm run verify:ui` green (387/387 UI), `npm test` 444/444.
   (chrome.storage.session drag or add-to-context button); tool `instructions`
   field filled by the agent; study preview form (PREVIEW_FORM_PLAN Phase 4);
   embedding follow-ups (tasks/EMBEDDING-RECOVERY.md).
+
+## 2027-01-01 — unsaved-study preview flow (study card -> draft page)
+
+Locked (tasks/CHAT-CONTEXT-DESIGN.md §4): chat agent results collapse to a study
+card (Open preview / Save to study / Dismiss; green Saved / red Dismissed states,
+synced both ways via chrome.storage.session draft). Commits:
+- `572081a` shared StudyDraft contract (src/shared/studyDraft.ts).
+- `356fcb2` backend: execute-agent-command forwards payload.instructions ->
+  synthesis prompt 'User directive:' (Regenerate = re-run pipeline w/ directive).
+- `3d46ffa` chat study card + draft open (dist/study.html?draft=<key>).
+- `505f9b5` study draft preview page: renders like a saved study + Save
+  (persists, navigates to saved study page) / Dismiss / Regenerate+instructions;
+  live-sync via onStudyDraftsChanged; sendAgentCommand forwards instructions.
+- State: `npm run verify:ui` green (494/494 UI), `npm test` **476/476, 0 failed**.
+- Remaining: phase 4 library->sidepanel context bridge (storage.session drag or
+  add-to-context button); optional 'save conversation as study'; embedding
+  follow-ups (tasks/EMBEDDING-RECOVERY.md); live Chrome pass by user.
