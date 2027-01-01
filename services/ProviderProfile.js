@@ -268,6 +268,9 @@ export async function hasEnhancedDetection() {
 // ─── Saved custom endpoints (Amendment A2) ──────────────────────────
 
 const KEY_SAVED_ENDPOINTS = 'aiSavedEndpoints';
+// Pre-Amendment-A builds saved endpoints under this legacy key (capital P).
+// Recognized for reset/migration only — never written by current code.
+const LEGACY_KEY_SAVED_ENDPOINTS = 'aiSavedEndPoints';
 
 /**
  * List saved custom endpoints.
@@ -342,13 +345,16 @@ export async function deleteCustomEndpoint(id) {
  * @returns {Promise<Object>} the blank active profile
  */
 export async function resetProviderSettings() {
-  await storage().set({ [KEY_SAVED_ENDPOINTS]: [] });
+  // Wipe both the current and the legacy saved-endpoints key — a reset that
+  // left the legacy entries behind would resurrect them on the next read.
+  await storage().set({ [KEY_SAVED_ENDPOINTS]: [], [LEGACY_KEY_SAVED_ENDPOINTS]: [] });
   return applyPreset('custom');
 }
 
 export const __testing__ = {
   KEY_PROVIDER_PROFILE,
   KEY_SAVED_ENDPOINTS,
+  LEGACY_KEY_SAVED_ENDPOINTS,
   RETIRED_PRESETS,
   _fallbackStorage: fallbackStorage,
 };

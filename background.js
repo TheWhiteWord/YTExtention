@@ -3163,18 +3163,22 @@ export class YouTubeCollectionsBackground {
     }
   }
 
-  async _clearStore(storeName) {
-    const db = await this.videoRepo.getDatabase();
+  async _clearStore(db, storeName) {
+    // Defensive: the store may have disappeared since the names snapshot.
     if (!db.objectStoreNames.contains(storeName)) return;
 
+    const transaction = db.transaction(storeName, 'readwrite');
+    const request = transaction.objectStore(storeName).clear();
+    // Native IndexedDB (behind the idb-compat wrapper) returns an IDBRequest;
+    // the Node mock's store.clear() returns a promise.
+    if (request && typeof request.then === 'function') {
+      await request;
+      return;
+    }
     await new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, 'readwrite');
-      transaction.objectStore(storeName).clear();
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () =>
-        reject(transaction.error ?? new Error(`Could not clear ${storeName}.`));
-      transaction.onabort = () =>
-        reject(transaction.error ?? new Error(`Clearing ${storeName} was aborted.`));
+      request.onsuccess = () => resolve();
+      request.onerror = () =>
+        reject(request.error ?? new Error(`Could not clear ${storeName}.`));
     });
   }
 
@@ -3190,21 +3194,31 @@ export class YouTubeCollectionsBackground {
         (video) => video.aiInsights?.summary && video.aiInsights.summary.trim().length > 0,
       ).length;
 
-      await this._clearStore('videoEntries');
-      await this._clearStore('collections');
-      await this._clearStore('categories');
-      await this._clearStore('tags');
-      await this._clearStore('knowledgeConnections');
-      await this._clearStore('transcriptChunks');
-      await this._clearStore('userQueries');
-
-      if (everything) {
-        await this._clearStore('studies');
-        await this._clearStore('conversations');
-        await this._clearStore('messages');
+      // Open the DB once and clear EVERY object store present — including
+      // leftovers from older schema versions the old hardcoded list missed.
+      // 'preferences' and 'uiState' always survive; the study/chat stores
+      // survive unless the user asked to clear everything.
+      const db = await this.videoRepo.getDatabase();
+      const keepStores = new Set(['preferences', 'uiState']);
+      if (!everything) {
+        keepStores.add('studies');
+        keepStores.add('conversations');
+        keepStores.add('messages');
+      }
+      // Snapshot the names first: the store list can change while we clear.
+      const storeNames = Array.from(db.objectStoreNames);
+      for (const storeName of storeNames) {
+        if (keepStores.has(storeName)) continue;
+        await this._clearStore(db, storeName);
       }
 
-      this.clearEmbeddingCache();
+      // Two separate caches: the module-level session cache and
+      // EmbeddingService's own static cache. Clear both so a wiped DB cannot
+      // serve stale vectors. _resolvedDimensions/_resolvedModel stay — the
+      // model itself is unchanged.
+      clearEmbeddingCache();
+      EmbeddingService.cache.clear();
+      EmbeddingService.lastError = null;
 
       return {
         videos: videos.length,

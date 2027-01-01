@@ -70,7 +70,8 @@ const SUITES = [
   { file: 'tests/integration/library-view.test.js', export: 'LibraryViewTestSuite', group: 'integration', name: 'Library View Integration Tests' },
   { file: 'tests/integration/CategoryScoping.test.js', export: 'CategoryScopingTestSuite', group: 'integration', name: 'Category Scoping Tests (017 Task 5)' },
   { file: 'tests/integration/sidepanel-save-roundtrip.test.js', export: 'SidepanelSaveRoundtripTestSuite', group: 'integration', name: 'Sidepanel Save Round-Trip (real background handlers)' },
-  { file: 'tests/integration/tag-dedup-counting.test.js', export: 'TagDedupCountingTestSuite', group: 'integration', name: 'Tag Dedup & Counting' }
+  { file: 'tests/integration/tag-dedup-counting.test.js', export: 'TagDedupCountingTestSuite', group: 'integration', name: 'Tag Dedup & Counting' },
+  { file: 'tests/integration/clear-data-reset.test.js', export: 'ClearDataResetTestSuite', group: 'integration', name: 'Clear Data & Settings Reset' }
 ];
 
 class MasterTestRunner {
