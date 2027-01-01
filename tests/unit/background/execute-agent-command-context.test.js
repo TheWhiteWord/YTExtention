@@ -15,9 +15,18 @@
 //
 // Bare-instance pattern from tests/unit/background/execute-agent-command.test.js
 // and tests/unit/background/studies-update.test.js.
+//
+// Also locks in the optional `instructions` directive (design/018 study preview
+// Regenerate, user decision 2027-01-01 answer B): payload.instructions reaches
+// executeAgent as the fourth argument, executeAgent merges it into the analysis
+// params as `instructions` when non-empty (absent/blank = params unchanged), and
+// AnalysisPipeline appends it as a 'User directive:' section to the synthesis
+// prompt only when present (byte-identical prompt when absent).
 
 import { YouTubeCollectionsBackground } from '../../../background.js';
 import PipelineOrchestrator from '../../../services/PipelineOrchestrator.js';
+import AnalysisPipeline from '../../../services/pipelines/AnalysisPipeline.js';
+import { saveActiveProfile } from '../../../services/ProviderProfile.js';
 import { VideoEntryRepository } from '../../../models/VideoEntryRepository.js';
 import { StudyRepository } from '../../../models/StudyRepository.js';
 import { EmbeddingService } from '../../../services/EmbeddingService.js';
@@ -47,13 +56,13 @@ class ExecuteAgentCommandContextTestSuite {
 
     // (A) Bare background instance off the prototype — skips the constructor
     // (AIStatusManager timers, chrome wiring). Stub orchestrator captures the
-    // (command, onProgress, context) triple.
+    // (command, onProgress, context, instructions) quadruple.
     const bg = Object.create(YouTubeCollectionsBackground.prototype);
     this.agentCalls = [];
     this.progressCallbacks = [];
     bg.pipelineOrchestrator = {
-      executeAgent: async (command, onProgress, context) => {
-        this.agentCalls.push({ command, context });
+      executeAgent: async (command, onProgress, context, instructions) => {
+        this.agentCalls.push({ command, context, instructions });
         this.progressCallbacks.push(onProgress);
         return {
           type: 'analysis',
@@ -94,6 +103,21 @@ class ExecuteAgentCommandContextTestSuite {
       execute: async (mode, params, onProgress) => {
         this.pipelineCalls.push({ mode, params });
         return { type: mode, status: 'completed', result: {} };
+      },
+    };
+
+    // (C) Bare AnalysisPipeline off the prototype for the synthesis-prompt
+    // directive tests — only aiClient is touched (_synthesizeSingle /
+    // _comparePerspectives build their prompt, then call aiClient.generate).
+    // resolveTaskCall needs a configured model, seeded in runAllTests via
+    // saveActiveProfile (ProviderProfile falls back to its memory store here:
+    // globalThis.chrome has no storage.local in this suite).
+    this.pipeline = Object.create(AnalysisPipeline.prototype);
+    this.generatedPrompts = [];
+    this.pipeline.aiClient = {
+      generate: async (model, prompt, options) => {
+        this.generatedPrompts.push(prompt);
+        return { content: options?.format === 'json' ? '{}' : 'stub content' };
       },
     };
 
@@ -329,6 +353,7 @@ class ExecuteAgentCommandContextTestSuite {
     );
     assert.strictEqual(params.studyIds, undefined, 'no studyIds injected');
     assert.strictEqual(params.contextItems, undefined, 'no contextItems injected');
+    assert.strictEqual(params.instructions, undefined, 'no instructions injected');
     assert.strictEqual(params.topic, 'transformers', 'parsed topic preserved');
     assert.strictEqual(params.depth, 'standard', 'parsed depth preserved');
   }
@@ -365,12 +390,221 @@ class ExecuteAgentCommandContextTestSuite {
     assert.deepStrictEqual(params.videoIds, [this.entryId], 'context videoIds passed to gaps');
   }
 
+  // (a) handleMessage forwards payload.instructions (trimmed) to executeAgent
+  // as the fourth argument, alongside the context third argument.
+  async testInstructionsAreForwardedToExecuteAgent() {
+    this.agentCalls.length = 0;
+    const context = {
+      items: [{ type: 'video', id: this.entryId, title: 'Context Test Video' }],
+    };
+    const res = await this.send('execute-agent-command', {
+      command: '/analyze "transformers" --depth=standard',
+      context,
+      instructions: '  focus on conclusions  ',
+    });
+
+    assert.strictEqual(res.success, true, `execute-agent-command failed: ${res.error}`);
+    assert.strictEqual(this.agentCalls.length, 1, 'executeAgent called exactly once');
+    assert.strictEqual(
+      this.agentCalls[0].instructions,
+      'focus on conclusions',
+      'instructions trimmed and forwarded as the fourth executeAgent argument',
+    );
+    assert.deepStrictEqual(
+      this.agentCalls[0].context,
+      context,
+      'context still forwarded as the third argument',
+    );
+  }
+
+  // (a2) Absent/blank payload.instructions stays null (legacy callers).
+  async testBlankOrAbsentInstructionsStayNull() {
+    this.agentCalls.length = 0;
+    let res = await this.send('execute-agent-command', {
+      command: '/analyze "transformers"',
+      instructions: '   ',
+    });
+    assert.strictEqual(res.success, true, `execute-agent-command failed: ${res.error}`);
+    assert.strictEqual(this.agentCalls[0].instructions, null, 'blank instructions -> null');
+
+    this.agentCalls.length = 0;
+    res = await this.send('execute-agent-command', { command: '/analyze "transformers"' });
+    assert.strictEqual(res.success, true, `execute-agent-command failed: ${res.error}`);
+    assert.strictEqual(this.agentCalls[0].instructions, null, 'absent instructions -> null');
+  }
+
+  // (b) executeAgent merges a non-empty directive into the analysis params of
+  // all three branches (analyze / compare / gaps).
+  async testExecuteAgentMergesInstructionsIntoParams() {
+    this.pipelineCalls.length = 0;
+    let result = await this.orch.executeAgent(
+      '/analyze "transformers" --depth=standard',
+      () => {},
+      null,
+      'focus on conclusions',
+    );
+    assert.strictEqual(result.status, 'completed', `agent execution failed: ${result.error?.message}`);
+    assert.strictEqual(this.pipelineCalls[0].mode, 'analyze', 'analyze mode dispatched');
+    assert.strictEqual(
+      this.pipelineCalls[0].params.instructions,
+      'focus on conclusions',
+      'directive merged into analyze params',
+    );
+
+    this.pipelineCalls.length = 0;
+    result = await this.orch.executeAgent(
+      '/compare v1,v2 "transformers"',
+      () => {},
+      null,
+      'focus on conclusions',
+    );
+    assert.strictEqual(result.status, 'completed', `agent execution failed: ${result.error?.message}`);
+    assert.strictEqual(this.pipelineCalls[0].mode, 'compare', 'compare mode dispatched');
+    assert.strictEqual(
+      this.pipelineCalls[0].params.instructions,
+      'focus on conclusions',
+      'directive merged into compare params',
+    );
+
+    this.pipelineCalls.length = 0;
+    result = await this.orch.executeAgent(
+      '/gaps "machine learning"',
+      () => {},
+      null,
+      'focus on conclusions',
+    );
+    assert.strictEqual(result.status, 'completed', `agent execution failed: ${result.error?.message}`);
+    assert.strictEqual(this.pipelineCalls[0].mode, 'gaps', 'gaps mode dispatched');
+    assert.strictEqual(this.pipelineCalls[0].params.domain, 'machine learning', 'topic mapped to domain');
+    assert.strictEqual(
+      this.pipelineCalls[0].params.instructions,
+      'focus on conclusions',
+      'directive merged into gaps params',
+    );
+  }
+
+  // (b2) A blank directive at the orchestrator level leaves params untouched.
+  async testExecuteAgentBlankInstructionsLeaveParamsUnchanged() {
+    this.pipelineCalls.length = 0;
+    const result = await this.orch.executeAgent(
+      '/analyze "transformers" --depth=standard',
+      () => {},
+      null,
+      '   ',
+    );
+
+    assert.strictEqual(result.status, 'completed', `agent execution failed: ${result.error?.message}`);
+    const { params } = this.pipelineCalls[0];
+    assert.strictEqual(params.instructions, undefined, 'blank directive not merged');
+    assert.strictEqual(params.topic, 'transformers', 'parsed topic preserved');
+    assert.strictEqual(params.depth, 'standard', 'parsed depth preserved');
+  }
+
+  // (c) _withDirective returns the prompt byte-identical when no directive.
+  async testWithDirectiveIsByteIdenticalWhenAbsent() {
+    const prompt = 'Line one\nLine two\n';
+    assert.strictEqual(this.pipeline._withDirective(prompt, null), prompt, 'null directive -> unchanged');
+    assert.strictEqual(this.pipeline._withDirective(prompt), prompt, 'omitted directive -> unchanged');
+    assert.strictEqual(this.pipeline._withDirective(prompt, ''), prompt, 'empty directive -> unchanged');
+    assert.strictEqual(this.pipeline._withDirective(prompt, '   '), prompt, 'blank directive -> unchanged');
+    assert.strictEqual(this.pipeline._withDirective(prompt, 42), prompt, 'non-string directive -> unchanged');
+  }
+
+  // (c2) The analyze synthesis prompt (_synthesizeSingle) carries the directive
+  // only when present, appended after the unchanged base prompt.
+  async testSynthesizeSinglePromptIncludesDirectiveOnlyWhenPresent() {
+    const videoSections = [
+      {
+        video: { title: 'Transformers Explained' },
+        videoId: 'v1',
+        sections: [{ chapterTitle: 'Attention', text: 'Attention is all you need.' }],
+        chunks: [{ startTimestamp: 10, transcriptText: 'Query key value.' }],
+      },
+    ];
+
+    this.generatedPrompts.length = 0;
+    await this.pipeline._synthesizeSingle(videoSections, 'transformers');
+    const withoutDirective = this.generatedPrompts[0];
+    assert.ok(!withoutDirective.includes('User directive:'), 'no directive section when absent');
+
+    this.generatedPrompts.length = 0;
+    await this.pipeline._synthesizeSingle(videoSections, 'transformers', 'focus on conclusions');
+    const withDirective = this.generatedPrompts[0];
+    assert.ok(
+      withDirective.includes('User directive: focus on conclusions'),
+      'directive section appended when present',
+    );
+    assert.ok(
+      withDirective.startsWith(withoutDirective),
+      'directive appended after the byte-identical base prompt',
+    );
+  }
+
+  // (c3) The compare synthesis prompt (_comparePerspectives) carries the
+  // directive only when present.
+  async testComparePerspectivesPromptIncludesDirectiveOnlyWhenPresent() {
+    const analyses = [
+      { videoTitle: 'Video A', analysis: 'Analysis A' },
+      { videoTitle: 'Video B', analysis: 'Analysis B' },
+    ];
+
+    this.generatedPrompts.length = 0;
+    await this.pipeline._comparePerspectives(analyses, 'transformers');
+    const withoutDirective = this.generatedPrompts[0];
+    assert.ok(!withoutDirective.includes('User directive:'), 'no directive section when absent');
+
+    this.generatedPrompts.length = 0;
+    await this.pipeline._comparePerspectives(analyses, 'transformers', null, null, null, 'focus on conclusions');
+    const withDirective = this.generatedPrompts[0];
+    assert.ok(
+      withDirective.includes('User directive: focus on conclusions'),
+      'directive section appended when present',
+    );
+    assert.ok(
+      withDirective.startsWith(withoutDirective),
+      'directive appended after the byte-identical base prompt',
+    );
+  }
+
+  // (c4) Gaps assembles result.content from the coverage analysis (no
+  // free-text synthesis call), so the directive rides on _analyzeCoverage's
+  // prompt — only when present.
+  async testAnalyzeCoveragePromptIncludesDirectiveOnlyWhenPresent() {
+    const concepts = [{ concept: 'c1', coverage: 'covered' }];
+    const curriculum = { foundations: ['c1'], core: [], advanced: [] };
+
+    this.generatedPrompts.length = 0;
+    await this.pipeline._analyzeCoverage(concepts, 'ml', curriculum);
+    const withoutDirective = this.generatedPrompts[0];
+    assert.ok(!withoutDirective.includes('User directive:'), 'no directive section when absent');
+
+    this.generatedPrompts.length = 0;
+    await this.pipeline._analyzeCoverage(concepts, 'ml', curriculum, 'focus on conclusions');
+    const withDirective = this.generatedPrompts[0];
+    assert.ok(
+      withDirective.includes('User directive: focus on conclusions'),
+      'directive section appended when present',
+    );
+    assert.ok(
+      withDirective.startsWith(withoutDirective),
+      'directive appended after the byte-identical base prompt',
+    );
+  }
+
   async runAllTests() {
     console.log(`\n📋 ${this.category}`);
     console.log('='.repeat(50));
 
     try {
       await this.seed();
+      // Seed a provider profile so resolveTaskCall works in the synthesis-prompt
+      // tests (same pattern as tests/integration/AnalysisPipeline.test.js).
+      await saveActiveProfile({
+        preset: 'Toolbox',
+        baseUrl: 'http://127.0.0.1:8000',
+        model: 'test-model',
+        embedModel: 'embedding',
+      });
       await this.runTest(
         'payload.context is forwarded to pipelineOrchestrator.executeAgent as the third argument',
         this.testContextIsForwardedToExecuteAgent,
@@ -414,6 +648,38 @@ class ExecuteAgentCommandContextTestSuite {
       await this.runTest(
         'executeAgent gaps branch keeps its domain mapping and takes context params',
         this.testExecuteAgentGapsKeepsDomainMappingWithContext,
+      );
+      await this.runTest(
+        'payload.instructions is trimmed and forwarded to executeAgent as the fourth argument',
+        this.testInstructionsAreForwardedToExecuteAgent,
+      );
+      await this.runTest(
+        'blank or absent payload.instructions stays null (legacy callers)',
+        this.testBlankOrAbsentInstructionsStayNull,
+      );
+      await this.runTest(
+        'executeAgent merges a non-empty directive into analyze/compare/gaps params',
+        this.testExecuteAgentMergesInstructionsIntoParams,
+      );
+      await this.runTest(
+        'executeAgent with a blank directive leaves analysis params unchanged',
+        this.testExecuteAgentBlankInstructionsLeaveParamsUnchanged,
+      );
+      await this.runTest(
+        '_withDirective returns the prompt byte-identical when no directive is given',
+        this.testWithDirectiveIsByteIdenticalWhenAbsent,
+      );
+      await this.runTest(
+        'analyze synthesis prompt includes the directive only when present',
+        this.testSynthesizeSinglePromptIncludesDirectiveOnlyWhenPresent,
+      );
+      await this.runTest(
+        'compare synthesis prompt includes the directive only when present',
+        this.testComparePerspectivesPromptIncludesDirectiveOnlyWhenPresent,
+      );
+      await this.runTest(
+        'gaps coverage-analysis prompt includes the directive only when present',
+        this.testAnalyzeCoveragePromptIncludesDirectiveOnlyWhenPresent,
       );
     } finally {
       EmbeddingService.generateEmbedding = this._originalGenerateEmbedding;

@@ -902,9 +902,10 @@ TAGS: tag1, tag2, tag3`;
    * @param {string} commandString - Raw command string (e.g., "/analyze 'AI Agents' --depth=deep")
    * @param {Function} onProgress - Callback for progress updates
    * @param {Object} [context] - Thin context refs { items: [{ type: 'video'|'study', id, title? }] } (optional)
+   * @param {string} [instructions] - Optional user directive steering the analysis synthesis (optional)
    * @returns {Promise<Object>} AgentResult
    */
-  async executeAgent(commandString, onProgress, context = null) {
+  async executeAgent(commandString, onProgress, context = null, instructions = null) {
     console.log('[PipelineOrchestrator] executeAgent() called:', commandString);
     try {
       // 1. Parse command
@@ -919,15 +920,21 @@ TAGS: tag1, tag2, tag3`;
       if (resolved.studyIds.length > 0) contextParams.studyIds = resolved.studyIds;
       if (resolved.items.length > 0) contextParams.contextItems = resolved.items;
 
+      // Optional user directive (design/018 Regenerate): merged into the
+      // analysis params as `instructions` when non-empty. Absent/blank leaves
+      // the params untouched, so legacy calls are byte-identical.
+      const directive = typeof instructions === 'string' ? instructions.trim() : '';
+      const instructionParams = directive ? { instructions: directive } : {};
+
       // 3. Execute specific pipeline
       switch (command) {
         case 'analyze':
-          return await this.analysisPipeline.execute('analyze', { ...parameters, depth, ...contextParams }, onProgress);
+          return await this.analysisPipeline.execute('analyze', { ...parameters, depth, ...contextParams, ...instructionParams }, onProgress);
         case 'compare':
-          return await this.analysisPipeline.execute('compare', { ...parameters, depth, ...contextParams }, onProgress);
+          return await this.analysisPipeline.execute('compare', { ...parameters, depth, ...contextParams, ...instructionParams }, onProgress);
         case 'gaps':
           // Gaps uses 'domain' parameter but parseCommand returns 'topic'. Map it.
-          return await this.analysisPipeline.execute('gaps', { domain: parameters.topic, depth, ...contextParams }, onProgress);
+          return await this.analysisPipeline.execute('gaps', { domain: parameters.topic, depth, ...contextParams, ...instructionParams }, onProgress);
         default:
           return {
             status: 'failed',

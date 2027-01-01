@@ -73,7 +73,7 @@ export default class AnalysisPipeline {
   }
 
   async _executeAnalyze(params, depth, onProgress, pipelineId, startTime) {
-    const { topic, videoIds, categoryId, fuzzyMatch } = params;
+    const { topic, videoIds, categoryId, fuzzyMatch, instructions } = params;
 
     // Stage 0: Broad Retrieval
     const retrievalStage = { id: 'retrieval', label: 'Broad Retrieval', status: 'in-progress', progress: 0, details: 'Searching for relevant videos...' };
@@ -102,17 +102,17 @@ export default class AnalysisPipeline {
 
     let result;
     if (depth === 'quick') {
-      result = await this._executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates);
+      result = await this._executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates, instructions);
     } else if (depth === 'deep') {
-      result = await this._executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates);
+      result = await this._executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates, instructions);
     } else {
-      result = await this._executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates);
+      result = await this._executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates, instructions);
     }
 
     return result;
   }
 
-  async _executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates) {
+  async _executeStandardDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates, instructions = null) {
     candidates = candidates || await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'completed', progress: 100 },
@@ -135,7 +135,7 @@ export default class AnalysisPipeline {
 
     // Stage 4: Synthesis
     this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing analysis...', onProgress, pipelineId, 'analyze', 'standard', startTime);
-    const content = await this._synthesizeSingle(videoSections, topic);
+    const content = await this._synthesizeSingle(videoSections, topic, instructions);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'standard', startTime);
 
     // Stage 5: Tag Generation
@@ -160,7 +160,7 @@ export default class AnalysisPipeline {
     };
   }
 
-  async _executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates) {
+  async _executeQuickDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates, instructions = null) {
     candidates = candidates || await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'completed', progress: 100 },
@@ -176,7 +176,7 @@ export default class AnalysisPipeline {
       Summary: ${c.video.aiInsights?.summary?.substring(0, 500) || c.video.title}`;
     }).join('\n\n');
 
-    const prompt = `
+    const prompt = this._withDirective(`
     Topic: "${topic}"
     
     Source Material:
@@ -184,7 +184,7 @@ export default class AnalysisPipeline {
     
     Task: Write a quick summary of the topic based on these video descriptions.
     Format as Markdown.
-    `;
+    `, instructions);
 
     const { model } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { thinkingMode: 'off' });
@@ -211,7 +211,7 @@ export default class AnalysisPipeline {
     };
   }
 
-  async _executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates) {
+  async _executeDeepDepth(topic, videoIds, categoryId, fuzzyMatch, onProgress, pipelineId, startTime, candidates, instructions = null) {
     candidates = candidates || await this._broadRetrieval(topic, videoIds, categoryId, fuzzyMatch);
     const stages = [
       { id: 'retrieval', label: 'Broad Retrieval', status: 'completed', progress: 100 },
@@ -250,7 +250,7 @@ export default class AnalysisPipeline {
 
     // Stage 6: Multi-pass Synthesis
     this._updateStage(stages, 'synthesis', 'in-progress', 0, 'Synthesizing deep analysis...', onProgress, pipelineId, 'analyze', 'deep', startTime);
-    const content = await this._synthesizeMulti(themes, topic, onProgress, pipelineId, startTime);
+    const content = await this._synthesizeMulti(themes, topic, onProgress, pipelineId, startTime, instructions);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'analyze', 'deep', startTime);
 
     // Stage 7: Tag Generation
@@ -421,7 +421,7 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     }
   }
 
-  async _synthesizeMulti(themes, topic, onProgress = null, pipelineId = null, startTime = null) {
+  async _synthesizeMulti(themes, topic, onProgress = null, pipelineId = null, startTime = null, instructions = null) {
     const themeEntries = Object.entries(themes);
     const totalThemes = themeEntries.length;
     let completedThemes = 0;
@@ -481,14 +481,14 @@ Respond ONLY with JSON: { "verified": [1, 3] }
     }
 
     // Pass 2: Combine (same as before)
-    const prompt = `
+    const prompt = this._withDirective(`
     Topic: "${topic}"
     Sections:
     ${themeAnalyses.join('\n\n')}
 
     Write a cohesive introduction and conclusion to wrap these sections into a complete deep analysis.
     Return the full markdown.
-    `;
+    `, instructions);
 
     console.log(`[Deep] Combine pass: ${themeAnalyses.length} themes, ${themeAnalyses.join('\n\n').length} chars of theme content`);
     const { model } = await resolveTaskCall('analysis');
@@ -499,7 +499,7 @@ Respond ONLY with JSON: { "verified": [1, 3] }
   }
 
   async _executeCompare(params, depth, onProgress, pipelineId, startTime) {
-    const { videoIds, topic } = params;
+    const { videoIds, topic, instructions } = params;
 
     if (!videoIds || videoIds.length < 2) {
       throw new Error('INSUFFICIENT_VIDEOS_FOR_COMPARISON');
@@ -579,7 +579,7 @@ Respond ONLY with JSON: { "verified": [1, 3] }
       }
     }
 
-    const content = await this._comparePerspectives(analyses, synthesisTopic, synthesisFocus, sectionEvidence, topicFreeNote);
+    const content = await this._comparePerspectives(analyses, synthesisTopic, synthesisFocus, sectionEvidence, topicFreeNote, instructions);
     this._updateStage(stages, 'synthesis', 'completed', 100, 'Comparison complete', onProgress, pipelineId, 'compare', depth, startTime);
 
     // Stage 4: Category Generation
@@ -753,10 +753,10 @@ Respond ONLY with JSON:
     }).filter(Boolean).join('\n\n');
   }
 
-  async _comparePerspectives(analyses, topic, synthesisFocus = null, sectionEvidence = null, topicFreeNote = null) {
+  async _comparePerspectives(analyses, topic, synthesisFocus = null, sectionEvidence = null, topicFreeNote = null, instructions = null) {
     const dimensions = ['Depth', 'Approach', 'Assumed background', 'Target audience', 'Unique contribution', 'Consensus points', 'Points of tension'];
 
-    const prompt = `
+    const prompt = this._withDirective(`
 Topic: "${topic}"
 
 Video Analyses:
@@ -781,7 +781,7 @@ Respond with a Markdown report using these exact section headers:
 ## Consensus points
 ## Points of tension
 ## Synthesis
-`;
+`, instructions);
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { thinkingMode, maxTokens: 8000 });
@@ -1101,7 +1101,23 @@ Return ONLY the query string.
     return results;
   }
 
-  async _synthesizeSingle(videoSections, topic) {
+  /**
+   * Append the user's directive to a synthesis prompt when one was given
+   * (design/018 Regenerate). Returns the prompt byte-identical when the
+   * directive is absent/blank, so legacy calls produce exactly the prompts
+   * they always did.
+   * @param {string} prompt - Synthesis prompt under construction
+   * @param {string|null} [instructions] - Raw user directive (optional)
+   * @returns {string} Prompt with a 'User directive:' section appended, or unchanged
+   * @private
+   */
+  _withDirective(prompt, instructions = null) {
+    const directive = typeof instructions === 'string' ? instructions.trim() : '';
+    if (!directive) return prompt;
+    return `${prompt}\nUser directive: ${directive}\n`;
+  }
+
+  async _synthesizeSingle(videoSections, topic, instructions = null) {
     const context = videoSections.map(v => {
       const sectionsText = v.sections.map(s => {
         // Tolerant title read: RS artifact uses title/chapterTitle; legacy persisted entries use sectionTitle.
@@ -1120,7 +1136,7 @@ Return ONLY the query string.
       `;
     }).join('\n\n');
 
-    const prompt = `
+    const prompt = this._withDirective(`
     Topic: "${topic}"
     
     Source Material:
@@ -1129,7 +1145,7 @@ Return ONLY the query string.
     Task: Write a comprehensive analysis of the topic based ONLY on the source material.
     Include citations like (Video Title, timestamp).
     Format as Markdown.
-    `;
+    `, instructions);
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { thinkingMode, maxTokens: 8000 });
@@ -1137,7 +1153,7 @@ Return ONLY the query string.
   }
 
   async _executeGaps(params, depth, onProgress, pipelineId, startTime) {
-    const { domain, categoryId, fuzzyMatch } = params;
+    const { domain, categoryId, fuzzyMatch, instructions } = params;
     
     const stages = [
       { id: 'find', label: 'Domain Discovery', status: 'pending', progress: 0 },
@@ -1176,8 +1192,10 @@ Return ONLY the query string.
     // Step 1: Generate reference curriculum
     const curriculum = await this._generateCurriculum(domain);
 
-    // Step 2: Compare covered concepts against curriculum
-    const coverage = await this._analyzeCoverage(conceptsWithTagRef, domain, curriculum);
+    // Step 2: Compare covered concepts against curriculum. Gaps assembles
+    // result.content from this analysis (no free-text synthesis call), so the
+    // user directive rides along here when present.
+    const coverage = await this._analyzeCoverage(conceptsWithTagRef, domain, curriculum, instructions);
     this._updateStage(stages, 'coverage', 'completed', 100, 'Analysis complete', onProgress, pipelineId, 'gaps', depth, startTime);
 
     // Step 2b: Reclassify missing concepts by checking all library videos
@@ -1472,8 +1490,8 @@ Return JSON: { "foundations": [], "core": [], "advanced": [] }
     }
   }
 
-  async _analyzeCoverage(concepts, domain, curriculum) {
-    const prompt = `
+  async _analyzeCoverage(concepts, domain, curriculum, instructions = null) {
+    const prompt = this._withDirective(`
     Domain: "${domain}"
 
     Reference curriculum for ${domain}:
@@ -1490,7 +1508,7 @@ Return JSON: { "foundations": [], "core": [], "advanced": [] }
       "missing": { "concepts": [{"name": "c4", "priority": "high"}], "percentage": 20 },
       "recommendations": "text"
     }
-    `;
+    `, instructions);
 
     const { model, thinkingMode } = await resolveTaskCall('analysis');
     const response = await this.aiClient.generate(model, prompt, { format: 'json', thinkingMode: 'off' });

@@ -2099,11 +2099,20 @@ export class YouTubeCollectionsBackground {
           // Braced case: `context` is also declared by execute-chat in this
           // switch block, so this case needs its own scope.
           const { command, context } = message.payload;
+          // Optional user directive (study preview Regenerate, design/018):
+          // trimmed; absent/blank stays null so the pipeline params are
+          // untouched for legacy callers.
+          const rawInstructions = message.payload?.instructions;
+          const instructions =
+            typeof rawInstructions === 'string' && rawInstructions.trim() !== ''
+              ? rawInstructions.trim()
+              : null;
 
           // Execute agent command with progress callback. `context` carries the
           // thin refs from the chat context box; the orchestrator resolves them
-          // server-side (design/018 phase 3). Legacy callers that send no
-          // context are unaffected.
+          // server-side (design/018 phase 3). `instructions` is the optional
+          // user directive that steers the analysis synthesis. Legacy callers
+          // that send neither are unaffected.
           const agentResult = await this.pipelineOrchestrator.executeAgent(command, (progress) => {
             // Send progress update back to sidepanel. All original pipeline
             // fields are kept; `message`/`progress` are added for the extension
@@ -2123,7 +2132,7 @@ export class YouTubeCollectionsBackground {
                 },
               })
               .catch(() => {}); // Ignore if sidepanel closed
-          }, context);
+          }, context, instructions);
 
           // `result` keeps the legacy sidepanel consumer working; `data.result`
           // is the envelope the extension bridge reads. Additive, both in sync.
