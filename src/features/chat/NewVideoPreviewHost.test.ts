@@ -109,6 +109,31 @@ describe('NewVideoPreviewHost', () => {
     );
   });
 
+  it('surfaces the collection error from handleSave without calling the bridge', async () => {
+    collectionsMock.mockResolvedValue({ ok: true, collections: [] });
+    generateMock.mockResolvedValue({
+      ok: true,
+      insights,
+      transcript: metadata.transcript,
+    });
+
+    render(NewVideoPreviewHost, { metadata, onSaved: vi.fn(), onDiscard: vi.fn() });
+
+    await waitFor(() => expect(screen.getByLabelText('Collection')).toBeTruthy());
+
+    const saveButton = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+
+    // The disabled button blocks this in the UI; fire it anyway to prove the
+    // host's onSave contract never throws and never reaches the bridge.
+    await fireEvent.click(saveButton);
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Choose a collection before saving this video.',
+    );
+    expect(saveMock).not.toHaveBeenCalled();
+  });
+
   it('shows the seeded default collections', async () => {
     collectionsMock.mockResolvedValue({
       ok: true,

@@ -10,6 +10,7 @@
     regenerateNewVideoFieldPreview,
     saveNewVideo,
     type NewVideoInsights,
+    type NewVideoSavePayload,
   } from '../video/api/newVideo';
   import type { RegenerateVideoAllCandidate } from '../video/api/video';
   import {
@@ -128,7 +129,16 @@
       const fetched = await fetchNewVideoTranscript(fullMetadata.youtubeId);
       if (fetched) saveMetadata = { ...saveMetadata, transcript: fetched };
     }
-    const payload = buildNewVideoSaveData(saveMetadata, draft);
+    let payload: NewVideoSavePayload;
+    try {
+      payload = buildNewVideoSaveData(saveMetadata, draft);
+    } catch (caught) {
+      // The modal blocks empty-collection saves; keep the onSave contract total anyway.
+      return {
+        ok: false,
+        message: caught instanceof Error ? caught.message : 'Could not prepare the save data.',
+      };
+    }
     const result = await saveNewVideo(payload);
     if (result.ok) {
       onSaved(result.video);

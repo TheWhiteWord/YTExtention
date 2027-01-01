@@ -306,6 +306,130 @@ describe('VideoPreviewModal', () => {
     expect(onClosed).not.toHaveBeenCalled();
   });
 
+  it('blocks saving a new entry until a collection is chosen', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+
+    render(VideoPreviewModal, {
+      props: {
+        video: { ...video, collectionIds: [] },
+        entryId: null,
+        mode: 'new-full',
+        collections: ['ml', 'research'],
+        onSave,
+        onDiscard: vi.fn(),
+      },
+    });
+
+    const saveButton = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+    expect(screen.getByText('Choose or create a collection to save.')).toBeTruthy();
+
+    await fireEvent.change(screen.getByLabelText('Collection'), {
+      target: { value: 'research' },
+    });
+
+    expect(saveButton.disabled).toBe(false);
+    expect(screen.queryByText('Choose or create a collection to save.')).toBeNull();
+
+    await fireEvent.click(saveButton);
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ collectionIds: ['research'] }));
+  });
+
+  it('enables saving once a collection is created inline', async () => {
+    const onCreateCollection = vi
+      .fn()
+      .mockResolvedValue({ id: 'new-collection', name: 'New collection' });
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+
+    render(VideoPreviewModal, {
+      props: {
+        video: { ...video, collectionIds: [] },
+        entryId: null,
+        mode: 'new-full',
+        collections: [{ id: 'ml', name: 'Machine learning' }],
+        onCreateCollection,
+        onSave,
+        onDiscard: vi.fn(),
+      },
+    });
+
+    const saveButton = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+
+    await fireEvent.change(screen.getByLabelText('Collection'), {
+      target: { value: '__new__' },
+    });
+    fireEvent.input(screen.getByLabelText('New collection name'), {
+      target: { value: 'New collection' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(onCreateCollection).toHaveBeenCalledWith('New collection'));
+    await waitFor(() => expect(saveButton.disabled).toBe(false));
+    expect(screen.queryByText('Choose or create a collection to save.')).toBeNull();
+
+    await fireEvent.click(saveButton);
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ collectionIds: ['new-collection'] }),
+    );
+  });
+
+  it('disables saving a saved entry when its collection is cleared', async () => {
+    render(VideoPreviewModal, {
+      props: {
+        video,
+        entryId: 'video-1',
+        mode: 'saved-full',
+        collections: ['ml'],
+        onSave: vi.fn(),
+        onDiscard: vi.fn(),
+      },
+    });
+
+    const saveButton = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(false);
+
+    await fireEvent.change(screen.getByLabelText('Collection'), { target: { value: '' } });
+
+    expect(saveButton.disabled).toBe(true);
+    expect(screen.getByText('Choose or create a collection to save.')).toBeTruthy();
+  });
+
+  it('keeps targeted save gating on dirty fields, not collections', async () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+
+    render(VideoPreviewModal, {
+      props: {
+        video: { ...video, collectionIds: [] },
+        entryId: 'video-1',
+        mode: 'saved-targeted',
+        targetField: 'summary',
+        collections: [],
+        onSave,
+        onDiscard: vi.fn(),
+      },
+    });
+
+    const saveButton = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+    expect(screen.queryByText('Choose or create a collection to save.')).toBeNull();
+
+    await fireEvent.input(screen.getByLabelText('Summary'), {
+      target: { value: 'Edited summary' },
+    });
+
+    expect(saveButton.disabled).toBe(false);
+
+    await fireEvent.click(saveButton);
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith({ summary: 'Edited summary' });
+  });
+
   it('discards without saving', async () => {
     const onDiscard = vi.fn();
     const onClosed = vi.fn();

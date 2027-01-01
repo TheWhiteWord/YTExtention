@@ -106,7 +106,9 @@
     return items;
   });
 
-  const saveDisabled = $derived(isTargeted && session.dirtyFields.length === 0);
+  // Full saves need a collection; targeted saves never touch collections.
+  const collectionMissing = $derived(!isTargeted && session.draft.collectionIds.length === 0);
+  const saveDisabled = $derived(isTargeted ? session.dirtyFields.length === 0 : collectionMissing);
 
   function updateField(field: VideoPreviewField, value: VideoDraft[VideoPreviewField]) {
     session = reduceVideoPreviewSession(session, {
@@ -425,51 +427,56 @@
           </select>
         </label>
 
-        <label>
-          Collection
-          {#if newCollectionOpen}
-            <span class="inline-collection">
-              <input
-                aria-label="New collection name"
-                placeholder="Collection name"
-                bind:value={newCollectionName}
-                onkeydown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    void createNewCollection();
-                  } else if (event.key === 'Escape') {
-                    newCollectionOpen = false;
-                    newCollectionName = '';
-                    collectionError = null;
-                  }
-                }}
-              />
-              <button
-                type="button"
-                onclick={() => void createNewCollection()}
-                disabled={creatingCollection}
-              >
-                {creatingCollection ? 'Creating…' : 'Create'}
-              </button>
-            </span>
-            {#if collectionError}
-              <p class="field-error">{collectionError}</p>
-            {/if}
-          {:else}
-            <select
-              value={session.draft.collectionIds[0] ?? ''}
-              onchange={(event) => handleCollectionChange(event.currentTarget.value)}
-            >
-              <option value="">No collection</option>
-              {#each collectionOptions as collection (collection.id)}
-                <option value={collection.id}>{collection.name}</option>
-              {/each}
-              {#if onCreateCollection}
-                <option value="__new__">New collection</option>
+        <div>
+          <label>
+            Collection
+            {#if newCollectionOpen}
+              <span class="inline-collection">
+                <input
+                  aria-label="New collection name"
+                  placeholder="Collection name"
+                  bind:value={newCollectionName}
+                  onkeydown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void createNewCollection();
+                    } else if (event.key === 'Escape') {
+                      newCollectionOpen = false;
+                      newCollectionName = '';
+                      collectionError = null;
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onclick={() => void createNewCollection()}
+                  disabled={creatingCollection}
+                >
+                  {creatingCollection ? 'Creating…' : 'Create'}
+                </button>
+              </span>
+              {#if collectionError}
+                <p class="field-error">{collectionError}</p>
               {/if}
-            </select>
+            {:else}
+              <select
+                value={session.draft.collectionIds[0] ?? ''}
+                onchange={(event) => handleCollectionChange(event.currentTarget.value)}
+              >
+                <option value="">No collection</option>
+                {#each collectionOptions as collection (collection.id)}
+                  <option value={collection.id}>{collection.name}</option>
+                {/each}
+                {#if onCreateCollection}
+                  <option value="__new__">New collection</option>
+                {/if}
+              </select>
+            {/if}
+          </label>
+          {#if collectionMissing}
+            <p class="field-error">Choose or create a collection to save.</p>
           {/if}
-        </label>
+        </div>
       {/if}
 
       {#if !isTargeted || initialTargetField === 'summary'}
