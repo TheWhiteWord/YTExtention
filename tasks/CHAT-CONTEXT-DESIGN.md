@@ -53,3 +53,27 @@ implement in phases (see bottom).
    `instructions` field plumbed into prompts.
 4. Library → side panel context bridge (storage.session drag or add-to-context
    button); agent source cards pinnable into context.
+
+## 4. Functional map — what each piece IS and where it belongs (locked 2027-01-01)
+
+The app turns YouTube videos into a searchable knowledge library, and an agent
+that creates new knowledge (studies) from it. Functionally:
+
+- **Save/detect (side panel, Save tab)**: capture the current video → AI
+  insights (summary + RS sections + category/tags) → preview → persist with
+  embeddings. Belongs to the Save tab only.
+- **Library / video pages**: browse, search, edit, delete entries.
+- **Chat**: conversation + retrieval over YOUR library. Answers cite source
+  cards. Context is explicit (D&D box / @).
+- **Agent actions** generate NEW knowledge from context videos and produce a
+  result block: analyze = deep dive on one video; compare = divergence across
+  2+; gaps = what's missing in a domain. They belong to the result flow, not to
+  raw context.
+- **Studies** are persisted synthesis artifacts (title + content + sources +
+  version history). "Save as study" is the END of a pipeline: it attaches to an
+  agent RESULT block (content already generated) — never a quick action on raw
+  context. Optionally later: "save conversation as study" (chat summary).
+
+Decision: remove `save-study` from the context quick actions; the result block's
+"Save as study" sends title + generated content + source ids (+ optional
+instructions).
