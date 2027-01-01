@@ -4,6 +4,8 @@ import ChatPanelPreview from './ChatPanelPreview.svelte';
 
 afterEach(() => {
   cleanup();
+  // The preview reads the selected context from the query string.
+  window.history.pushState({}, '', '/');
 });
 
 describe('ChatPanelPreview', () => {
@@ -14,15 +16,15 @@ describe('ChatPanelPreview', () => {
     expect(screen.getByText('Chat panel prototype')).toBeTruthy();
   });
 
-  it('shows the savable quick preview in the context box by default', () => {
+  it('labels the selected context outside the panel (no context box anymore)', () => {
     render(ChatPanelPreview);
 
-    expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
-    expect(screen.getByText('Example Channel · Not saved yet')).toBeTruthy();
-    expect(screen.getByText('Context')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Library' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
-    expect(screen.queryByText('Quick preview')).toBeNull();
+    expect(screen.getByText(/Context: Savable video/)).toBeTruthy();
+    expect(screen.queryByText('Context', { exact: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+    // The catalogue still renders inside the panel.
+    expect(screen.getByRole('heading', { name: 'Review before saving' })).toBeTruthy();
   });
 
   it('offers the context preview states', () => {
@@ -40,5 +42,14 @@ describe('ChatPanelPreview', () => {
     expect(screen.getByRole('button', { name: 'Attention explained' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Review before saving' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save to library' })).toBeTruthy();
+  });
+
+  it('hides the chips and action bar for the external-url context', () => {
+    window.history.pushState({}, '', '/?context=external-url');
+    render(ChatPanelPreview);
+
+    expect(screen.getByText(/Context: External URL/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Attention explained' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Actions' })).toBeNull();
   });
 });

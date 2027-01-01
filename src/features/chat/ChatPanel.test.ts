@@ -93,10 +93,9 @@ describe('ChatPanel', () => {
       },
     });
 
-    expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
     const thread = screen.getByRole('log', { name: 'Conversation' });
     expect(thread.className).toContain('thread');
-    expect(screen.getAllByText('How transformers work').length).toBe(2);
+    expect(screen.getAllByText('How transformers work').length).toBe(1);
     expect(screen.getByText('11:40')).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Open How transformers work in Library' }),
@@ -124,182 +123,37 @@ describe('ChatPanel', () => {
     expect(screen.getByLabelText('Message')).toBeTruthy();
   });
 
-  it('opens the library from the header icon', async () => {
-    const tabsCreate = vi.fn();
-    vi.stubGlobal('chrome', {
-      runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
-      tabs: { create: tabsCreate },
-    });
-
-    render(ChatPanel, { props: { blocks, context: chatContexts[0]! } });
-    fireEvent.click(screen.getByRole('button', { name: 'Library' }));
-
-    await waitFor(() =>
-      expect(tabsCreate).toHaveBeenCalledWith({
-        url: 'chrome-extension://test/dist/library.html',
-      }),
-    );
-  });
-
-  it('renders every context variant', () => {
-    for (const context of chatContexts) {
-      render(ChatPanel, {
-        props: {
-          blocks: chatBlocksFor(context),
-          context,
-        },
-      });
-
-      expect(screen.getByRole('heading', { name: context.title })).toBeTruthy();
-      if (context.meta) {
-        expect(screen.getByText(context.meta)).toBeTruthy();
-      }
-      expect(document.querySelector('.context-header')?.getAttribute('data-variant')).toBe(
-        context.id,
-      );
-
-      cleanup();
-    }
-  });
-
-  it('integrates the savable quick preview into the context box', () => {
+  it('does not render the removed top context box', () => {
     render(ChatPanel, {
       props: {
-        blocks: chatBlocksFor(chatContexts[0]!),
+        blocks,
         context: chatContexts[0]!,
-      },
-    });
-
-    expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
-    expect(screen.getByText('Example Channel · Not saved yet')).toBeTruthy();
-    expect(screen.getByText('Context')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Library' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy();
-    expect(screen.queryByText('Quick preview')).toBeNull();
-    expect(screen.queryByText(/Savable YouTube video/)).toBeNull();
-  });
-
-  it('uses the live savable video metadata and saves it', () => {
-    const video: SavableVideo = {
-      youtubeId: 'X5pKRuzYG_Y',
-      title: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
-      channelName: 'Fox News Clips',
-      thumbnailUrl: 'https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg',
-      publishedAt: '2026-12-23T00:00:00Z',
-      durationSeconds: 207,
-      transcript: [{ start: 0, end: 5, text: 'Hello.' }],
-      chapters: [],
-    };
-    const onSaveVideo = vi.fn();
-
-    render(ChatPanel, {
-      props: {
-        blocks,
-        video,
-        onSaveVideo,
-      },
-    });
-
-    expect(
-      screen.getByRole('heading', {
-        name: "THIS ISN'T NORMAL: Sam Altman reportedly builds $30M doomsday bunker",
-      }),
-    ).toBeTruthy();
-    expect(screen.getByText('Fox News Clips · 3:27 · Not saved yet')).toBeTruthy();
-    const thumbnail = document.querySelector('.context-thumb-image img');
-    expect(thumbnail?.getAttribute('src')).toBe('https://i.ytimg.com/vi/X5pKRuzYG_Y/hqdefault.jpg');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save video' }));
-    expect(onSaveVideo).toHaveBeenCalledWith(video);
-  });
-
-  it('uses saved state for a live video that already exists', () => {
-    const onUpdateVideo = vi.fn();
-
-    render(ChatPanel, { props: { blocks, video: savedVideo, onUpdateVideo } });
-
-    expect(screen.getByText('Fox News Clips · 3:27 · Already in your library')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Update video' }));
-    expect(onUpdateVideo).toHaveBeenCalledWith(savedVideo);
-  });
-
-  it('keeps the prototype notice for Update video without a handler', async () => {
-    render(ChatPanel, { props: { blocks, video: savedVideo } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Update video' }));
-
-    expect((await screen.findByRole('status')).textContent).toContain(
-      'Prototype: Update video is not wired yet.',
-    );
-  });
-
-  it('shows a pending state on Update video while the entry loads', () => {
-    render(ChatPanel, {
-      props: {
-        blocks,
         video: savedVideo,
-        onUpdateVideo: vi.fn(),
-        updateVideoPending: true,
       },
     });
 
-    const pending = screen.getByRole('button', { name: 'Loading…' }) as HTMLButtonElement;
-    expect(pending.disabled).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Update video' })).toBeNull();
-  });
-
-  it('shows the already-saved case in the context box', async () => {
-    render(ChatPanel, {
-      props: {
-        blocks: chatBlocksFor(chatContexts[1]!),
-        context: chatContexts[1]!,
-      },
-    });
-
-    expect(screen.getByRole('heading', { name: 'How transformers work' })).toBeTruthy();
-    expect(screen.getByText('Example Channel · Already in your library')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Update video' })).toBeTruthy();
+    expect(screen.queryByText('Context')).toBeNull();
+    expect(document.querySelector('.context-header')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
-    expect(screen.queryByText('Quick preview')).toBeNull();
-
-    // Catalogue context has no live video, so Update video stays a prototype notice.
-    fireEvent.click(screen.getByRole('button', { name: 'Update video' }));
-    expect((await screen.findByRole('status')).textContent).toContain(
-      'Prototype: Update video is not wired yet.',
-    );
+    expect(screen.queryByRole('button', { name: 'Open saved entry' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update video' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+    // The action bar still keys off the context id (live video here).
+    expect(screen.getByRole('button', { name: 'Analyze' })).toBeTruthy();
   });
 
-  it('integrates the external empty state into the context box', () => {
+  it('hides the context chips and action bar for the external-url context', () => {
     render(ChatPanel, {
       props: {
         blocks: chatBlocksFor(chatContexts[3]!),
         context: chatContexts[3]!,
+        contextChips: [{ id: 'attention', label: 'Attention explained' }],
       },
     });
 
-    expect(screen.getByRole('heading', { name: 'Nothing to see here' })).toBeTruthy();
-    expect(screen.getByText('Open a YouTube video to save it.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open YouTube' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Browse library' })).toBeNull();
-    expect(screen.queryByText('example.com/docs/notes')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Attention explained' })).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Actions' })).toBeNull();
-    expect(screen.queryByText('Attention explained')).toBeNull();
-  });
-
-  it('keeps the plugin page detail out of the context box', () => {
-    render(ChatPanel, {
-      props: {
-        blocks: chatBlocksFor(chatContexts[2]!),
-        context: chatContexts[2]!,
-      },
-    });
-
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
-    expect(screen.queryByText(/Plugin page/)).toBeNull();
+    expect(screen.getByLabelText('Message')).toBeTruthy();
   });
 
   it('keeps model text as text, not raw HTML', () => {

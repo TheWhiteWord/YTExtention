@@ -21,6 +21,12 @@
     <p class="preview-badge">Mock data · no backend</p>
   </header>
 
+  <!-- The panel no longer renders a context box, so the catalogue labels the
+       selected state here instead. -->
+  <p class="preview-context">
+    Context: {selectedContext.label}{selectedContext.meta ? ` — ${selectedContext.meta}` : ''}
+  </p>
+
   <ChatPanel
     blocks={chatBlocksFor(selectedContext)}
     context={selectedContext}
@@ -57,6 +63,7 @@
   }
 
   .preview-header,
+  .preview-context,
   .preview-switcher,
   .preview-footnote {
     width: min(420px, 100%);
@@ -98,6 +105,12 @@
     margin: 0;
     font-size: 12px;
     opacity: 0.8;
+  }
+
+  .preview-context {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
   }
 
   .preview-switcher {

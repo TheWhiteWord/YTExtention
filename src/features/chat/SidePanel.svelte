@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import ChatPanel from './ChatPanel.svelte';
+  import DetectView from './DetectView.svelte';
   import NewVideoPreviewHost from './NewVideoPreviewHost.svelte';
   import VideoPreviewHost from '../preview/VideoPreviewHost.svelte';
-  import { openVideoEntry } from '../../shared/openVideoEntry';
+  import Icon from '../../shared/ui/Icon.svelte';
+  import { openLibraryPage, openVideoEntry } from '../../shared/openVideoEntry';
   import { loadSavableVideo, subscribeActiveTab, type SavableVideo } from './savableVideo';
   import { chatBlocksFor, chatContexts } from './chatModel';
   import {
@@ -34,6 +36,7 @@
   import type { VideoDetail } from '../video/model';
 
   let video = $state<SavableVideo | null>(null);
+  let view = $state<'save' | 'chat'>('save');
   let previewMetadata = $state<SavableVideo | null>(null);
   let updatePreview = $state<VideoDetail | null>(null);
   let updateCollections = $state<CollectionOption[]>([]);
@@ -213,31 +216,62 @@
 <main class="side-panel">
   <header class="side-panel-header">
     <p class="eyebrow">YouTube Knowledge Shelf</p>
-    <h1>Chat</h1>
+    <div class="shell-bar">
+      <div class="view-tabs" role="group" aria-label="Side panel views">
+        <button
+          type="button"
+          class="view-tab"
+          aria-pressed={view === 'save'}
+          onclick={() => (view = 'save')}
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          class="view-tab"
+          aria-pressed={view === 'chat'}
+          onclick={() => (view = 'chat')}
+        >
+          Chat
+        </button>
+      </div>
+      <button type="button" class="library-button" aria-label="Library" onclick={openLibraryPage}>
+        <Icon name="library" size={16} />
+      </button>
+    </div>
   </header>
 
-  {#if notice}
-    <p class="notice" role="status">{notice}</p>
-  {/if}
-
-  <div class="chat-host">
-    <ChatPanel
+  {#if view === 'save'}
+    <DetectView
       video={liveVideo}
-      {blocks}
-      thread={chatView.thread}
-      sending={chatView.sending}
-      onSend={handleChatSend}
+      {notice}
       onSaveVideo={openPreview}
       onOpenSavedEntry={openSavedEntry}
       onUpdateVideo={openUpdatePreview}
-      onReview={handleReview}
       updateVideoPending={updatePending}
-      {context}
-      {depth}
-      onAgentCommand={handleAgentCommand}
-      onDepthChange={handleDepthChange}
     />
-  </div>
+  {:else}
+    <!-- The Save tab renders the notice inside DetectView; show it here only on
+         the Chat tab so exactly one status line is live at a time. -->
+    {#if notice}
+      <p class="notice" role="status">{notice}</p>
+    {/if}
+
+    <div class="chat-host">
+      <ChatPanel
+        video={liveVideo}
+        {blocks}
+        thread={chatView.thread}
+        sending={chatView.sending}
+        onSend={handleChatSend}
+        onReview={handleReview}
+        {context}
+        {depth}
+        onAgentCommand={handleAgentCommand}
+        onDepthChange={handleDepthChange}
+      />
+    </div>
+  {/if}
 
   {#if previewMetadata}
     <NewVideoPreviewHost
@@ -283,10 +317,45 @@
     font-weight: var(--font-weight-bold);
   }
 
-  .side-panel-header h1 {
-    margin: 0;
-    font-size: var(--font-size-xl);
-    line-height: 1.2;
+  .shell-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .view-tabs {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .view-tab {
+    padding: 4px 14px;
+    font: inherit;
+    font-weight: var(--font-weight-bold);
+    color: var(--color-text);
+    background: transparent;
+    border: 2px solid var(--color-border);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .view-tab[aria-pressed='true'] {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+  }
+
+  .library-button {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--color-text);
+    background: transparent;
+    border: 2px solid var(--color-border);
+    border-radius: 50%;
+    cursor: pointer;
   }
 
   .notice {

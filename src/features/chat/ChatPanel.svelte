@@ -5,13 +5,12 @@
     type AgentCommand,
     type ChatBlock,
     type ChatContext,
+    type ContextVariant,
   } from './chatModel';
   import type { SavableVideo } from './savableVideo';
   import { SUMMARY_DEPTHS, type SummaryDepth } from '../settings/preferencesModel';
-  import { openLibraryPage } from '../../shared/openVideoEntry';
   import AnswerBlock from './AnswerBlock.svelte';
   import TranscriptBlock from './TranscriptBlock.svelte';
-  import Icon from '../../shared/ui/Icon.svelte';
 
   type AnswerChatBlock = Extract<ChatBlock, { type: 'answer' }>;
   type TranscriptChatBlock = Extract<ChatBlock, { type: 'transcript' }>;
@@ -30,11 +29,7 @@
     // No sample chips by default: production (SidePanel) passes none.
     contextChips = [],
     video = null,
-    onSaveVideo,
-    onOpenSavedEntry,
-    onUpdateVideo,
     onReview,
-    updateVideoPending = false,
     panelHeight = 'min(760px, calc(100vh - 180px))',
     // Live thread owned by the parent session; when passed it replaces `blocks`.
     thread,
@@ -49,11 +44,7 @@
     context?: ChatContext;
     contextChips?: Array<{ id: string; label: string }>;
     video?: SavableVideo | null;
-    onSaveVideo?: (video: SavableVideo) => void;
-    onOpenSavedEntry?: (video: SavableVideo) => void;
-    onUpdateVideo?: (video: SavableVideo) => void;
     onReview?: (block: ReviewChatBlock) => void;
-    updateVideoPending?: boolean;
     panelHeight?: string;
     thread?: readonly ChatBlock[];
     sending?: boolean;
@@ -73,42 +64,15 @@
   const canSend = $derived(draft.trim().length > 0);
   const renderedBlocks = $derived(thread ?? blocks);
   const currentDepth = $derived<SummaryDepth>(localDepth ?? depth);
-  const activeContext = $derived<ChatContext>(
-    video
-      ? {
-          id: video.saved ? 'saved-video' : 'savable-video',
-          title: video.title,
-          meta: `${video.channelName} · ${formatDuration(video.durationSeconds)} · ${
-            video.saved ? 'Already in your library' : 'Not saved yet'
-          }`,
-          label: video.saved ? 'Already saved' : 'Savable video',
-        }
-      : (context ?? chatContexts[0]!),
+  // Only the context id still drives this panel: chip row and action bar
+  // visibility. The top context box moved to the Save tab (DetectView).
+  const activeContextId = $derived<ContextVariant>(
+    video ? (video.saved ? 'saved-video' : 'savable-video') : (context ?? chatContexts[0]!).id,
   );
-  const visibleChips = $derived(activeContext.id === 'external-url' ? [] : contextChips);
+  const visibleChips = $derived(activeContextId === 'external-url' ? [] : contextChips);
 
   function preview(action: string): void {
     notice = `Prototype: ${action} is not wired yet.`;
-  }
-
-  function openSavedEntry(): void {
-    if (!video) {
-      preview('Open saved entry');
-      return;
-    }
-    if (onOpenSavedEntry) {
-      onOpenSavedEntry(video);
-    } else {
-      preview('Open saved entry');
-    }
-  }
-
-  function handleUpdateVideo(): void {
-    if (video && onUpdateVideo) {
-      onUpdateVideo(video);
-    } else {
-      preview('Update video');
-    }
   }
 
   function handleReviewAction(block: ReviewChatBlock, action: string): void {
@@ -182,17 +146,6 @@
     preview(action);
   }
 
-  function formatDuration(totalSeconds: number): string {
-    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0:00';
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = Math.floor(totalSeconds % 60);
-    if (hours > 0) {
-      return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-    }
-    return `${minutes}:${String(seconds).padStart(2, '0')}`;
-  }
-
   function handleComposerKeydown(event: Event & { key?: string; shiftKey?: boolean }): void {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -223,60 +176,6 @@
 </script>
 
 <main class="chat-panel" aria-label="Chat panel prototype" style:height={panelHeight}>
-  <header class="panel-card context-header" data-variant={activeContext.id}>
-    <div class="context-topline">
-      <p class="eyebrow">Context</p>
-      <button type="button" class="library-button" aria-label="Library" onclick={openLibraryPage}>
-        <Icon name="library" size={16} />
-      </button>
-    </div>
-    <div class="context-main">
-      {#if video}
-        <div class="context-thumb context-thumb-image">
-          <img src={video.thumbnailUrl} alt="" />
-        </div>
-      {:else if activeContext.id === 'savable-video' || activeContext.id === 'saved-video'}
-        <div class="context-thumb" aria-hidden="true">▶</div>
-      {/if}
-      <div class="grow">
-        <h1>{activeContext.title}</h1>
-        {#if activeContext.meta}
-          <p class="meta">{activeContext.meta}</p>
-        {/if}
-      </div>
-    </div>
-    {#if activeContext.id === 'savable-video'}
-      <div class="context-actions">
-        <button
-          type="button"
-          class="primary-green"
-          onclick={() => {
-            if (video && onSaveVideo) {
-              onSaveVideo(video);
-            } else {
-              preview('Save video');
-            }
-          }}
-        >
-          Save video
-        </button>
-      </div>
-    {:else if activeContext.id === 'saved-video'}
-      <div class="context-actions">
-        <button type="button" onclick={openSavedEntry}> Open saved entry </button>
-        <button type="button" onclick={handleUpdateVideo} disabled={updateVideoPending}>
-          {updateVideoPending ? 'Loading…' : 'Update video'}
-        </button>
-      </div>
-    {:else if activeContext.id === 'external-url'}
-      <div class="context-actions">
-        <button type="button" class="primary-red" onclick={() => preview('Open YouTube')}>
-          Open YouTube
-        </button>
-      </div>
-    {/if}
-  </header>
-
   <section class="thread" role="log" aria-label="Conversation" bind:this={threadElement}>
     {#each renderedBlocks as block, index (index)}
       {#if block.type === 'user'}
@@ -416,7 +315,7 @@
     <span class="meta">Drag videos here or type @</span>
   </div>
 
-  {#if activeContext.id !== 'external-url'}
+  {#if activeContextId !== 'external-url'}
     <nav class="row actionbar" aria-label="Actions">
       <button type="button" onclick={() => runAgentCommand('analyze', 'Analyze')}>Analyze</button>
       <button type="button" onclick={() => runAgentCommand('compare', 'Compare')}>Compare</button>
@@ -461,120 +360,6 @@
     border: 2px solid #1d2f30;
     border-radius: 8px;
     box-shadow: 4px 4px 0 #2a4748;
-  }
-
-  .context-header {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .context-topline {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .context-topline .eyebrow {
-    margin: 0;
-  }
-
-  .library-button {
-    display: inline-grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    color: #1d2f30;
-    background: transparent;
-    border: 2px solid #1d2f30;
-    border-radius: 50%;
-    cursor: pointer;
-  }
-
-  .context-main {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    min-width: 0;
-  }
-
-  .context-thumb {
-    width: 72px;
-    height: 72px;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 28px;
-    background: #dda596;
-    border: 2px solid #1d2f30;
-    border-radius: 8px;
-  }
-
-  .context-thumb-image {
-    padding: 0;
-    overflow: hidden;
-  }
-
-  .context-thumb-image img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .context-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
-  }
-
-  .context-actions button {
-    background: transparent;
-    color: #1d2f30;
-  }
-
-  .context-actions button:hover {
-    background: transparent;
-  }
-
-  .context-actions button.primary-green {
-    background: #d9e7c5;
-  }
-
-  .context-actions button.primary-green:hover {
-    background: #caddb0;
-  }
-
-  .context-actions button.primary-red {
-    background: #c25b4e;
-    color: #ffffff;
-  }
-
-  .context-actions button.primary-red:hover {
-    background: #a9483d;
-  }
-
-  .grow {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .eyebrow {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 700;
-    opacity: 0.8;
-  }
-
-  h1 {
-    margin: 0 0 2px;
-    font-size: 18px;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
   }
 
   h2 {

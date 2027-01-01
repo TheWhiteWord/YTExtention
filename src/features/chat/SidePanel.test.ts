@@ -19,6 +19,16 @@ vi.mock('../video/api/collections', () => ({
   createCollection: vi.fn(),
 }));
 
+vi.mock('../video/api/newVideo', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../video/api/newVideo')>();
+  return {
+    ...actual,
+    // Never resolves: keeps the save preview on its loading overlay so the
+    // tab-switch assertions below are deterministic.
+    generateVideoInsights: vi.fn(() => new Promise<never>(() => {})),
+  };
+});
+
 vi.mock('../settings/api/preferences', () => ({
   loadPreferences: vi.fn(),
   savePreferences: vi.fn(),
@@ -111,16 +121,100 @@ afterEach(() => {
 });
 
 describe('SidePanel', () => {
-  it('renders the chat shell with the external context and no library navigation', () => {
+  it('lands on the Save tab with the detect view and no chat', async () => {
     render(SidePanel);
 
-    expect(screen.getByRole('heading', { name: 'Chat' })).toBeTruthy();
-    expect(screen.getByText('Nothing to see here')).toBeTruthy();
-    expect(screen.queryByText('Chat is not built yet')).toBeNull();
+    // Default mock: the active tab is not a YouTube watch page.
+    expect(screen.getByText('No YouTube video detected on this page')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Open a YouTube video page'),
+    );
+    expect(screen.queryByLabelText('Message')).toBeNull();
+
+    const saveTab = screen.getByRole('button', { name: 'Save' });
+    const chatTab = screen.getByRole('button', { name: 'Chat' });
+    expect(saveTab.getAttribute('aria-pressed')).toBe('true');
+    expect(chatTab.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Library' })).toBeTruthy();
+
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.queryByText('My shelf')).toBeNull();
     expect(screen.queryByText('Videos')).toBeNull();
     expect(screen.queryByText('Studies')).toBeNull();
+  });
+
+  it('switches between the Save and Chat tabs', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+    expect(screen.queryByLabelText('Message')).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    expect(screen.getByLabelText('Message')).toBeTruthy();
+    expect(screen.queryByText(video.title)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Chat' }).getAttribute('aria-pressed')).toBe('true');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(screen.getByText(video.title)).toBeTruthy();
+    expect(screen.queryByLabelText('Message')).toBeNull();
+  });
+
+  it('opens the library from the shell header icon', async () => {
+    const tabsCreate = vi.fn();
+    vi.stubGlobal('chrome', {
+      runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
+      tabs: { create: tabsCreate },
+    });
+
+    render(SidePanel);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Library' }));
+
+    await waitFor(() =>
+      expect(tabsCreate).toHaveBeenCalledWith({
+        url: 'chrome-extension://test/dist/library.html',
+      }),
+    );
+  });
+
+  it('keeps the save preview host open over the active tab', async () => {
+    loadMock.mockResolvedValue({ ok: true, video });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save video' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Save video' }));
+
+    // The new-video host shows its progress overlay while insights load.
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    expect(screen.getByLabelText('Message')).toBeTruthy();
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+  });
+
+  it('keeps the update preview host open over the active tab', async () => {
+    loadMock.mockResolvedValue({
+      ok: true,
+      video: { ...video, saved: true, videoEntryId: 'entry-1' },
+    });
+    loadDetailMock.mockResolvedValue({ ok: true, video: detail });
+
+    render(SidePanel);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update video' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Update video' }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
+    expect(screen.getByLabelText('Message')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('renders a clean chat for a savable video without the sample catalogue', async () => {
@@ -129,6 +223,9 @@ describe('SidePanel', () => {
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
     expect(screen.queryByText('What do my videos say about attention?')).toBeNull();
     expect(screen.queryByText('Comparing 3 videos')).toBeNull();
     expect(screen.queryByText('Review before saving')).toBeNull();
@@ -140,9 +237,8 @@ describe('SidePanel', () => {
 
     render(SidePanel);
 
-    await waitFor(() =>
-      expect(screen.getByText('Fox News Clips · 3:27 · Already in your library')).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText('Fox News Clips · 3:27')).toBeTruthy());
+    expect(screen.getByText('Already in your library')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save video' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open saved entry' })).toBeTruthy();
   });
@@ -250,6 +346,8 @@ describe('SidePanel', () => {
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
 
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
     const message = screen.getByLabelText('Message');
     fireEvent.input(message, { target: { value: 'What is attention?' } });
     fireEvent.keyDown(message, { key: 'Enter' });
@@ -305,6 +403,8 @@ describe('SidePanel', () => {
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
 
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
     fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'Hello' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
@@ -327,6 +427,8 @@ describe('SidePanel', () => {
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 
     fireEvent.input(screen.getByLabelText('Message'), {
       target: { value: 'Save this as a study' },
@@ -355,6 +457,8 @@ describe('SidePanel', () => {
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
 
@@ -414,6 +518,9 @@ describe('SidePanel', () => {
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
 
     await waitFor(() => expect(screen.getByText('AI is not reachable')).toBeTruthy());
@@ -430,6 +537,8 @@ describe('SidePanel', () => {
 
     render(SidePanel);
 
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
     await waitFor(() => expect(screen.getByRole('button', { name: 'Depth: quick' })).toBeTruthy());
   });
 
@@ -443,6 +552,9 @@ describe('SidePanel', () => {
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
 
     await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledWith({ insightDepth: 'deep' }));
@@ -456,6 +568,9 @@ describe('SidePanel', () => {
     render(SidePanel);
 
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Depth: standard' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Depth: deep' })).toBeTruthy());
