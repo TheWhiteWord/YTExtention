@@ -34,9 +34,11 @@
 
 import { YouTubeCollectionsBackground } from '../../background.js';
 import { EmbeddingService } from '../../services/EmbeddingService.js';
+import PipelineOrchestrator from '../../services/PipelineOrchestrator.js';
 import { VideoEntryRepository } from '../../models/VideoEntryRepository.js';
 import { CollectionRepository } from '../../models/CollectionRepository.js';
 import { KnowledgeConnectionRepository } from '../../models/KnowledgeConnectionRepository.js';
+import { StudyRepository } from '../../models/StudyRepository.js';
 import { setupMockIDB } from '../mocks/idb-mock.js';
 
 // --- Deterministic offline embedding fakes (test-only) ---------------------
@@ -167,6 +169,15 @@ class SidepanelSaveRoundtripTestSuite {
     // cascades through it (deleteConnectionsForVideo); its store auto-creates
     // in the mock, so no stub is needed.
     bg.knowledgeConnRepo = new KnowledgeConnectionRepository();
+    bg.studyRepo = new StudyRepository();
+    // save-study routes through the orchestrator; bind the REAL saveStudy to a
+    // minimal facade with the real repos so the study is genuinely persisted.
+    bg.pipelineOrchestrator = {
+      videoEntryRepo: bg.videoRepo,
+      studyRepo: bg.studyRepo,
+      saveStudy: (data) =>
+        PipelineOrchestrator.prototype.saveStudy.call({ studyRepo: bg.studyRepo }, data)
+    };
     this.bg = bg;
 
     // Drive the REAL message router, same shape as chrome.runtime.sendMessage.
@@ -617,6 +628,36 @@ class SidepanelSaveRoundtripTestSuite {
   /**
    * Test runner
    */
+  /**
+   * Test 13: save-study accepts entry UUIDs AND raw youtubeIds as sources,
+   * answers with the bridge `data` envelope, and persists youtubeIds.
+   */
+  async testSaveStudyResolvesSourceIdsAndEnvelope() {
+    const res = await this.send('save-study', {
+      title: 'Study from two videos',
+      content: 'Synthesis of both sources.',
+      sourceVideoIds: [this.videoAId, 'Zp3vL9qW2sD', 'no-such-id']
+    });
+    this.check(res.success === true, `save-study failed: ${res.error || res.message}`);
+    this.check(
+      typeof res.data?.studyId === 'string' && res.data.studyId.length > 0,
+      `expected data.studyId, got ${JSON.stringify(res.data)}`
+    );
+    const study = await this.bg.studyRepo.get(res.data.studyId);
+    this.check(study, 'study should be persisted');
+    this.check(
+      JSON.stringify(study.sourceVideoIds) === JSON.stringify([this.youtubeIdA, 'Zp3vL9qW2sD']),
+      `expected sourceVideoIds [${this.youtubeIdA}, Zp3vL9qW2sD], got ${JSON.stringify(study.sourceVideoIds)}`
+    );
+
+    const bad = await this.send('save-study', { title: 'No content' });
+    this.check(bad.success === false, `expected success:false without content, got ${bad.success}`);
+    this.check(
+      typeof bad.error === 'string' && bad.error.length > 0,
+      `expected an error message on failure, got: ${bad.error}`
+    );
+  }
+
   async runAllTests() {
     console.log(`\n📋 ${this.category}`);
     console.log('='.repeat(50));
@@ -636,6 +677,7 @@ class SidepanelSaveRoundtripTestSuite {
       await this.runTest('Test 10: save-video with aiInsights.sections persists L2 section embeddings + L1', this.testSaveVideoWithSectionsPersistsL2Embeddings);
       await this.runTest('Test 11: video.delete removes a saved entry (delete round-trip)', this.testVideoDeleteRoundTrip);
       await this.runTest('Test 12: video.delete rejects unknown id and missing payload', this.testVideoDeleteRejectsUnknownAndMissing);
+      await this.runTest('Test 13: save-study resolves entry UUIDs + raw youtubeIds and answers with the data envelope', this.testSaveStudyResolvesSourceIdsAndEnvelope);
     } finally {
       this._restoreEmbeddingStatics();
     }

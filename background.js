@@ -2138,17 +2138,21 @@ export class YouTubeCollectionsBackground {
             throw new Error('PipelineOrchestrator not initialized');
           }
 
-          // Convert videoEntryId UUIDs → YouTube IDs for study independence (D7)
+          // Convert videoEntryId UUIDs → YouTube IDs for study independence (D7).
+          // Accept both forms: entry UUIDs resolve via findById; a raw youtubeId
+          // (e.g. from a chat source card) is kept as-is via findByYoutubeId.
           const payload = { ...message.payload };
           if (payload.sourceVideoIds && payload.sourceVideoIds.length > 0) {
             const youtubeIds = [];
-            for (const entryId of payload.sourceVideoIds) {
-              const video = await this.pipelineOrchestrator.videoEntryRepo.findById(entryId);
+            for (const sourceId of payload.sourceVideoIds) {
+              const video =
+                (await this.pipelineOrchestrator.videoEntryRepo.findById(sourceId)) ??
+                (await this.pipelineOrchestrator.videoEntryRepo.findByYoutubeId(sourceId));
               if (video?.youtubeId) {
                 youtubeIds.push(video.youtubeId);
               } else {
                 console.warn(
-                  `[save-study] videoEntryId ${entryId} not found or missing youtubeId — skipping`,
+                  `[save-study] source id ${sourceId} not found — skipping`,
                 );
               }
             }
@@ -2156,7 +2160,13 @@ export class YouTubeCollectionsBackground {
           }
 
           const studyResult = await this.pipelineOrchestrator.saveStudy(payload);
-          sendResponse(studyResult);
+          // Keep the legacy top-level fields; add the `data` envelope the extension
+          // bridge reads, and an `error` field on failure (the bridge surfaces it).
+          sendResponse({
+            ...studyResult,
+            ...(studyResult.success ? {} : { error: studyResult.message }),
+            data: { studyId: studyResult.studyId, message: studyResult.message },
+          });
           break;
 
         case 'check-ollama-status': {
