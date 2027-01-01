@@ -267,9 +267,51 @@ describe('sendAgentCommand', () => {
         items: ['First line', 'Second line'],
         content: 'First line\nSecond line',
         sources: [],
+        // The pipeline's own tags/category are extracted for 'Save as study'.
+        tags: ['ai', 'attention'],
+        category: null,
         raw,
       },
     });
+  });
+
+  it('extracts the pipeline tags and category, defaulting to empty when absent', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          status: 'completed',
+          result: {
+            title: 'Analysis',
+            content: 'Generated content',
+            tags: ['ai', 'attention'],
+            category: 'Machine learning',
+          },
+        },
+      },
+    });
+
+    const result = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(result).toMatchObject({
+      ok: true,
+      result: { tags: ['ai', 'attention'], category: 'Machine learning' },
+    });
+
+    // Blank or missing tags/category normalize to the empty defaults.
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: {
+        result: {
+          status: 'completed',
+          result: { title: 'Sparse', tags: [], category: '  ' },
+        },
+      },
+    });
+
+    const sparse = await sendAgentCommand('/analyze entry-1 "T" --depth=standard', context);
+
+    expect(sparse).toMatchObject({ ok: true, result: { tags: [], category: null } });
   });
 
   it('includes a trimmed instructions directive in the payload only when provided', async () => {
@@ -562,6 +604,45 @@ describe('saveStudy', () => {
       instructions: 'Focus on attention',
     });
     expect(result).toEqual({ ok: true, studyId: 'study-1', message: 'Study created.' });
+  });
+
+  it('includes tags and category in the payload only when present and non-empty', async () => {
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { studyId: 'study-1', message: 'Study created.' },
+    });
+
+    await saveStudy({
+      title: 'T',
+      content: 'Body',
+      sourceVideoIds: ['entry-1'],
+      tags: ['ai', 'attention'],
+      category: 'Machine learning',
+    });
+
+    expect(requestMock).toHaveBeenLastCalledWith('save-study', {
+      title: 'T',
+      content: 'Body',
+      sourceVideoIds: ['entry-1'],
+      tags: ['ai', 'attention'],
+      category: 'Machine learning',
+    });
+
+    // Empty tags / null category stay off the payload so the backend keeps
+    // its own defaults (tags=[type||'manual'], category=null).
+    await saveStudy({
+      title: 'T',
+      content: 'Body',
+      sourceVideoIds: ['entry-1'],
+      tags: [],
+      category: null,
+    });
+
+    expect(requestMock).toHaveBeenLastCalledWith('save-study', {
+      title: 'T',
+      content: 'Body',
+      sourceVideoIds: ['entry-1'],
+    });
   });
 
   it('stays honest when the background answers without the data envelope', async () => {

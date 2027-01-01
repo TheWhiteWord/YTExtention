@@ -192,6 +192,9 @@
           items: result.result.items,
           content: result.result.content,
           sources: result.result.sources,
+          // The pipeline's own tags/category ride along for 'Save as study'.
+          tags: result.result.tags,
+          category: result.result.category,
           // Study-card metadata (design §4): the meta line label, the depth,
           // and the raw '/' message the draft's Regenerate reuses verbatim.
           mode: isAgentCommand(slashCommand) ? slashCommand : undefined,
@@ -258,6 +261,9 @@
         items: result.result.items,
         content: result.result.content,
         sources: result.result.sources,
+        // The pipeline's own tags/category ride along for 'Save as study'.
+        tags: result.result.tags,
+        category: result.result.category,
         // Study-card metadata (design §4); the built command string is what
         // the draft's Regenerate reuses verbatim.
         mode: command,
@@ -294,6 +300,10 @@
         title: payload.title,
         content: payload.content,
         sourceVideoIds,
+        // The agent result's own tags/category (undefined on answer blocks);
+        // saveStudy keeps them out of the bridge payload when absent.
+        tags: payload.tags,
+        category: payload.category,
       },
       block,
     );
@@ -346,6 +356,10 @@
         sourceIds: (block.sources ?? [])
           .map((source) => source.entryId ?? source.youtubeId)
           .filter((id): id is string => typeof id === 'string' && id.length > 0),
+        // The pipeline's tags/category ride into the draft so the preview
+        // page's save keeps them; undefined when the block carries none.
+        tags: block.tags,
+        category: block.category,
         mode: draftMode(block),
         depth: block.depth ?? depth,
         command: block.command ?? '',

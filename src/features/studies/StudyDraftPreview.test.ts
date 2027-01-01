@@ -124,6 +124,31 @@ describe('StudyDraftPreview', () => {
     );
   });
 
+  it('passes the draft tags and category through to the save-study request', async () => {
+    const tabsUpdate = vi.fn();
+    vi.stubGlobal('chrome', {
+      runtime: { getURL: (path: string) => `chrome-extension://test/${path}` },
+      tabs: { update: tabsUpdate },
+    });
+    loadMock.mockResolvedValue(
+      makeDraft('key-1', { tags: ['ai', 'attention'], category: 'Machine learning' }),
+    );
+    saveMock.mockResolvedValue({ ok: true, studyId: 'study-9', message: 'Study saved.' });
+
+    render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save to study' }));
+
+    await waitFor(() =>
+      expect(saveMock).toHaveBeenCalledWith({
+        title: 'Draft study',
+        content: '# Draft\n\nSome content.',
+        sourceVideoIds: ['entry-1'],
+        tags: ['ai', 'attention'],
+        category: 'Machine learning',
+      }),
+    );
+  });
+
   it('keeps the draft open and shows the error when saving fails', async () => {
     saveMock.mockResolvedValue({ ok: false, kind: 'error', message: 'Save failed' });
 
@@ -193,6 +218,8 @@ describe('StudyDraftPreview', () => {
         status: 'completed',
         title: 'Regenerated title',
         content: 'Regenerated content',
+        tags: [],
+        category: null,
         sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-2' }],
         raw: {},
       },

@@ -39,6 +39,9 @@ describe('result blocks', () => {
       type: 'result',
       title: '2 gaps found',
       content: 'Training cost\nPositional encoding',
+      // The pipeline's tags/category ride along for 'Save as study'.
+      tags: ['ai', 'attention'],
+      category: 'Machine learning',
     });
   });
 });

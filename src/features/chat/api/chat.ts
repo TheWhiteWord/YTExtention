@@ -37,6 +37,11 @@ export type NormalizedAgentResult = {
   status: string;
   title?: string | undefined;
   items?: string[] | undefined;
+  // The pipeline's own tags/category (AnalysisPipeline._executeAnalyze);
+  // 'Save as study' forwards them so the backend does not fall back to
+  // tags=[type||'manual'], category=null. Empty when the result carries none.
+  tags: string[];
+  category: string | null;
   // The generated content 'Save as study' persists (design §4); null when the
   // result carries no text at all.
   content: string | null;
@@ -249,6 +254,13 @@ function normalizeAgentResult(raw: unknown): NormalizedAgentResult | null {
     // Source cards (or bare source id strings) let the result block pin/
     // 'Save as study' its sources.
     sources: agentSources(record, inner),
+    // The pipeline's own tags/category ride along for 'Save as study' instead
+    // of being dropped on the floor (they are NOT the items fallback above).
+    tags: stringList(inner.tags) ?? [],
+    category:
+      typeof inner.category === 'string' && inner.category.trim().length > 0
+        ? inner.category
+        : null,
     // 'Save as study' sends the generated content, not raw context: prefer the
     // backend's own text fields, then fall back to the rendered item lines.
     content: contentText(inner) ?? (items ? items.join('\n') : null),
@@ -340,6 +352,10 @@ export type SaveStudyRequest = {
   content: string;
   sourceVideoIds: string[];
   instructions?: string;
+  // The agent result's own tags/category; saveStudy keeps them out of the
+  // bridge payload when absent so the backend keeps its own defaults.
+  tags?: string[] | undefined;
+  category?: string | null | undefined;
 };
 
 export type SaveStudyResult =
@@ -348,7 +364,19 @@ export type SaveStudyResult =
 
 // Wraps the background 'save-study' command (pipelineOrchestrator.saveStudy).
 export async function saveStudy(request: SaveStudyRequest): Promise<SaveStudyResult> {
-  const response = await bridge.request<unknown>('save-study', request);
+  // Tags/category travel only when the agent result carried them; omitted
+  // (or empty) they stay off the payload so the backend falls back to its own
+  // defaults (tags=[type||'manual'], category=null) instead of overrides.
+  const payload: SaveStudyRequest = {
+    title: request.title,
+    content: request.content,
+    sourceVideoIds: request.sourceVideoIds,
+  };
+  if (request.instructions) payload.instructions = request.instructions;
+  if (request.tags && request.tags.length > 0) payload.tags = request.tags;
+  if (request.category) payload.category = request.category;
+
+  const response = await bridge.request<unknown>('save-study', payload);
 
   if (!response.ok) {
     if (response.error.code === 'BRIDGE_NOT_CONNECTED') {

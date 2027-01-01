@@ -17,6 +17,11 @@ export type SaveStudyPayload = {
   title: string;
   content: string;
   sources: readonly ChatSource[];
+  // The agent result's own tags/category (AnalysisPipeline); 'Save as study'
+  // forwards them so the saved study keeps them. Undefined on answer blocks
+  // and on results that carried none.
+  tags?: string[] | undefined;
+  category?: string | null | undefined;
 };
 
 // Raw source card as the chat backend returns it (result.cards). Fields are
@@ -126,6 +131,11 @@ export type ChatBlock =
       content?: string;
       // Agent results can carry source cards; 'Save as study' uses their ids.
       sources?: ChatSource[];
+      // The pipeline's own tags/category, threaded from the normalized agent
+      // result by chatSession.finalizeAgentRun; 'Save as study' and the shared
+      // study draft forward them so the saved study keeps them.
+      tags?: string[] | undefined;
+      category?: string | null | undefined;
       // Study-card metadata (design §4): mode + depth label the card's meta
       // line; command is the original agent command string the shared study
       // draft hands to Regenerate. The `| undefined` form keeps
@@ -246,6 +256,9 @@ export const chatCatalogue: readonly ChatBlock[] = [
     // mode + depth + source count label its meta line.
     mode: 'gaps',
     depth: 'standard',
+    // The pipeline's tags/category ride along for 'Save as study'.
+    tags: ['ai', 'attention'],
+    category: 'Machine learning',
     sources: [
       { title: 'How transformers work', kind: 'video', youtubeId: 'abcDEF12345' },
       { title: 'Attention explained', kind: 'page' },

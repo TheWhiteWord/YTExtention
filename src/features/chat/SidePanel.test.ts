@@ -192,6 +192,9 @@ const cardAgentResult = {
   title: 'Analysis: transformers',
   content: 'Generated analysis content',
   items: ['First line'],
+  // AnalysisPipeline._executeAnalyze shape: the pipeline's own tags/category.
+  tags: ['ai', 'attention'],
+  category: 'Machine learning',
   cards: [{ title: 'Src', entryId: 'entry-9', youtubeId: 'abc12345678' }],
 };
 
@@ -986,12 +989,15 @@ describe('SidePanel', () => {
     expect(url).toMatch(/^chrome-extension:\/\/test\/dist\/study\.html\?draft=/);
     const key = draftKeyFromUrl(url);
 
-    // The draft carries the block's content, source ids, and run metadata.
+    // The draft carries the block's content, source ids, run metadata, and
+    // the pipeline's tags/category.
     expect(await loadStudyDraft(key)).toMatchObject({
       key,
       title: 'Analysis: transformers',
       content: 'Generated analysis content',
       sourceIds: ['entry-9'],
+      tags: ['ai', 'attention'],
+      category: 'Machine learning',
       mode: 'analyze',
       depth: 'standard',
       command: '/analyze entry-1 "How transformers work" --depth=standard',
@@ -1016,10 +1022,13 @@ describe('SidePanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save to study' }));
 
+    // The save-study request carries the pipeline's tags/category through.
     expect(requestMock).toHaveBeenCalledWith('save-study', {
       title: 'Analysis: transformers',
       content: 'Generated analysis content',
       sourceVideoIds: ['entry-9'],
+      tags: ['ai', 'attention'],
+      category: 'Machine learning',
     });
 
     // The card turns green; chat does NOT auto-navigate.

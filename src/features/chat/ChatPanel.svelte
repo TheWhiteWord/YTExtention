@@ -171,7 +171,15 @@
   // action sent; the parent marks the card saved on success.
   function handleSaveStudyCard(block: ResultChatBlock): void {
     saveStudyAction(
-      { title: block.title, content: block.content ?? '', sources: block.sources ?? [] },
+      {
+        title: block.title,
+        content: block.content ?? '',
+        sources: block.sources ?? [],
+        // The pipeline's tags/category ride along so the saved study keeps
+        // them; undefined on blocks that carry none.
+        tags: block.tags,
+        category: block.category,
+      },
       'Save to study',
       block,
     );

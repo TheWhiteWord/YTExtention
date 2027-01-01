@@ -34,6 +34,27 @@ describe('studyDraft storage contract', () => {
     expect(loaded?.sourceIds).toEqual(['entry-1']);
   });
 
+  it('round-trips tags and category when the draft carries them', async () => {
+    const key = newStudyDraftKey();
+    await saveStudyDraft(
+      makeDraft(key, { tags: ['ai', 'attention'], category: 'Machine learning' }),
+    );
+
+    const loaded = await loadStudyDraft(key);
+    expect(loaded?.tags).toEqual(['ai', 'attention']);
+    expect(loaded?.category).toBe('Machine learning');
+  });
+
+  it('rejects a stored value whose tags or category have the wrong shape', async () => {
+    const badTags = newStudyDraftKey();
+    await saveStudyDraft({ ...makeDraft(badTags), tags: 'not-a-list' } as unknown as StudyDraft);
+    expect(await loadStudyDraft(badTags)).toBeNull();
+
+    const badCategory = newStudyDraftKey();
+    await saveStudyDraft({ ...makeDraft(badCategory), category: 42 } as unknown as StudyDraft);
+    expect(await loadStudyDraft(badCategory)).toBeNull();
+  });
+
   it('returns null for unknown keys and for malformed values', async () => {
     expect(await loadStudyDraft('no-such-key')).toBeNull();
   });

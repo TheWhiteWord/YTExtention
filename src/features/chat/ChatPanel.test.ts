@@ -661,6 +661,38 @@ describe('ChatPanel', () => {
     );
   });
 
+  it('passes the result block tags and category through to onSaveStudy', () => {
+    const onSaveStudy = vi.fn();
+    const block: ChatBlock = {
+      type: 'result',
+      title: 'Analysis: transformers',
+      items: ['First line'],
+      content: 'Generated analysis content',
+      tags: ['ai', 'attention'],
+      category: 'Machine learning',
+      sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-1' }],
+    };
+    render(ChatPanel, {
+      props: {
+        blocks: [block],
+        onSaveStudy,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save to study' }));
+
+    expect(onSaveStudy).toHaveBeenCalledWith(
+      {
+        title: 'Analysis: transformers',
+        content: 'Generated analysis content',
+        sources: [{ title: 'Source video', kind: 'video', entryId: 'entry-1' }],
+        tags: ['ai', 'attention'],
+        category: 'Machine learning',
+      },
+      block,
+    );
+  });
+
   it('saves a wired result even with zero sources (manual studies exist)', () => {
     const onSaveStudy = vi.fn();
     const block: ChatBlock = {

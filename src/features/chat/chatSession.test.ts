@@ -346,6 +346,32 @@ describe('chatSession', () => {
         command: '/analyze entry-1 "How transformers work" --depth=standard',
       });
     });
+
+    it('threads tags and category onto the result block, omitting them when empty', () => {
+      let state = beginAgentRun(createChatSession(), { command: 'analyze', depth: 'standard' });
+      state = finalizeAgentRun(state, {
+        title: 'Analysis',
+        items: ['Line'],
+        tags: ['ai', 'attention'],
+        category: 'Machine learning',
+      });
+
+      expect(lastBlock(state)).toEqual({
+        type: 'result',
+        title: 'Analysis',
+        items: ['Line'],
+        tags: ['ai', 'attention'],
+        category: 'Machine learning',
+      });
+
+      // Empty tags / null category stay off the block.
+      const sparse = finalizeAgentRun(createChatSession(), {
+        title: 'Sparse',
+        tags: [],
+        category: null,
+      });
+      expect(lastBlock(sparse)).toEqual({ type: 'result', title: 'Sparse', items: [] });
+    });
   });
 
   describe('study card actions', () => {

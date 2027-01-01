@@ -130,6 +130,10 @@ export type AgentRunResult = {
   items?: readonly string[] | undefined;
   content?: string | null | undefined;
   sources?: readonly ChatSource[] | undefined;
+  // The pipeline's own tags/category; threaded onto the result block so
+  // 'Save as study' and the shared draft keep them.
+  tags?: readonly string[] | undefined;
+  category?: string | null | undefined;
   mode?: AgentCommand | undefined;
   depth?: SummaryDepth | undefined;
   // The original agent command string, kept verbatim for the draft's
@@ -217,6 +221,10 @@ export function finalizeAgentRun(
     // the run produced no text at all.
     ...(result.content ? { content: result.content } : {}),
     ...(result.sources && result.sources.length > 0 ? { sources: [...result.sources] } : {}),
+    // The pipeline's tags/category ride along for 'Save as study'; omitted
+    // when the run carried none so the backend keeps its own defaults.
+    ...(result.tags && result.tags.length > 0 ? { tags: [...result.tags] } : {}),
+    ...(result.category ? { category: result.category } : {}),
     // Study-card metadata (design §4); the card renders its own fixed actions,
     // so the block carries no actions list of its own.
     ...(result.mode ? { mode: result.mode } : {}),

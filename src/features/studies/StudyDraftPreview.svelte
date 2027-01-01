@@ -117,6 +117,10 @@
       title: current.title,
       content: current.content,
       sourceVideoIds: [...current.sourceIds],
+      // The draft carries the agent result's tags/category; forward them so
+      // the saved study keeps them (saveStudy omits them when absent).
+      tags: current.tags,
+      category: current.category,
     };
     if (current.instructions) request.instructions = current.instructions;
     const result = await saveStudy(request);
