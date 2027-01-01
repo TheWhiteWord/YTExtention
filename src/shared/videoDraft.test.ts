@@ -62,6 +62,17 @@ describe('videoDraft storage contract', () => {
     expect(await loadVideoDraft(bad)).toBeNull();
   });
 
+  it('coerces a non-array sections value to null on load instead of crashing consumers', async () => {
+    const key = newVideoDraftKey();
+    await saveVideoDraft({
+      ...makeDraft(key),
+      sections: { not: 'an array' } as unknown as VideoDraft['sections'],
+    });
+    const loaded = await loadVideoDraft(key);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.sections).toBeNull();
+  });
+
   it('returns null for unknown keys', async () => {
     expect(await loadVideoDraft('no-such-key')).toBeNull();
   });

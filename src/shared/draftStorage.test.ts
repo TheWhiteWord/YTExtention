@@ -41,6 +41,22 @@ describe('draftStorage', () => {
     expect(await draftGet('studyDraft', key)).toBeUndefined();
   });
 
+  it('stores a JSON-plain copy so Svelte $state proxies cannot break serialization', async () => {
+    const session = fakeArea();
+    vi.stubGlobal('chrome', {
+      storage: { session, onChanged: { addListener: () => {}, removeListener: () => {} } },
+    });
+    const key = 'proxy-' + Math.random();
+    // A $state-style proxy around an array: Array.isArray is true, but
+    // structured clone / message passing would choke on the proxy itself.
+    const proxied = new Proxy([{ text: 'a' }], {});
+    await draftSet('videoDraft', key, { sections: proxied });
+    const stored = session.map.get('videoDraft:' + key) as { sections: unknown };
+    expect(Array.isArray(stored.sections)).toBe(true);
+    expect((stored.sections as unknown[])[0]).toEqual({ text: 'a' });
+    expect(Object.getPrototypeOf(stored.sections)).toBe(Array.prototype);
+  });
+
   it('writes directly to session when the context has it (no bridge call)', async () => {
     const session = fakeArea();
     const sendMessage = vi.fn();

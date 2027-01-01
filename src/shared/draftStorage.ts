@@ -97,20 +97,36 @@ async function bridgeRequest(
   }
 }
 
+/**
+ * Drafts are plain JSON by design. Values coming from Svelte $state are proxies,
+ * which chrome.storage / runtime.sendMessage cannot structured-clone, so
+ * writes are normalized through a JSON round-trip first (reads through a
+ * proxy stringify normally). Anything non-serializable falls back to raw.
+ */
+function toPlain(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return value;
+  }
+}
+
 export async function draftSet(scope: DraftScope, key: string, value: unknown): Promise<void> {
   const fullKey = storageKey(scope, key);
+  const plain = toPlain(value);
   const { area, areaName } = directArea();
   if (areaName === 'session') {
-    await area.set({ [fullKey]: value });
+    await area.set({ [fullKey]: plain });
     return;
   }
   // Contexts without session access (e.g. some side-panel builds) route the
   // write through the background, which shares the session area with tabs.
   if (bridgeAvailable()) {
-    const viaBridge = await bridgeRequest('draft.write', { scope, key, value });
+    const viaBridge = await bridgeRequest('draft.write', { scope, key, value: plain });
     if (viaBridge?.ok) return;
   }
-  await area.set({ [fullKey]: value });
+  await area.set({ [fullKey]: plain });
 }
 
 export async function draftGet(scope: DraftScope, key: string): Promise<unknown> {

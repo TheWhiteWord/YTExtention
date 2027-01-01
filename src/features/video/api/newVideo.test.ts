@@ -99,6 +99,13 @@ describe('buildNewVideoSaveData', () => {
     expect(payload.aiInsights.processingStatus).toBe('complete');
   });
 
+  it('treats a non-array sections argument as null instead of throwing', () => {
+    const payload = buildNewVideoSaveData(metadata, draft, {
+      not: 'an array',
+    } as unknown as typeof sections);
+    expect(payload.aiInsights.sections).toBeNull();
+  });
+
   it('carries sections into the save payload when given', () => {
     const payload = buildNewVideoSaveData(metadata, draft, sections);
 

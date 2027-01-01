@@ -70,7 +70,10 @@ export async function saveVideoDraft(draft: VideoDraft): Promise<void> {
 
 export async function loadVideoDraft(key: string): Promise<VideoDraft | null> {
   const value = await draftGet(SCOPE, key);
-  return isDraft(value) ? value : null;
+  if (!isDraft(value)) return null;
+  // Sanitize at the storage boundary: sections must be an array or null, or
+  // consumers spreading it would crash (e.g. [...draft.sections] on save).
+  return { ...value, sections: Array.isArray(value.sections) ? value.sections : null };
 }
 
 /** Like loadVideoDraft, but retries briefly — the preview tab can open before the write lands. */

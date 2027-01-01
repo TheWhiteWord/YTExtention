@@ -66,7 +66,7 @@
       key,
       metadata: fullMetadata,
       transcript: transcript ?? metadata.transcript,
-      sections: insights?.sections ?? null,
+      sections: Array.isArray(insights?.sections) ? insights.sections : null,
       draft: {
         title: metadata.title,
         watchStatus: 'unwatched',

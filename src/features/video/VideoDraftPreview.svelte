@@ -138,7 +138,7 @@
       payload = buildNewVideoSaveData(
         fullMetadata(current),
         current.draft,
-        current.sections ? [...current.sections] : null,
+        Array.isArray(current.sections) ? [...current.sections] : null,
       );
     } catch (error) {
       // e.g. no collection chosen yet: honest inline error, stay on the draft.

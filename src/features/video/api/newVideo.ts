@@ -201,7 +201,7 @@ export function buildNewVideoSaveData(
     },
     aiInsights: {
       summary: draft.summary,
-      sections: sections ? [...sections] : null,
+      sections: Array.isArray(sections) ? [...sections] : null,
       suggestedCategory: draft.category,
       generatedTags: [...draft.tags],
       directionalSummaries: { ...DIRECTIONAL_SUMMARIES },

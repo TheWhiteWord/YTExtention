@@ -709,3 +709,17 @@ Draft-preview empty-state bug (user report: study preview always empty):
   the draft briefly (8 x 250ms) before showing the empty state. Verified live:
   draft.write via the service worker -> study.html?draft= renders the draft.
 - State: verify:ui green, npm test 496/496.
+
+## 2027-01-02 — "e.sections is not iterable" hardening (user report after rebuild)
+
+User still hit `e.sections is not iterable` on the video draft page after
+pulling+rebuilding. Live repro (headless Chrome 159, unpacked ext, llama-swap):
+healthy flow writes sections as a real array and saves fine; the only crash
+site in any bundle is VideoDraftPreview's save spread `[...draft.sections]`
+when sections is truthy but not an array. Hardened every boundary:
+- draftStorage.draftSet stores a JSON-plain copy (Svelte $state proxies are
+  not structured-cloneable by chrome.storage / sendMessage).
+- loadVideoDraft coerces a non-array sections to null on load.
+- VideoDraftPreview save + buildNewVideoSaveData + the host write all guard
+  with Array.isArray. Live-verified: a draft with sections as a plain object
+  now renders and saves with no page error.
