@@ -17,9 +17,10 @@
     type NewVideoSavePayload,
     type NewVideoSection,
   } from './api/newVideo';
-  import { loadCollections, type CollectionOption } from './api/collections';
+  import { createCollection, loadCollections, type CollectionOption } from './api/collections';
   import VideoDetailView from './VideoDetailView.svelte';
-  import type { VideoDetail } from './model';
+  import VideoEditDialog from './VideoEditDialog.svelte';
+  import type { VideoDetail, VideoDetailPatch } from './model';
 
   let { draftKey }: { draftKey: string } = $props();
 
@@ -41,6 +42,7 @@
   let fieldErrors = $state<Partial<Record<FieldId, string>>>({});
   let notice = $state('');
   let noticeTone = $state<'success' | 'error'>('success');
+  let editing = $state(false);
 
   onMount(() => {
     let cancelled = false;
@@ -74,9 +76,21 @@
       draft = updated;
     });
 
+    // Auto-discard: if the tab goes away while the draft is still open, mark
+    // it dismissed best-effort (no await — the page is unloading) so no stale
+    // open preview survives.
+    const handlePageHide = () => {
+      const current = draft;
+      if (current && current.state === 'open') {
+        void updateVideoDraft(current.key, { state: 'dismissed' });
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
     return () => {
       cancelled = true;
       unsubscribe();
+      window.removeEventListener('pagehide', handlePageHide);
     };
   });
 
@@ -107,11 +121,6 @@
   const busy = $derived(pending !== null);
   const draftState = $derived(view?.draft.state ?? 'open');
   const savedEntryId = $derived(view?.draft.savedEntryId ?? null);
-  const watchUrl = $derived(
-    view
-      ? `https://www.youtube.com/watch?v=${encodeURIComponent(view.draft.metadata.youtubeId)}`
-      : '',
-  );
   const fieldErrorEntries = $derived(
     (Object.entries(fieldErrors) as [FieldId, string][]).filter((entry) => entry[1]),
   );
@@ -124,6 +133,10 @@
     if (savedEntryId) {
       openVideoEntry(savedEntryId);
     }
+  }
+
+  function openEditDialog(): void {
+    editing = true;
   }
 
   async function handleSave(): Promise<void> {
@@ -174,6 +187,9 @@
     // subscription never fires, and the UI must still reflect the dismiss.
     draft = { ...current, state: 'dismissed' };
     pending = null;
+    // The preview is a decision point: once the draft is marked dismissed,
+    // send this tab back to the library rather than leaving it undecided.
+    window.location.assign('./library.html');
   }
 
   async function handleRegenerate(): Promise<void> {
@@ -269,21 +285,43 @@
     notice = 'Summary revised.';
     return result.content;
   }
+
+  // Edit dialog on the unsaved draft: map the detail patch onto the draft
+  // fields and patch the draft only — nothing is persisted to the library
+  // until 'Save to library'.
+  async function handleEditSave(
+    patch: VideoDetailPatch,
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const current = draft;
+    if (!current) {
+      return { ok: false, message: 'The draft is not available.' };
+    }
+    const fieldPatch: Partial<VideoDraft['draft']> = {};
+    if (patch.title !== undefined) fieldPatch.title = patch.title;
+    if (patch.watchStatus !== undefined) fieldPatch.watchStatus = patch.watchStatus;
+    if (patch.collectionIds !== undefined) fieldPatch.collectionIds = [...patch.collectionIds];
+    if (patch.category !== undefined) fieldPatch.category = patch.category;
+    if (patch.tags !== undefined) fieldPatch.tags = [...patch.tags];
+    const nextDraft = { ...current.draft, ...fieldPatch };
+    await updateVideoDraft(current.key, { draft: nextDraft });
+    // Re-render immediately; the storage subscription mirrors the same write.
+    draft = { ...current, draft: nextDraft };
+    return { ok: true };
+  }
+
+  async function handleCreateCollection(name: string): Promise<CollectionOption> {
+    const result = await createCollection(name);
+    if (!result.ok) throw new Error(result.message);
+    collectionOptions = [
+      result.collection,
+      ...collectionOptions.filter((collection) => collection.id !== result.collection.id),
+    ];
+    return result.collection;
+  }
 </script>
 
 <div class="video-page">
   <NoticeSlot text={notice} tone={noticeTone} duration={2000} />
-
-  <header class="video-page-header">
-    <nav class="detail-actions" aria-label="Video actions">
-      <a class="back-link" href="./library.html">← All videos</a>
-      {#if view}
-        <a class="watch-button" href={watchUrl} target="_blank" rel="noreferrer">
-          Watch on YouTube
-        </a>
-      {/if}
-    </nav>
-  </header>
 
   {#if loadState === 'loading'}
     <StatePanel state="loading" title="Loading preview" description="Preparing the draft." />
@@ -369,9 +407,19 @@
       video={view.video}
       {collectionOptions}
       onUpdateSection={handleUpdateSection}
+      {...(draftState === 'open' ? { onEdit: openEditDialog } : {}) as { onEdit?: () => void }}
       aiEditableSections={draftState === 'open' ? ['summary'] : []}
       onAiEditSection={handleAiEditSection}
     />
+    {#if editing}
+      <VideoEditDialog
+        video={view.video}
+        {collectionOptions}
+        onCreateCollection={handleCreateCollection}
+        onSave={handleEditSave}
+        onClose={() => (editing = false)}
+      />
+    {/if}
   {:else}
     <StatePanel
       state="empty"
@@ -386,7 +434,8 @@
 
 <style>
   /* Page chrome mirrors VideoPage; the preview bar mirrors the study draft
-     page. Each page owns its header styles. */
+     page. Each page owns its styles. The draft preview deliberately has no
+     header links: the preview is a decision point (save or dismiss). */
   .video-page {
     min-height: 100vh;
     padding: 22px 28px 32px;
@@ -394,25 +443,10 @@
     color: #ffffff;
   }
 
-  .video-page-header,
   .preview-bar,
   .missing-actions {
     width: min(1200px, 100%);
     margin: 0 auto;
-  }
-
-  .video-page-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 16px;
-  }
-
-  .detail-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
   }
 
   .back-link {
@@ -430,23 +464,6 @@
 
   .back-link:hover {
     background: #dda596;
-  }
-
-  .watch-button {
-    display: inline-flex;
-    align-items: center;
-    padding: 8px 14px;
-    color: #1d2f30;
-    font-size: 13px;
-    font-weight: 700;
-    text-decoration: none;
-    background: #dda596;
-    border: 2px solid #1d2f30;
-    border-radius: 999px;
-  }
-
-  .watch-button:hover {
-    background: #f3efe2;
   }
 
   .preview-bar {

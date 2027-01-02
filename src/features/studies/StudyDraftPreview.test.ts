@@ -56,6 +56,21 @@ function makeDraft(key: string, patch: Partial<StudyDraft> = {}): StudyDraft {
   };
 }
 
+// jsdom's window.location is non-configurable, but vitest defines `location`
+// on the global (window === globalThis in this environment), so stubGlobal
+// replaces what `window.location.assign` resolves to.
+function stubLocationAssign() {
+  const assignMock = vi.fn();
+  const realLocation = window.location;
+  vi.stubGlobal('location', {
+    get href() {
+      return realLocation.href;
+    },
+    assign: assignMock,
+  });
+  return assignMock;
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -180,17 +195,52 @@ describe('StudyDraftPreview', () => {
     expect(screen.getByRole('button', { name: 'Save to study' })).toBeTruthy();
   });
 
-  it('dismiss patches the draft state and shows the read-only dismissed state', async () => {
+  it('dismiss patches the draft state, navigates to the studies page, and shows the read-only dismissed state', async () => {
+    const assignMock = stubLocationAssign();
+
     render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledWith('key-1', { state: 'dismissed' }));
+    await waitFor(() => expect(assignMock).toHaveBeenCalledWith('./studies.html'));
     const dismissed = await screen.findByRole('button', { name: 'Dismissed' });
     expect(dismissed.hasAttribute('disabled')).toBe(true);
     // The content stays visible, read-only.
     expect(screen.getByRole('heading', { name: 'Draft study' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save to study' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Regenerate' })).toHaveProperty('disabled', true);
+  });
+
+  it('renders no back link in the draft view header (no way to leave undecided)', async () => {
+    render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+    await screen.findByRole('heading', { name: 'Draft study' });
+
+    expect(screen.queryByRole('link', { name: '← Studies' })).toBeNull();
+    expect(document.querySelector('a[href="./studies.html"]')).toBeNull();
+  });
+
+  it('auto-discards an open draft when the tab goes away (pagehide)', async () => {
+    render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+    await screen.findByRole('heading', { name: 'Draft study' });
+
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+
+    expect(updateMock).toHaveBeenCalledWith('key-1', { state: 'dismissed' });
+  });
+
+  it('does not auto-discard on pagehide when the draft is no longer open', async () => {
+    loadMock.mockResolvedValue(makeDraft('key-1', { state: 'saved', studyId: 'study-9' }));
+
+    render(StudyDraftPreview, { props: { draftKey: 'key-1' } });
+    await screen.findByRole('heading', { name: 'Draft study' });
+
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it('regenerate runs the draft command with context and updates the draft', async () => {

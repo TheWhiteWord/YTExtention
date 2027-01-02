@@ -54,9 +54,21 @@
       draft = updated;
     });
 
+    // Auto-discard: if the tab goes away while the draft is still open, mark
+    // it dismissed best-effort (no await — the page is unloading) so no stale
+    // open preview survives.
+    const handlePageHide = () => {
+      const current = draft;
+      if (current && current.state === 'open') {
+        void updateStudyDraft(current.key, { state: 'dismissed' });
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
     return () => {
       cancelled = true;
       unsubscribe();
+      window.removeEventListener('pagehide', handlePageHide);
     };
   });
 
@@ -159,6 +171,9 @@
     // subscription never fires, and the UI must still reflect the dismiss.
     draft = { ...current, state: 'dismissed' };
     pending = null;
+    // The preview is a decision point: once the draft is marked dismissed,
+    // send this tab back to the studies page rather than leaving it undecided.
+    window.location.assign('./studies.html');
   }
 
   async function handleRegenerate(): Promise<void> {
@@ -251,7 +266,6 @@
 
 <div class="study-page">
   <header class="study-header">
-    <a class="back-link" href="./studies.html">← Studies</a>
     <p class="eyebrow">YouTube Knowledge Shelf</p>
   </header>
 

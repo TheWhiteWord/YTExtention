@@ -15,7 +15,7 @@ import {
   saveNewVideo,
   type NewVideoSavePayload,
 } from './api/newVideo';
-import { loadCollections } from './api/collections';
+import { createCollection, loadCollections } from './api/collections';
 import type { VideoDetail } from './model';
 
 vi.mock('../../shared/videoDraft', () => ({
@@ -37,6 +37,7 @@ vi.mock('./api/newVideo', () => ({
 
 vi.mock('./api/collections', () => ({
   loadCollections: vi.fn(),
+  createCollection: vi.fn(),
 }));
 
 const loadMock = vi.mocked(loadVideoDraftPolled);
@@ -48,6 +49,7 @@ const saveMock = vi.mocked(saveNewVideo);
 const regenerateAllMock = vi.mocked(regenerateNewVideoAllPreview);
 const aiEditMock = vi.mocked(previewVideoAiEdit);
 const loadCollectionsMock = vi.mocked(loadCollections);
+const createCollectionMock = vi.mocked(createCollection);
 
 type DraftListener = (draft: VideoDraft | null, key: string) => void;
 
@@ -97,6 +99,21 @@ function fullMetadataOf(draft: VideoDraft) {
   return { ...draft.metadata, transcript: draft.transcript ?? draft.metadata.transcript };
 }
 
+// jsdom's window.location is non-configurable, but vitest defines `location`
+// on the global (window === globalThis in this environment), so stubGlobal
+// replaces what `window.location.assign` resolves to.
+function stubLocationAssign() {
+  const assignMock = vi.fn();
+  const realLocation = window.location;
+  vi.stubGlobal('location', {
+    get href() {
+      return realLocation.href;
+    },
+    assign: assignMock,
+  });
+  return assignMock;
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -113,6 +130,10 @@ beforeEach(() => {
   loadCollectionsMock.mockResolvedValue({
     ok: true,
     collections: [{ id: 'col-1', name: 'Research' }],
+  });
+  createCollectionMock.mockResolvedValue({
+    ok: true,
+    collection: { id: 'col-9', name: 'New collection' },
   });
   buildSaveDataMock.mockReturnValue({} as NewVideoSavePayload);
 });
@@ -376,11 +397,14 @@ describe('VideoDraftPreview', () => {
     expect(openEntryMock).not.toHaveBeenCalled();
   });
 
-  it('dismiss marks the draft dismissed and disables the actions', async () => {
+  it('dismiss marks the draft dismissed and navigates to the library', async () => {
+    const assignMock = stubLocationAssign();
+
     render(VideoDraftPreview, { props: { draftKey: 'key-1' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledWith('key-1', { state: 'dismissed' }));
+    await waitFor(() => expect(assignMock).toHaveBeenCalledWith('./library.html'));
     const dismissed = await screen.findByRole('button', { name: 'Dismissed' });
     expect(dismissed).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Save to library' })).toHaveProperty(
@@ -390,6 +414,71 @@ describe('VideoDraftPreview', () => {
     expect(screen.getByRole('button', { name: 'Regenerate all' })).toHaveProperty('disabled', true);
     // The content stays visible.
     expect(screen.getByRole('heading', { name: 'Draft video title' })).toBeTruthy();
+  });
+
+  it('renders no header links in the draft view (no way to leave undecided)', async () => {
+    render(VideoDraftPreview, { props: { draftKey: 'key-1' } });
+    await screen.findByRole('heading', { name: 'Draft video title' });
+
+    expect(screen.queryByRole('link', { name: '← All videos' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Watch on YouTube' })).toBeNull();
+    expect(document.querySelector('a[href="./library.html"]')).toBeNull();
+  });
+
+  it('edit icon opens the edit dialog for the draft', async () => {
+    render(VideoDraftPreview, { props: { draftKey: 'key-1' } });
+    await screen.findByRole('heading', { name: 'Draft video title' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit video' })).toBeTruthy();
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it('edit dialog save patches the draft fields and re-renders', async () => {
+    render(VideoDraftPreview, { props: { draftKey: 'key-1' } });
+    await screen.findByRole('heading', { name: 'Draft video title' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit video' });
+    fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Renamed draft' } });
+    fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
+
+    // The dialog sends the full detail patch; the preview maps it onto the
+    // draft fields (title, watchStatus, collectionIds, category, tags).
+    const base = makeDraft('key-1');
+    await waitFor(() =>
+      expect(updateMock).toHaveBeenCalledWith('key-1', {
+        draft: { ...base.draft, title: 'Renamed draft' },
+      }),
+    );
+    expect(await screen.findByRole('heading', { name: 'Renamed draft' })).toBeTruthy();
+    // A successful save closes the dialog.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit video' })).toBeNull());
+  });
+
+  it('auto-discards an open draft when the tab goes away (pagehide)', async () => {
+    render(VideoDraftPreview, { props: { draftKey: 'key-1' } });
+    await screen.findByRole('heading', { name: 'Draft video title' });
+
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+
+    expect(updateMock).toHaveBeenCalledWith('key-1', { state: 'dismissed' });
+  });
+
+  it('does not auto-discard on pagehide when the draft is no longer open', async () => {
+    loadMock.mockResolvedValue(makeDraft('key-1', { state: 'saved', savedEntryId: 'entry-9' }));
+
+    render(VideoDraftPreview, { props: { draftKey: 'key-1' } });
+    await screen.findByRole('heading', { name: 'Draft video title' });
+
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it('shows Saved plus Open saved entry for an already-saved draft', async () => {
