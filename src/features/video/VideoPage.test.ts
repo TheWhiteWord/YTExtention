@@ -7,7 +7,6 @@ import { normalizeVideoDetail } from './model';
 import {
   aiEditVideoFieldPreview,
   deleteVideoDetail,
-  regenerateVideoField,
   regenerateVideoFieldPreview,
   updateVideoDetail,
 } from './api/video';
@@ -17,7 +16,6 @@ vi.mock('./api/video', async (importOriginal) => {
   return {
     ...actual,
     deleteVideoDetail: vi.fn(),
-    regenerateVideoField: vi.fn(),
     updateVideoDetail: vi.fn(),
     regenerateVideoFieldPreview: vi.fn(),
     aiEditVideoFieldPreview: vi.fn(),
@@ -25,7 +23,6 @@ vi.mock('./api/video', async (importOriginal) => {
 });
 
 const deleteMock = vi.mocked(deleteVideoDetail);
-const regenerateMock = vi.mocked(regenerateVideoField);
 const updateMock = vi.mocked(updateVideoDetail);
 const regeneratePreviewMock = vi.mocked(regenerateVideoFieldPreview);
 const aiEditMock = vi.mocked(aiEditVideoFieldPreview);
@@ -33,7 +30,6 @@ const aiEditMock = vi.mocked(aiEditVideoFieldPreview);
 afterEach(() => {
   cleanup();
   deleteMock.mockReset();
-  regenerateMock.mockReset();
   updateMock.mockReset();
   regeneratePreviewMock.mockReset();
   aiEditMock.mockReset();
@@ -41,7 +37,6 @@ afterEach(() => {
 
 beforeEach(() => {
   deleteMock.mockReset();
-  regenerateMock.mockReset();
   updateMock.mockResolvedValue({
     ok: false,
     kind: 'not-connected',
@@ -391,38 +386,45 @@ describe('VideoPage', () => {
     await waitFor(() => expect(screen.getByText('Title cannot be empty.')).toBeTruthy());
   });
 
-  it('regenerates category from the first-section edit dialog', async () => {
+  it('opens the edit dialog without regenerate affordances and saves manual edits', async () => {
     const sampleVideo = sampleVideoDetails[0];
     if (!sampleVideo) {
       throw new Error('Expected the sample detail fixture to contain a video.');
     }
-    regenerateMock.mockResolvedValue({ ok: true, value: 'Machine learning (revised)' });
+    const updated = { ...sampleVideo, category: 'Machine learning (revised)' };
+    updateMock.mockResolvedValue({ ok: true, video: updated });
+    const onUpdated = vi.fn();
 
     render(VideoPage, {
       props: {
         detail: { status: 'success', video: sampleVideo },
         sampleMode: true,
         onRetry: vi.fn(),
+        onUpdated,
       },
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
 
-    fireEvent.input(screen.getByLabelText('Instruction for category regeneration'), {
-      target: { value: 'Focus on evaluation' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Regenerate category' }));
+    expect(screen.queryByRole('button', { name: 'Regenerate category' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Regenerate tags' })).toBeNull();
+    expect(screen.queryByLabelText('Instruction for category regeneration')).toBeNull();
+    expect(screen.queryByLabelText('Instruction for tags regeneration')).toBeNull();
 
-    await waitFor(() =>
-      expect(regenerateMock).toHaveBeenCalledWith('sample-1', 'category', 'Focus on evaluation'),
+    fireEvent.input(screen.getByLabelText('Category 1'), {
+      target: { value: 'Machine learning (revised)' },
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Edit video' });
+    fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+    expect(updateMock).toHaveBeenCalledWith(
+      sampleVideo.id,
+      expect.objectContaining({ category: 'Machine learning (revised)' }),
     );
-    await waitFor(() =>
-      expect((screen.getByLabelText('Category 1') as HTMLInputElement).value).toBe(
-        'Machine learning (revised)',
-      ),
-    );
-    expect(screen.getByText('Category regenerated.')).toBeTruthy();
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(updated));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('closes without a discard prompt after a dirty edit', async () => {

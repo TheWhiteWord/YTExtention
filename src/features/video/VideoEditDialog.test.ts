@@ -143,47 +143,44 @@ describe('VideoEditDialog', () => {
     );
   });
 
-  it('regenerates category and tags with a short instruction', async () => {
-    const onRegenerate = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: true, value: 'Machine learning (revised)' })
-      .mockResolvedValueOnce({ ok: true, value: ['attention', 'evaluation'] });
+  it('renders no regenerate affordance for category or tags and saves manual edits', async () => {
     const onSave = vi.fn().mockResolvedValue({ ok: true });
     const onClose = vi.fn();
 
-    render(VideoEditDialog, {
+    const { container } = render(VideoEditDialog, {
       props: {
         video: sampleVideo,
         onSave,
-        onRegenerate,
         onClose,
       },
     });
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Edit video' })).toBeTruthy());
 
-    fireEvent.input(screen.getByLabelText('Instruction for category regeneration'), {
-      target: { value: 'Focus on evaluation' },
+    expect(screen.queryByRole('button', { name: 'Regenerate category' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Regenerate tags' })).toBeNull();
+    expect(screen.queryByLabelText('Instruction for category regeneration')).toBeNull();
+    expect(screen.queryByLabelText('Instruction for tags regeneration')).toBeNull();
+    expect(container.querySelector('.instruction-input')).toBeNull();
+    expect(container.querySelector('.tag-form-tool--refresh')).toBeNull();
+
+    fireEvent.input(screen.getByLabelText('Category 1'), {
+      target: { value: 'Machine learning (revised)' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Regenerate category' }));
+    fireEvent.input(screen.getByLabelText('Tag 1'), { target: { value: 'evaluation' } });
+
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement);
 
     await waitFor(() =>
-      expect(onRegenerate).toHaveBeenCalledWith('category', 'Focus on evaluation'),
+      expect(onSave).toHaveBeenCalledWith({
+        title: 'Attention fundamentals',
+        watchStatus: 'watched',
+        collectionIds: ['ml'],
+        category: 'Machine learning (revised)',
+        tags: ['evaluation', 'transformers'],
+      }),
     );
-    await waitFor(() =>
-      expect((screen.getByLabelText('Category 1') as HTMLInputElement).value).toBe(
-        'Machine learning (revised)',
-      ),
-    );
-    expect(screen.getByText('Category regenerated.')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Regenerate tags' }));
-
-    await waitFor(() => expect(onRegenerate).toHaveBeenCalledWith('tags', ''));
-    await waitFor(() =>
-      expect((screen.getByLabelText('Tag 2') as HTMLInputElement).value).toBe('evaluation'),
-    );
-    expect(screen.getByText('Tags regenerated.')).toBeTruthy();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
   it('closes without a discard prompt after a dirty edit', async () => {

@@ -7,7 +7,7 @@
   import VideoPreviewHost from '../preview/VideoPreviewHost.svelte';
   import type { VideoPreviewField } from '../preview/session';
   import { createCollection, type CollectionOption } from './api/collections';
-  import { deleteVideoDetail, regenerateVideoField, updateVideoDetail } from './api/video';
+  import { deleteVideoDetail, updateVideoDetail } from './api/video';
   import type { VideoDetail, VideoDetailPatch } from './model';
   import type { VideoDetailState } from './state/video';
 
@@ -59,23 +59,6 @@
       ? `https://www.youtube.com/watch?v=${encodeURIComponent(detail.video.youtubeId)}`
       : '',
   );
-
-  async function regenerateField(
-    field: 'category' | 'tags',
-    instruction: string,
-  ): Promise<{ ok: true; value: string | readonly string[] } | { ok: false; message: string }> {
-    const video = detail.status === 'success' ? detail.video : null;
-    if (!video) {
-      return { ok: false, message: 'The video is not available.' };
-    }
-
-    const result = await regenerateVideoField(video.id, field, instruction);
-    if (result.ok) {
-      return { ok: true, value: result.value };
-    }
-
-    return { ok: false, message: result.message };
-  }
 
   async function saveVideo(
     patch: VideoDetailPatch,
@@ -216,7 +199,6 @@
         {collectionOptions}
         onCreateCollection={handleCreateCollection}
         onSave={saveVideo}
-        onRegenerate={regenerateField}
         onClose={() => (editing = false)}
       />
     {/if}

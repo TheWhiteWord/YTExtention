@@ -4,27 +4,17 @@
   import TagForm from '../../shared/ui/TagForm.svelte';
   import Icon from '../../shared/ui/Icon.svelte';
 
-  type RegenerateField = 'category' | 'tags';
-
-  type RegenerateResult =
-    { ok: true; value: string | readonly string[] } | { ok: false; message: string };
-
   let {
     video,
     collectionOptions = [],
     onCreateCollection,
     onSave,
-    onRegenerate,
     onClose,
   }: {
     video: VideoDetail;
     collectionOptions?: readonly (CollectionOption | string)[];
     onCreateCollection?: (name: string) => Promise<CollectionOption>;
     onSave: (patch: VideoDetailPatch) => Promise<{ ok: true } | { ok: false; message: string }>;
-    onRegenerate?: (
-      field: RegenerateField,
-      instruction: string,
-    ) => Promise<{ ok: true; value: string | readonly string[] } | { ok: false; message: string }>;
     onClose: () => void;
   } = $props();
 
@@ -43,11 +33,8 @@
   let categories = $state<string[]>(video.category ? [video.category] : []);
   // svelte-ignore state_referenced_locally
   let tags = $state<string[]>([...video.tags]);
-  let categoryInstruction = $state('');
-  let tagsInstruction = $state('');
   let saving = $state(false);
   let error = $state<string | null>(null);
-  let status = $state<string | null>(null);
   let dialog = $state<{ showModal(): void; close(): void } | null>(null);
 
   const watchOptions = [
@@ -143,7 +130,6 @@
 
     saving = true;
     error = null;
-    status = null;
 
     try {
       const result = await onSave({
@@ -162,21 +148,6 @@
       error = 'The video could not be updated.';
     } finally {
       saving = false;
-    }
-  }
-
-  async function regenerateField(
-    field: RegenerateField,
-    instruction: string,
-  ): Promise<RegenerateResult> {
-    if (!onRegenerate) {
-      return { ok: false, message: 'Regeneration is not available.' };
-    }
-
-    try {
-      return await onRegenerate(field, instruction);
-    } catch {
-      return { ok: false, message: 'Regeneration failed.' };
     }
   }
 </script>
@@ -319,43 +290,21 @@
       <TagForm
         label="Category"
         bind:chips={categories}
-        bind:instruction={categoryInstruction}
         ariaPrefix="Category"
         placeholder="Category"
         emptyLabel="No category"
         disabled={saving}
-        showRegenerate
-        onRegenerate={(instruction) => regenerateField('category', instruction)}
-        onRegenerated={() => {
-          status = 'Category regenerated.';
-        }}
-        onRegenerateError={(message) => {
-          error = message;
-        }}
       />
 
       <TagForm
         label="Tags"
         bind:chips={tags}
-        bind:instruction={tagsInstruction}
         ariaPrefix="Tag"
         placeholder="Tag"
         emptyLabel="No tags"
         disabled={saving}
-        showRegenerate
-        onRegenerate={(instruction) => regenerateField('tags', instruction)}
-        onRegenerated={() => {
-          status = 'Tags regenerated.';
-        }}
-        onRegenerateError={(message) => {
-          error = message;
-        }}
       />
     </div>
-
-    {#if status}
-      <p class="edit-status" role="status">{status}</p>
-    {/if}
 
     {#if error}
       <p class="edit-error" id="edit-error" role="alert">{error}</p>
@@ -573,13 +522,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-  }
-
-  .edit-status {
-    margin: 0;
-    color: #2f4a35;
-    font-size: var(--font-size-sm);
-    font-weight: 700;
   }
 
   .edit-error {
