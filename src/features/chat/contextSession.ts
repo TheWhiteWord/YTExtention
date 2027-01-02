@@ -121,20 +121,24 @@ export function filterContextItems(items: readonly ContextItem[], query: string)
   return items.filter((item) => item.title.toLowerCase().includes(needle));
 }
 
-// Settings row state (design 2027-01-01): the depth override and the active
-// direction set are session-local to the chat. Settings stays the source of
-// the defaults (insightDepth / directions); nothing here writes back.
+// Settings row state (design 2027-01-01, single-select direction 2027-01-02):
+// the depth override and the one active direction are session-local to the
+// chat. Settings stays the source of the defaults (insightDepth /
+// defaultDirection); nothing here writes back.
 export type DepthRowState = {
   depth: SummaryDepth;
-  activeDirections: readonly string[];
+  direction: string | null;
 };
 
 // Fallback when Settings cannot be read (not connected / load error).
 export const DEFAULT_CHAT_DEPTH: SummaryDepth = 'standard';
 
-// Chip toggle for the session-local direction set: pure, never mutates.
-export function toggleDirection(list: readonly string[], direction: string): string[] {
-  return list.includes(direction)
-    ? list.filter((item) => item !== direction)
-    : [...list, direction];
+// Single-select for the session-local direction (design 2027-01-02): one
+// direction at a time, like depth. null/'' clears; anything else sets the
+// single value (re-selecting the current one keeps it — no toggle-off).
+// Pure, never mutates.
+export function selectDirection(current: string | null, next: string | null): string | null {
+  const value = next?.trim() ?? '';
+  if (value.length === 0) return null;
+  return value === current ? current : value;
 }

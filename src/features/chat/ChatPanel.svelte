@@ -56,13 +56,13 @@
     onOpenStudyDraft,
     onDismissStudy,
     onOpenSavedStudy,
-    // Settings row (session-local): the parent owns depth + directions so the
-    // values survive thread updates; defaults keep the prototype honest.
+    // Generation block (session-local): the parent owns depth + direction so
+    // the values survive thread updates; defaults keep the prototype honest.
     depth = DEFAULT_CHAT_DEPTH,
     availableDirections = [],
-    activeDirections = [],
+    direction = null,
     onDepthChange,
-    onToggleDirection,
+    onDirectionChange,
   }: {
     blocks?: readonly ChatBlock[];
     panelHeight?: string;
@@ -82,14 +82,17 @@
     onOpenSavedStudy?: (studyId: string) => void;
     depth?: SummaryDepth;
     availableDirections?: readonly string[];
-    activeDirections?: readonly string[];
+    direction?: string | null;
     onDepthChange?: (depth: SummaryDepth) => void;
-    onToggleDirection?: (direction: string) => void;
+    onDirectionChange?: (direction: string | null) => void;
   } = $props();
 
   let draft = $state('');
   let notice = $state('');
   let threadElement = $state<ScrollContainer | null>(null);
+  // The Generation block starts collapsed (design 2027-01-02); the toggle
+  // shows/hides the depth + direction row contents.
+  let generationOpen = $state(false);
 
   // '@' mention state: the catalog loads lazily on the first mention and is
   // cached here for the panel's lifetime.
@@ -153,7 +156,7 @@
     preview(quickActionLabels[action]);
   }
 
-  // Settings row handlers: the state lives in the parent (session-local
+  // Generation block handlers: the state lives in the parent (session-local
   // override); without a handler the control stays an honest prototype notice.
   function handleDepthSelect(event: Event): void {
     // Structural cast: the svelte eslint globals omit HTMLSelectElement.
@@ -167,12 +170,16 @@
     preview('Depth');
   }
 
-  function handleDirectionToggle(direction: string): void {
-    if (onToggleDirection) {
-      onToggleDirection(direction);
+  function handleDirectionSelect(event: Event): void {
+    // Structural cast: the svelte eslint globals omit HTMLSelectElement.
+    const target = event.target as { value?: unknown } | null;
+    const value = typeof target?.value === 'string' ? target.value.trim() : '';
+    const next = value || null;
+    if (onDirectionChange) {
+      onDirectionChange(next);
       return;
     }
-    preview(`Direction ${directionLabel(direction)}`);
+    preview(next ? `Direction ${directionLabel(next)}` : 'Direction');
   }
 
   // 'Save as study' is the END of the agent pipeline (design §4): it sends the
@@ -542,37 +549,47 @@
     </nav>
   {/if}
 
-  <!-- Second row under the ContextBox (design 2027-01-01): session-local
-       depth override + direction chips. Settings stays the source of the
-       defaults; the quick-actions row above stays the first row. -->
+  <!-- Generation block under the ContextBox (design 2027-01-02): one
+       collapsible row, collapsed by default. Inside: the session-local depth
+       override and the single-select direction. Settings stays the source of
+       the defaults; the quick-actions row above stays the first row. -->
   <div class="context-settings">
-    <div class="settings-field">
-      <label for="chat-depth">Depth</label>
-      <select id="chat-depth" value={depth} onchange={handleDepthSelect}>
-        {#each SUMMARY_DEPTHS as option (option)}
-          <option value={option}>{SUMMARY_DEPTH_LABELS[option]}</option>
-        {/each}
-      </select>
-    </div>
-    <div class="settings-field">
-      <span class="settings-label" id="chat-directions-label">Directions</span>
-      {#if availableDirections.length > 0}
-        <div class="row direction-chips" role="group" aria-labelledby="chat-directions-label">
-          {#each availableDirections as direction (direction)}
-            <button
-              type="button"
-              class="direction-chip"
-              aria-pressed={activeDirections.includes(direction)}
-              onclick={() => handleDirectionToggle(direction)}
-            >
-              {directionLabel(direction)}
-            </button>
-          {/each}
+    <button
+      type="button"
+      class="generation-toggle"
+      aria-expanded={generationOpen}
+      aria-controls="generation-settings"
+      onclick={() => (generationOpen = !generationOpen)}
+    >
+      Generation
+      <span aria-hidden="true">{generationOpen ? '▾' : '▸'}</span>
+    </button>
+    {#if generationOpen}
+      <div id="generation-settings" class="generation-body">
+        <div class="settings-field">
+          <label for="chat-depth">Depth</label>
+          <select id="chat-depth" value={depth} onchange={handleDepthSelect}>
+            {#each SUMMARY_DEPTHS as option (option)}
+              <option value={option}>{SUMMARY_DEPTH_LABELS[option]}</option>
+            {/each}
+          </select>
         </div>
-      {:else}
-        <p class="meta">No directions configured in Settings</p>
-      {/if}
-    </div>
+        <div class="settings-field">
+          {#if availableDirections.length > 0}
+            <label for="chat-direction">Direction</label>
+            <select id="chat-direction" value={direction ?? ''} onchange={handleDirectionSelect}>
+              <option value="">No direction</option>
+              {#each availableDirections as option (option)}
+                <option value={option}>{directionLabel(option)}</option>
+              {/each}
+            </select>
+          {:else}
+            <span class="settings-label">Direction</span>
+            <p class="meta">No directions configured in Settings</p>
+          {/if}
+        </div>
+      </div>
+    {/if}
   </div>
 
   <div class="composer">
@@ -775,6 +792,21 @@
     border-radius: 8px;
   }
 
+  button.generation-toggle {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 10px;
+    font-size: 12px;
+  }
+
+  .generation-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
   .settings-field {
     display: flex;
     flex-wrap: wrap;
@@ -793,21 +825,6 @@
     width: auto;
     padding: 4px 8px;
     font-size: 12px;
-  }
-
-  .direction-chips {
-    gap: 6px;
-  }
-
-  button.direction-chip {
-    padding: 2px 10px;
-    font-size: 12px;
-  }
-
-  button.direction-chip[aria-pressed='true'] {
-    background: #d9e7c5;
-    border-color: #5d7a5d;
-    color: #273b2b;
   }
 
   label {

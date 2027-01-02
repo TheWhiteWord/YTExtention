@@ -30,7 +30,7 @@
   import {
     addContextItem,
     removeContextItem,
-    toggleDirection,
+    selectDirection,
     DEFAULT_CHAT_DEPTH,
     type ContextItem,
     type QuickAction,
@@ -86,12 +86,13 @@
   let savedIds = $state<string[]>([]);
   let notice = $state('');
   let session = $state<ChatSessionState>(createChatSession());
-  // Settings row state, session-local: the depth default comes from Settings
-  // (insightDepth) and can be overridden per chat session; the direction set
-  // starts empty ('default is no direction'). Nothing here writes back to
+  // Generation block state, session-local: the depth default comes from
+  // Settings (insightDepth) and can be overridden per chat session; the
+  // direction is a single select that starts from the Settings default
+  // (defaultDirection, none when unset). Nothing here writes back to
   // Settings — it stays the source of the defaults.
   let chatDepth = $state<SummaryDepth>(DEFAULT_CHAT_DEPTH);
-  let chatDirections = $state<string[]>([]);
+  let chatDirection = $state<string | null>(null);
   let availableDirections = $state<string[]>([]);
   // Pre-save decision fields on the Save-tab autodetect card (design
   // 2027-01-02): session-local, initialized from Settings + collections.
@@ -248,7 +249,7 @@
   }
 
   // The payload carries the curated context items only — thin refs by id —
-  // plus the session-local direction set when one is active.
+  // plus the session-local direction when one is active.
   function contextPayloadItems(): ChatContextItem[] {
     return contextItems.map((item) => ({ id: item.id, type: item.type, title: item.title }));
   }
@@ -257,7 +258,7 @@
     return buildChatContext({
       items: contextPayloadItems(),
       messages: history,
-      directions: chatDirections,
+      direction: chatDirection,
     });
   }
 
@@ -286,9 +287,9 @@
           },
         },
         // No instructions directive on the slash path; the session-local
-        // direction set rides along for the backend to consume later.
+        // direction rides along for the backend to consume later.
         undefined,
-        chatDirections,
+        chatDirection,
       );
       if (result.ok) {
         session = finalizeAgentRun(session, {
@@ -334,14 +335,14 @@
     void runAgentAction(action);
   }
 
-  // Session-local settings row handlers: no persistence — Settings stays the
-  // source of the defaults for the next panel session.
+  // Session-local Generation block handlers: no persistence — Settings stays
+  // the source of the defaults for the next panel session.
   function handleDepthChange(next: SummaryDepth): void {
     chatDepth = next;
   }
 
-  function handleToggleDirection(direction: string): void {
-    chatDirections = toggleDirection(chatDirections, direction);
+  function handleDirectionChange(next: string | null): void {
+    chatDirection = selectDirection(chatDirection, next);
   }
 
   async function runAgentAction(command: AgentCommand): Promise<void> {
@@ -364,7 +365,7 @@
         },
       },
       undefined,
-      chatDirections,
+      chatDirection,
     );
 
     if (result.ok) {
@@ -540,15 +541,22 @@
         saveOptions = defaultSaveOptions();
       }
     });
-    // The settings row and the pre-save field defaults come from Settings and
-    // the collection list; the local overrides stay session-local (no
+    // The Generation block and the pre-save field defaults come from Settings
+    // and the collection list; the local overrides stay session-local (no
     // write-back). On error or not-connected the local defaults stand.
     void Promise.all([loadPreferences(), loadCollections()]).then(
       ([loadedPreferences, loadedCollections]) => {
         defaultPreferences = loadedPreferences.ok ? loadedPreferences.preferences : null;
         if (defaultPreferences) {
           chatDepth = defaultPreferences.insightDepth;
-          availableDirections = defaultPreferences.directions;
+          // The chat's available list is the active set when Settings has
+          // one, else every configured direction; the initial direction is
+          // the Settings default (none when unset).
+          availableDirections =
+            defaultPreferences.activeDirections.length > 0
+              ? defaultPreferences.activeDirections
+              : defaultPreferences.directions;
+          chatDirection = defaultPreferences.defaultDirection ?? null;
         }
         saveCollections = loadedCollections.ok ? loadedCollections.collections : [];
         saveOptions = defaultSaveOptions();
@@ -635,9 +643,9 @@
         onOpenSavedStudy={handleOpenSavedStudy}
         depth={chatDepth}
         {availableDirections}
-        activeDirections={chatDirections}
+        direction={chatDirection}
         onDepthChange={handleDepthChange}
-        onToggleDirection={handleToggleDirection}
+        onDirectionChange={handleDirectionChange}
       />
     </div>
   {/if}

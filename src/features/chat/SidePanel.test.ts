@@ -782,15 +782,20 @@ describe('SidePanel', () => {
     );
   });
 
-  it('initializes the settings row from preferences with no direction active', async () => {
+  it('initializes the Generation block from preferences (active list + default direction)', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
     loadPreferencesMock.mockResolvedValue({
       ok: true,
       preferences: {
         insightDepth: 'deep',
-        directions: ['technical', 'research'],
-        activeDirections: ['technical'],
+        directions: ['technical', 'research', 'business'],
+        activeDirections: ['technical', 'research'],
+        defaultDirection: 'research',
       },
+    });
+    requestMock.mockResolvedValue({
+      ok: true,
+      data: { result: { status: 'completed', result: { title: 'Done' } } },
     });
 
     render(SidePanel);
@@ -798,20 +803,44 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
     await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 
-    // The depth selector starts on the Settings default...
+    // The Generation block starts collapsed...
+    const toggle = screen.getByRole('button', { name: 'Generation' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await fireEvent.click(toggle);
+
+    // ...the depth selector starts on the Settings default...
     await waitFor(() =>
       expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('deep'),
     );
 
-    // ...and the direction chips start with NONE active ('default is no
-    // direction'), even when Settings has activeDirections persisted.
-    const group = screen.getByRole('group', { name: 'Directions' });
+    // ...the available list is the active set from Settings (non-empty), not
+    // every configured direction ('business' stays out)...
+    const direction = (await screen.findByLabelText('Direction')) as HTMLSelectElement;
     expect(
-      within(group).getByRole('button', { name: 'Technical' }).getAttribute('aria-pressed'),
-    ).toBe('false');
-    expect(
-      within(group).getByRole('button', { name: 'Research' }).getAttribute('aria-pressed'),
-    ).toBe('false');
+      within(direction)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['No direction', 'Technical', 'Research']);
+
+    // ...and the initial direction is the Settings defaultDirection.
+    await waitFor(() => expect(direction.value).toBe('research'));
+
+    // The default direction rides in the payloads until changed.
+    await dropContextItem(contextVideo);
+    const nav = screen.getByRole('navigation', { name: 'Context actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
+
+    await waitFor(() =>
+      expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
+        command: '/analyze entry-1 "How transformers work" --depth=deep',
+        context: {
+          items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
+          messages: [],
+          directions: ['research'],
+        },
+        directions: ['research'],
+      }),
+    );
   });
 
   it('changes the agent command string with the chat-local depth, without persisting', async () => {
@@ -833,6 +862,7 @@ describe('SidePanel', () => {
     await dropContextItem(contextVideo);
 
     // Session-local override: quick instead of the Settings default.
+    await fireEvent.click(screen.getByRole('button', { name: 'Generation' }));
     await fireEvent.change(screen.getByLabelText('Depth'), { target: { value: 'quick' } });
 
     const nav = screen.getByRole('navigation', { name: 'Context actions' });
@@ -851,7 +881,7 @@ describe('SidePanel', () => {
     expect(savePreferencesMock).not.toHaveBeenCalled();
   });
 
-  it('adds toggled directions to the agent payload and the chat context', async () => {
+  it('adds the selected direction to the agent payload and the chat context', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
     loadPreferencesMock.mockResolvedValue({
       ok: true,
@@ -873,15 +903,24 @@ describe('SidePanel', () => {
 
     await dropContextItem(contextVideo);
 
-    const group = screen.getByRole('group', { name: 'Directions' });
-    const chip = within(group).getByRole('button', { name: 'Technical' });
-    await fireEvent.click(chip);
-    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    // No active set in Settings: the available list falls back to every
+    // configured direction. The block starts collapsed with no direction.
+    await fireEvent.click(screen.getByRole('button', { name: 'Generation' }));
+    const direction = (await screen.findByLabelText('Direction')) as HTMLSelectElement;
+    expect(direction.value).toBe('');
+    expect(
+      within(direction)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['No direction', 'Technical', 'Research']);
+
+    // Single-select: one direction at a time.
+    await fireEvent.change(direction, { target: { value: 'technical' } });
 
     const nav = screen.getByRole('navigation', { name: 'Context actions' });
     fireEvent.click(within(nav).getByRole('button', { name: 'Analyze' }));
 
-    // The active set rides top-level and inside the context payload.
+    // The single direction rides top-level and inside the context payload.
     await waitFor(() =>
       expect(requestMock).toHaveBeenCalledWith('execute-agent-command', {
         command: '/analyze entry-1 "How transformers work" --depth=standard',
@@ -893,9 +932,11 @@ describe('SidePanel', () => {
         directions: ['technical'],
       }),
     );
+    // The selection is session-local: nothing writes back to Settings.
+    expect(savePreferencesMock).not.toHaveBeenCalled();
   });
 
-  it('includes the active directions in the execute-chat context, dropping them when toggled off', async () => {
+  it('includes the selected direction in the execute-chat context, dropping it when cleared', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
     loadPreferencesMock.mockResolvedValue({
       ok: true,
@@ -913,9 +954,9 @@ describe('SidePanel', () => {
 
     await dropContextItem(contextVideo);
 
-    const group = screen.getByRole('group', { name: 'Directions' });
-    const chip = within(group).getByRole('button', { name: 'Technical' });
-    await fireEvent.click(chip);
+    await fireEvent.click(screen.getByRole('button', { name: 'Generation' }));
+    const direction = (await screen.findByLabelText('Direction')) as HTMLSelectElement;
+    await fireEvent.change(direction, { target: { value: 'technical' } });
 
     const message = screen.getByLabelText('Message');
     fireEvent.input(message, { target: { value: 'Summarize this' } });
@@ -932,9 +973,9 @@ describe('SidePanel', () => {
       }),
     );
 
-    // Toggling the chip off keeps the next payload in the legacy shape.
-    await fireEvent.click(chip);
-    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    // 'No direction' clears the selection: the next payload keeps the legacy
+    // shape.
+    await fireEvent.change(direction, { target: { value: '' } });
 
     fireEvent.input(message, { target: { value: 'Again' } });
     fireEvent.keyDown(message, { key: 'Enter' });
@@ -953,7 +994,7 @@ describe('SidePanel', () => {
     );
   });
 
-  it('passes the active directions through slash routing', async () => {
+  it('passes the selected direction through slash routing', async () => {
     loadMock.mockResolvedValue({ ok: true, video });
     loadPreferencesMock.mockResolvedValue({
       ok: true,
@@ -971,8 +1012,9 @@ describe('SidePanel', () => {
     await waitFor(() => expect(screen.getByText(video.title)).toBeTruthy());
     await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 
-    const group = screen.getByRole('group', { name: 'Directions' });
-    await fireEvent.click(within(group).getByRole('button', { name: 'Technical' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Generation' }));
+    const direction = (await screen.findByLabelText('Direction')) as HTMLSelectElement;
+    await fireEvent.change(direction, { target: { value: 'technical' } });
 
     const message = screen.getByLabelText('Message');
     fireEvent.input(message, { target: { value: '/gaps "attention domain"' } });

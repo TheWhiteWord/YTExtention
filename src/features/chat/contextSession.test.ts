@@ -10,8 +10,8 @@ import {
   quickActionLabels,
   quickActionsFor,
   removeContextItem,
+  selectDirection,
   serializeContextItem,
-  toggleDirection,
   type ContextItem,
   type DepthRowState,
 } from './contextSession';
@@ -155,28 +155,28 @@ describe('settings row state', () => {
     expect(DEFAULT_CHAT_DEPTH).toBe('standard');
   });
 
-  it('types the session-local row state (depth + active directions)', () => {
-    const state: DepthRowState = { depth: 'deep', activeDirections: ['technical'] };
+  it('types the session-local row state (depth + single direction)', () => {
+    const state: DepthRowState = { depth: 'deep', direction: 'technical' };
     expect(state.depth).toBe('deep');
-    expect(state.activeDirections).toEqual(['technical']);
+    expect(state.direction).toBe('technical');
   });
 });
 
-describe('toggleDirection', () => {
-  it('adds a direction that is not active yet', () => {
-    expect(toggleDirection([], 'technical')).toEqual(['technical']);
-    expect(toggleDirection(['research'], 'technical')).toEqual(['research', 'technical']);
+describe('selectDirection', () => {
+  it('sets a single direction, replacing any current one', () => {
+    expect(selectDirection(null, 'technical')).toBe('technical');
+    expect(selectDirection('research', 'technical')).toBe('technical');
+    expect(selectDirection(null, ' technical ')).toBe('technical');
   });
 
-  it('removes a direction that is already active', () => {
-    expect(toggleDirection(['technical', 'research'], 'technical')).toEqual(['research']);
-    expect(toggleDirection(['technical'], 'technical')).toEqual([]);
+  it('clears on null or blank input', () => {
+    expect(selectDirection('technical', null)).toBeNull();
+    expect(selectDirection('technical', '')).toBeNull();
+    expect(selectDirection('technical', '   ')).toBeNull();
+    expect(selectDirection(null, null)).toBeNull();
   });
 
-  it('never mutates the input list', () => {
-    const list = ['technical'];
-    const next = toggleDirection(list, 'research');
-    expect(list).toEqual(['technical']);
-    expect(next).not.toBe(list);
+  it('keeps the current value when the same direction is re-selected', () => {
+    expect(selectDirection('technical', 'technical')).toBe('technical');
   });
 });

@@ -4,7 +4,7 @@
   import {
     addContextItem,
     removeContextItem,
-    toggleDirection,
+    selectDirection,
     type ContextItem,
   } from './contextSession';
   import type { SummaryDepth } from '../settings/preferencesModel';
@@ -14,10 +14,10 @@
     { type: 'video', id: 'abcDEF12345', title: 'How transformers work' },
   ]);
 
-  // Sample settings-row state so the catalogue shows the depth selector and
-  // direction chips (session-local, like the real SidePanel).
+  // Sample Generation-block state so the catalogue shows the depth selector
+  // and the single-select direction (session-local, like the real SidePanel).
   let previewDepth = $state<SummaryDepth>('standard');
-  let previewDirections = $state<string[]>(['technical']);
+  let previewDirection = $state<string | null>('technical');
   const previewAvailableDirections = ['technical', 'educational', 'research'];
 
   const selectedContext = $derived(
@@ -49,10 +49,9 @@
     onRemoveContext={(item) => (previewContextItems = removeContextItem(previewContextItems, item))}
     depth={previewDepth}
     availableDirections={previewAvailableDirections}
-    activeDirections={previewDirections}
+    direction={previewDirection}
     onDepthChange={(next) => (previewDepth = next)}
-    onToggleDirection={(direction) =>
-      (previewDirections = toggleDirection(previewDirections, direction))}
+    onDirectionChange={(next) => (previewDirection = selectDirection(previewDirection, next))}
     panelHeight="min(760px, calc(100vh - 260px))"
   />
 

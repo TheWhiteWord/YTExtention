@@ -71,24 +71,36 @@ describe('ChatPanelPreview', () => {
     expect(screen.getByRole('group', { name: 'Chat context' })).toBeTruthy();
   });
 
-  it('shows the settings row with sample depth and direction chips', async () => {
+  it('shows the Generation block collapsed by default and expands on toggle', async () => {
     render(ChatPanelPreview);
 
-    // Sample session-local state: standard depth, 'technical' active.
-    expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('standard');
-    const group = screen.getByRole('group', { name: 'Directions' });
-    expect(
-      within(group).getByRole('button', { name: 'Technical' }).getAttribute('aria-pressed'),
-    ).toBe('true');
-    expect(
-      within(group).getByRole('button', { name: 'Educational' }).getAttribute('aria-pressed'),
-    ).toBe('false');
+    // Collapsed by default: only the toggle renders, not the row contents.
+    const toggle = screen.getByRole('button', { name: 'Generation' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe('generation-settings');
+    expect(screen.queryByLabelText('Depth')).toBeNull();
+    expect(screen.queryByLabelText('Direction')).toBeNull();
 
-    // The catalogue toggles the chips locally (session-local state).
-    await fireEvent.click(within(group).getByRole('button', { name: 'Educational' }));
+    // Expanding shows the sample session-local state: standard depth and the
+    // 'technical' direction selected in the single-select.
+    await fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect((screen.getByLabelText('Depth') as HTMLSelectElement).value).toBe('standard');
+    const direction = screen.getByLabelText('Direction') as HTMLSelectElement;
+    expect(direction.value).toBe('technical');
     expect(
-      within(group).getByRole('button', { name: 'Educational' }).getAttribute('aria-pressed'),
-    ).toBe('true');
+      within(direction)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['No direction', 'Technical', 'Educational', 'Research']);
+
+    // The catalogue drives the sample state locally (session-local state).
+    await fireEvent.change(direction, { target: { value: 'educational' } });
+    expect((screen.getByLabelText('Direction') as HTMLSelectElement).value).toBe('educational');
+
+    // 'No direction' clears the sample selection.
+    await fireEvent.change(direction, { target: { value: '' } });
+    expect((screen.getByLabelText('Direction') as HTMLSelectElement).value).toBe('');
 
     // The depth selector drives the sample state too.
     await fireEvent.change(screen.getByLabelText('Depth'), { target: { value: 'deep' } });

@@ -65,33 +65,30 @@ describe('buildChatContext', () => {
     expect(buildChatContext({ messages: [] })).toEqual({ items: [], messages: [] });
   });
 
-  it('includes the session-local directions only when non-empty', () => {
-    expect(
-      buildChatContext({ items: [videoItem], messages: [], directions: ['technical'] }),
-    ).toEqual({
+  it('includes the session-local direction only when one is set', () => {
+    expect(buildChatContext({ items: [videoItem], messages: [], direction: 'technical' })).toEqual({
       items: [{ id: 'entry-1', type: 'video', title: 'How transformers work' }],
       messages: [],
       directions: ['technical'],
     });
 
-    // Empty or blank-only selections keep the legacy payload shape.
-    expect(buildChatContext({ messages: [], directions: [] })).toEqual({
+    // No direction (null, absent, or blank-only) keeps the legacy payload shape.
+    expect(buildChatContext({ messages: [], direction: null })).toEqual({
       items: [],
       messages: [],
     });
-    expect(buildChatContext({ messages: [], directions: ['  '] })).toEqual({
+    expect(buildChatContext({ messages: [] })).toEqual({ items: [], messages: [] });
+    expect(buildChatContext({ messages: [], direction: '  ' })).toEqual({
       items: [],
       messages: [],
     });
   });
 
-  it('trims and dedupes the directions list', () => {
-    expect(
-      buildChatContext({ messages: [], directions: [' technical ', 'technical', 'research'] }),
-    ).toEqual({
+  it('trims the direction and emits at most one entry', () => {
+    expect(buildChatContext({ messages: [], direction: ' technical ' })).toEqual({
       items: [],
       messages: [],
-      directions: ['technical', 'research'],
+      directions: ['technical'],
     });
   });
 });
@@ -361,34 +358,31 @@ describe('sendAgentCommand', () => {
     });
   });
 
-  it('includes the session-local directions in the payload only when non-empty', async () => {
+  it('includes the session-local direction in the payload only when set', async () => {
     requestMock.mockResolvedValue({ ok: true, data: { result: { status: 'completed' } } });
 
-    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, [
-      'technical',
-      'research',
-    ]);
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, 'technical');
     expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
       command: '/analyze entry-1 "T"',
       context,
-      directions: ['technical', 'research'],
+      directions: ['technical'],
     });
 
-    // Empty or blank-only selections stay off the payload (legacy shape).
-    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, []);
-    expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
-      command: '/analyze entry-1 "T"',
-      context,
-    });
-
-    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, ['  ']);
+    // No direction (null, absent, or blank-only) stays off the payload.
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, null);
     expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
       command: '/analyze entry-1 "T"',
       context,
     });
 
-    // Directions compose with the instructions directive.
-    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, 'focus', ['technical']);
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, undefined, '  ');
+    expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
+      command: '/analyze entry-1 "T"',
+      context,
+    });
+
+    // The direction composes with the instructions directive.
+    await sendAgentCommand('/analyze entry-1 "T"', context, undefined, 'focus', 'technical');
     expect(requestMock).toHaveBeenLastCalledWith('execute-agent-command', {
       command: '/analyze entry-1 "T"',
       context,
