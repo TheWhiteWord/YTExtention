@@ -723,3 +723,21 @@ when sections is truthy but not an array. Hardened every boundary:
 - VideoDraftPreview save + buildNewVideoSaveData + the host write all guard
   with Array.isArray. Live-verified: a draft with sections as a plain object
   now renders and saves with no page error.
+
+## 2027-01-02 — last fixes batch (all landed)
+
+- `3aae245` chat: settings row is now a collapsible 'Generation' toggle
+  (collapsed by default) holding depth + a direction SINGLE-select;
+  payloads carry directions: [d] only when set; available directions from
+  preferences.activeDirections (fallback master list), initial =
+  defaultDirection.
+- `d4b259a` settings: direction chips = shown-in-chat/save set only
+  (activeDirections); new single-select 'Default direction (applied)' sets
+  defaultDirection; adding a direction no longer touches the applied default.
+- `79a605f` video edit panel (shared saved+preview): regenerate category/tags
+  circular arrows and their instruction fields removed — manual only.
+- `1fc34a6` previews: video draft gets the edit pencil opening the shared
+  edit dialog; Dismiss on both preview pages marks dismissed and navigates
+  to ./library.html / ./studies.html; back-links + Watch-on-YouTube removed
+  from draft preview headers; pagehide auto-discards an open draft.
+- State: verify:ui 610/610, npm test 496/496, svelte-check 0 errors.
