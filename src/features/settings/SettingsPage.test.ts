@@ -105,7 +105,7 @@ describe('SettingsPage', () => {
 
     const preferences = screen.getByRole('region', { name: 'Preferences' });
     await waitFor(() => expect(within(preferences).getByText('Standard')).toBeTruthy());
-    expect(within(preferences).getByText('Technical')).toBeTruthy();
+    expect(within(preferences).getByRole('checkbox', { name: 'Technical' })).toBeTruthy();
 
     const data = screen.getByRole('region', { name: 'Data' });
     await waitFor(() => expect(within(data).getByText('Videos')).toBeTruthy());
@@ -130,7 +130,7 @@ describe('SettingsPage', () => {
 
     const preferences = screen.getByRole('region', { name: 'Preferences' });
     await waitFor(() => expect(within(preferences).getByText('Deep')).toBeTruthy());
-    expect(within(preferences).getByText('Legal')).toBeTruthy();
+    expect(within(preferences).getByRole('checkbox', { name: 'Legal' })).toBeTruthy();
   });
 
   it('opens an edit dialog with the selected provider values', async () => {

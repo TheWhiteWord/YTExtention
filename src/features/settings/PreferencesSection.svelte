@@ -97,16 +97,19 @@
   function toggleDirection(direction: string): void {
     if (!preferences || busy) return;
 
-    const directions = preferences.activeDirections.includes(direction)
+    const activeDirections = preferences.activeDirections.includes(direction)
       ? preferences.activeDirections.filter((item) => item !== direction)
       : [...preferences.activeDirections, direction];
-    const patch: PreferencesPatch = { activeDirections: directions };
 
-    if (directions[0] !== undefined) {
-      patch.defaultDirection = directions[0];
-    }
+    void applyPatch({ activeDirections }, 'Summary directions updated.');
+  }
 
-    void applyPatch(patch, 'Summary directions updated.');
+  function selectDefaultDirection(value: string): void {
+    if (!preferences || busy) return;
+
+    // '' means no default. The bridge drops undefined keys in transit, and
+    // normalizePreferences maps an empty string back to no default on load.
+    void applyPatch({ defaultDirection: value }, 'Default direction updated.');
   }
 
   function openAddDirection(): void {
@@ -135,7 +138,6 @@
       {
         directions: nextDirections,
         activeDirections: nextActive,
-        defaultDirection: name,
       },
       'Direction added.',
     );
@@ -208,8 +210,17 @@
     </div>
 
     <div class="preference-row">
-      <h3 id="summary-directions-title">Summary directions</h3>
-      <div class="option-row" role="group" aria-labelledby="summary-directions-title">
+      <h3 id="summary-directions-title">Summary directions shown in chat and save</h3>
+      <p class="preference-hint" id="summary-directions-hint">
+        Selected directions appear in the chat picker and the main-save picker. This only filters
+        what you see — it does not change the applied default.
+      </p>
+      <div
+        class="option-row"
+        role="group"
+        aria-labelledby="summary-directions-title"
+        aria-describedby="summary-directions-hint"
+      >
         {#each preferences.directions as direction (direction)}
           <button
             class="option-chip {preferences.activeDirections.includes(direction)
@@ -234,6 +245,26 @@
           <Icon name="add" size={22} />
         </button>
       </div>
+    </div>
+
+    <div class="preference-row">
+      <h3 id="default-direction-title">Default direction (applied)</h3>
+      <p class="preference-hint" id="default-direction-hint">
+        The single direction applied to new summaries, independent of the shown directions above.
+      </p>
+      <select
+        class="default-direction-select"
+        aria-labelledby="default-direction-title"
+        aria-describedby="default-direction-hint"
+        value={preferences.defaultDirection ?? ''}
+        disabled={busy}
+        onchange={(event) => selectDefaultDirection(event.currentTarget.value)}
+      >
+        <option value="">No default</option>
+        {#each preferences.activeDirections as direction (direction)}
+          <option value={direction}>{directionLabel(direction)}</option>
+        {/each}
+      </select>
     </div>
 
     <div class="preference-row">
@@ -307,6 +338,28 @@
     margin: 0;
     color: var(--color-text);
     font-size: 15px;
+  }
+
+  .preference-hint {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+    line-height: 1.4;
+  }
+
+  .default-direction-select {
+    align-self: flex-start;
+    font: inherit;
+    padding: 8px 12px;
+    color: var(--color-text);
+    background: #fffdf7;
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .default-direction-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
   }
 
   .connections-row {

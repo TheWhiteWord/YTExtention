@@ -72,6 +72,14 @@ describe('PreferencesSection', () => {
     expect(screen.queryByText('Comprehensive dive')).toBeNull();
     const add = screen.getByRole('button', { name: 'Add direction' });
     expect(add.textContent?.trim() ?? '').toBe('');
+    expect(
+      screen.getByRole('heading', { name: 'Summary directions shown in chat and save' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Default direction (applied)' })).toBeTruthy();
+    const defaultSelect = screen.getByRole('combobox', {
+      name: 'Default direction (applied)',
+    }) as HTMLSelectElement;
+    expect(defaultSelect.value).toBe('technical');
     expect(screen.getByRole('heading', { name: 'Connections' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Refresh Connections' })).toBeTruthy();
   });
@@ -90,26 +98,88 @@ describe('PreferencesSection', () => {
     );
   });
 
-  it('toggles a summary direction and saves the new order', async () => {
+  it('toggles a shown direction without changing the applied default', async () => {
     renderSection();
     await screen.findByText('Standard');
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Technical' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Educational' }));
 
     await waitFor(() =>
-      expect(savePreferencesMock).toHaveBeenCalledWith({
-        activeDirections: ['educational'],
-        defaultDirection: 'educational',
-      }),
+      expect(savePreferencesMock).toHaveBeenCalledWith({ activeDirections: ['technical'] }),
     );
+    const patch = savePreferencesMock.mock.calls[0]![0];
+    expect('defaultDirection' in patch).toBe(false);
     await waitFor(() =>
       expect(
-        screen.getByRole('checkbox', { name: 'Technical' })?.getAttribute('aria-checked'),
+        screen.getByRole('checkbox', { name: 'Educational' })?.getAttribute('aria-checked'),
       ).toBe('false'),
     );
+    const defaultSelect = screen.getByRole('combobox', {
+      name: 'Default direction (applied)',
+    }) as HTMLSelectElement;
+    expect(defaultSelect.value).toBe('technical');
+
+    // Toggling off the chip that holds the current default still leaves the
+    // applied default untouched — the two settings are independent.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Technical' }));
+
+    await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledWith({ activeDirections: [] }));
+    const secondPatch = savePreferencesMock.mock.calls[1]![0];
+    expect('defaultDirection' in secondPatch).toBe(false);
   });
 
-  it('adds a custom direction through the dialog', async () => {
+  it('lists only the shown directions plus No default in the default-direction select', async () => {
+    loadPreferencesMock.mockResolvedValue({
+      ok: true,
+      preferences: {
+        ...basePreferences,
+        directions: ['technical', 'educational', 'business'],
+        activeDirections: ['technical', 'educational'],
+      },
+    });
+    renderSection();
+    await screen.findByText('Standard');
+
+    const defaultSelect = screen.getByRole('combobox', {
+      name: 'Default direction (applied)',
+    }) as HTMLSelectElement;
+    const options = within(defaultSelect).getAllByRole('option') as HTMLOptionElement[];
+    expect(options.map((option) => option.value)).toEqual(['', 'technical', 'educational']);
+    expect(options.map((option) => option.textContent)).toEqual([
+      'No default',
+      'Technical',
+      'Educational',
+    ]);
+    expect(defaultSelect.value).toBe('technical');
+  });
+
+  it('saves the default direction when the select changes', async () => {
+    const onNotify = renderSection();
+    await screen.findByText('Standard');
+
+    const defaultSelect = screen.getByRole('combobox', {
+      name: 'Default direction (applied)',
+    }) as HTMLSelectElement;
+
+    fireEvent.change(defaultSelect, { target: { value: 'educational' } });
+
+    await waitFor(() =>
+      expect(savePreferencesMock).toHaveBeenCalledWith({ defaultDirection: 'educational' }),
+    );
+    await waitFor(() =>
+      expect(onNotify).toHaveBeenCalledWith('Default direction updated.', 'success'),
+    );
+    await waitFor(() => expect(defaultSelect.value).toBe('educational'));
+
+    // '' is the wire value for "No default"; normalizePreferences maps it back
+    // to undefined on load.
+    fireEvent.change(defaultSelect, { target: { value: '' } });
+
+    await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledWith({ defaultDirection: '' }));
+    await waitFor(() => expect(defaultSelect.value).toBe(''));
+  });
+
+  it('adds a custom direction through the dialog without changing the default', async () => {
     renderSection();
     await screen.findByText('Standard');
 
@@ -124,12 +194,20 @@ describe('PreferencesSection', () => {
       expect(savePreferencesMock).toHaveBeenCalledWith({
         directions: ['technical', 'educational', 'Legal'],
         activeDirections: ['technical', 'educational', 'Legal'],
-        defaultDirection: 'Legal',
       }),
     );
+    const patch = savePreferencesMock.mock.calls[0]![0];
+    expect('defaultDirection' in patch).toBe(false);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add direction' })).toBeNull());
     const legal = await screen.findByRole('checkbox', { name: 'Legal' });
     expect(legal?.getAttribute('aria-checked')).toBe('true');
+    const defaultSelect = screen.getByRole('combobox', {
+      name: 'Default direction (applied)',
+    }) as HTMLSelectElement;
+    expect(defaultSelect.value).toBe('technical');
+    expect(
+      within(defaultSelect).getByRole('option', { name: 'Legal' })?.getAttribute('value'),
+    ).toBe('Legal');
   });
 
   it('refreshes connections and reports the counts', async () => {
